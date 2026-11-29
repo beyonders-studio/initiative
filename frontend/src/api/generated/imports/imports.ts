@@ -1153,8 +1153,12 @@ export const useUploadBackup = <TError = ErrorType<HTTPValidationError>, TContex
  * (backup only; off unless sent) fills the community itself from the
  * archive — its description, banner, location, trash retention, pictures
  * and initiative defaults — for a community being stood up from one; left
- * off, the community's own settings stay as they are. All are recorded on
- * the job and read at apply time; the mapping is re-checked against real
+ * off, the community's own settings stay as they are.
+ * ``{"install_plugins": [listing_uid]}`` (backup only) names the plug-ins
+ * the plan lists that the seat ticked to install where the community lacks
+ * them, each through the marketplace's own install; one left out is not
+ * installed, and what it kept is skipped. All are recorded on the job and
+ * read at apply time; the mapping is re-checked against real
  * membership there, because this confirm may be hours old by then.
  *
  * Two kinds of job reach this, and they are gated differently because they

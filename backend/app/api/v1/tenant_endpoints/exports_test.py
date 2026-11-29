@@ -69,7 +69,6 @@ from app.testing.factories import (
     create_export_job,
     create_file,
     create_guild_auth_policy,
-    create_guild_plugin,
     create_initiative,
     create_post,
     create_project,
@@ -2447,7 +2446,7 @@ async def test_initiative_backup_zip_layout_and_manifest(
 
     manifest = json.loads(archive.read("manifest.json"))
     assert manifest["type"] == "initiative-backup"
-    assert manifest["schema_version"] == 1
+    assert manifest["schema_version"] == 2
     assert manifest["guild"]["id"] == a.guild.id
     assert [i["id"] for i in manifest["initiatives"]] == [a.initiative.id]
     # Every tool is on, and one holding nothing is in the backup whether or not
@@ -3283,7 +3282,7 @@ async def test_initiative_backup_omits_community_wide_sections(
     assert "guild/tags.json" in names
     assert "guild/members.json" not in names
     assert "guild/settings.json" not in names
-    assert "guild/plugins.json" not in names
+    assert not [name for name in names if name.endswith("/install.json")]
 
 
 async def test_backup_carries_initiative_roles_and_members(
@@ -3386,37 +3385,6 @@ async def test_backup_skips_third_party_dashboards_and_says_so(
         if s["tool"] == "dashboard"
     }
     assert skipped.get(theirs.id) == "third_party_plugin"
-
-
-async def test_guild_backup_records_plugins_it_does_not_carry(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """A plug-in published by somebody else is restored by installing it in the
-    destination, not by unpacking a copy — so the archive names it in
-    ``skipped`` rather than passing over it in silence."""
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    plugin = await create_guild_plugin(
-        session,
-        a.guild,
-        a.user,
-        definition={"kind": "widget", "widgets": []},
-        listing_uid="NOTBUILTIN0001",
-        name="GitHub",
-    )
-
-    resp = await _export(client, a, "community")
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    manifest = json.loads(archive.read("manifest.json"))
-
-    assert "guild/plugins.json" not in archive.namelist()
-    skipped = {
-        s["entity_id"]: s["reason"]
-        for s in manifest["skipped"]
-        if s["tool"] == "plugin"
-    }
-    assert skipped.get(plugin.id) == "third_party_plugin"
 
 
 async def test_backup_carries_property_definitions(

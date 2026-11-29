@@ -79,6 +79,10 @@
       "skipped_one": "L'exportateur a laissé {{count}} élément hors de cette sauvegarde",
       "skipped_other": "L'exportateur a laissé {{count}} éléments hors de cette sauvegarde",
       "unknownTypes": "Les types de contenu inconnus seront ignorés : {{types}}",
+      "pluginsTitle": "Plug-ins utilisés",
+      "pluginsHint": "Les plug-ins cochés sont d'abord installés ici, comme depuis la place de marché. Le contenu d'un plug-in non coché est laissé de côté.",
+      "pluginInstalled": "Déjà installé",
+      "pluginUnavailable": "Ne peut pas être installé ici",
       "note": "Chaque initiative de la sauvegarde est créée à neuf — rien d'existant n'est modifié. L'import s'exécute en arrière-plan."
     },
     "people": {
@@ -305,6 +309,7 @@
       "initiative-wiki": "Wiki",
       "initiative-contact": "Contact",
       "initiative-dashboard": "Tableau de bord",
+      "initiative-plugin": "Plug-in",
       "contacts-csv": "Contacts depuis un tableur"
     },
     "cancel": "Annuler",

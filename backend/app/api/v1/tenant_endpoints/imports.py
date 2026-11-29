@@ -42,6 +42,7 @@ from app.api.deps import (
 from app.core.body_limit import MULTIPART_SLACK_BYTES, max_body
 from app.core.messages import ImportEngineMessages, ResumableMessages
 from app.core.version import get_version
+from app.models.platform.marketplace import UID_LENGTH
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
@@ -67,6 +68,7 @@ from app.services.import_engine import backup as backup_service
 from app.services.import_engine import engine as import_engine
 from app.services.import_engine import foreign as foreign_service
 from app.services.import_engine import limits as import_limits
+from app.services.import_engine import plugins as import_plugins
 from app.services.import_engine.contract import (
     InlineImport,
 )
@@ -619,8 +621,12 @@ async def confirm_import(
     (backup only; off unless sent) fills the community itself from the
     archive — its description, banner, location, trash retention, pictures
     and initiative defaults — for a community being stood up from one; left
-    off, the community's own settings stay as they are. All are recorded on
-    the job and read at apply time; the mapping is re-checked against real
+    off, the community's own settings stay as they are.
+    ``{"install_plugins": [listing_uid]}`` (backup only) names the plug-ins
+    the plan lists that the seat ticked to install where the community lacks
+    them, each through the marketplace's own install; one left out is not
+    installed, and what it kept is skipped. All are recorded on the job and
+    read at apply time; the mapping is re-checked against real
     membership there, because this confirm may be hours old by then.
 
     Two kinds of job reach this, and they are gated differently because they
@@ -721,6 +727,23 @@ async def confirm_import(
                 detail=ImportEngineMessages.IMPORT_INVALID_PARAMS,
             )
         job.params = {**(job.params or {}), "restore_community": restore_community}
+    install_plugins = (
+        (body or {}).get("install_plugins") if job.source == "backup" else None
+    )
+    if install_plugins is not None:
+        if (
+            not isinstance(install_plugins, list)
+            or len(install_plugins) > import_plugins.MAX_TICKED
+            or not all(
+                isinstance(uid, str) and 0 < len(uid) <= UID_LENGTH
+                for uid in install_plugins
+            )
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=ImportEngineMessages.IMPORT_INVALID_PARAMS,
+            )
+        job.params = {**(job.params or {}), "install_plugins": install_plugins}
     job.status = DataJobStatus.queued
     # Fresh TTL window: the confirmed job now waits on the worker, and a
     # nearly-elapsed staging TTL must not let GC sweep it out of the queue.
