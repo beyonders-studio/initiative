@@ -258,7 +258,12 @@
     "buildNew": "Crear una consulta nueva",
     "refused": "Esa combinación no se puede ejecutar. Prueba otra columna.",
     "field": "Columna",
-    "fn": "Mostrar como"
+    "fn": "Mostrar como",
+    "aiLabel": "Describe lo que debe mostrar este widget",
+    "aiPlaceholder": "Tareas abiertas por persona, por semana",
+    "aiWrite": "Escribir consulta",
+    "aiFailed": "La IA no pudo escribir una consulta. Inténtalo de nuevo.",
+    "aiOvertaken": "La consulta cambió mientras la IA escribía, así que no se usó su respuesta. Vuelve a preguntar para que parta de la nueva."
   },
   "aggregate": {
     "count": "Recuento",

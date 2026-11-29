@@ -64,15 +64,8 @@ async def describe_query(
     Costs a plan and no rows, so a builder may ask as often as it likes: a
     plug-in it reads is described from its declaration, not called.
     """
-    columns, statement = await query_service.describe(
-        await query_plugins.with_rows(
-            session,
-            query_service.resolve(payload.sql, tools=routed_tools(session)),
-            initiative_id=payload.initiative_id,
-            fetch=False,
-        ),
-        context=routed_context(session),
-        initiative_id=payload.initiative_id,
+    columns, statement = await query_plugins.described(
+        session, payload.sql, initiative_id=payload.initiative_id
     )
     return QueryShapeResponse(
         columns=_described(columns),
@@ -179,15 +172,8 @@ async def build_query(
     plan and no rows, so asking on each click is affordable.
     """
     sql = query_builder.build(_spec(payload), guild_context.tools)
-    columns, statement = await query_service.describe(
-        await query_plugins.with_rows(
-            session,
-            query_service.resolve(sql, tools=routed_tools(session)),
-            initiative_id=payload.initiative_id,
-            fetch=False,
-        ),
-        context=routed_context(session),
-        initiative_id=payload.initiative_id,
+    columns, statement = await query_plugins.described(
+        session, sql, initiative_id=payload.initiative_id
     )
     return QueryBuildResponse(
         sql=sql,

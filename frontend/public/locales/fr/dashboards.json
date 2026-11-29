@@ -258,7 +258,12 @@
     "buildNew": "Créer une nouvelle requête",
     "refused": "Cette combinaison ne peut pas être exécutée. Essayez une autre colonne.",
     "field": "Colonne",
-    "fn": "Afficher comme"
+    "fn": "Afficher comme",
+    "aiLabel": "Décrivez ce que ce widget doit afficher",
+    "aiPlaceholder": "Tâches ouvertes par personne, par semaine",
+    "aiWrite": "Écrire la requête",
+    "aiFailed": "L’IA n’a pas pu écrire de requête. Réessayez.",
+    "aiOvertaken": "La requête a changé pendant que l’IA écrivait, sa réponse n’a donc pas été utilisée. Demandez à nouveau pour qu’elle parte de la nouvelle."
   },
   "aggregate": {
     "count": "Nombre",

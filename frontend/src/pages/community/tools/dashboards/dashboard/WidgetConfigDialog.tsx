@@ -21,9 +21,11 @@
  * shipped — had no control at all.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useWriteQueryWithAi } from "@/api/generated/ai/ai";
 import {
   FileType,
   type QueryBuildRequest,
@@ -39,6 +41,8 @@ import {
 } from "@/api/pluginData";
 import { PluginParamControl } from "@/components/plugins/PluginParamControl";
 import { WidgetTile } from "@/components/tools/dashboards/WidgetTile";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useWidgetCatalog } from "@/hooks/useDashboards";
 import { useFilesList } from "@/hooks/useFiles";
 import { usePluginWidgetCatalog } from "@/hooks/usePluginData";
@@ -296,6 +300,7 @@ export function WidgetConfigDialog({
             {(isPlugin ? [] : params).map((param) => (
               <QueryParam
                 key={param.key as string}
+                widgetType={widget.type}
                 binding={binding}
                 initiativeId={initiativeId}
                 spreadsheets={spreadsheets}
@@ -525,6 +530,7 @@ const NEW_QUERY: QueryBuildRequest = {
 type QueryStatus = "ok" | "checking" | "refused";
 
 function QueryParam({
+  widgetType,
   binding,
   initiativeId,
   spreadsheets,
@@ -533,6 +539,7 @@ function QueryParam({
   onChange,
   onStatus,
 }: {
+  widgetType: string;
   binding: WidgetBinding;
   initiativeId: number | null;
   spreadsheets: readonly { id: number; name: string }[];
@@ -542,6 +549,7 @@ function QueryParam({
   onStatus: (status: QueryStatus) => void;
 }) {
   const { t } = useTranslation(["dashboards", "common"]);
+  const { isEnabled: aiEnabled } = useAIEnabled();
   const stored = (binding[paramKey] as string | undefined) ?? "";
   // `undefined` means the builder is not driving this binding: either somebody
   // has written the statement themselves, or it arrived without a description.
@@ -614,6 +622,17 @@ function QueryParam({
 
   return (
     <Tabs value={tab} onValueChange={(next) => setTab(next as "build" | "sql")}>
+      {aiEnabled && (
+        <QueryAssistant
+          statement={statement}
+          widgetType={widgetType}
+          initiativeId={initiativeId}
+          onWritten={(sql) => {
+            write(sql);
+            setTab("sql");
+          }}
+        />
+      )}
       <TabsList>
         <TabsTrigger value="build">{t("dashboards:builder.tabBuild")}</TabsTrigger>
         <TabsTrigger value="sql">{t("dashboards:builder.tabSql")}</TabsTrigger>
@@ -662,6 +681,95 @@ function QueryParam({
         />
       </TabsContent>
     </Tabs>
+  );
+}
+
+/**
+ * Asking for the statement in plain words.
+ *
+ * The server writes it from the community's datasets and the widget's shape,
+ * and checks it before handing it over. It lands in the SQL tab as a statement
+ * written by hand, where the usual check says what it returns, or what to
+ * change when no attempt passed. The statement already in the box goes with
+ * the request, so a second ask changes it rather than starting over, and an
+ * answer to a statement somebody has edited since is not used.
+ */
+function QueryAssistant({
+  statement,
+  widgetType,
+  initiativeId,
+  onWritten,
+}: {
+  statement: string;
+  widgetType: string;
+  initiativeId: number | null;
+  onWritten: (sql: string) => void;
+}) {
+  const { t } = useTranslation("dashboards");
+  const communityId = useActiveCommunityId();
+  const [request, setRequest] = useState("");
+  const [overtaken, setOvertaken] = useState(false);
+  const ask = useWriteQueryWithAi();
+  // The statement as it is now, for an answer that arrives after an edit.
+  const current = useRef(statement);
+  useEffect(() => {
+    current.current = statement;
+  }, [statement]);
+
+  const submit = () => {
+    if (!request.trim() || ask.isPending) return;
+    const sent = statement;
+    setOvertaken(false);
+    ask.mutate(
+      {
+        communityId,
+        data: { request, sql: sent, widget_type: widgetType, initiative_id: initiativeId },
+      },
+      {
+        onSuccess: (answer) => {
+          if (current.current !== sent) {
+            setOvertaken(true);
+            return;
+          }
+          onWritten(answer.sql);
+        },
+      }
+    );
+  };
+
+  return (
+    <div className="mb-3 space-y-1.5">
+      <div className="flex gap-2">
+        <Input
+          value={request}
+          onChange={(event) => setRequest(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            submit();
+          }}
+          maxLength={2000}
+          aria-label={t("builder.aiLabel")}
+          placeholder={t("builder.aiPlaceholder")}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          onClick={submit}
+          pending={ask.isPending}
+          disabled={!request.trim()}
+        >
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          {t("builder.aiWrite")}
+        </Button>
+      </div>
+      {ask.isError && (
+        <p className="text-destructive text-xs">
+          {getErrorMessage(ask.error, "dashboards:builder.aiFailed")}
+        </p>
+      )}
+      {overtaken && <p className="text-muted-foreground text-xs">{t("builder.aiOvertaken")}</p>}
+    </div>
   );
 }
 

@@ -178,6 +178,43 @@ async def test_writing_help_records_its_purpose_and_no_target(
     assert emitted(capfd, AuditEventType.AI_REQUEST_SENT) == []
 
 
+async def test_a_query_is_written_from_shapes_and_asked_again_when_refused(
+    client: AsyncClient, session: AsyncSession, acting_user, monkeypatch, capfd
+):
+    """It sends the datasets and the widget's shape and names nothing in the
+    community. A statement the query surface refuses goes back with its
+    refusal, and the one written next comes back."""
+    a = await acting_user(guild_role=CommunityRole.member)
+    _wire_ai(monkeypatch)
+    prompts: list[tuple[str, str]] = []
+    answers = iter(
+        ["SELECT nonsense FROM tasks", "SELECT count(*) AS total FROM tasks"]
+    )
+
+    async def complete_json(target, job, prompt, answer, *, guild_id):
+        prompts.append(prompt)
+        return answer(sql=next(answers))
+
+    monkeypatch.setattr(ai_provider, "complete_json", complete_json)
+    capfd.readouterr()
+
+    response = await client.post(
+        a.g("/ai/query"),
+        headers=a.headers,
+        json={"request": "How many tasks are there?", "widget_type": "stat"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {"sql": "SELECT count(*) AS total FROM tasks"}
+    first, second = prompts
+    assert "draws these columns, in this order: value, number;" in first[0]
+    assert "tasks: priority enum (low|medium|high|urgent)" in first[1]
+    assert "<refused>" not in first[1]
+    assert "<refused>QUERY_UNKNOWN_FIELD: nonsense</refused>" in second[1]
+    (row,) = emitted(capfd, AuditEventType.AI_REQUEST_SENT)
+    assert row["detail"]["purpose"] == "query"
+    assert row["target"] is None
+
+
 async def test_a_deployment_with_no_ai_sends_nothing_and_records_nothing(
     client: AsyncClient, session: AsyncSession, acting_user, capfd
 ):
