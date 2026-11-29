@@ -94,6 +94,7 @@ from app.api.v1.tenant_endpoints import (
     moderation,
     personal_items,
     plugin_data,
+    plugin_parts,
     plugin_tools,
     posts,
     projects,
@@ -129,6 +130,7 @@ from app.api.v1.tenant_endpoints import (
     search as guild_search,
 )
 from app.core.tools import Tool
+from app.services.tenant import plugin_parts as plugin_parts_service
 
 api_router = APIRouter()
 
@@ -353,6 +355,11 @@ guild_router.include_router(exports.router, prefix="/exports", tags=["exports"])
 guild_router.include_router(demo.community_router, prefix="/demo", tags=["demo"])
 guild_router.include_router(demo.sales_router, prefix="/demo", tags=["demo"])
 guild_router.include_router(imports.router, prefix="/imports", tags=["imports"])
+# A container plug-in's part of a backup or a restore, reached with the part's
+# own token rather than a person's session.
+guild_router.include_router(
+    plugin_parts.router, prefix=f"/{plugin_parts_service.PARTS_PATH}"
+)
 guild_router.include_router(resumable_uploads.router, prefix="/resumable-uploads")
 
 guild_router.include_router(calendars.router, **_tool_mount(Tool.calendar))
