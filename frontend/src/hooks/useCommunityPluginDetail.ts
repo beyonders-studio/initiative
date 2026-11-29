@@ -70,13 +70,13 @@ export const useCommunityPluginMembers = (pluginId: number, page: number, enable
 // write from here refreshes exactly what a frame off the realtime bus does.
 
 /** Values keyed by connection, then field. A key sent as `null` clears it; a
- *  key left out is untouched. */
+ *  key left out is untouched. The form shows a refusal itself, with what the
+ *  plug-in said to fix. */
 export const useUpdatePluginConfig = (pluginId: number) =>
   useCommunityMutation<CommunityPluginDetail, CommunityPluginConfigUpdateValues>({
     mutationFn: (communityId, values) =>
       updateCommunityPluginConfig(communityId, pluginId, { values }),
     invalidate: () => invalidate(q.plugins()),
-    errorKey: "plugins:error",
   });
 
 export interface PluginSettingValue {

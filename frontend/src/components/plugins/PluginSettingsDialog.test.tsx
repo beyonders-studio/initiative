@@ -32,6 +32,7 @@ const detail = {
       scope: "static",
       label: { en: "Admin API" },
       fields: [{ key: "shop_domain", type: "string", label: { en: "Shop domain" } }],
+      help: null,
       access_hint: null,
       values: {},
       has_value: { shop_domain: true },

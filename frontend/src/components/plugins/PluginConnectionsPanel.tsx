@@ -22,6 +22,10 @@
  * as set and renders empty, so typing into it replaces the value and leaving it
  * alone keeps it. That is why the form sends only the keys that were touched.
  *
+ * Whoever sets a connection up reads how, in the plug-in's words: its steps,
+ * the permissions to grant the credential, a line under each field, and when
+ * the plug-in turns what was typed down, what to fix.
+ *
  * One renderer draws every plug-in's form, from the field types the pinned
  * definition declares — a new plug-in needs no code here.
  */
@@ -31,15 +35,18 @@ import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { CommunityPluginConnectionRead } from "@/api/generated/initiativeAPI.schemas";
+import { Markdown } from "@/components/markdown/Markdown";
 import {
   useConnectPlugin,
   useDisconnectPlugin,
   useUpdatePluginConfig,
 } from "@/hooks/useCommunityPluginDetail";
 import { useConnectFlow } from "@/hooks/useConnectFlow";
+import { getErrorMessage, pluginMessageIn } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
+import { CopyButton } from "@/ui/copy-button";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
@@ -55,10 +62,19 @@ interface PluginConnectionField {
   key: string;
   type: "string" | "secret" | "url" | "bool" | "select" | "int";
   label: Record<string, string>;
+  /** A line under the label. */
+  description?: Record<string, string>;
   required?: boolean;
   options?: string[];
   /** Returned by the plug-in when a vendor flow finishes — never typed. */
   managed?: boolean;
+}
+
+/** What the credential will be used for: the API, and the permissions to grant
+ *  it. */
+interface AccessHint {
+  api?: string;
+  scopes?: string[];
 }
 
 /** A value being set, or `null` to clear it. */
@@ -168,6 +184,9 @@ function CommunityConnection({
   const platform = connection.platform;
   const typed = platform ? [] : fields.filter((field) => !field.managed);
   const vendorFlow = connection.runs_flow && !platform;
+  // How to set it up is for whoever can: nobody here, once the operator has.
+  const help = platform ? undefined : localized(connection.help, i18n.language);
+  const accessHint = platform ? null : (connection.access_hint as AccessHint | null);
 
   // What the flow recorded, shown rather than reduced to "Set". Otherwise the
   // admin who just chose an account at a vendor has no way to see which one
@@ -221,6 +240,8 @@ function CommunityConnection({
               )}
             </p>
           )}
+          {help && <Markdown content={help} surface="comment" />}
+          {accessHint && <AccessHintList hint={accessHint} />}
           {connection.account_label && (
             // The account the plug-in checked what was typed against.
             <span className="flex items-center gap-1.5 text-sm">
@@ -290,6 +311,15 @@ function CommunityConnection({
               </Button>
             )}
           </div>
+          {save.isError && (
+            // Kept in view while the admin goes to fix it at the vendor: the
+            // plug-in's own word on what was wrong, or what the save said.
+            <p role="alert" className="flex items-start gap-2 text-destructive text-sm">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              {localized(pluginMessageIn(save.error), i18n.language) ??
+                getErrorMessage(save.error, "plugins:error")}
+            </p>
+          )}
         </>
       ) : (
         // Not a secret, and useful: a member seeing a widget sit dark should be
@@ -301,6 +331,38 @@ function CommunityConnection({
         </p>
       )}
     </ConnectionShell>
+  );
+}
+
+/** The permissions to grant the credential, to copy into the vendor's form. */
+function AccessHintList({ hint }: { hint: AccessHint }) {
+  const { t } = useTranslation(["plugins"]);
+  const scopes = hint.scopes ?? [];
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="font-medium text-sm">{t("plugins:connections.accessHint")}</h4>
+        {hint.api && <span className="text-muted-foreground text-sm">{hint.api}</span>}
+        {scopes.length > 0 && (
+          <CopyButton
+            className="ml-auto"
+            variant="ghost"
+            value={scopes.join(", ")}
+            label={t("plugins:connections.copyScopes")}
+            copiedMessage={t("plugins:connections.scopesCopied")}
+          />
+        )}
+      </div>
+      {scopes.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5">
+          {scopes.map((scope) => (
+            <li key={scope}>
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{scope}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -319,6 +381,7 @@ function ConnectionFieldInput({
 }) {
   const { t, i18n } = useTranslation(["plugins"]);
   const label = localized(field.label, i18n.language) ?? field.key;
+  const description = localized(field.description, i18n.language);
   const isSet = connection.has_value[field.key] === true;
   const stored = connection.values[field.key];
   const id = `${connection.id}-${field.key}`;
@@ -326,9 +389,21 @@ function ConnectionFieldInput({
   if (field.type === "bool") {
     const current = typeof value === "boolean" ? value : stored === true;
     return (
-      <div className="flex items-center gap-2">
-        <Switch id={id} checked={current} onCheckedChange={onChange} />
-        <Label htmlFor={id}>{label}</Label>
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2">
+          <Switch
+            id={id}
+            checked={current}
+            onCheckedChange={onChange}
+            aria-describedby={description ? `${id}-hint` : undefined}
+          />
+          <Label htmlFor={id}>{label}</Label>
+        </div>
+        {description && (
+          <p id={`${id}-hint`} className="text-muted-foreground text-xs">
+            {description}
+          </p>
+        )}
       </div>
     );
   }
@@ -336,7 +411,7 @@ function ConnectionFieldInput({
   if (field.type === "select") {
     const current = typeof value === "string" ? value : (stored as string | undefined);
     return (
-      <Field label={label} id={id} className="space-y-1.5">
+      <Field label={label} hint={description} id={id} className="space-y-1.5">
         <Select value={current ?? ""} onValueChange={onChange}>
           <SelectTrigger>
             <SelectValue placeholder={t("plugins:connections.choose")} />
@@ -354,26 +429,24 @@ function ConnectionFieldInput({
   }
 
   const heading = (
-    <Label htmlFor={id}>
+    <>
       {label}
       {field.required && <span aria-hidden> *</span>}
-    </Label>
+    </>
   );
 
   // A stored secret is never sent back: it reads as saved, typing replaces
   // it, and an empty field keeps it.
   if (field.type === "secret") {
     return (
-      <div className="space-y-1.5">
-        {heading}
+      <Field label={heading} hint={description} id={id} className="space-y-1.5">
         <SecretInput
-          id={id}
           saved={isSet}
           value={typeof value === "string" ? value : ""}
           onValueChange={(next) => onChange(next || undefined)}
           placeholder={t("plugins:connections.empty")}
         />
-      </div>
+      </Field>
     );
   }
 
@@ -383,10 +456,8 @@ function ConnectionFieldInput({
       : ((stored as string | number | undefined) ?? "");
 
   return (
-    <div className="space-y-1.5">
-      {heading}
+    <Field label={heading} hint={description} id={id} className="space-y-1.5">
       <Input
-        id={id}
         type={field.type === "int" ? "number" : "text"}
         autoComplete="off"
         placeholder={t("plugins:connections.empty")}
@@ -401,7 +472,7 @@ function ConnectionFieldInput({
           )
         }
       />
-    </div>
+    </Field>
   );
 }
 
@@ -414,10 +485,11 @@ function PersonalConnection({
   pluginId: number;
   connection: CommunityPluginConnectionRead;
 }) {
-  const { t } = useTranslation(["plugins", "common"]);
+  const { t, i18n } = useTranslation(["plugins", "common"]);
   const connect = useConnectPlugin(pluginId);
   const disconnect = useDisconnectPlugin(pluginId);
   const flow = useConnectFlow();
+  const help = localized(connection.help, i18n.language);
 
   const start = () =>
     connect.mutate(connection.id, {
@@ -440,6 +512,7 @@ function PersonalConnection({
       scopeLabel={t("plugins:connections.personalScope")}
     >
       <p className="text-muted-foreground text-sm">{t("plugins:connections.personalExplainer")}</p>
+      {help && <Markdown content={help} surface="comment" />}
 
       {connection.blocked ? (
         <p className="flex items-center gap-2 text-destructive text-sm">

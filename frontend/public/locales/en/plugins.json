@@ -116,6 +116,9 @@
     "connectOpened": "Finish connecting in the tab that just opened.",
     "connectUnavailable": "This plug-in isn't set up on this server yet, so there's nowhere to sign in.",
     "connectedAs": "Connected as {{account}}",
+    "accessHint": "Permissions to grant",
+    "copyScopes": "Copy all",
+    "scopesCopied": "Permissions copied.",
     "blocked": "A community admin has stopped you connecting this.",
     "status": {
       "pending": "Waiting to finish",

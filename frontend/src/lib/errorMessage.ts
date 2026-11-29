@@ -145,6 +145,24 @@ export function getErrorCode(error: unknown): string | null {
 }
 
 /**
+ * A plug-in's own words in a refusal, by language: the `message` a vendor check
+ * or a connection's `after_connect` refused with, which the API sends as JSON
+ * in `params`. Empty when it sent none.
+ */
+export function pluginMessageIn(error: unknown): Record<string, string> {
+  if (!isAxiosError(error)) return {};
+  const raw = (error.response?.data as { params?: ErrorParams } | undefined)?.params?.message;
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    // A message that is not JSON is shown as the code's own wording.
+    return {};
+  }
+}
+
+/**
  * The localized message for a backend code that did not arrive as an error.
  *
  * Some endpoints answer 200 and report the outcome in the body — a reachability
