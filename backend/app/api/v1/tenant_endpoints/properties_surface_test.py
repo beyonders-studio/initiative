@@ -789,6 +789,182 @@ async def test_list_filters_by_a_selected_option(
 
 
 # ---------------------------------------------------------------------------
+# A filter on a property the reader cannot use matches nothing
+# ---------------------------------------------------------------------------
+
+
+def _filters_query(surface: Surface, a: Actor, parent, filters: list[dict]) -> str:
+    """The list query for ``filters`` (each ``property_id``, ``op``,
+    ``value``), ALL-of: the task list's ``conditions``, every other list's
+    ``property_filters``."""
+    if surface is TASKS:
+        conditions = [{"field": "project_id", "op": "eq", "value": parent.id}] + [
+            {
+                "field": "property_values",
+                "op": entry["op"],
+                "value": {"property_id": entry["property_id"], "value": entry["value"]},
+            }
+            for entry in filters
+        ]
+        return f"conditions={json.dumps(conditions)}"
+    query = f"initiative_id={a.initiative.id}&property_filters={json.dumps(filters)}"
+    return f"{query}&{_around_now()}" if surface is EVENTS else query
+
+
+async def _listed_by(client, a: Actor, surface: Surface, parent, filters) -> set:
+    query = _filters_query(surface, a, parent, filters)
+    path = surface.list_path or surface.path
+    response = await client.get(a.g(f"/{path}/?{query}"), headers=a.headers)
+    assert response.status_code == 200, response.text
+    return {item["id"] for item in response.json()[surface.list_key]}
+
+
+async def _deleted_property(client, session, a: Actor, surface, entities) -> int:
+    """A property every entity held a value of, then deleted."""
+    gone = await create_property_definition(
+        session, a.initiative, name="Gone", type=MetadataType.text
+    )
+    for entity in entities:
+        written = await _write(
+            client,
+            a,
+            surface,
+            entity,
+            [{"property_id": gone.id, "value": "findme"}],
+            merge=True,
+        )
+        assert written.status_code == 200, written.text
+    deleted = await client.delete(
+        a.g(f"/property-definitions/{gone.id}"), headers=a.headers
+    )
+    assert deleted.status_code == 204, deleted.text
+    return gone.id
+
+
+async def _foreign_property(client, session, a: Actor, surface, entities) -> int:
+    """The property of an initiative of the community the reader is not in."""
+    outsider = await create_user(session)
+    await create_guild_membership(
+        session, user=outsider, guild=a.guild, role=CommunityRole.member
+    )
+    elsewhere = await create_initiative(session, a.guild, outsider, name="B")
+    foreign = await create_property_definition(
+        session, elsewhere, name="Foreign", type=MetadataType.text
+    )
+    return foreign.id
+
+
+UNUSABLE = {"deleted": _deleted_property, "foreign": _foreign_property}
+
+
+@surfaces
+@pytest.mark.parametrize("unusable", list(UNUSABLE))
+@pytest.mark.parametrize(
+    "condition",
+    [{"op": "eq", "value": "findme"}, {"op": "is_null", "value": True}],
+    ids=["eq", "is_null"],
+)
+async def test_a_filter_on_a_property_the_reader_cannot_use_matches_nothing(
+    client: AsyncClient,
+    session: AsyncSession,
+    acting_user,
+    surface: Surface,
+    unusable: str,
+    condition: dict,
+):
+    """Deleted, or in an initiative the reader is not in: the list holds
+    nothing rather than ignoring the filter, the two alike, whatever the
+    operator. Alongside a condition every entity meets, still nothing."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    parent = await surface.parent(session, a, a.initiative)
+    entities = {await surface.make(session, a, parent, name) for name in ("A", "B")}
+    real = await create_property_definition(
+        session, a.initiative, name="Stage", type=MetadataType.text
+    )
+    for entity in entities:
+        await _write(client, a, surface, entity, [{"property_id": real.id, "value": "on"}])
+    property_id = await UNUSABLE[unusable](client, session, a, surface, entities)
+    matched = {"property_id": real.id, "op": "eq", "value": "on"}
+    unused = {"property_id": property_id, **condition}
+
+    assert await _listed_by(client, a, surface, parent, [matched]) >= entities
+    assert await _listed_by(client, a, surface, parent, [unused]) == set()
+    assert await _listed_by(client, a, surface, parent, [matched, unused]) == set()
+
+
+async def test_a_task_filter_on_a_property_of_a_project_out_of_sight_matches_nothing(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A project's property, in the reader's own initiative, of a project they
+    cannot open: the tasks they can see are not listed by it."""
+    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    reader = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=owner.guild,
+        initiative=owner.initiative,
+        initiative_role="member",
+    )
+    shown = await create_project(session, owner.initiative, owner.user, name="Shown")
+    await create_resource_grant(session, shown, all_initiative_members=True)
+    hidden = await create_project(session, owner.initiative, owner.user, name="Hidden")
+    unseen = await create_property_definition(
+        session, owner.initiative, name="Effort", type=MetadataType.number, project=hidden
+    )
+    tasks = {(await create_task(session, shown, title=name)).id for name in "AB"}
+    empty = {"property_id": unseen.id, "op": "is_null", "value": True}
+
+    assert await _listed_by(client, reader, TASKS, shown, []) == tasks
+    assert await _listed_by(client, reader, TASKS, shown, [empty]) == set()
+    # Its owner, who sees the property, finds both tasks without a value.
+    assert await _listed_by(client, owner, TASKS, shown, [empty]) == tasks
+
+
+async def test_a_task_condition_on_an_unknown_property_holds_for_no_task(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Negated or not, it matches nothing; in an any-of group the other
+    conditions still match; a task is listed only when the filter holds
+    whatever the unknown condition would say."""
+    a, project = await _scene(TASKS, session, acting_user)
+    match = await _make_task(session, a, project, "Match")
+    other = await _make_task(session, a, project, "Other")
+    defn = await create_property_definition(
+        session, a.initiative, name="Tag", type=MetadataType.text
+    )
+    await _write(client, a, TASKS, match, [{"property_id": defn.id, "value": "findme"}])
+    await _write(client, a, TASKS, other, [{"property_id": defn.id, "value": "skip"}])
+    gone = await _deleted_property(client, session, a, TASKS, [match, other])
+    real = {
+        "field": "property_values",
+        "op": "eq",
+        "value": {"property_id": defn.id, "value": "findme"},
+    }
+    unknown = {
+        "field": "property_values",
+        "op": "eq",
+        "value": {"property_id": gone, "value": "findme"},
+    }
+
+    async def listed(condition: dict) -> set[int]:
+        conditions = json.dumps(
+            [{"field": "project_id", "op": "eq", "value": project.id}, condition]
+        )
+        response = await client.get(
+            a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
+        )
+        assert response.status_code == 200, response.text
+        return {item["id"] for item in response.json()["items"]}
+
+    assert await listed(real) == {match}
+    assert await listed({**unknown, "negate": True}) == set()
+    assert await listed({"logic": "or", "conditions": [unknown, real]}) == {match}
+    assert await listed({"logic": "and", "conditions": [unknown, real]}) == set()
+    assert await listed(
+        {"logic": "and", "negate": True, "conditions": [unknown, real]}
+    ) == {other}
+
+
+# ---------------------------------------------------------------------------
 # Every tool and sub-tool carries them
 # ---------------------------------------------------------------------------
 
