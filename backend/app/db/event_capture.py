@@ -57,6 +57,7 @@ id in the outbox resolvable without owing new API surface per table.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -657,10 +658,13 @@ BEGIN
         ) INTO v_item_kind, v_item_id USING v_type, v_resource, v_parents;
         v_history := v_item_kind IS NOT NULL;
     END IF;
-    -- History holds a draft from its start, so its coming out of quiet, or
-    -- going back, is a change like any other rather than the row arriving.
+    -- History holds a draft from its start, so an item coming out of quiet,
+    -- or going back, is its publishing rather than the row arriving; a row
+    -- filed on it doing so is a change like any other.
     IF v_history AND TG_OP = 'UPDATE' AND v_was_quiet <> v_is_quiet THEN
-        v_row_action := 'updated';
+        v_row_action := CASE WHEN v_facet <> '' THEN 'updated'
+                             WHEN v_was_quiet THEN 'published'
+                             ELSE 'unpublished' END;
     END IF;
     -- The item going into the trash or the archive, and coming back, is what
     -- it is rather than columns that moved, which history leaves out.
@@ -688,8 +692,10 @@ BEGIN
              WHERE value IS DISTINCT FROM (v_old -> e.key)
                AND NOT (key = ANY (TG_ARGV[12]::text[]));
             -- Nothing history keeps changed (a card dragged, a body saved).
-            v_history := v_values IS NOT NULL
-                OR v_row_action IN ('trashed', 'restored', 'archived', 'unarchived');
+            v_history := v_values IS NOT NULL OR v_row_action IN (
+                'trashed', 'restored', 'archived', 'unarchived',
+                'published', 'unpublished'
+            );
         END IF;
     END IF;
     IF v_history THEN
@@ -801,6 +807,16 @@ def history_excluded(table: Table) -> frozenset[str]:
     )
 
 
+def quiet_columns(table: Table) -> frozenset[str]:
+    """The columns ``table``'s quiet rule reads: for an item, whether it is
+    still a draft, whose moves a revision records as its publishing."""
+    quiet = event_source(table.name).quiet_when
+    if quiet is None:
+        return frozenset()
+    read = set(re.findall(r"\bdraft\.(\w+)", quiet("draft")))
+    return frozenset(c.name for c in table.columns if c.name in read)
+
+
 def _history_args(spec: CaptureSpec, tools: ToolSet) -> list[str]:
     """Trigger arguments 12 and 13: whether and how the table writes
     revisions."""
@@ -810,9 +826,13 @@ def _history_args(spec: CaptureSpec, tools: ToolSet) -> list[str]:
     named = spec.resource_types | parent_types(spec.parents_expr)
     if rule is False or not named & set(tools.kind_tables.values()):
         return ["''", "''"]
-    excluded = ",".join(
-        f'"{c}"' for c in sorted(history_excluded(tools.tables[spec.table]))
-    )
+    table = tools.tables[spec.table]
+    left_out = history_excluded(table)
+    # An item's publishing is recorded as what it is. A filed row's quiet rule
+    # says whether its item shows it, which leaves none of its columns out.
+    if spec.table in tools.kind_tables.values():
+        left_out |= quiet_columns(table)
+    excluded = ",".join(f'"{c}"' for c in sorted(left_out))
     return [f"'{{{excluded}}}'", _quoted(rule(ROW) if callable(rule) else "")]
 
 

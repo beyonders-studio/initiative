@@ -104,8 +104,9 @@ async def test_every_edit_is_a_revision_of_its_own(client, session, acting_user)
 async def test_a_draft_keeps_its_history_while_the_log_hears_nothing(
     session, acting_user
 ):
-    """A draft page is history from its start, read by the wiki's writers;
-    the change log stays quiet until it is finished."""
+    """A draft page is history from its start, read by the wiki's writers,
+    and its publishing is recorded as what it is; the change log stays quiet
+    until it is finished."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     wiki = await create_wiki(session, a.initiative, a.user)
     page = await create_wiki_page(session, wiki, a.user, title="Draft", is_draft=True)
@@ -129,7 +130,7 @@ async def test_a_draft_keeps_its_history_while_the_log_hears_nothing(
     assert [(r.action, r.changes) for r in stored] == [
         ("created", None),
         ("updated", {"title": ["Draft", "Still a draft"]}),
-        ("updated", {"is_draft": [True, False]}),
+        ("published", None),
     ]
     logged = (
         await session.exec(
