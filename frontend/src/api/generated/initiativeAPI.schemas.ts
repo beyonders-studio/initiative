@@ -5,19 +5,6 @@
  * OpenAPI spec version: 0.80.2
  */
 /**
- * Who owns AI config, app-wide. ``platform`` = the operator's connections
- * apply to every guild; ``community`` = each community admin configures its own;
- * ``disabled`` = AI off.
- */
-export type AIConfigMode = (typeof AIConfigMode)[keyof typeof AIConfigMode];
-
-export const AIConfigMode = {
-  disabled: "disabled",
-  platform: "platform",
-  community: "community",
-} as const;
-
-/**
  * A community an operator's connection serves. No name when the
  * community no longer exists.
  */
@@ -3337,6 +3324,7 @@ export interface CommunityAuthSettingsRead {
   engagement_ranking_allowed_by_platform: boolean;
   allow_ai: boolean;
   ai_offered_by_platform: boolean;
+  use_platform_ai: boolean;
   guest_max_days: number | null;
   guest_max_days_by_platform: number;
   set_by_deployment: string[];
@@ -3362,6 +3350,7 @@ export interface CommunityAuthSettingsUpdate {
   redact_notification_content?: boolean | null;
   allow_engagement_ranking?: boolean | null;
   allow_ai?: boolean | null;
+  use_platform_ai?: boolean | null;
   guest_max_days?: number | null;
 }
 
@@ -9553,12 +9542,11 @@ export interface PlacementProviderRead {
   reports_groups: boolean;
 }
 
-export interface PlatformAIModeResponse {
-  mode: AIConfigMode;
-}
-
-export interface PlatformAIModeUpdate {
-  mode: AIConfigMode;
+/**
+ * Whether AI features run on this deployment at all.
+ */
+export interface PlatformAISettings {
+  enabled: boolean;
 }
 
 /**
@@ -9654,6 +9642,7 @@ export interface PlatformCommunityStorageRead {
   ai_connections_open: boolean;
   plugins_open: boolean;
   custom_roles_open: boolean;
+  platform_ai_open: boolean;
   lifts_to: CommunityStatus | null;
   allowed_actions: CommunityAction[];
 }
@@ -9692,6 +9681,7 @@ export interface PlatformCommunityStorageUpdate {
   ai_connections_open?: boolean | null;
   plugins_open?: boolean | null;
   custom_roles_open?: boolean | null;
+  platform_ai_open?: boolean | null;
 }
 
 /**

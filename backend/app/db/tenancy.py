@@ -120,7 +120,7 @@ GUILD_LEVEL_TABLES: frozenset[str] = frozenset(
         # initiative content: read within the schema, written by the seat
         # (SEAT_TABLES below).
         "plugin_placements",
-        "guild_ai_connections",  # the seat's AI connections (guild config mode);
+        "guild_ai_connections",  # the seat's own AI connections;
         # guild-wide config, no initiative scope, written by the seat (SEAT_TABLES
         # below).
         # The shared key of each of those connections, one row per connection.

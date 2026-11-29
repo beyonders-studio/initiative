@@ -76,15 +76,20 @@ That's why every AI feature waits for a button press, and why AI can be switched
 
 ## Who switches AI on
 
-Whoever runs the server chooses how AI works for the whole server, under **Platform Settings › Integrations**:
+Whoever runs the server turns AI on for the whole server, with **AI features** under **Platform Settings › Integrations**. Until they do, no AI feature runs anywhere and nothing goes to any provider.
 
-| **AI configuration mode** | What it means |
-|---|---|
-| **Disabled** | AI is off for everyone. |
-| **Platform-managed** | The server's owner sets up the AI every community uses. |
-| **Community-managed** | Each community's superadmin sets up its own, under **Community settings › Integrations**. |
+Once it's on, two kinds of AI can serve a community:
 
-It's one or the other, never both. What they set up are connections, each a provider, a model and usually a key:
+| Whose | Who sets it up, and where | Who pays |
+|---|---|---|
+| **The platform's** | Whoever runs the server, under **Platform Settings › Integrations** | Whoever runs the server, or the account on a connection given to your community |
+| **Your community's own** | Your community's superadmin, under **Community settings › Integrations** | Your community |
+
+Whoever runs the server decides which of the two each community gets, from that community's **Manage** sheet in **Operator dashboard › Communities**. **Platform AI** starts on for every community. **Its own AI connections** starts off, until they turn it on for yours. See [what they decide per community](../running-a-server/platform-roles.md#what-you-decide-per-community).
+
+When a community has both, its members use the community's own default connection, as long as it has one that's turned on with a model picked. Otherwise they use the platform's. A connection of yours that starts failing isn't swapped for the platform's: it shows **Failing since** until somebody sorts out the key.
+
+Both kinds are made of connections, each a provider, a model and usually a key:
 
 | Provider | Notes |
 |---|---|
@@ -93,6 +98,8 @@ It's one or the other, never both. What they set up are connections, each a prov
 | Ollama | Models on a machine the server owner runs. Only the server owner can add one. |
 
 ### Set up an AI connection
+
+Whoever runs the server sets up the platform's. A community's superadmin sets up the community's own, once whoever runs the server turns on **Its own AI connections** for it.
 
 1. Open **Integrations** in **Platform Settings** or **Community settings**.
 2. Select **Add connection**.
@@ -103,7 +110,16 @@ It's one or the other, never both. What they set up are connections, each a prov
 7. Select **Save connection**.
 8. If you left the model empty, select **Edit** on the connection and pick one from the provider's list.
 
-A connection marked **Needs a model** does nothing until somebody picks one. With several connections, members use the one ticked as **Default connection**. On a platform-managed server, the owner can give a connection to particular communities under **Communities**; they use it on its key and nobody else does, which suits a company where each department pays from its own account. When a provider starts refusing requests (out of credit, a spending limit reached, a key withdrawn), the connection says **Failing since** and why.
+A connection marked **Needs a model** does nothing until somebody picks one. With several connections, members use the one ticked as **Default connection**. Whoever runs the server can give one of the platform's connections to particular communities under **Communities**. They use it on its key and nobody else does, which suits a company where each department pays from its own account. When a provider starts refusing requests (out of credit, a spending limit reached, a key withdrawn), the connection says **Failing since** and why.
+
+### Use only your community's own AI
+
+A superadmin can stop their community using the platform's AI. No plan is needed for this one.
+
+1. Open **Community settings › Integrations**.
+2. Turn off **Use the platform's AI**.
+
+From then on, your community's requests go only to its own connections. With none of its own, AI features don't run there. The switch shows only while the server offers its AI to your community, and it shows **Set by your server** where the server has decided for you.
 
 ### Switch AI off for one community
 

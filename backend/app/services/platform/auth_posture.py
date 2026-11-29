@@ -515,8 +515,8 @@ async def _everyone_rereads_their_account(
     account_stream.queue_signal_to_everyone(ctx.system)
 
 
-async def _ai_mode_moved(ctx: RuleContext, before: Any, after: Any) -> None:
-    # Every worker reads the version beside the mode and reloads the
+async def _ai_switched(ctx: RuleContext, before: Any, after: Any) -> None:
+    # Every worker reads the version beside the switch and reloads the
     # operator's connections when it moves.
     from app.services import ai_settings
 
@@ -856,7 +856,7 @@ PLATFORM_RULES: dict[str, Rule] = {
         _platform("cookie_consent_enabled", "cookie_consent"),
         # Read once, when an account is made, so changing it moves nobody.
         _platform("default_dm_policy", "community"),
-        _platform("ai_config_mode", "ai_mode", follow_up=_ai_mode_moved),
+        _platform("ai_enabled", "ai", follow_up=_ai_switched),
         _platform("community_directory_enabled", "community"),
         _platform("community_age_gate_enabled", "community"),
         _platform("direct_messages_enabled", "community"),
@@ -910,6 +910,7 @@ COMMUNITY_RULES: dict[str, Rule] = {
         _community("redact_notification_content", "notifications"),
         _community("allow_engagement_ranking", "engagement_ranking"),
         _community("allow_ai", "ai", follow_up=_community_connections_off),
+        _community("use_platform_ai", "ai"),
         # The longest a guest may stay. It bounds the guests made or extended
         # after it changes, and no others.
         _community("guest_max_days", "guests"),

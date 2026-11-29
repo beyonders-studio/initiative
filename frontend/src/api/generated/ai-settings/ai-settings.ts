@@ -27,8 +27,7 @@ import type {
   AIConnectionUpdate,
   AIModelsResponse,
   HTTPValidationError,
-  PlatformAIModeResponse,
-  PlatformAIModeUpdate,
+  PlatformAISettings,
   ResolvedAISettingsResponse,
 } from "../initiativeAPI.schemas";
 
@@ -53,60 +52,65 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * Get the global AI config mode (``config.manage`` — owner only).
- * @summary Get Platform Ai Mode
+ * Whether AI features run on this deployment (``config.manage`` — owner
+ * only).
+ * @summary Get Platform Ai Settings
  */
-export const getPlatformAiMode = (
+export const getPlatformAiSettings = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PlatformAIModeResponse>(
-    { url: `/api/v1/settings/ai/platform/mode`, method: "GET", signal },
+  return apiMutator<PlatformAISettings>(
+    { url: `/api/v1/settings/ai/platform/settings`, method: "GET", signal },
     options
   );
 };
 
-export const getGetPlatformAiModeQueryKey = () => {
-  return [`/api/v1/settings/ai/platform/mode`] as const;
+export const getGetPlatformAiSettingsQueryKey = () => {
+  return [`/api/v1/settings/ai/platform/settings`] as const;
 };
 
-export const getGetPlatformAiModeQueryOptions = <
-  TData = Awaited<ReturnType<typeof getPlatformAiMode>>,
+export const getGetPlatformAiSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPlatformAiSettings>>,
   TError = ErrorType<HTTPValidationError>,
 >(options?: {
-  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiMode>>, TError, TData>>;
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiSettings>>, TError, TData>
+  >;
   request?: SecondParameter<typeof apiMutator>;
 }) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetPlatformAiModeQueryKey();
+  const queryKey = queryOptions?.queryKey ?? getGetPlatformAiSettingsQueryKey();
 
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformAiMode>>> = ({ signal }) =>
-    getPlatformAiMode(requestOptions, signal);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformAiSettings>>> = ({ signal }) =>
+    getPlatformAiSettings(requestOptions, signal);
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof getPlatformAiMode>>,
+    Awaited<ReturnType<typeof getPlatformAiSettings>>,
     TError,
     TData
   > & { queryKey: DataTag<QueryKey, TData, TError> };
 };
 
-export type GetPlatformAiModeQueryResult = NonNullable<
-  Awaited<ReturnType<typeof getPlatformAiMode>>
+export type GetPlatformAiSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPlatformAiSettings>>
 >;
-export type GetPlatformAiModeQueryError = ErrorType<HTTPValidationError>;
+export type GetPlatformAiSettingsQueryError = ErrorType<HTTPValidationError>;
 
-export function useGetPlatformAiMode<
-  TData = Awaited<ReturnType<typeof getPlatformAiMode>>,
+export function useGetPlatformAiSettings<
+  TData = Awaited<ReturnType<typeof getPlatformAiSettings>>,
   TError = ErrorType<HTTPValidationError>,
 >(
   options: {
-    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiMode>>, TError, TData>> &
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiSettings>>, TError, TData>
+    > &
       Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getPlatformAiMode>>,
+          Awaited<ReturnType<typeof getPlatformAiSettings>>,
           TError,
-          Awaited<ReturnType<typeof getPlatformAiMode>>
+          Awaited<ReturnType<typeof getPlatformAiSettings>>
         >,
         "initialData"
       >;
@@ -114,17 +118,19 @@ export function useGetPlatformAiMode<
   },
   queryClient?: QueryClient
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useGetPlatformAiMode<
-  TData = Awaited<ReturnType<typeof getPlatformAiMode>>,
+export function useGetPlatformAiSettings<
+  TData = Awaited<ReturnType<typeof getPlatformAiSettings>>,
   TError = ErrorType<HTTPValidationError>,
 >(
   options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiMode>>, TError, TData>> &
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiSettings>>, TError, TData>
+    > &
       Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getPlatformAiMode>>,
+          Awaited<ReturnType<typeof getPlatformAiSettings>>,
           TError,
-          Awaited<ReturnType<typeof getPlatformAiMode>>
+          Awaited<ReturnType<typeof getPlatformAiSettings>>
         >,
         "initialData"
       >;
@@ -132,31 +138,35 @@ export function useGetPlatformAiMode<
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useGetPlatformAiMode<
-  TData = Awaited<ReturnType<typeof getPlatformAiMode>>,
+export function useGetPlatformAiSettings<
+  TData = Awaited<ReturnType<typeof getPlatformAiSettings>>,
   TError = ErrorType<HTTPValidationError>,
 >(
   options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiMode>>, TError, TData>>;
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiSettings>>, TError, TData>
+    >;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Platform Ai Mode
+ * @summary Get Platform Ai Settings
  */
 
-export function useGetPlatformAiMode<
-  TData = Awaited<ReturnType<typeof getPlatformAiMode>>,
+export function useGetPlatformAiSettings<
+  TData = Awaited<ReturnType<typeof getPlatformAiSettings>>,
   TError = ErrorType<HTTPValidationError>,
 >(
   options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiMode>>, TError, TData>>;
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiSettings>>, TError, TData>
+    >;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getGetPlatformAiModeQueryOptions(options);
+  const queryOptions = getGetPlatformAiSettingsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -166,46 +176,47 @@ export function useGetPlatformAiMode<
 }
 
 /**
- * Set the global AI config mode (``config.manage`` — owner only).
- * @summary Update Platform Ai Mode
+ * Switch AI features on or off (``config.manage`` — owner only). Every
+ * connection is kept either way.
+ * @summary Update Platform Ai Settings
  */
-export const updatePlatformAiMode = (
-  platformAIModeUpdate: BodyType<PlatformAIModeUpdate>,
+export const updatePlatformAiSettings = (
+  platformAISettings: BodyType<PlatformAISettings>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PlatformAIModeResponse>(
+  return apiMutator<PlatformAISettings>(
     {
-      url: `/api/v1/settings/ai/platform/mode`,
+      url: `/api/v1/settings/ai/platform/settings`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      data: platformAIModeUpdate,
+      data: platformAISettings,
       signal,
     },
     options
   );
 };
 
-export const getUpdatePlatformAiModeMutationKey = () => ["updatePlatformAiMode"] as const;
+export const getUpdatePlatformAiSettingsMutationKey = () => ["updatePlatformAiSettings"] as const;
 
-export const getUpdatePlatformAiModeMutationOptions = <
+export const getUpdatePlatformAiSettingsMutationOptions = <
   TError = ErrorType<HTTPValidationError>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof updatePlatformAiMode>>,
+    Awaited<ReturnType<typeof updatePlatformAiSettings>>,
     TError,
-    UpdatePlatformAiModeMutationVariables,
+    UpdatePlatformAiSettingsMutationVariables,
     TContext
   >;
   request?: SecondParameter<typeof apiMutator>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof updatePlatformAiMode>>,
+  Awaited<ReturnType<typeof updatePlatformAiSettings>>,
   TError,
-  UpdatePlatformAiModeMutationVariables,
+  UpdatePlatformAiSettingsMutationVariables,
   TContext
 > => {
-  const mutationKey = getUpdatePlatformAiModeMutationKey();
+  const mutationKey = getUpdatePlatformAiSettingsMutationKey();
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
       ? options
@@ -213,48 +224,48 @@ export const getUpdatePlatformAiModeMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof updatePlatformAiMode>>,
-    UpdatePlatformAiModeMutationVariables
+    Awaited<ReturnType<typeof updatePlatformAiSettings>>,
+    UpdatePlatformAiSettingsMutationVariables
   > = (props) => {
     const { data } = props ?? {};
 
-    return updatePlatformAiMode(data, requestOptions);
+    return updatePlatformAiSettings(data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type UpdatePlatformAiModeMutationResult = NonNullable<
-  Awaited<ReturnType<typeof updatePlatformAiMode>>
+export type UpdatePlatformAiSettingsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updatePlatformAiSettings>>
 >;
-export type UpdatePlatformAiModeMutationBody = BodyType<PlatformAIModeUpdate>;
-export type UpdatePlatformAiModeMutationError = ErrorType<HTTPValidationError>;
-export type UpdatePlatformAiModeMutationVariables = { data: BodyType<PlatformAIModeUpdate> };
+export type UpdatePlatformAiSettingsMutationBody = BodyType<PlatformAISettings>;
+export type UpdatePlatformAiSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdatePlatformAiSettingsMutationVariables = { data: BodyType<PlatformAISettings> };
 
 /**
- * @summary Update Platform Ai Mode
+ * @summary Update Platform Ai Settings
  */
-export const useUpdatePlatformAiMode = <
+export const useUpdatePlatformAiSettings = <
   TError = ErrorType<HTTPValidationError>,
   TContext = unknown,
 >(
   options?: {
     mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof updatePlatformAiMode>>,
+      Awaited<ReturnType<typeof updatePlatformAiSettings>>,
       TError,
-      UpdatePlatformAiModeMutationVariables,
+      UpdatePlatformAiSettingsMutationVariables,
       TContext
     >;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseMutationResult<
-  Awaited<ReturnType<typeof updatePlatformAiMode>>,
+  Awaited<ReturnType<typeof updatePlatformAiSettings>>,
   TError,
-  UpdatePlatformAiModeMutationVariables,
+  UpdatePlatformAiSettingsMutationVariables,
   TContext
 > => {
-  return useMutation(getUpdatePlatformAiModeMutationOptions(options), queryClient);
+  return useMutation(getUpdatePlatformAiSettingsMutationOptions(options), queryClient);
 };
 /**
  * @summary List Platform Connections

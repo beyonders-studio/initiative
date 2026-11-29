@@ -9,8 +9,8 @@ write are rendered at start, as always.
 history. Only the deployment writes one, so ``rule_key_writers`` gains a
 ``deployment`` row for it.
 
-Revision ID: 20261129_0623
-Revises: 20261129_0622
+Revision ID: 20261129_0624
+Revises: 20261129_0623
 Create Date: 2026-11-29
 """
 
@@ -23,8 +23,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261129_0623"
-down_revision = "20261129_0622"
+revision = "20261129_0624"
+down_revision = "20261129_0623"
 branch_labels = None
 depends_on = None
 

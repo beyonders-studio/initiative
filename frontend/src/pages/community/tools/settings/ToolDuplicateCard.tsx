@@ -1,5 +1,6 @@
 /**
- * Copying a tool, with everything inside it, into an initiative.
+ * Copying a tool, with everything inside it, into an initiative, or a row of
+ * the whole community into the community.
  *
  * One card for every tool that can be copied, because a copy is one route for
  * every kind (`POST /{tool}/{id}/duplicate`): the server takes the same steps
@@ -14,11 +15,12 @@ import { useTranslation } from "react-i18next";
 
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { useDuplicateTool } from "@/hooks/toolHooks";
+import { useHeldSurfaces } from "@/hooks/useCustomRoles";
 import { useToolCreateAccess } from "@/hooks/useInitiativeAccess";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
-import { toolDetailRoute } from "@/lib/tools";
+import { communitySurface, toolDetailRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 import {
@@ -41,6 +43,9 @@ import { type ToolSettingsEntity, useToolSettings } from "./ToolSettingsContext"
 export const canUseDuplicateCard = (tool: Tool, entity: ToolSettingsEntity): boolean =>
   tool !== Tool.post && (entity.can.edit || Boolean(entity.is_template));
 
+/** The destination for a copy that stays in the community. */
+const COMMUNITY = "community";
+
 export const ToolDuplicateCard = () => {
   const { t } = useTranslation("common");
   const router = useRouter();
@@ -54,28 +59,40 @@ export const ToolDuplicateCard = () => {
   const creatableInitiatives = keptIn
     ? creatable.filter((i) => i.id === entity.initiative_id)
     : creatable;
+  // A row of the whole community may be copied beside itself by whoever
+  // holds the community's job for its tool.
+  const { holds } = useHeldSurfaces();
+  const surface = communitySurface(tool);
+  const toCommunity = entity.initiative_id == null && surface !== undefined && holds(surface);
+  const here = entity.initiative_id == null ? COMMUNITY : String(entity.initiative_id);
 
   const [open, setOpen] = useState(false);
   const [initiativeId, setInitiativeId] = useState("");
   const [typedName, setTypedName] = useState<string | null>(null);
 
   const suggestedName = (id: string) =>
-    id === String(entity.initiative_id)
-      ? t("toolSettings.duplicate.defaultName", { name: entity.name })
-      : entity.name;
+    id === here ? t("toolSettings.duplicate.defaultName", { name: entity.name }) : entity.name;
 
   const duplicate = useDuplicateTool(tool, {
     onSuccess: (copy) => {
       const initiative = creatableInitiatives.find((i) => i.id === copy.initiative_id);
-      toast.success(t("toolSettings.duplicate.duplicated", { initiative: initiative?.name }));
+      toast.success(
+        copy.initiative_id == null
+          ? t("toolSettings.duplicate.duplicatedCommunity")
+          : t("toolSettings.duplicate.duplicated", { initiative: initiative?.name })
+      );
       setOpen(false);
       router.navigate({ to: gp(toolDetailRoute(tool, copy.initiative_id, copy.id)) });
     },
   });
 
+  const destinations = [
+    ...(toCommunity ? [COMMUNITY] : []),
+    ...creatableInitiatives.map((i) => String(i.id)),
+  ];
   if (
     !canUseDuplicateCard(tool, entity) ||
-    creatableInitiatives.length === 0 ||
+    destinations.length === 0 ||
     (entity.initiative_id != null && !source.isSuccess)
   ) {
     return null;
@@ -84,16 +101,12 @@ export const ToolDuplicateCard = () => {
   // The destination chosen, while it is still offered: an initiative that
   // starts keeping its content in with the dialog open takes the choice back
   // to itself.
-  const destination = creatableInitiatives.some((i) => String(i.id) === initiativeId)
-    ? initiativeId
-    : String(creatableInitiatives[0].id);
+  const destination = destinations.includes(initiativeId) ? initiativeId : destinations[0];
   // A name typed stays; until then it is the suggestion for the destination.
   const name = typedName ?? suggestedName(destination);
 
   const openDialog = () => {
-    const here = creatableInitiatives.some((i) => i.id === entity.initiative_id);
-    const id = String(here ? entity.initiative_id : creatableInitiatives[0].id);
-    setInitiativeId(id);
+    setInitiativeId(destinations.includes(here) ? here : destinations[0]);
     setTypedName(null);
     setOpen(true);
   };
@@ -102,7 +115,10 @@ export const ToolDuplicateCard = () => {
     if (!name.trim()) return;
     duplicate.mutate({
       id: entity.id,
-      data: { name: name.trim(), target_initiative_id: Number(destination) },
+      data:
+        destination === COMMUNITY
+          ? { name: name.trim() }
+          : { name: name.trim(), target_initiative_id: Number(destination) },
     });
   };
 
@@ -111,7 +127,11 @@ export const ToolDuplicateCard = () => {
       <Card>
         <CardHeader>
           <CardTitle>{t("toolSettings.duplicate.title")}</CardTitle>
-          <CardDescription>{t("toolSettings.duplicate.description")}</CardDescription>
+          <CardDescription>
+            {entity.initiative_id == null
+              ? t("toolSettings.duplicate.communityDescription")
+              : t("toolSettings.duplicate.description")}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <Button type="button" variant="outline" onClick={openDialog}>
@@ -132,12 +152,23 @@ export const ToolDuplicateCard = () => {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <Field label={t("toolSettings.duplicate.initiative")}>
+            <Field
+              label={
+                toCommunity
+                  ? t("toolSettings.duplicate.destination")
+                  : t("toolSettings.duplicate.initiative")
+              }
+            >
               <Select value={destination} onValueChange={setInitiativeId}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  {toCommunity ? (
+                    <SelectItem value={COMMUNITY}>
+                      {t("toolSettings.duplicate.wholeCommunity")}
+                    </SelectItem>
+                  ) : null}
                   {creatableInitiatives.map((initiative) => (
                     <SelectItem key={initiative.id} value={String(initiative.id)}>
                       {initiative.name}

@@ -1,13 +1,14 @@
 """Guild-scoped AI config endpoints, mounted under ``/c/{community_id}/settings``.
 
 Two surfaces:
-- **The seat** — CRUD of ``guild_ai_connections`` (used when the global mode
-  is ``community``). A connection's ``base_url`` is validated public-only, so a
-  community can never persist a private/internal target.
+- **The seat** — CRUD of ``guild_ai_connections``, while the deployment lets
+  the community have its own (``surface.ai_connections``). A connection's
+  ``base_url`` is validated public-only, so a community can never persist a
+  private/internal target.
 - **Any member** — whether AI is available to them (``/ai/resolved``). Members
   configure nothing.
 
-The global mode + operator connections (``platform`` mode) live in
+The deployment's switch + operator connections live in
 ``platform_endpoints/ai_settings.py``.
 """
 
@@ -60,7 +61,7 @@ GuildSeatWriteContext = Annotated[
 GuildMemberContext = Annotated[GuildContext, Depends(get_guild_membership)]
 
 
-# --- Guild connections (guild admin — guild config mode) ---------------------
+# --- The community's own connections (the seat) ------------------------------
 @router.get("/ai/connections", response_model=list[AIConnectionResponse])
 async def list_community_connections(
     session: SettingsRLSSessionDep,

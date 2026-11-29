@@ -9,8 +9,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
 from app.models.platform.api_key import UserApiKey
-from app.models.platform.guild import CommunityRole
+from app.models.platform.guild import AdminSurface, CommunityRole
 from app.models.tenant.calendar_event import CalendarEvent
+from app.models.tenant.custom_role import CustomRole, CustomRoleMember
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.testing import (
     create_calendar,
@@ -389,6 +390,66 @@ async def test_a_write_grant_writes_a_guild_calendar_s_events(
     assert event.status_code == 201, event.text
 
 
+async def test_the_community_calendars_job_is_the_whole_right(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A member whose custom role holds Community calendars makes the
+    community's calendars, fills them and changes them, as an admin does. The
+    job reaches the community's own calendars and no initiative's."""
+    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    await _calendars_enabled(session, admin.initiative)
+    await _install_calendar_plugin(session, admin.guild, admin.user)
+    unshared = await create_calendar(session, admin.initiative, admin.user)
+    await strip_non_owner_grants(session, unshared, admin.user.id)
+    member = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=admin.guild,
+        initiative=admin.initiative,
+        initiative_role="member",
+    )
+    await route_session_to_guild(session, admin.guild.id)
+    role = CustomRole(
+        name="Calendars",
+        base_rung=CommunityRole.member.value,
+        surfaces=[AdminSurface.community_calendars.value],
+    )
+    session.add(role)
+    await session.flush()
+    session.add(CustomRoleMember(user_id=member.user.id, role_id=role.id))
+    await session.commit()
+
+    made = await client.post(
+        member.g("/calendars/"), headers=member.headers, json={"name": "Holidays"}
+    )
+    assert made.status_code == 201, made.text
+    calendar_id = made.json()["id"]
+    event = await client.post(
+        member.g("/calendar-events/"),
+        headers=member.headers,
+        json={
+            "calendar_id": calendar_id,
+            "title": "Midwinter",
+            "start_at": "2026-12-21T19:00:00Z",
+            "end_at": "2026-12-21T22:00:00Z",
+            "all_day": False,
+        },
+    )
+    assert event.status_code == 201, event.text
+    renamed = await client.patch(
+        member.g(f"/calendars/{calendar_id}"),
+        headers=member.headers,
+        json={"name": "Feast days"},
+    )
+    assert renamed.status_code == 200, renamed.text
+
+    initiatives = await client.patch(
+        member.g(f"/calendars/{unshared.id}"),
+        headers=member.headers,
+        json={"name": "Mine now"},
+    )
+    assert initiatives.status_code in (403, 404)
+
+
 async def test_a_guild_calendar_needs_the_plugin(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
@@ -579,21 +640,42 @@ async def test_a_copy_elsewhere_lets_go_of_invitees_who_cannot_read_it(
     assert invited == [a.user.id]
 
 
-async def test_a_copy_of_the_communitys_calendar_names_its_initiative(
+async def test_a_copy_of_the_communitys_calendar_stays_in_the_community(
     client: AsyncClient, acting_user, session
 ):
+    """Copied beside itself, the community's calendar stays the community's,
+    held by the plug-in that holds the source, whichever of the community's
+    calendar plug-ins that is; naming an initiative copies it there instead."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     await _calendars_enabled(session, a.initiative)
-    calendar = await create_guild_calendar(session, a.guild, a.user)
+    first = await _install_calendar_plugin(session, a.guild, a.user)
+    plugin = await create_guild_plugin(
+        session,
+        a.guild,
+        a.user,
+        definition=CALENDAR_PLUGIN,
+        name="Club calendar",
+        plugin_kind="tool_instance",
+        listing_uid="TESTAPP0000002",
+    )
+    calendar = await create_guild_calendar(
+        session, a.guild, a.user, plugin=plugin, name="Holidays"
+    )
     path = a.g(f"/calendars/{calendar.id}/duplicate")
 
-    nowhere = await client.post(path, headers=a.headers)
+    beside = await client.post(path, headers=a.headers)
     placed = await client.post(
         path, headers=a.headers, json={"target_initiative_id": a.initiative.id}
     )
 
-    assert nowhere.status_code == 404
-    assert nowhere.json()["detail"] == "INITIATIVE_NOT_FOUND"
+    assert beside.status_code == 201, beside.text
+    assert beside.json()["initiative_id"] is None
+    assert beside.json()["name"] == "Holidays (Copy)"
+    copy = {"type": "calendar", "id": beside.json()["id"]}
+    held = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
+    assert copy in held.json()["artifacts"]
+    other = await client.get(a.g(f"/plugins/{first.id}"), headers=a.headers)
+    assert copy not in other.json()["artifacts"]
     assert placed.status_code == 201, placed.text
     assert placed.json()["initiative_id"] == a.initiative.id
 

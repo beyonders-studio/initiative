@@ -994,16 +994,30 @@ $function$
 #: reader sub-selects inside it: the roles they hold and the initiatives they
 #: are in are the same for every row.
 
+#: A row that belongs to the whole community, for a holder of its tool's
+#: community surface (``ToolSpec.community_rows``): the job is the whole right
+#: to the tool's community rows, as the admin rung's is to everything.
+COMMUNITY_JOB = f"""(p_initiative_id IS NULL
+            AND COALESCE((CASE p_tool {
+    " ".join(
+        f"WHEN '{tool.kind}' THEN {_B.holds(community_surface(tool))}"
+        for tool in BUILTIN_TOOLS
+        if tool.spec.community_rows is not None
+    )
+} END), false))"""
+
 #: The legs that answer the whole question before sharing is consulted. A row
 #: that carries no sharing identity (guild vocabulary) has nothing to decide;
-#: the system engine, the community's admin and a reader holding "Full access"
-#: in the row's initiative reach it whatever its grants say.
+#: the system engine, the community's admin, a reader holding "Full access"
+#: in the row's initiative and a holder of a community row's job reach it
+#: whatever its grants say.
 FULL_ACCESS = f"""\
 p_tool IS NULL
         OR {_B.system}
         OR {_B.admin}
         OR ({_B.this_guild}
-            AND p_initiative_id = ANY ({_B.field("override_initiatives")}))"""
+            AND p_initiative_id = ANY ({_B.field("override_initiatives")}))
+        OR {COMMUNITY_JOB}"""
 
 #: The grant rows on ``(p_tool, p_resource_id)`` that reach this reader: one
 #: naming them, one on an initiative role they hold, one shared with every

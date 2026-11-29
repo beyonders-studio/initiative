@@ -27,6 +27,7 @@ from app.core.rules import (
     OPTION_RULES,
     SURFACE_AI_CONNECTIONS,
     SURFACE_CUSTOM_ROLES,
+    SURFACE_PLATFORM_AI,
     SURFACE_PLUGINS,
     SetBy,
 )
@@ -1349,6 +1350,7 @@ async def update_guild(
     ai_connections_open: bool | None = None,
     plugins_open: bool | None = None,
     custom_roles_open: bool | None = None,
+    platform_ai_open: bool | None = None,
 ) -> Guild:
     guild = await get_guild(session, guild_id=guild_id)
     updated = False
@@ -1432,6 +1434,7 @@ async def update_guild(
         or ai_connections_open is not None
         or plugins_open is not None
         or custom_roles_open is not None
+        or platform_ai_open is not None
     ):
         plan = await rules.community_values(session, [guild_id])
         changes: dict[str, Any] = {}
@@ -1481,6 +1484,8 @@ async def update_guild(
             changes[SURFACE_PLUGINS] = plugins_open
         if custom_roles_open is not None:
             changes[SURFACE_CUSTOM_ROLES] = custom_roles_open
+        if platform_ai_open is not None:
+            changes[SURFACE_PLATFORM_AI] = platform_ai_open
         # The deployment's rows: a community's own seat never writes these.
         for key, value in changes.items():
             await rules.put(

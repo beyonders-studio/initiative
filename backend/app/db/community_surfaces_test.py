@@ -28,13 +28,14 @@ async def test_a_closed_ai_surface_refuses_its_seat_and_goes_unused(
     client, acting_user, session, role_session
 ):
     owner = await acting_user()
-    mode = await client.put(
-        "/api/v1/settings/ai/platform/mode",
+    switched = await client.put(
+        "/api/v1/settings/ai/platform/settings",
         headers=owner.headers,
-        json={"mode": "community"},
+        json={"enabled": True},
     )
-    assert mode.status_code == 200, mode.text
+    assert switched.status_code == 200, switched.text
     seat = await acting_user(guild_role=CommunityRole.superadmin)
+    await _set(session, seat.guild.id, SURFACE_AI_CONNECTIONS, True)
     made = await client.post(
         seat.g("/settings/ai/connections"),
         headers=seat.headers,
@@ -51,6 +52,7 @@ async def test_a_closed_ai_surface_refuses_its_seat_and_goes_unused(
 
     assert await resolved() is True
 
+    # Closed is its default: the deployment's row goes.
     await _set(session, seat.guild.id, SURFACE_AI_CONNECTIONS, False)
     refused = await client.post(
         seat.g("/settings/ai/connections"),
@@ -87,7 +89,8 @@ async def test_the_operator_closes_the_plugin_surface_and_its_seat_is_refused(
     )
     assert closed.status_code == 200, closed.text
     assert closed.json()["plugins_open"] is False
-    assert closed.json()["ai_connections_open"] is True
+    assert closed.json()["ai_connections_open"] is False
+    assert closed.json()["platform_ai_open"] is True
 
     refused = await client.patch(
         seat.g("/plugins/999999"), headers=seat.headers, json={}

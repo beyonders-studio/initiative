@@ -404,8 +404,10 @@ const allAISettings = (): Spec => ({
   communityPrefix: ["/api/v1/settings/ai"],
 });
 
-/** The platform owner's global mode. */
-const platformAIMode = (): Spec => ({ personalExact: ["/api/v1/settings/ai/platform/mode"] });
+/** The platform owner's on/off switch for AI. */
+const platformAISettings = (): Spec => ({
+  personalExact: ["/api/v1/settings/ai/platform/settings"],
+});
 
 /** The operator-defined connections list. */
 const platformAIConnections = (): Spec => ({
@@ -730,7 +732,7 @@ export const q = {
   notifications,
   operatorUsers,
   platformAIConnections,
-  platformAIMode,
+  platformAISettings,
   platformCommunities,
   collection,
   post,

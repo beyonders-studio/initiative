@@ -19,7 +19,6 @@ from app.core.login_methods import LoginMethod, SecondFactorRequirement
 from app.core.security import AUTH_POLICY_UNMET_HEADER
 from app.models.platform.user import UserRole
 from app.models.platform.user_dm_settings import DmPolicy
-from app.schemas.ai_settings import AIConfigMode
 from app.services.platform import auth_posture, rules
 from app.services.platform.auth_posture import (
     COMMUNITY_RULES,
@@ -83,9 +82,7 @@ CASES: dict[tuple[str, str], Case] = {
     ("platform", "default_dm_policy"): Case(
         DmPolicy.private, DmPolicy.public, PLATFORM_SETTINGS
     ),
-    ("platform", "ai_config_mode"): Case(
-        AIConfigMode.disabled, AIConfigMode.platform, PLATFORM_SETTINGS
-    ),
+    ("platform", "ai_enabled"): Case(False, True, PLATFORM_SETTINGS),
     ("platform", "community_directory_enabled"): Case(False, True, PLATFORM_SETTINGS),
     ("platform", "community_age_gate_enabled"): Case(True, False, PLATFORM_SETTINGS),
     ("platform", "direct_messages_enabled"): Case(True, False, PLATFORM_SETTINGS),
@@ -129,6 +126,7 @@ CASES: dict[tuple[str, str], Case] = {
     ("community", "redact_notification_content"): Case(False, True, GUILD_SETTINGS),
     ("community", "allow_engagement_ranking"): Case(True, False, GUILD_SETTINGS),
     ("community", "allow_ai"): Case(True, False, GUILD_SETTINGS),
+    ("community", "use_platform_ai"): Case(True, False, GUILD_SETTINGS),
     # Its writer is not a guest, so is not asked to meet it.
     ("community", "guest_auth_policy"): Case(
         SignInRequirement(),
@@ -193,13 +191,16 @@ async def test_loosening_is_never_refused_and_records_once(
 async def test_tightening_asks_for_entitlement_offer_and_writer(
     session: AsyncSession, scope: str, key: str
 ):
-    """In order: a community rule needs its entitlement; a rule something must
-    answer needs the deployment to permit it; and its writer must answer it."""
+    """In order: a community rule with an entitlement needs it, and one
+    without tightens in any community; a rule something must answer needs the
+    deployment to permit it; and its writer must answer it."""
     case = CASES[scope, key]
     if scope == "community":
-        refused = await _refused(
-            await _context(session, scope, entitled=False), key, case.tight
-        )
+        ctx = await _context(session, scope, entitled=False)
+        if COMMUNITY_RULES[key].entitlement is None:
+            await auth_posture.change(ctx, {key: case.tight})
+            return
+        refused = await _refused(ctx, key, case.tight)
         assert (refused.status_code, refused.detail) == (
             404,
             "COMMUNITY_AUTH_NOT_ENABLED",

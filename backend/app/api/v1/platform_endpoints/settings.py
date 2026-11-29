@@ -52,6 +52,7 @@ from app.core.rules import (
     RETENTION_WINDOWS,
     SURFACE_AI_CONNECTIONS,
     SURFACE_CUSTOM_ROLES,
+    SURFACE_PLATFORM_AI,
     SURFACE_PLUGINS,
 )
 from app.core.secret_hint import sealed_hint
@@ -995,6 +996,7 @@ def _plan_fields(plan: rules.Values) -> dict[str, Any]:
         "ai_connections_open": plan[SURFACE_AI_CONNECTIONS],
         "plugins_open": plan[SURFACE_PLUGINS],
         "custom_roles_open": plan[SURFACE_CUSTOM_ROLES],
+        "platform_ai_open": plan[SURFACE_PLATFORM_AI],
     }
 
 
@@ -1056,6 +1058,7 @@ def _guild_storage_read(
         ai_connections_open=plan[SURFACE_AI_CONNECTIONS],
         plugins_open=plan[SURFACE_PLUGINS],
         custom_roles_open=plan[SURFACE_CUSTOM_ROLES],
+        platform_ai_open=plan[SURFACE_PLATFORM_AI],
     )
 
 
@@ -1216,6 +1219,7 @@ async def update_platform_community_storage(
         or payload.ai_connections_open is not None
         or payload.plugins_open is not None
         or payload.custom_roles_open is not None
+        or payload.platform_ai_open is not None
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1245,6 +1249,7 @@ async def update_platform_community_storage(
             ai_connections_open=payload.ai_connections_open,
             plugins_open=payload.plugins_open,
             custom_roles_open=payload.custom_roles_open,
+            platform_ai_open=payload.platform_ai_open,
         )
         if payload.status is not None and guild.status != payload.status.value:
             recorded = (
