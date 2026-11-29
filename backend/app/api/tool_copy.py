@@ -62,7 +62,9 @@ from app.services.tenant import (
     task_creation,
 )
 from app.services.tenant import files as files_service
+from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import metadata as metadata_service
+from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_statuses as task_statuses_service
 from app.services.tenant import task_types as task_types_service
@@ -281,9 +283,12 @@ async def duplicate(
     grants: list[ResourceGrantSchema] | None = None,
 ) -> Any:
     """Copy ``source`` into ``initiative_id`` (its own when ``None``), held to
-    what a create there is held to. Beside its source the copy is called
-    "<name> (Copy)" unless ``name`` is given; elsewhere it keeps the name,
-    unless the source's initiative keeps its content in, which refuses it.
+    what a create there is held to. A row of the whole community copied
+    beside itself stays in the community: the tool's community job makes it,
+    and the plug-in that holds them owns it. Beside its source the copy is
+    called "<name> (Copy)" unless ``name`` is given; elsewhere it keeps the
+    name, unless the source's initiative keeps its content in, which refuses
+    it.
     ``source`` is a tool's model instance, or a tool plug-in's tool's row.
 
     ``values`` overrides carried columns (a project made from a template takes
@@ -296,7 +301,11 @@ async def duplicate(
     initiative_id = initiative_id or source.initiative_id
     beside = initiative_id == source.initiative_id
     await resource_access.require_stays_in(session, source.initiative_id, initiative_id)
-    await resource_access.prepare_create(session, tool, initiative_id, user, actor)
+    holder = None
+    if initiative_id is None and not isinstance(actor, InstallContext):
+        holder = await guild_plugins_service.community_holder(session, actor, tool)
+    else:
+        await resource_access.prepare_create(session, tool, initiative_id, user, actor)
     name = _named(source, name, beside=beside, sigils=copier.name_takes_sigils)
     if copier.name_taken is not None:
         model = type(source)
@@ -328,16 +337,27 @@ async def duplicate(
         grants = resource_access.duplicate_sharing(
             held.get(source.id, []), beside=beside
         )
-    await resource_access.grant_initial_sharing(
-        session,
-        actor,
-        tool,
-        user=user,
-        resource_id=copy.id,
-        initiative_id=initiative_id,
-        payload=payload,
-        grants=grants,
-    )
+    if holder is None:
+        await resource_access.grant_initial_sharing(
+            session,
+            actor,
+            tool,
+            user=user,
+            resource_id=copy.id,
+            initiative_id=initiative_id,
+            payload=payload,
+            grants=grants,
+        )
+    else:
+        await ownership_service.give_to_install(
+            session,
+            tool,
+            copy,
+            install_id=holder.id,
+            guild_id=actor.guild_id,
+            grants=grants,
+            actor_user_id=actor.user_id,
+        )
     # Everything inside is reached through the copy, so its sharing lands first.
     await session.flush()
 
