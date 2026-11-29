@@ -1,0 +1,16 @@
+{
+  "uid": "D5HB8QW3KNM2TX",
+  "public_id": "core.community-dashboards",
+  "kind": "plugin",
+  "name": "Community dashboards",
+  "publisher": "Initiative",
+  "description": "Dashboards for the whole community, counting across its initiatives.",
+  "long_description": "An initiative's dashboards count that initiative's work. Community dashboards count across every initiative, so the whole community's progress sits on one page.\n\n- Each person sees the numbers they already reach: an admin the whole community, a member the initiatives they are in\n- The same widgets and queries as an initiative's dashboards\n- Community admins add them, and each dashboard's sharing decides who opens it",
+  "avatar_url": "/marketplace/core-community-dashboards.svg",
+  "images": [],
+  "version": "1.0.0",
+  "definition": {
+    "plugin_kind": "tool_instance",
+    "tool": "dashboard"
+  }
+}

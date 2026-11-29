@@ -88,7 +88,7 @@ export interface QueryBuilderProps {
   spec: QueryBuildRequest;
   onChange: (spec: QueryBuildRequest) => void;
   /** The dashboard's initiative. Every list a filter picks from is its own. */
-  initiativeId: number;
+  initiativeId: number | null;
   /** The initiative's spreadsheets, for a description that reads a range. */
   spreadsheets: readonly { id: number; name: string }[];
   /** What the server read of the range the description names: the workbook's

@@ -42,6 +42,7 @@ import pytest
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.v1.tenant_endpoints.dashboards_test import install_dashboards_plugin
 from app.core.config import settings
 from app.core.encryption import SALT_PLUGIN_CONFIG, encrypt_field
 from app.core.messages import GuildPluginMessages, PluginDataMessages
@@ -513,6 +514,34 @@ class TestPermission:
             _url(a, plugin, REVENUE, dashboard), headers=a.headers
         )
         assert response.status_code == 200, response.text
+
+    async def test_a_community_dashboard_asks_the_community_level_holders(
+        self, client, acting_user, session, upstream
+    ):
+        """A dashboard of the whole community reads in no initiative, so a
+        source naming a permission answers to those who hold it at the
+        community level: the admin rung holds every one, a member none."""
+        a = await acting_user(guild_role=CommunityRole.admin)
+        await _register(session)
+        await _install(session, a)
+        await install_dashboards_plugin(session, a.guild, a.user)
+        made = await client.post(
+            a.g("/dashboards/"),
+            headers=a.headers,
+            json={"name": "Revenue", "definition": _dashboard_definition(REVENUE)},
+        )
+        assert made.status_code == 201, made.text
+        data = f"/dashboards/{made.json()['id']}/data"
+        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+
+        refused = await client.get(member.g(data), headers=member.headers)
+        assert (
+            refused.json()["widgets"]["w1"]["error"]
+            == PluginDataMessages.PERMISSION_REQUIRED
+        )
+        assert upstream.count == 0
+        read = await client.get(a.g(data), headers=a.headers)
+        assert read.json()["widgets"]["w1"]["plugin"]["rows"] == [{"id": 1}]
 
 
 class TestKillSwitches:

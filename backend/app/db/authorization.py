@@ -55,15 +55,14 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from app.core.plugin_scopes import PluginScopeResource
-from app.core.tool_set import BUILTIN_TOOLS, ToolRecord, ToolSet
-from app.core.tools import Tool
+from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.db import gucs
 from app.models.platform.access_grant import (
     AccessGrantPurpose,
     AccessGrantStatus,
     SettingsLevel,
 )
-from app.models.platform.guild import AdminSurface, CommunityRole
+from app.models.platform.guild import AdminSurface, CommunityRole, community_surface
 from app.models.platform.user import UserRole
 from app.models.tenant.resource_grant import (
     RESOURCE_LEVEL_LADDER,
@@ -787,12 +786,6 @@ class Legs:
             f"({self.system} OR {self.holds(surface)}"
             f" OR {self.pam_write} OR {self.unnarrowed_install(surface)})"
         )
-
-
-def community_surface(tool: Tool | ToolRecord) -> AdminSurface:
-    """The admin surface whose holders make and change the rows of ``tool``
-    that belong to the whole community (``ToolSpec.community_rows``)."""
-    return AdminSurface(f"community_{tool.plural}")
 
 
 def standing_arg():

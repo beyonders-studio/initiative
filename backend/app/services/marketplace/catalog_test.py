@@ -113,7 +113,7 @@ async def _version_count(session, listing_id: int) -> int:
         (
             {
                 "kind": "plugin",
-                "definition": {"plugin_kind": "tool_instance", "tool": "dashboard"},
+                "definition": {"plugin_kind": "tool_instance", "tool": "project"},
             },
             "builtin",
             "cannot be mounted",

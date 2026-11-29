@@ -218,6 +218,18 @@ A dashboard running as **Initiative** says **Same numbers for everyone** at the 
 
 Choosing **Initiative** takes the role permission **Run dashboards as Initiative**, under the initiative's roles; managers and community admins always have it. So does changing anything about the widgets on such a dashboard, moving and resizing included, since the widgets decide what everybody sees. Anyone else who can edit it can switch it back to **Individual** first.
 
+## Dashboards for the whole community
+
+An initiative's dashboards count that initiative's work. "How is the whole community doing?" is a different question, and it needs a dashboard that counts across every initiative at once.
+
+Those go in the **Community dashboards** plug-in, which a community admin adds from the [marketplace](plugins-and-marketplace.md). It shows up in the sidebar's **Plug-ins** section, opens on every dashboard the community shares, and arrives empty.
+
+- **New Dashboard** there is for community admins, and anyone given the **Community dashboards** job in a [custom role](communities.md).
+- Every widget counts across the initiatives the person looking can see. A community admin sees the whole community's numbers, and a member sees the initiatives they're in, so two people really can see different totals.
+- **Run dashboard as** isn't offered. There's no single initiative for it to run as, so everyone always sees their own numbers.
+
+Removing the plug-in sends all its dashboards to the trash together, where they can be recovered.
+
 ## Settings, sharing and comments
 
 A dashboard's **Settings** has **Details** (name and description, **Run dashboard as**, **Tags**, **Metadata** and **Comments**), **Access** and **Advanced**. It shares, archives, exports, duplicates and goes to the trash like every other tool; see [Tools](tools.md). Since "look at this" is the whole point, it's often the one thing a group opens right up.

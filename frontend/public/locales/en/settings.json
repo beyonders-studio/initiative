@@ -2386,6 +2386,10 @@
         "label": "Community contacts",
         "description": "Add and change the community's own contacts, and move an initiative's contacts into them."
       },
+      "community_dashboards": {
+        "label": "Community dashboards",
+        "description": "Add and change the community's own dashboards, which count across its initiatives."
+      },
       "webhooks": {
         "label": "Webhooks",
         "description": "Set up the community's webhooks."

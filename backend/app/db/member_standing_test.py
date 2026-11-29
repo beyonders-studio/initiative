@@ -12,6 +12,7 @@ the gates then answer.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from sqlalchemy import delete, event, text
@@ -22,12 +23,11 @@ from app.api.deps import InstallAccessError
 from app.core.file_types import FileType
 from app.core.plugin_scopes import tool_resource
 from app.core.tools import Tool
-from app.db.authorization import community_surface
 from app.db.guild_standing import InstallContext
 from app.db.schema_provisioning import GuildRoleKind, guild_role_name, guild_schema_name
-from app.models.platform.guild import AdminSurface, CommunityRole
+from app.models.platform.guild import AdminSurface, CommunityRole, community_surface
 from app.models.platform.user import User, UserStatus
-from app.models.tenant.calendar import Calendar
+from app.models.tenant._mixins import tool_models
 from app.models.tenant.contact import Contact
 from app.models.tenant.custom_role import CustomRole, CustomRoleMember
 from app.models.tenant.file import File
@@ -590,7 +590,6 @@ async def test_a_member_token_makes_a_community_contact_as_a_surface_holder(
 
 
 #: The model of each tool whose rows may belong to the whole community.
-_COMMUNITY_ROW_MODELS = {Tool.calendar: Calendar, Tool.contact: Contact}
 
 
 @pytest.mark.parametrize(
@@ -613,7 +612,7 @@ async def test_a_member_token_changes_a_community_row_as_the_member_would(
     await _consent(session, installed, member.user.id)
 
     await route_session_to_guild(session, installed.guild.id)
-    model = _COMMUNITY_ROW_MODELS[tool]
+    model: Any = tool_models()[tool.plural]
     row = model(initiative_id=None, name="The whole community's")
     session.add(row)
     await session.flush()

@@ -76,6 +76,13 @@ describe("a query binding", () => {
     expect(writtenFor()).toBe(9);
   });
 
+  it("asks a community dashboard's statement with no initiative to narrow it", () => {
+    // It reads every initiative its viewer reaches.
+    renderHook(() => useWidgetData({ source: "query", sql: "SELECT title FROM tasks" }, null, 9));
+    expect(enabled()).toBe(true);
+    expect(scopedTo()).toBeUndefined();
+  });
+
   it("asks for nothing without an initiative", () => {
     // Fail closed: a widget with no initiative behind it is unbound, not
     // community-wide.

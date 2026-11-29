@@ -88,12 +88,7 @@ def apply_tool_order(
     return statement.order_by(order.nulls_last(), model.id.desc())
 
 
-def initiative_switch_clause(
-    tool: Tool | ToolRecord,
-    model,
-    *,
-    guild_level_rows: bool = False,
-) -> ColumnElement[bool]:
+def initiative_switch_clause(tool: Tool | ToolRecord, model) -> ColumnElement[bool]:
     """Rows whose initiative has this tool switched on.
 
     One spelling for every tool, from the initiative's switch the tool names
@@ -103,13 +98,13 @@ def initiative_switch_clause(
     for that initiative by id and asking for the whole guild then answer the
     same way, and neither costs a round trip.
 
-    ``guild_level_rows`` admits the rows that belong to the guild rather than
-    to an initiative — a community calendar or contact, where installing the
-    plug-in is what turned the tool on and no initiative has anything to say
-    about it.
+    A tool whose rows may belong to the guild (``ToolSpec.community_rows``)
+    also lists those — a community calendar, contact or dashboard, where
+    installing the plug-in is what turned the tool on and no initiative has
+    anything to say about it.
     """
     enabled = model.initiative_id.in_(select(Initiative.id).where(tool_on_sql(tool)))
-    if guild_level_rows:
+    if tool.spec.community_rows is not None:
         return or_(model.initiative_id.is_(None), enabled)
     return enabled
 
@@ -123,7 +118,6 @@ def base_conditions(
     initiative_id: int | None = None,
     search: str | None = None,
     tag_ids: Sequence[int] | None = None,
-    guild_level_rows: bool = False,
 ) -> list:
     """The WHERE legs every tool list and every tool count share.
 
@@ -134,7 +128,7 @@ def base_conditions(
     appends the one it means (``archive.archive_filter_clause``).
     """
     conditions: list = [
-        initiative_switch_clause(tool, model, guild_level_rows=guild_level_rows),
+        initiative_switch_clause(tool, model),
         permissions_service.listing_scope_clause(
             tool,
             model.id,

@@ -45,7 +45,7 @@ export interface DashboardWidgetProps {
   widget: DefinitionWidget;
   binding: WidgetBinding;
   /** The dashboard's own initiative — the only one its widgets read from. */
-  initiativeId: number | undefined;
+  initiativeId: number | null | undefined;
   /** The dashboard row itself. Only the `plugin` source needs it: its data is
    *  community-level, so the proxy is told which initiative-scoped surface is
    *  asking and decides against that row's gates. */

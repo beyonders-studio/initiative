@@ -2386,6 +2386,10 @@
         "label": "Contactos de la comunidad",
         "description": "Añadir y cambiar los contactos propios de la comunidad, y mover a ellos los contactos de una iniciativa."
       },
+      "community_dashboards": {
+        "label": "Paneles de la comunidad",
+        "description": "Añadir y cambiar los paneles propios de la comunidad, que cuentan en todas sus iniciativas."
+      },
       "webhooks": {
         "label": "Webhooks",
         "description": "Configurar los webhooks de la comunidad."

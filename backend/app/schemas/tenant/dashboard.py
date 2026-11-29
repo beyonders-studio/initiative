@@ -43,7 +43,10 @@ class DashboardBase(SanitizedBaseModel):
 
 class DashboardCreate(DashboardBase, PropertiesOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
-    initiative_id: int
+    #: The initiative it belongs to, or none for a dashboard of the whole
+    #: community, which reads across its initiatives as each viewer reaches
+    #: them.
+    initiative_id: int | None = None
     tag_ids: list[int] | None = None
     # Install from the marketplace instead of authoring: name a catalog listing
     # by its uid and the server resolves it, taking the definition from the
@@ -96,7 +99,8 @@ class DashboardPreview(SanitizedBaseModel):
 
 
 class DashboardSummary(DashboardBase, ToolSummaryBase[ToolCan]):
-    initiative_id: int
+    #: None for a dashboard of the whole community.
+    initiative_id: int | None
     # Marketplace provenance; both null for a dashboard authored from scratch.
     listing_uid: str | None = None
     listing_version: str | None = None
@@ -155,8 +159,9 @@ class DashboardDataResponse(SanitizedBaseModel):
     widget id."""
 
     #: The initiative the canvas reads, so a client knows which changes make
-    #: these answers stale.
-    initiative_id: int
+    #: these answers stale. None for a dashboard of the whole community, which
+    #: reads every initiative its viewer reaches.
+    initiative_id: int | None
     widgets: dict[str, DashboardWidgetData]
 
 

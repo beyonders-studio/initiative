@@ -78,9 +78,10 @@ export interface WidgetConfigDialogProps {
   widget: DefinitionWidget | null;
   catalog: WidgetCatalog | undefined;
   /** The dashboard's initiative. Every picker below offers this initiative's
-   *  content and nothing else — a dashboard is an initiative's tool, and its
-   *  bindings cannot reach outside it. */
-  initiativeId: number;
+   *  content and nothing else, so its bindings cannot reach outside it. `null`
+   *  for a dashboard of the whole community, which reads every initiative its
+   *  viewer reaches. */
+  initiativeId: number | null;
   /** The dashboard row, so the preview resolves exactly as the placed tile
    *  will. Absent for a widget that is not on a dashboard yet. */
   dashboardId?: number;
@@ -438,7 +439,7 @@ function BindingPreview({
   widget: DefinitionWidget;
   binding: WidgetBinding;
   options: Record<string, string>;
-  initiativeId: number;
+  initiativeId: number | null;
   dashboardId?: number;
   moduleSource?: string;
 }) {
@@ -533,7 +534,7 @@ function QueryParam({
   onStatus,
 }: {
   binding: WidgetBinding;
-  initiativeId: number;
+  initiativeId: number | null;
   spreadsheets: readonly { id: number; name: string }[];
   plugins: readonly QueryablePlugin[];
   paramKey: keyof WidgetBinding;
@@ -572,7 +573,7 @@ function QueryParam({
   // the pause has caught up and the query has stopped holding the previous
   // statement's columns.
   const settled = useDebouncedValue(statement, 400);
-  const shape = useQueryShape(spec ? null : statement, initiativeId);
+  const shape = useQueryShape(spec ? null : statement, initiativeId ?? undefined);
   const checking =
     !spec &&
     Boolean(statement.trim()) &&

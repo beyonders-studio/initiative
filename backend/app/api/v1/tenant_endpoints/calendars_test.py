@@ -400,7 +400,7 @@ async def test_a_guild_calendar_needs_the_plugin(
         a.g("/calendars/"), headers=a.headers, json={"name": "Holidays"}
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "CALENDAR_COMMUNITY_PLUGIN_REQUIRED"
+    assert response.json()["detail"] == "COMMUNITY_PLUGIN_REQUIRED"
 
 
 async def test_guild_scope_lists_only_the_guild_s_own(

@@ -132,7 +132,7 @@ export const pluginParamOptionsKey = (
   endpointId: string,
   param: string,
   params: Record<string, unknown> | undefined,
-  initiativeId: number
+  initiativeId: number | null
 ) =>
   [
     "plugin-param-options",
@@ -149,8 +149,9 @@ export interface PluginParamOptionsQuery {
   endpointId: string | undefined;
   param: string;
   params?: Record<string, unknown>;
-  /** The initiative the form is filled in. */
-  initiativeId: number;
+  /** The initiative the form is filled in; `null` for a dashboard of the
+   *  whole community. */
+  initiativeId: number | null;
   enabled?: boolean;
 }
 

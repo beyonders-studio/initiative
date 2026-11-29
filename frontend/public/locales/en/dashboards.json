@@ -305,5 +305,9 @@
     "initiativeHint": "Everyone sees the same numbers, with full read access to this initiative — regardless of their own permissions. Use with caution.",
     "notAllowed": "Your role can't run dashboards as Initiative. An initiative manager can turn it on, or allow it for your role.",
     "notice": "Same numbers for everyone"
+  },
+  "community": {
+    "title": "Community dashboards",
+    "description": "The community's own dashboards. Each tile counts across the initiatives you can see."
   }
 }

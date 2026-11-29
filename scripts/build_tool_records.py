@@ -5,8 +5,10 @@ Each tool's record (``app.core.tools.TOOL_SPECS``) holds the facts about it
 that are not a rule every tool follows: which tools start switched on, what
 each exports to, which have rows of the whole community, and the kinds that
 live inside each; the role keys of the built-in tools; what a file of each
-type exports as; the colours a new row's colour is picked from; and the
-pattern of the word after ``#`` that names a kind in running text. The frontend imports this file rather than
+type exports as; the colours a new row's colour is picked from; the
+pattern of the word after ``#`` that names a kind in running text; the part
+of running a community that adds each tool's community rows; and the parts a
+custom role on the member rung may hold. The frontend imports this file rather than
 copying those facts by hand, so the two cannot drift.
 
 Written beside the generated API types, by ``frontend/scripts/generate-api.sh``
@@ -18,16 +20,29 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "backend"))
 
+# The surfaces live beside the community's model, whose module reads the
+# settings: a dummy key lets them validate without a .env file, as the spec
+# export does. Nothing here does any crypto.
+os.environ.setdefault(
+    "SECRET_KEY", "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+)
+
 from app.core.file_types import FileType, export_formats
 from app.core.palette import COLOR_PALETTE
 from app.core.references import TRIGGER_WORD
 from app.core.tools import KINDS, TOOL_SPECS
+from app.models.platform.guild import (
+    MEMBER_ROLE_SURFACES,
+    AdminSurface,
+    community_surface,
+)
 from app.models.platform.plugin_kind_code import ADOPTED_KIND_CODES
 from app.models.tenant.initiative import PermissionKey
 
@@ -65,6 +80,18 @@ def build() -> dict[str, object]:
         # The kinds of a tool that moved out of Initiative into a plug-in,
         # which the tool's old pages lead to.
         "moved_kinds": list(ADOPTED_KIND_CODES),
+        # The part of running a community whose holders add the community's
+        # own rows of each tool that has them.
+        "community_surfaces": {
+            tool.value: community_surface(tool).value
+            for tool in TOOL_SPECS
+            if tool.spec.community_rows
+        },
+        # The parts of running a community a custom role on the member rung
+        # may hold, in the order every part is listed.
+        "member_role_surfaces": [
+            surface.value for surface in AdminSurface if surface in MEMBER_ROLE_SURFACES
+        ],
     }
 
 

@@ -155,8 +155,9 @@ export function PluginParamControl({
   param: PluginDataParam;
   pluginId: number | undefined;
   endpointId: string | undefined;
-  /** The initiative the form is filled in, whose menus it asks for. */
-  initiativeId: number;
+  /** The initiative the form is filled in, whose menus it asks for; `null`
+   *  for a dashboard of the whole community. */
+  initiativeId: number | null;
   values: Record<string, unknown>;
   open: boolean;
   onChange: (key: string, value: unknown) => void;
