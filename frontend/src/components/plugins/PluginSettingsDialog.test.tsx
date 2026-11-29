@@ -98,10 +98,13 @@ describe("PluginSettingsDialog", () => {
     ).toHaveAttribute("href", expect.stringContaining("/settings/integrations?plugin=3"));
   });
 
-  it("says how to set the plug-in up, above what it needs connected", async () => {
-    renderAs("superadmin");
-    expect(await screen.findByText("Apps")).toBeInTheDocument();
-    expect(screen.getByText(/Make an app for your store/)).toBeInTheDocument();
+  it("opens the plug-in's help on how to set it up from the '?' beside its name", async () => {
+    const user = userEvent.setup();
+    renderAs("admin");
+    expect(screen.queryByText(/Make an app for your store/)).toBeNull();
+
+    await user.click(await screen.findByRole("button", { name: "Help with Shop" }));
+    expect(await screen.findByText(/Make an app for your store/)).toBeInTheDocument();
   });
 
   it("tells an admin below the seat whether it is set", async () => {

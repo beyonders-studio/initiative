@@ -38,6 +38,7 @@ import type {
   CommunityPluginRead,
   MarketplaceListingDetail,
 } from "@/api/generated/initiativeAPI.schemas";
+import { PluginHelp } from "@/components/plugins/PluginHelp";
 import { PluginConnectBody } from "@/components/plugins/PluginSettingsDialog";
 import { useInstallCommunityPlugin } from "@/hooks/useCommunityPlugins";
 import { useCommunityInitiatives } from "@/hooks/useInitiatives";
@@ -145,7 +146,14 @@ export function InstallPluginDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("plugins:install.connectTitle", { name: installed.name })}</DialogTitle>
+            <div className="flex items-center gap-2 pr-6">
+              <DialogTitle>
+                {t("plugins:install.connectTitle", { name: installed.name })}
+              </DialogTitle>
+              <div className="ml-auto">
+                <PluginHelp definition={installed.definition} name={installed.name} />
+              </div>
+            </div>
             <DialogDescription>{t("plugins:install.connectDescription")}</DialogDescription>
           </DialogHeader>
           <PluginConnectBody pluginId={installed.id} />

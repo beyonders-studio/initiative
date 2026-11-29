@@ -9,22 +9,22 @@
  * - **The seat** also sets the community's own credential here, and the gear in
  *   the title bar opens the plug-in's row in community settings, where its
  *   settings, placement, access and updates are.
+ * - The "?" beside it opens the plug-in's own help: how to set it up.
  */
 
 import { Link } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Markdown } from "@/components/markdown/Markdown";
 import { PluginConnectionsPanel } from "@/components/plugins/PluginConnectionsPanel";
 import { PluginConsentRequests } from "@/components/plugins/PluginConsentRequests";
+import { PluginHelp } from "@/components/plugins/PluginHelp";
 import { PluginPlanEnded } from "@/components/plugins/PluginOffer";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useCommunityPluginDetail } from "@/hooks/useCommunityPluginDetail";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { Button } from "@/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/dialog";
-import { type LocalizedText, localized } from "@/ui/lib/localized";
 import { FormSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 
 export interface PluginSettingsDialogProps {
@@ -48,24 +48,27 @@ export function PluginSettingsDialog({ pluginId, open, onOpenChange }: PluginSet
         <DialogHeader>
           <div className="flex items-center gap-2 pr-6">
             <DialogTitle>{plugin?.name ?? t("plugins:title")}</DialogTitle>
-            {holdsTheSeat && (
-              <Button
-                size="icon"
-                variant="ghost"
-                className="ml-auto h-7 w-7"
-                asChild
-                aria-label={t("plugins:settings.communitySettings")}
-                title={t("plugins:settings.communitySettings")}
-              >
-                <Link
-                  to={gp("/settings/integrations")}
-                  search={{ plugin: pluginId }}
-                  onClick={() => onOpenChange(false)}
+            <div className="ml-auto flex items-center gap-1">
+              {plugin && <PluginHelp definition={plugin.definition} name={plugin.name} />}
+              {holdsTheSeat && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7"
+                  asChild
+                  aria-label={t("plugins:settings.communitySettings")}
+                  title={t("plugins:settings.communitySettings")}
                 >
-                  <Settings2 className="h-4 w-4" aria-hidden />
-                </Link>
-              </Button>
-            )}
+                  <Link
+                    to={gp("/settings/integrations")}
+                    search={{ plugin: pluginId }}
+                    onClick={() => onOpenChange(false)}
+                  >
+                    <Settings2 className="h-4 w-4" aria-hidden />
+                  </Link>
+                </Button>
+              )}
+            </div>
           </div>
           <DialogDescription>{t("plugins:settings.description")}</DialogDescription>
         </DialogHeader>
@@ -80,15 +83,9 @@ export function PluginSettingsDialog({ pluginId, open, onOpenChange }: PluginSet
  * dialog's body, and the last step of adding a plug-in.
  */
 export function PluginConnectBody({ pluginId }: { pluginId: number }) {
-  const { i18n } = useTranslation();
   const { activeCommunity } = useCommunities();
   const detail = useCommunityPluginDetail(pluginId);
   const plugin = detail.data;
-  // The plug-in's own help: how to set it up, above what it needs connected.
-  const help = localized(
-    (plugin?.definition as { help?: LocalizedText } | undefined)?.help,
-    i18n.language
-  );
 
   if (detail.isLoading || !plugin) {
     return (
@@ -114,7 +111,6 @@ export function PluginConnectBody({ pluginId }: { pluginId: number }) {
         </section>
       )}
 
-      {help && <Markdown content={help} surface="comment" />}
       <PluginConnectionsPanel
         pluginId={plugin.id}
         connections={plugin.connections}

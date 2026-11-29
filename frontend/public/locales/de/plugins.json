@@ -1,5 +1,8 @@
 {
   "title": "Plug-ins",
+  "help": {
+    "open": "Hilfe zu {{name}}"
+  },
   "add": "Plug-in hinzufügen",
   "none": "Noch keine Plug-ins.",
   "error": "Mit diesem Plug-in ist etwas schiefgelaufen.",
