@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import logging
 import secrets
 from collections.abc import Callable, Mapping, Sequence
@@ -1490,6 +1491,15 @@ async def update_guild(
         for key, value in changes.items():
             await rules.put(
                 session, key, value, guild_id=guild_id, set_by=SetBy.deployment
+            )
+        if history_days_provided:
+            # Its expiry visit answers when its oldest history passes the
+            # window, so a moved window is answered once it is committed.
+            from app.db.post_commit import after_commit
+            from app.services import sweep_timers
+
+            after_commit(
+                session, functools.partial(sweep_timers.arm_in, "expiry", [guild_id])
             )
         await session.flush()
         # The plan is on every member's community list: each one reads it again.

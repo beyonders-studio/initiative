@@ -9,14 +9,17 @@ from sqlmodel import col, select, update
 
 from app.core.relationships import RelationshipType
 from app.core.rules import SetBy
-from app.db import cohorts
+from app.db import cohorts, post_commit
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
+from app.models.platform.community_timer import CommunityTimer
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.event_outbox import EventOutbox
 from app.models.tenant.metadata import MetadataDefinition, MetadataType
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.revision import Revision
 from app.models.tenant.task import Task
+from app.models.tenant.wiki import WikiPage
 from app.services.platform import rules
 from app.services.tenant import revisions as revisions_service
 from app.services.tenant.expiry import Expiring
@@ -30,6 +33,8 @@ from app.testing import (
     create_relationship,
     create_resource_grant,
     create_task,
+    create_wiki,
+    create_wiki_page,
     route_session_to_guild,
     route_system,
 )
@@ -76,25 +81,65 @@ async def test_an_edit_keeps_what_it_held_and_who_made_it(client, session, actin
     assert created["changes"] is None
 
 
-async def test_one_persons_run_of_edits_is_one_revision(client, session, acting_user):
-    """Edits to the same columns in a row extend one revision, from the first
-    old value to the latest new one; a run that puts a column back leaves
-    nothing of it."""
+async def test_every_edit_is_a_revision_of_its_own(client, session, acting_user):
+    """Each edit keeps what it changed, one putting a value back included, so
+    restoring a version never loses the state it replaced."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
     task = await create_task(session, a.project, title="One")
-    await _patch_task(client, a, task.id, title="Two")
-    await _patch_task(client, a, task.id, title="Three")
+    for title in ("Two", "Three", "One"):
+        await _patch_task(client, a, task.id, title=title)
 
-    updates = [r for r in await _stored(session, a.guild.id, task.id) if r.changes]
-    assert [r.changes for r in updates] == [{"title": ["One", "Three"]}]
+    updates = [
+        r.changes for r in await _stored(session, a.guild.id, task.id) if r.changes
+    ]
+    assert updates == [
+        {"title": ["One", "Two"]},
+        {"title": ["Two", "Three"]},
+        {"title": ["Three", "One"]},
+    ]
 
-    await _patch_task(client, a, task.id, priority="high")
-    await _patch_task(client, a, task.id, title="Four")
-    await _patch_task(client, a, task.id, title="Three")
-    updates = [r for r in await _stored(session, a.guild.id, task.id) if r.changes]
-    assert [sorted(r.changes) for r in updates] == [["title"], ["priority"]]
+
+async def test_a_draft_keeps_its_history_while_the_log_hears_nothing(
+    session, acting_user
+):
+    """A draft page is history from its start, read by the wiki's writers;
+    the change log stays quiet until it is finished."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    wiki = await create_wiki(session, a.initiative, a.user)
+    page = await create_wiki_page(session, wiki, a.user, title="Draft", is_draft=True)
+    await route_session_to_guild(session, a.guild.id)
+    for values in ({"title": "Still a draft"}, {"is_draft": False}):
+        await session.exec(
+            update(WikiPage).where(col(WikiPage.id) == page.id).values(**values)
+        )
+        await session.commit()
+
+    await set_rls_context(session, SystemGuild(a.guild.id))
+    stored = list(
+        (
+            await session.exec(
+                select(Revision)
+                .where(col(Revision.item_kind) == "wiki_page")
+                .order_by(col(Revision.id))
+            )
+        ).all()
+    )
+    assert [(r.action, r.changes) for r in stored] == [
+        ("created", None),
+        ("updated", {"title": ["Draft", "Still a draft"]}),
+        ("updated", {"is_draft": [True, False]}),
+    ]
+    logged = (
+        await session.exec(
+            select(EventOutbox.action).where(
+                col(EventOutbox.resource_type) == "wiki_pages",
+                col(EventOutbox.resource_id) == page.id,
+            )
+        )
+    ).all()
+    assert logged == ["created"]
 
 
 async def test_moving_a_card_writes_no_version(session, acting_user):
@@ -349,3 +394,29 @@ async def test_archiving_is_recorded_as_what_it_is(client, session, acting_user)
         ("unarchived", None),
         ("archived", None),
     ]
+
+
+async def test_moving_the_window_brings_every_expiry_visit_forward(
+    client, session, acting_user
+):
+    """A quiet community's expiry visit answers for the new window now, not
+    at the deadline the old one gave."""
+    owner = await acting_user()
+    guild = await create_guild(session)
+    response = await client.put(
+        "/api/v1/settings/community",
+        json={"community_directory_enabled": False, "history_days": 30},
+        headers=owner.headers,
+    )
+    assert response.status_code == 200, response.text
+    await post_commit.settle_all()
+
+    due = (
+        await session.exec(
+            select(CommunityTimer.due_at).where(
+                col(CommunityTimer.community_id) == guild.id,
+                col(CommunityTimer.kind) == "expiry",
+            )
+        )
+    ).all()
+    assert due and min(due) <= datetime.now(UTC)

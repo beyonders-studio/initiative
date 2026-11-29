@@ -483,8 +483,7 @@ DECLARE
     v_values     jsonb;
     v_source_id  bigint;
     v_filed      jsonb;
-    v_prev_id    bigint;
-    v_prev       jsonb;
+    v_unheard    boolean := false;
 BEGIN
     IF TG_OP = 'DELETE' THEN
         v_row := OLD;
@@ -493,9 +492,11 @@ BEGIN
     END IF;
 
     -- Some content exists before it is anybody else's business. While a row is
-    -- quiet it says nothing at all, and crossing out of that is what gets
-    -- reported — as a create, so a consumer never has to know the convention.
-    -- Asked first, so a row nobody is to hear about pays for no lookup either.
+    -- quiet the change log says nothing at all, and crossing out of that is
+    -- what gets reported — as a create, so a consumer never has to know the
+    -- convention. Asked first, so a row nobody is to hear about pays for no
+    -- lookup either, unless its table keeps history: a draft's editors still
+    -- read its versions, under the row's own read rule.
     IF TG_ARGV[8] <> '' THEN
         IF TG_OP <> 'INSERT' THEN
             EXECUTE 'SELECT ' || TG_ARGV[8] INTO v_was_quiet USING OLD;
@@ -506,7 +507,10 @@ BEGIN
         IF (TG_OP = 'INSERT' AND v_is_quiet)
            OR (TG_OP = 'DELETE' AND v_was_quiet)
            OR (TG_OP = 'UPDATE' AND v_was_quiet AND v_is_quiet) THEN
-            RETURN NULL;
+            IF NOT v_history THEN
+                RETURN NULL;
+            END IF;
+            v_unheard := true;
         END IF;
     END IF;
 
@@ -653,6 +657,11 @@ BEGIN
         ) INTO v_item_kind, v_item_id USING v_type, v_resource, v_parents;
         v_history := v_item_kind IS NOT NULL;
     END IF;
+    -- History holds a draft from its start, so its coming out of quiet, or
+    -- going back, is a change like any other rather than the row arriving.
+    IF v_history AND TG_OP = 'UPDATE' AND v_was_quiet <> v_is_quiet THEN
+        v_row_action := 'updated';
+    END IF;
     -- The item going into the trash or the archive, and coming back, is what
     -- it is rather than columns that moved, which history leaves out.
     IF v_history AND v_facet = '' AND TG_OP = 'UPDATE' THEN
@@ -672,7 +681,7 @@ BEGIN
             -- with every later change undone, is what it was, so nothing more
             -- is kept, and an item gone for good has no history to read.
             v_history := TG_OP = 'INSERT';
-        ELSIF TG_OP = 'UPDATE' AND NOT (v_was_quiet AND NOT v_is_quiet) THEN
+        ELSIF TG_OP = 'UPDATE' THEN
             SELECT jsonb_object_agg(key, jsonb_build_array(v_old -> key, value))
               INTO v_values
               FROM jsonb_each(v_new) AS e(key, value)
@@ -692,62 +701,24 @@ BEGIN
               FROM jsonb_each(to_jsonb(v_row)) AS e(key, value)
              WHERE NOT (key = ANY (TG_ARGV[12]::text[]));
         END IF;
-        -- One person's run of edits to the same row and columns is one
-        -- revision: within two minutes of their last, nobody else's between.
-        IF TG_OP = 'UPDATE' AND v_values IS NOT NULL
-           AND v_actor IS NOT NULL AND v_install IS NULL THEN
-            EXECUTE format(
-                'SELECT r.id, r.changes FROM ('
-                '  SELECT * FROM %I.revisions'
-                '   WHERE item_kind = $1 AND item_id = $2'
-                '   ORDER BY id DESC LIMIT 1'
-                ') r WHERE r.action = $3 AND r.source = $4'
-                '  AND r.source_id IS NOT DISTINCT FROM $5'
-                '  AND r.editors = ARRAY[$6] AND r.install_id IS NULL'
-                '  AND r.name IS NULL'
-                '  AND r.occurred_at > now() - interval ''2 minutes'''
-                '  AND ARRAY(SELECT jsonb_object_keys(r.changes) ORDER BY 1)'
-                '    = ARRAY(SELECT jsonb_object_keys($7) ORDER BY 1)',
-                TG_TABLE_SCHEMA
-            ) INTO v_prev_id, v_prev
-              USING v_item_kind, v_item_id, v_row_action, TG_TABLE_NAME,
-                    v_source_id, v_actor, v_values;
-        END IF;
-        IF v_prev_id IS NOT NULL THEN
-            -- The run's first old value and its latest new one; a column the
-            -- run put back as it was drops out, and a run that undid itself
-            -- leaves nothing.
-            SELECT jsonb_object_agg(key, pair) INTO v_values
-              FROM (
-                    SELECT key, jsonb_build_array(v_prev -> key -> 0, value -> 1) AS pair
-                      FROM jsonb_each(v_values) AS e(key, value)
-                   ) m
-             WHERE pair -> 0 IS DISTINCT FROM pair -> 1;
-            IF v_values IS NULL THEN
-                EXECUTE format('DELETE FROM %I.revisions WHERE id = $1', TG_TABLE_SCHEMA)
-                  USING v_prev_id;
-            ELSE
-                EXECUTE format(
-                    'UPDATE %I.revisions SET changes = $1, source_row = $2,'
-                    ' occurred_at = now(), txn_id = txid_current() WHERE id = $3',
-                    TG_TABLE_SCHEMA
-                ) USING v_values, v_filed, v_prev_id;
-            END IF;
-        ELSE
-            EXECUTE format(
-                'INSERT INTO %I.revisions ('
-                '  txn_id, occurred_at, editors, install_id, item_kind, item_id,'
-                '  source, source_id, action, changes, source_row,'
-                '  initiative_id, dac_tool, dac_id'
-                ') VALUES (txid_current(), now(), $1, $2, $3, $4, $5, $6, $7, $8,'
-                '  $9, $10, $11, $12)',
-                TG_TABLE_SCHEMA
-            ) USING CASE WHEN v_actor IS NULL THEN '{{}}'::integer[]
-                         ELSE ARRAY[v_actor] END,
-                    v_install, v_item_kind, v_item_id, TG_TABLE_NAME, v_source_id,
-                    v_row_action, v_values, v_filed,
-                    v_initiative, v_dac_tool, v_dac_id;
-        END IF;
+        EXECUTE format(
+            'INSERT INTO %I.revisions ('
+            '  txn_id, occurred_at, editors, install_id, item_kind, item_id,'
+            '  source, source_id, action, changes, source_row,'
+            '  initiative_id, dac_tool, dac_id'
+            ') VALUES (txid_current(), now(), $1, $2, $3, $4, $5, $6, $7, $8,'
+            '  $9, $10, $11, $12)',
+            TG_TABLE_SCHEMA
+        ) USING CASE WHEN v_actor IS NULL THEN '{{}}'::integer[]
+                     ELSE ARRAY[v_actor] END,
+                v_install, v_item_kind, v_item_id, TG_TABLE_NAME, v_source_id,
+                v_row_action, v_values, v_filed,
+                v_initiative, v_dac_tool, v_dac_id;
+    END IF;
+
+    -- A row still quiet is history's alone: the change log hears nothing.
+    IF v_unheard THEN
+        RETURN NULL;
     END IF;
 
     -- Write to the outbox of the schema the CHANGED ROW lives in, named from

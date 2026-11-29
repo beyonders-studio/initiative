@@ -32,6 +32,7 @@ leaves it set, so it applies again when the option comes back.
 
 from __future__ import annotations
 
+import functools
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -515,6 +516,17 @@ async def _everyone_rereads_their_account(
     account_stream.queue_signal_to_everyone(ctx.system)
 
 
+async def _history_window_moved(ctx: RuleContext, before: Any, after: Any) -> None:
+    # Each community's expiry visit answers when its oldest history passes
+    # its window; a window moved answers anew, so every one is visited once
+    # the new figure is committed.
+    from app.db.post_commit import after_commit
+    from app.services import sweep_timers
+
+    ids = (await ctx.system.exec(select(Guild.id))).all()
+    after_commit(ctx.session, functools.partial(sweep_timers.arm_in, "expiry", ids))
+
+
 async def _ai_switched(ctx: RuleContext, before: Any, after: Any) -> None:
     # Every worker reads the version beside the switch and reloads the
     # operator's connections when it moves.
@@ -883,9 +895,9 @@ PLATFORM_RULES: dict[str, Rule] = {
         # Counted from each community's last export, so changing it moves the
         # date for one already waiting.
         _platform("community_export_cooldown_hours", "community"),
-        # Counted from each change's time, so the next expiry visit lets go of
-        # whatever a shorter window leaves behind.
-        _platform("history_days", "community"),
+        # Counted from each change's time: every community's next expiry visit
+        # is brought forward to answer for the new window.
+        _platform("history_days", "community", follow_up=_history_window_moved),
         _platform("breached_password_check_enabled", "passwords"),
     )
 }

@@ -9,6 +9,7 @@ under the ``initiative_billing`` role, scoped to the one community it names.
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 from dataclasses import dataclass
@@ -346,6 +347,12 @@ async def apply_community_sync(
     )
     for key, value in paid.items():
         await rules.put(session, key, value, guild_id=guild_id, set_by=SetBy.deployment)
+    # The plan's history window may have moved, which its expiry visit
+    # answers once the plan is committed.
+    from app.db.post_commit import after_commit
+    from app.services import sweep_timers
+
+    after_commit(session, functools.partial(sweep_timers.arm_in, "expiry", [guild_id]))
     # The rest of the deployment's rules, whole: a rule it no longer sends
     # falls back to the community's own.
     await session.exec(
