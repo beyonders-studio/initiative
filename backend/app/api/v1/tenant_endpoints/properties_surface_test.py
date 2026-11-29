@@ -838,6 +838,7 @@ async def _deleted_property(client, session, a: Actor, surface, entities) -> int
         a.g(f"/property-definitions/{gone.id}"), headers=a.headers
     )
     assert deleted.status_code == 204, deleted.text
+    assert gone.id is not None
     return gone.id
 
 
@@ -851,6 +852,7 @@ async def _foreign_property(client, session, a: Actor, surface, entities) -> int
     foreign = await create_property_definition(
         session, elsewhere, name="Foreign", type=MetadataType.text
     )
+    assert foreign.id is not None
     return foreign.id
 
 
@@ -882,7 +884,9 @@ async def test_a_filter_on_a_property_the_reader_cannot_use_matches_nothing(
         session, a.initiative, name="Stage", type=MetadataType.text
     )
     for entity in entities:
-        await _write(client, a, surface, entity, [{"property_id": real.id, "value": "on"}])
+        await _write(
+            client, a, surface, entity, [{"property_id": real.id, "value": "on"}]
+        )
     property_id = await UNUSABLE[unusable](client, session, a, surface, entities)
     matched = {"property_id": real.id, "op": "eq", "value": "on"}
     unused = {"property_id": property_id, **condition}
@@ -908,7 +912,11 @@ async def test_a_task_filter_on_a_property_of_a_project_out_of_sight_matches_not
     await create_resource_grant(session, shown, all_initiative_members=True)
     hidden = await create_project(session, owner.initiative, owner.user, name="Hidden")
     unseen = await create_property_definition(
-        session, owner.initiative, name="Effort", type=MetadataType.number, project=hidden
+        session,
+        owner.initiative,
+        name="Effort",
+        type=MetadataType.number,
+        project=hidden,
     )
     tasks = {(await create_task(session, shown, title=name)).id for name in "AB"}
     empty = {"property_id": unseen.id, "op": "is_null", "value": True}
