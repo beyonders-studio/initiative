@@ -18,6 +18,7 @@ import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ModerationMenu } from "@/components/moderation/ModerationMenu";
 import { ReportButton } from "@/components/moderation/ReportButton";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
+import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useCollaboration } from "@/hooks/useCollaboration";
@@ -116,6 +117,8 @@ export const PageView = () => {
   // `mutate` is referentially stable, so effects can depend on it without
   // re-running every render the way the mutation object would make them.
   const { mutate: savePage } = useUpdateWikiPage(wikiId ?? 0, pageId ?? 0);
+  // A version put back, which its history's sheet says it was.
+  const restorePage = useUpdateWikiPage(wikiId ?? 0, pageId ?? 0);
 
   const canWrite = Boolean(wikiQuery.data?.can.edit);
   const initiativeQuery = useInitiative(wikiQuery.data?.initiative_id ?? null);
@@ -467,6 +470,14 @@ export const PageView = () => {
                   />
                   {/* Taken down or held, the page is gone, so the reader is
                       put back at the wiki's front page. */}
+                  <VersionHistoryButton
+                    kind={ContentKind.wiki_page}
+                    item={page}
+                    canEdit={canWrite}
+                    initiativeId={wiki.initiative_id}
+                    save={(patch) => restorePage.mutateAsync(patch)}
+                    className="size-8"
+                  />
                   <ModerationMenu
                     targetType={SearchEntityType.wiki_page}
                     targetId={page.id}

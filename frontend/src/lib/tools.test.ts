@@ -27,6 +27,7 @@ import {
   eventRoute,
   initiativeRoute,
   NO_RELATIONS_PANEL,
+  PARENT_TOOL,
   SHARED_LAYOUT_TOOLS,
   SIDEBAR_TOOLS,
   singularOf,
@@ -83,6 +84,25 @@ const toolsWithRelationsPanel = (): Set<string> => {
     for (const [, tool] of source.matchAll(/canOpen: \{ tool: Tool\.(\w+)/g)) found.add(tool);
   }
   return found;
+};
+
+/** Which tools something keeps a version history on, for the tool itself or
+ *  a kind inside it: a page's `VersionHistoryButton` for its kind, or the
+ *  detail every item drawn from a layout carries, for the kind its home keeps
+ *  history as. */
+const toolsWithHistory = (): Set<string> => {
+  const kinds = new Set<string>();
+  for (const source of Object.values(componentSources)) {
+    for (const [, kind] of source.matchAll(
+      /<VersionHistoryButton[^>]*?kind=\{ContentKind\.(\w+)\}/gs
+    )) {
+      kinds.add(kind);
+    }
+    for (const [, kind] of source.matchAll(/history: \{ kind: ContentKind\.(\w+)/g))
+      kinds.add(kind);
+  }
+  const parents = PARENT_TOOL as Partial<Record<string, string>>;
+  return new Set([...kinds].map((kind) => parents[kind] ?? kind));
 };
 
 // Locale namespace files across every shipped language.
@@ -344,6 +364,16 @@ describe("tool relations", () => {
     for (const tool of NO_RELATIONS_PANEL) {
       expect(wired.has(tool), `${tool} opted out of relations but renders a panel`).toBe(false);
     }
+  });
+});
+
+describe("tool history", () => {
+  it("every tool keeps a version history where it is edited", () => {
+    // History is a default surface, like relations: whoever can edit a tool's
+    // items reads what changed and puts a version back, on every tool.
+    const wired = toolsWithHistory();
+    const missing = TOOLS.filter((tool) => !wired.has(tool));
+    expect(missing, `no version history wired for ${missing.join(", ")}`).toEqual([]);
   });
 });
 

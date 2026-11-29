@@ -20,6 +20,7 @@ import {
   uploadFileVersion,
   useListFileVersions,
 } from "@/api/generated/files/files";
+import { getReadHistoryQueryKey } from "@/api/generated/history/history";
 import type {
   FileCreate,
   FileListResponse,
@@ -28,7 +29,7 @@ import type {
   ListFilesParams,
   ResourceGrantSchema,
 } from "@/api/generated/initiativeAPI.schemas";
-import { SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { invalidate, q } from "@/api/query-keys";
 import { relate } from "@/api/relationships";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
@@ -339,6 +340,23 @@ export const usePutVideoThumbnail = () => {
     }) => putVideoThumbnail(communityId, fileId, versionId, { file: frame }),
     onSuccess: (_reply, { fileId }) => {
       void invalidate(q.file(fileId), q.allFiles());
+    },
+  });
+};
+
+/** Make an uploaded version the file's current one again, through the
+ *  file's own update. The versions after it stay. */
+export const useRestoreFileVersion = (fileId: number) => {
+  const { t } = useTranslation("history");
+  const communityId = useActiveCommunityId();
+  const client = useQueryClient();
+  return useUpdateFile(fileId, {
+    onSuccess: () => {
+      toast.success(t("restore.done"));
+      void invalidate(q.fileVersions(fileId));
+      void client.invalidateQueries({
+        queryKey: getReadHistoryQueryKey(communityId, ContentKind.file, fileId),
+      });
     },
   });
 };

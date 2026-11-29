@@ -82,6 +82,8 @@ export interface DetailExtension<I> {
   parts: Parts<I>;
   /** Draws a field the kind has no editor of its own for: one this adds. */
   field: (field: FieldDef<I>, item: I) => ReactNode;
+  /** What else can be done with the item, beside its kind's own actions. */
+  actions?: (item: I) => ReactNode;
   /** The detail, drawn from `tree`, inside what its parts read. */
   wrap: (tree: LayoutNode, children: ReactNode) => ReactNode;
 }
@@ -224,14 +226,17 @@ const ItemProperties = <I extends DetailItem>({
   return <PropertiesField {...propertiesOf(item, home, view)} except={placed} />;
 };
 
-/** What can be done with the item, at the end of the row it is in. A row too
- *  narrow for them beside the title puts them on a line of their own above it
- *  (the row's `stackClassName`). */
-const ItemActions = () => {
-  const { actions } = useDrawn().home;
-  return actions ? (
-    <div data-item-actions className="ml-auto shrink-0">
-      {actions}
+/** What can be done with the item, at the end of the row it is in: its
+ *  extension's beside its kind's own, which a layout being edited leaves out.
+ *  A row too narrow for them beside the title puts them on a line of their
+ *  own above it (the row's `stackClassName`). */
+const ItemActions = ({ item, editing }: { item: DetailItem; editing: boolean }) => {
+  const { home, extension } = useDrawn();
+  const added = editing ? null : extension.actions?.(item);
+  return home.actions || added ? (
+    <div data-item-actions className="ml-auto flex shrink-0 items-center gap-1">
+      {added}
+      {home.actions}
     </div>
   ) : null;
 };
@@ -357,7 +362,9 @@ const partsOf = <I extends DetailItem>(
     properties: (_node: LayoutNode, item: I, view: LayoutContext<I>) => (
       <ItemProperties item={item} view={view} />
     ),
-    actions: () => <ItemActions />,
+    actions: (_node: LayoutNode, item: I, view: LayoutContext<I>) => (
+      <ItemActions item={item} editing={view.editing !== undefined} />
+    ),
     ...added,
     ...own,
   };
@@ -416,7 +423,8 @@ const ItemDetail = <I extends DetailItem, C, P>({
   // What can be done with the item is always on its page: where its layout
   // does not place it, it heads the detail.
   const placesActions = useMemo(() => pageParts(tree).includes("actions"), [tree]);
-  const unplacedActions = !adding && Boolean(home.actions) && !placesActions;
+  const unplacedActions =
+    !adding && Boolean(home.actions || (!editing && extension.actions)) && !placesActions;
   const view = useMemo<LayoutContext<I>>(
     () => ({
       fields: detail.fields([], added),
@@ -436,7 +444,7 @@ const ItemDetail = <I extends DetailItem, C, P>({
     <PlacedProperties.Provider value={placed}>
       {unplacedActions ? (
         <div className="flex">
-          <ItemActions />
+          <ItemActions item={item} editing={Boolean(editing)} />
         </div>
       ) : null}
       {renderNode(tree, item, view, parts)}

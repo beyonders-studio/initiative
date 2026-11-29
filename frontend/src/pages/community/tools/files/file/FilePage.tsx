@@ -6,12 +6,14 @@ import { useTranslation } from "react-i18next";
 
 import { API_BASE_URL } from "@/api/client";
 import { generateSummary, notifyMentions } from "@/api/generated/files/files";
-import { FileKind, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, FileKind, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { invalidate, q } from "@/api/query-keys";
 import { type AISummary, SummarySheet, useSummarySheet } from "@/components/ai/SummarySheet";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { fileBody } from "@/components/tools/files/detail/fileBodies";
 import { clearWhiteboardSceneCache } from "@/components/tools/files/whiteboardSceneCache";
+import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
@@ -212,6 +214,11 @@ export const FilePage = () => {
   // Only the template flag, from the tool chest's status: kept apart from the
   // save above, which settles the editor's draft when it lands.
   const setTemplate = useUpdateFile(fileId ?? 0);
+  // A version put back, which the featured image is filled in from afresh;
+  // it can name another of the file's uploads as its current one.
+  const restoreFile = useUpdateFile(fileId ?? 0, {
+    onSuccess: () => invalidate(q.fileVersions(fileId ?? 0)),
+  });
   const saveFile = useUpdateFile(fileId ?? 0, {
     onSuccess: (_updated, sent) => {
       // Only if the field still holds the name this save carried: an autosave
@@ -576,6 +583,18 @@ export const FilePage = () => {
         initiativeId={file.initiative_id}
         starId={file.id}
         settingsTo={canEditFile ? toolSettingsRoute(Tool.file, initiativeId, file.id) : undefined}
+        titleExtras={
+          <VersionHistoryButton
+            kind={ContentKind.file}
+            item={file}
+            canEdit={canEditFile}
+            initiativeId={file.initiative_id}
+            save={(patch) => {
+              seededFileRef.current = null;
+              return restoreFile.mutateAsync(patch);
+            }}
+          />
+        }
         chest={
           <ToolChest
             tool={Tool.file}

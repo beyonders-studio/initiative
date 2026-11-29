@@ -56,6 +56,7 @@ type NumberRule = keyof Pick<
   | "deleted_community_retention_days"
   | "on_hold_community_deletion_days"
   | "deleted_account_retention_days"
+  | "history_days"
 >;
 
 /** How one figure reads, and the bounds it is held to. */
@@ -212,6 +213,18 @@ export const CommunityPage = () => {
     // person leaving are different questions, and the answer to the second is
     // usually shorter.
     deleted_account_retention_days: windowRule("community.accountRetention"),
+    // A community's plan may give it a figure of its own; this is everybody
+    // else's.
+    history_days: {
+      label: t("community.history.title"),
+      description: t("community.history.description"),
+      fieldLabel: t("community.history.label"),
+      min: 1,
+      max: MAX_WINDOW_DAYS,
+      blank: false,
+      value: (value) => t("settingsSection.days", { count: value ?? 0 }),
+      saved: (value) => t("community.history.saved", { count: value ?? 0 }),
+    },
   };
   // Turning the age gate off is an assertion about every account here, not a
   // preference, so it is confirmed. Turning it back on is not.
@@ -522,6 +535,7 @@ export const CommunityPage = () => {
         {figureRow("deleted_community_retention_days")}
         {figureRow("on_hold_community_deletion_days")}
         {figureRow("deleted_account_retention_days")}
+        {figureRow("history_days")}
       </div>
 
       {community

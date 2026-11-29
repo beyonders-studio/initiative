@@ -897,6 +897,7 @@ export const TASK_DETAIL: InitiativeDetail<TaskRead, TaskLayoutContext, TaskUpda
   },
   home: (task, context) => ({
     saves: itemSaves(TASK_SAVES, task.id),
+    history: { kind: ContentKind.task, saves: TASK_SAVES },
     readOnly: context.readOnly,
     initiativeId: context.initiativeId,
     canOpen: { tool: Tool.project, id: task.project_id },

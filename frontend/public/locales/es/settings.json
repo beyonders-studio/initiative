@@ -1459,7 +1459,10 @@
         "error": "No se pudo guardar esa respuesta."
       },
       "setInBilling": "La facturación fija los límites y funciones de esta comunidad.",
-      "changeInBilling": "Cambiar en facturación"
+      "changeInBilling": "Cambiar en facturación",
+      "historyLabel": "Historial conservado (días)",
+      "historyHelp": "Cuánto tiempo conserva esta comunidad el historial de versiones de cada elemento. En blanco, se aplica el plazo del servidor en Ajustes de la plataforma › Comunidad.",
+      "historyPlaceholder": "Plazo del servidor"
     },
     "unlimited": "Sin límite",
     "restore": {
@@ -2040,7 +2043,14 @@
     "exportCooldownSavedNone": "Las comunidades pueden exportar sin esperar.",
     "noLimit": "Sin límite",
     "noWait": "Sin espera",
-    "exportCooldownTitle": "Tiempo entre exportaciones"
+    "exportCooldownTitle": "Tiempo entre exportaciones",
+    "history": {
+      "title": "Conservación del historial de los elementos",
+      "description": "Cuánto tiempo se conserva el historial de versiones de cada elemento, en una comunidad cuyo plan no fija un plazo propio. Los cambios más antiguos se eliminan, salvo en un elemento que la plataforma retiene.",
+      "label": "Conservar el historial (días)",
+      "saved_one": "El historial de los elementos se conserva {{count}} día.",
+      "saved_other": "El historial de los elementos se conserva {{count}} días."
+    }
   },
   "account": {
     "passwordTitle": "Contraseña",

@@ -1459,7 +1459,10 @@
         "error": "Die Antwort konnte nicht gespeichert werden."
       },
       "setInBilling": "Die Abrechnung legt die Limits und Funktionen dieser Community fest.",
-      "changeInBilling": "In der Abrechnung ändern"
+      "changeInBilling": "In der Abrechnung ändern",
+      "historyLabel": "Verlauf aufbewahrt (Tage)",
+      "historyHelp": "Wie lange diese Community den Versionsverlauf jedes Eintrags aufbewahrt. Leer gelassen, gilt der Wert des Servers unter Plattformeinstellungen › Community.",
+      "historyPlaceholder": "Wert des Servers"
     },
     "unlimited": "Unbegrenzt",
     "restore": {
@@ -2040,7 +2043,14 @@
     "exportCooldownSavedNone": "Communities können ohne Wartezeit exportieren.",
     "noLimit": "Kein Limit",
     "noWait": "Keine Wartezeit",
-    "exportCooldownTitle": "Zeit zwischen Exporten"
+    "exportCooldownTitle": "Zeit zwischen Exporten",
+    "history": {
+      "title": "Verlauf von Einträgen aufbewahren",
+      "description": "Wie lange der Versionsverlauf jedes Eintrags aufbewahrt wird, in einer Community, deren Tarif keinen eigenen Wert vorgibt. Ältere Änderungen werden gelöscht, außer bei einem Eintrag, den die Plattform zurückhält.",
+      "label": "Verlauf aufbewahren für (Tage)",
+      "saved_one": "Der Verlauf von Einträgen wird {{count}} Tag aufbewahrt.",
+      "saved_other": "Der Verlauf von Einträgen wird {{count}} Tage aufbewahrt."
+    }
   },
   "account": {
     "passwordTitle": "Passwort",

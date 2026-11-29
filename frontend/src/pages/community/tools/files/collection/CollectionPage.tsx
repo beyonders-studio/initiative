@@ -34,6 +34,7 @@ import {
 } from "@/components/tools/files/collections/RequiredMetadataDialog";
 import { FileChooserDialog } from "@/components/tools/files/FileChooserDialog";
 import { COLLECTION_SORT_FIELDS } from "@/components/tools/files/fileColumns";
+import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
 import { detailLayoutLooks } from "@/components/tools/projects/projectTasksConfig";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest } from "@/components/tools/ToolChest";
@@ -514,6 +515,15 @@ export function CollectionPage() {
           }
           title={collection.name}
           onRename={canEdit ? (name) => update.mutateAsync({ name }) : undefined}
+          titleExtras={
+            <VersionHistoryButton
+              kind={ContentKind.collection}
+              item={collection}
+              canEdit={canEdit}
+              initiativeId={collection.initiative_id}
+              save={(patch) => update.mutateAsync(patch)}
+            />
+          }
         >
           {collection.description ? (
             <p className="max-w-prose text-muted-foreground">{collection.description}</p>

@@ -9,10 +9,16 @@ import { useTranslation } from "react-i18next";
 
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { TagsField } from "@/components/tags/TagsField";
+import { pluginToolRowSaves } from "@/hooks/usePluginToolRows";
 import { useSearchMembers } from "@/hooks/useUsers";
-import { type InitiativeDetail, useInitiativeExtension } from "@/lib/layouts/initiativeExtension";
+import {
+  type InitiativeDetail,
+  type ItemHistory,
+  useInitiativeExtension,
+} from "@/lib/layouts/initiativeExtension";
 import {
   fieldChange,
+  fieldChanges,
   fieldSummary,
   fieldValue,
   type ToolFieldDecl,
@@ -316,6 +322,27 @@ export const toolDetail = (
 ): InitiativeDetail<ToolRow, ToolRowContext, ToolRowChange> => {
   const looks = withDisplays(toolFields(table, language), listDisplays(table));
   const tint = table.fields.find((field) => field.kind === "color");
+  const declared = new Map(table.fields.map((field) => [field.key, field]));
+  // A row's history names its declared fields as the plug-in does, and puts
+  // them back as a change to them.
+  const history: ItemHistory<ToolRow, ToolRowChange> = {
+    kind: table.kind,
+    saves: pluginToolRowSaves(table.kind),
+    label: (column) => {
+      const field = declared.get(column);
+      return field ? toolText(field.name, language) : undefined;
+    },
+    patch: ({ name, tag_ids, ...columns }) => ({
+      ...(typeof name === "string" ? { name } : {}),
+      ...(Array.isArray(tag_ids) ? { tag_ids: tag_ids as number[] } : {}),
+      ...fieldChanges(
+        Object.entries(columns).flatMap(([key, value]) => {
+          const field = declared.get(key);
+          return field ? [[field, value] as const] : [];
+        })
+      ),
+    }),
+  };
   return {
     spec: detailLayoutSpec({
       kind: table.kind,
@@ -349,6 +376,7 @@ export const toolDetail = (
     },
     home: (row, context) => ({
       saves: context.saves,
+      history,
       readOnly: context.readOnly,
       initiativeId: context.initiativeId,
       canOpen: { tool: table.kind, id: row.id },

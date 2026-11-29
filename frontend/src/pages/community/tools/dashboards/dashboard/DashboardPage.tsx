@@ -2,10 +2,11 @@ import { Eye } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { DashboardViewMode, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, DashboardViewMode, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { DashboardCanvas } from "@/components/tools/dashboards/DashboardCanvas";
+import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
@@ -110,6 +111,15 @@ export function DashboardPage() {
           }
           title={dashboard.name}
           onRename={canEdit ? (name) => rename.mutateAsync({ name }) : undefined}
+          titleExtras={
+            <VersionHistoryButton
+              kind={ContentKind.dashboard}
+              item={dashboard}
+              canEdit={canEdit}
+              initiativeId={dashboard.initiative_id}
+              save={(patch) => rename.mutateAsync(patch)}
+            />
+          }
         >
           {dashboard.description && (
             <p className="text-muted-foreground text-sm">{dashboard.description}</p>

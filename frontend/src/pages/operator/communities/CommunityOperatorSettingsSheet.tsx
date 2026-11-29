@@ -112,6 +112,7 @@ export const CommunityOperatorSettingsSheet = ({
       storage: bytesToGbInput(loaded?.max_storage_bytes ?? null),
       users: userLimitToInput(loaded?.max_users ?? null),
       guests: userLimitToInput(loaded?.max_guests ?? null),
+      history: userLimitToInput(loaded?.history_days ?? null),
     }),
     [open, community?.id]
   );
@@ -168,6 +169,17 @@ export const CommunityOperatorSettingsSheet = ({
       return;
     }
     commitCap({ max_guests: limit }, sent, "guests");
+  };
+
+  // Blank leaves the server's figure, as an unset cap leaves no limit.
+  const commitHistory = () => {
+    const sent = form.values;
+    const { limit, invalid } = parseUserLimitInput(sent.history);
+    if (invalid || limit === (community.history_days ?? null)) {
+      form.reset({ history: sent.history });
+      return;
+    }
+    commitCap({ history_days: limit }, sent, "history");
   };
 
   const options = community.auth_options ?? [];
@@ -294,6 +306,26 @@ export const CommunityOperatorSettingsSheet = ({
                   GB
                 </span>
               </div>
+            </SettingsRow>
+            <SettingsRow
+              label={t("communities.sheet.historyLabel")}
+              description={t("communities.sheet.historyHelp")}
+            >
+              <Input
+                type="number"
+                min={1}
+                step={1}
+                inputMode="numeric"
+                className="w-32"
+                value={form.values.history}
+                onChange={(event) => form.set({ history: event.target.value })}
+                onBlur={commitHistory}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+                placeholder={t("communities.sheet.historyPlaceholder")}
+                disabled={update.isPending || planLocked}
+              />
             </SettingsRow>
           </SettingsSection>
 
