@@ -501,6 +501,9 @@ async def _build_scope(
             assets=builder.assets,
             skipped=builder.skipped,
             people=await builder.people(),
+            # Always: an initiative whose items hold no sharing writes no
+            # ``sharing.json``, and must still not read as an old archive.
+            carries_sharing=True,
         )
         items = [
             RenderItem(

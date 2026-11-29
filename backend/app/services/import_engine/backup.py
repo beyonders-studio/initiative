@@ -630,12 +630,13 @@ async def apply_backup(
 
             entries = sorted(entries_here, key=_apply_order)
             # Its items' sharing comes with it, into an initiative this import
-            # made: who may open each is what it was, and naming somebody on
-            # one lets nobody in (``people.bring_in_named``).
+            # made: who may open each is what it was — nobody but the
+            # importer, where the archive recorded none — and naming somebody
+            # on one lets nobody in (``people.bring_in_named``). Read off the
+            # manifest, which says so whatever the items held, rather than off
+            # whether a sharing file was written.
             created = mi.target_initiative_id is None
-            context.sharing_carried = created and any(
-                e.type == backup_extras.SHARING_TYPE for e in entries_here
-            )
+            context.sharing_carried = created and manifest.carries_sharing
             if created and mi.archived_at is not None:
                 context.archive_later(
                     archive_stamps.INITIATIVE,
@@ -689,9 +690,9 @@ async def apply_backup(
                 bucket[outcome.status] += 1
                 if heartbeat is not None:
                     await heartbeat()
-            # An archive that carries no sharing (one written before it did)
-            # shares what it made with the members who join, as it always
-            # has; one that does keeps each item's own.
+            # An archive written before sharing was carried shares what it
+            # made with the members who join, as it always has; one written
+            # since keeps each item's own.
             if joining and created and not context.sharing_carried:
                 await _share_with_members(session, initiative.id)
             context.sharing_carried = False
@@ -710,6 +711,7 @@ async def apply_backup(
             context=context,
             max_json_bytes=max_json_bytes,
             shift_days=shift_days,
+            heartbeat=heartbeat,
         )
 
         # Everything is in the database; now the names can become edges.
@@ -774,10 +776,11 @@ async def _apply_community_rows(
     context: ImportContext,
     max_json_bytes: int,
     shift_days: int,
+    heartbeat: Callable[[], Awaitable[None]] | None = None,
 ) -> None:
     """The community's rows of no initiative — its contacts, its calendars —
     then their sharing and activity, each recorded on ``result`` like any
-    entry."""
+    entry, ``heartbeat`` called after each as the initiatives' entries do."""
     if not entries:
         return
     from app.api.deps import establish_guild_access
@@ -799,6 +802,8 @@ async def _apply_community_rows(
             shift_days=shift_days,
         )
         _report(result, entry, outcome)
+        if heartbeat is not None:
+            await heartbeat()
     for entry in files:
         outcome = await _apply_entry(
             session,
@@ -815,6 +820,8 @@ async def _apply_community_rows(
             shift_days=shift_days,
         )
         _report(result, entry, outcome)
+        if heartbeat is not None:
+            await heartbeat()
     await session.commit()
 
 

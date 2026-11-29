@@ -170,6 +170,13 @@ class BackupManifest(SanitizedBaseModel):
     skipped: list[ManifestSkipped]
     # Everyone the archive quotes.
     people: list[ManifestPerson]
+    #: Whether the exporter recorded who each item was shared with
+    #: (``sharing.json`` beside each initiative's items). Written by every
+    #: exporter that does, whatever its items' sharing turns out to hold, so
+    #: an archive with nothing shared reads as nothing shared. Absent from an
+    #: archive written before sharing was carried, which restores as it
+    #: always has.
+    carries_sharing: bool = False
 
 
 class BackupToolEstimate(SanitizedBaseModel):

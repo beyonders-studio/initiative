@@ -255,6 +255,10 @@ async def kitchen(client, acting_user, session, tmp_path):
         published_at=published,
         created_at=published,
     )
+    # The seat holder, who restores it, may edit the cook's notice.
+    await create_resource_grant(
+        session, post, level=ResourceAccessLevel.write, user=a.user
+    )
     said = await create_comment(
         session, planner, post=post, content="Finally", created_at=published
     )
@@ -644,6 +648,7 @@ async def test_an_archive_without_sharing_shares_with_who_joins(
             for entry in manifest["entries"]
             if entry["type"] != "initiative-sharing"
         ]
+        manifest.pop("carries_sharing")
         for info in source.infolist():
             if info.filename == "manifest.json" or info.filename.endswith(
                 "sharing.json"
@@ -684,6 +689,14 @@ async def test_who_wrote_what_and_what_was_said_comes_back(kitchen, session):
     )
     assert post.created_by == cook
     assert post.published_at == kitchen["published"]
+    # The cook owns it again, and the seat holder who restored it keeps the
+    # edit they were given, beside the owner row they held while it was
+    # written.
+    assert await _grants(session, "post", post.id) == {
+        ("owner", cook, None, False),
+        ("write", a, None, False),
+        ("read", None, None, True),
+    }
     thread = list(
         await session.exec(
             select(Comment)
@@ -963,3 +976,70 @@ async def test_archived_work_comes_back_archived_with_what_is_in_it(
         Comment.subject_id == project.id,
     )
     assert (said.content, said.created_by) == ("Done with it", user_id)
+
+
+async def test_an_archive_with_nothing_shared_shares_nothing_on_join(
+    client, acting_user, session, tmp_path
+):
+    """A new archive whose items hold no sharing at all says it carries
+    sharing anyway, so a restore that seats members shares nothing with them:
+    it is not read as an archive from before sharing was carried."""
+    from sqlalchemy import delete as sa_delete
+
+    a = await acting_user(
+        guild_role=CommunityRole.superadmin, initiative=True, project=True
+    )
+    guild_id, user_id = a.guild.id, a.user.id
+    await create_task(session, a.project, title="Nobody's job")
+    # Its owner left: the project is shared with nobody.
+    await route_session_to_guild(session, guild_id)
+    await session.exec(
+        sa_delete(ResourceGrant).where(
+            ResourceGrant.resource_type == "project",
+            ResourceGrant.resource_id == a.project.id,
+        )
+    )
+    await session.commit()
+    bundle = await _export(client, a, tmp_path)
+    with zipfile.ZipFile(bundle) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        assert not any(name.endswith("sharing.json") for name in archive.namelist())
+    assert manifest["carries_sharing"] is True
+
+    visitor = await _visitor(session, guild_id)
+    initiative, _ = await _restore(session, guild_id, user_id, bundle, join=[visitor])
+    project = await _one(session, Project, Project.initiative_id == initiative.id)
+    assert await _grants(session, "project", project.id) == {
+        ("owner", user_id, None, False)
+    }
+    assert await _readers(session, guild_id, Tool.project, project, [visitor]) == set()
+
+
+async def test_the_communitys_own_rows_keep_the_job_alive(
+    kitchen, session, monkeypatch
+):
+    """Every entry an apply writes beats the job's heartbeat — the
+    community's own rows as well as each initiative's — so a long restore is
+    not taken for one that stopped."""
+    beats: list[None] = []
+
+    def counting(beat):
+        async def tick() -> None:
+            beats.append(None)
+
+        return tick
+
+    monkeypatch.setattr(import_worker, "throttled", counting)
+    a = kitchen["a"]
+    guild = await _second_community(session, kitchen)
+    await _install_community_tools(
+        session, await session.get(Guild, guild), await session.get(User, a)
+    )
+    _, result = await _restore(session, guild, a, kitchen["bundle"])
+
+    with zipfile.ZipFile(kitchen["bundle"]) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+    assert manifest["assets"] == []
+    community = [e for e in result["entries"] if e["path"].startswith("guild/")]
+    assert community and all(e["status"] == "created" for e in community)
+    assert len(beats) == len(manifest["entries"])

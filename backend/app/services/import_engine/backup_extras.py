@@ -180,8 +180,12 @@ async def restore_sharing(
         if initiative_id is not None:
             shares = await _reaching(session, shares, tool, initiative_id)
         # The importer holds the item while this runs; a share naming them
-        # would stand beside their owner row, so they keep that and no more.
+        # would stand beside their owner row, so it waits until that row has
+        # gone to the item's own owner, and is not needed where it stays.
         holder = importer.id if initiative_id is not None else None
+        own = next(
+            (s for s in shares if holder is not None and s.user_id == holder), None
+        )
         await permissions_service.replace_resource_grants(
             session,
             resource_type=kind,
@@ -200,6 +204,10 @@ async def restore_sharing(
                 row=SimpleNamespace(id=endpoint.id, initiative_id=initiative_id),
                 new_owner=Owner(user_id=owner_id),
             )
+            if own is not None:
+                await _share_with_importer(
+                    session, kind, endpoint.id, initiative_id, importer, own.level
+                )
         await session.flush()
         await named_people.sweep(
             session, named_people.Governing(tool, endpoint.id, initiative_id)
@@ -207,6 +215,44 @@ async def restore_sharing(
         restored += 1
     await session.flush()
     return restored
+
+
+async def _share_with_importer(
+    session: AsyncSession,
+    kind: str,
+    resource_id: int,
+    initiative_id: int,
+    importer: User,
+    level: str,
+) -> None:
+    """Give the importer the share the archive gave them, now that the owner
+    row they held while the item was written is its owner's. They hold no
+    row on it by then; one already there is left as it is."""
+    from sqlmodel import select
+
+    from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
+
+    await session.flush()
+    held = (
+        await session.exec(
+            select(ResourceGrant.id).where(
+                ResourceGrant.resource_type == kind,
+                ResourceGrant.resource_id == resource_id,
+                ResourceGrant.user_id == importer.id,
+            )
+        )
+    ).first()
+    if held is None:
+        session.add(
+            ResourceGrant(
+                resource_type=kind,
+                resource_id=resource_id,
+                user_id=importer.id,
+                level=ResourceAccessLevel(level),
+                initiative_id=initiative_id,
+            )
+        )
+        await session.flush()
 
 
 async def _reaching(
