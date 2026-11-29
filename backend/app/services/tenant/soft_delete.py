@@ -41,6 +41,7 @@ from sqlalchemy.orm import undefer
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.audit_events import AuditEventType
 from app.core.clock import utcnow
 from app.core.tool_set import ToolSet
 from app.db import gucs
@@ -62,6 +63,7 @@ from app.services.tenant.lifecycle_tree import (
     Level,
     cascade_children,
     delete_rows,
+    record_lifecycle,
     set_columns,
     subtree_levels,
 )
@@ -235,6 +237,7 @@ async def soft_delete_entity(
     for level in reversed(levels):
         await _write_level(session, level, values, park=True)
     _settle_collections(session, levels, "left_files")
+    await record_lifecycle(session, AuditEventType.CONTENT_TRASHED, [entity])
 
 
 def _settle_collections(
@@ -277,6 +280,7 @@ async def restore_entity(
     for level in levels:
         await _write_level(session, level, cleared)
     _settle_collections(session, levels, "restored_files")
+    await record_lifecycle(session, AuditEventType.CONTENT_RESTORED, [entity])
 
 
 async def _purge_references(

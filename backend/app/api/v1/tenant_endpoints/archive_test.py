@@ -10,10 +10,15 @@ from datetime import datetime
 from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.audit_events import AuditEventType
 from app.core.tools import KINDS
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.task import TaskStatusCategory
-from app.testing import create_file, create_task, create_wiki
+from app.testing import create_file, create_task, create_wiki, emitted
+
+
+def _targets(capfd, event_type: AuditEventType) -> list[dict]:
+    return [line["target"] for line in emitted(capfd, event_type)]
 
 
 async def test_a_tool_that_could_not_be_archived_before_can_be_now(
@@ -38,13 +43,15 @@ async def test_a_tool_that_could_not_be_archived_before_can_be_now(
 
 
 async def test_archiving_twice_answers_with_the_stamp_it_has(
-    client: AsyncClient, session: AsyncSession, acting_user
+    client: AsyncClient, session: AsyncSession, acting_user, capfd
 ):
     """The second call is a repeat, not a conflict — an archived row is
     read-only, and this is the write that made it so. Unarchiving something
-    live is a repeat too."""
+    live is a repeat too. Only the call that changed something is on the
+    audit stream."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     file = await create_file(session, a.initiative, a.user)
+    capfd.readouterr()
 
     live = await client.post(a.g(f"/unarchive/file/{file.id}"), headers=a.headers)
     assert live.status_code == 200
@@ -57,25 +64,35 @@ async def test_archiving_twice_answers_with_the_stamp_it_has(
     assert again.status_code == 200
     assert again.json()["archived_at"] == first.json()["archived_at"]
 
+    lines = [line for line in emitted(capfd) if line["category"] == "content"]
+    assert [
+        (line["event_type"], line["actor_user_id"], line["guild_id"], line["target"])
+        for line in lines
+    ] == [("content.archived", a.user.id, a.guild.id, {"type": "file", "id": file.id})]
+
 
 async def test_archiving_an_initiative_archives_what_is_inside_it(
-    client: AsyncClient, session: AsyncSession, acting_user
+    client: AsyncClient, session: AsyncSession, acting_user, capfd
 ):
     """Finished is finished all the way down, and with one stamp, so a list
     filtering live work reads one column and gets the same answer everywhere.
     The shared stamp is what tells the two apart on the way back: a wiki put
-    away earlier carries a different one and keeps it."""
+    away earlier carries a different one and keeps it. The audit stream names
+    the initiative alone, both ways: what went with it is the cascade's."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     wiki = await create_wiki(session, a.initiative, a.user)
     earlier = await create_wiki(session, a.initiative, a.user)
     task = await create_task(session, a.project)
     await client.post(a.g(f"/archive/wiki/{earlier.id}"), headers=a.headers)
+    capfd.readouterr()
 
     response = await client.post(
         a.g(f"/archive/initiative/{a.initiative.id}"), headers=a.headers
     )
     assert response.status_code == 200
     stamp = response.json()["archived_at"]
+    initiative = {"type": "initiative", "id": a.initiative.id}
+    assert _targets(capfd, AuditEventType.CONTENT_ARCHIVED) == [initiative]
 
     for row in (a.project, wiki, task):
         await session.refresh(row)
@@ -87,6 +104,7 @@ async def test_archiving_an_initiative_archives_what_is_inside_it(
     await client.post(
         a.g(f"/unarchive/initiative/{a.initiative.id}"), headers=a.headers
     )
+    assert _targets(capfd, AuditEventType.CONTENT_UNARCHIVED) == [initiative]
     for row in (a.initiative, a.project, earlier):
         await session.refresh(row)
     assert a.initiative.archived_at is None
@@ -130,10 +148,11 @@ async def test_a_task_cannot_be_taken_out_from_under_an_archived_project(
 
 
 async def test_archiving_a_projects_done_tasks_archives_each_as_archiving_it_would(
-    client: AsyncClient, session: AsyncSession, acting_user
+    client: AsyncClient, session: AsyncSession, acting_user, capfd
 ):
     """One stamp for the batch, the live work left alone, and each task taken
-    back out on its own through the same route as any other."""
+    back out on its own through the same route as any other. Each task is an
+    entry of its own on the audit stream."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -144,6 +163,7 @@ async def test_archiving_a_projects_done_tasks_archives_each_as_archiving_it_wou
         session, a.project, status_category=TaskStatusCategory.done
     )
     live = await create_task(session, a.project)
+    capfd.readouterr()
 
     response = await client.post(
         a.g("/tasks/archive-done"),
@@ -152,6 +172,9 @@ async def test_archiving_a_projects_done_tasks_archives_each_as_archiving_it_wou
     )
 
     assert response.json() == {"archived_count": 2}
+    assert sorted(
+        t["id"] for t in _targets(capfd, AuditEventType.CONTENT_ARCHIVED)
+    ) == sorted([first.id, second.id])
     for task in (first, second, live):
         await session.refresh(task)
     assert first.archived_at is not None

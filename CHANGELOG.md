@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Plug-ins say how to set them up.** When you add a plug-in or open its settings, the **?** beside its name opens its own help. Each connection lists the permissions to grant, with a line under each field. When it turns down what you saved, its reason stays under the form, such as a permission the service didn't grant.
+- **Archiving and the trash are written to the audit log.** Nobody can edit an archived item, so archive is how you lock a finished entry, such as a log's. Archiving and unarchiving an item, putting it in the trash and restoring it are now each recorded with who did it and when, beside purges, which already were. If an item was unarchived, changed and archived again, the audit log shows it.
 
 ### Fixed
 
