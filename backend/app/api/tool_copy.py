@@ -301,9 +301,19 @@ async def duplicate(
     initiative_id = initiative_id or source.initiative_id
     beside = initiative_id == source.initiative_id
     await resource_access.require_stays_in(session, source.initiative_id, initiative_id)
-    holder = None
+    holder: int | None = None
     if initiative_id is None and not isinstance(actor, InstallContext):
-        holder = await guild_plugins_service.community_holder(session, actor, tool)
+        # The job and a plug-in to hold it, as a create asks; the copy goes to
+        # the install that holds its source.
+        mounting = await guild_plugins_service.community_holder(session, actor, tool)
+        owner = await ownership_service.current_owner(
+            session, tool=tool, resource_id=source.id
+        )
+        holder = (
+            owner.plugin_install_id
+            if owner is not None and owner.plugin_install_id is not None
+            else mounting.id
+        )
     else:
         await resource_access.prepare_create(session, tool, initiative_id, user, actor)
     name = _named(source, name, beside=beside, sigils=copier.name_takes_sigils)
@@ -353,7 +363,7 @@ async def duplicate(
             session,
             tool,
             copy,
-            install_id=holder.id,
+            install_id=holder,
             guild_id=actor.guild_id,
             grants=grants,
             actor_user_id=actor.user_id,

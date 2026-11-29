@@ -644,11 +644,20 @@ async def test_a_copy_of_the_communitys_calendar_stays_in_the_community(
     client: AsyncClient, acting_user, session
 ):
     """Copied beside itself, the community's calendar stays the community's,
-    held by the plug-in that holds the source; naming an initiative copies it
-    there instead."""
+    held by the plug-in that holds the source, whichever of the community's
+    calendar plug-ins that is; naming an initiative copies it there instead."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     await _calendars_enabled(session, a.initiative)
-    plugin = await _install_calendar_plugin(session, a.guild, a.user)
+    first = await _install_calendar_plugin(session, a.guild, a.user)
+    plugin = await create_guild_plugin(
+        session,
+        a.guild,
+        a.user,
+        definition=CALENDAR_PLUGIN,
+        name="Club calendar",
+        plugin_kind="tool_instance",
+        listing_uid="TESTAPP0000002",
+    )
     calendar = await create_guild_calendar(
         session, a.guild, a.user, plugin=plugin, name="Holidays"
     )
@@ -662,8 +671,11 @@ async def test_a_copy_of_the_communitys_calendar_stays_in_the_community(
     assert beside.status_code == 201, beside.text
     assert beside.json()["initiative_id"] is None
     assert beside.json()["name"] == "Holidays (Copy)"
-    listed = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-    assert {"type": "calendar", "id": beside.json()["id"]} in listed.json()["artifacts"]
+    copy = {"type": "calendar", "id": beside.json()["id"]}
+    held = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
+    assert copy in held.json()["artifacts"]
+    other = await client.get(a.g(f"/plugins/{first.id}"), headers=a.headers)
+    assert copy not in other.json()["artifacts"]
     assert placed.status_code == 201, placed.text
     assert placed.json()["initiative_id"] == a.initiative.id
 
