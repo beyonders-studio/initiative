@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **A restored backup keeps each item's own sharing.** Restoring a community or initiative backup used to make everything it brought in the importer's, and a restore that added members, such as a demo copy, shared every item with all of them to edit. Each item now comes back shared as it was, with the same people, initiative roles, or everyone in the initiative. A person who isn't in the community, or a role the initiative doesn't have, is left off, so a restore never opens an item to more people than before. Sharing with plug-ins isn't restored. A backup made before this release restores as it did.
+- **A restored backup keeps each item's own sharing.** Restoring a community or initiative backup used to make everything it brought in the importer's, and a restore that added members, such as a demo copy, shared every item with all of them to edit. Each item now comes back shared as it was, with the same people, initiative roles, or everyone in the initiative. Each person is the one chosen for them in the import's people step, or someone here with the same handle; anyone else, and any role the initiative doesn't have, is left off, so a restore never opens an item to more people than before. Sharing with plug-ins isn't restored. A backup made before this release restores as it did.
 
 ### Fixed
 
