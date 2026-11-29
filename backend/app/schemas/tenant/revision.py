@@ -37,7 +37,9 @@ class RevisionRead(SanitizedBaseModel):
     #: The table the changed row is in, and that row's id where it has one.
     source: str
     source_id: int | None = None
-    #: ``created``, ``updated`` or ``deleted``: what happened to that row.
+    #: What happened to that row: ``created``, ``updated`` or ``deleted``; or,
+    #: for the item itself, ``trashed``, ``restored``, ``archived`` or
+    #: ``unarchived``, whose columns ``changes`` leaves out.
     action: str
     changes: dict[str, Any] | None = None
     source_row: dict[str, Any] | None = None
@@ -47,12 +49,15 @@ class RevisionRead(SanitizedBaseModel):
 
 class RevisionPage(SanitizedBaseModel):
     """A page of an item's history, newest first. Ask for the next with
-    ``before`` set to the last one's id."""
+    ``before`` set to ``next_before``, which is ``None`` at the end."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     items: list[RevisionRead]
-    has_next: bool
+    #: Where the next page starts. Not the last item's id: a revision whose
+    #: every change names a column the item no longer has is passed over,
+    #: and a page can hold nothing else.
+    next_before: int | None = None
 
 
 class RevisionNameUpdate(SanitizedBaseModel):

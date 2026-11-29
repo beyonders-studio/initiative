@@ -37,16 +37,16 @@ async def read_history(
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = PAGE_SIZE,
 ) -> RevisionPage:
     """An item's history, newest first, a page at a time: ``before`` is the
-    last id of the page before. For whoever can edit the item."""
+    page before's ``next_before``. For whoever can edit the item."""
     tools = guild_context.tools
     require_kind(tools, kind, tools.content_kinds)
     await resource_access.load_kind(
         session, kind, item_id, current_user, guild_context, access="write"
     )
-    items, more = await revisions_service.page(
+    items, next_before = await revisions_service.page(
         session, tools, kind, item_id, before=before, limit=limit
     )
-    return RevisionPage(items=items, has_next=more)
+    return RevisionPage(items=items, next_before=next_before)
 
 
 @router.patch("/{kind}/{item_id}/{revision_id}", response_model=RevisionRead)

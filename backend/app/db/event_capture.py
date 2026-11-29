@@ -653,6 +653,19 @@ BEGIN
         ) INTO v_item_kind, v_item_id USING v_type, v_resource, v_parents;
         v_history := v_item_kind IS NOT NULL;
     END IF;
+    -- The item going into the trash or the archive, and coming back, is what
+    -- it is rather than columns that moved, which history leaves out.
+    IF v_history AND v_facet = '' AND TG_OP = 'UPDATE' THEN
+        IF v_old ->> 'deleted_at' IS NULL AND v_new ->> 'deleted_at' IS NOT NULL THEN
+            v_row_action := 'trashed';
+        ELSIF v_old ->> 'deleted_at' IS NOT NULL AND v_new ->> 'deleted_at' IS NULL THEN
+            v_row_action := 'restored';
+        ELSIF v_old ->> 'archived_at' IS NULL AND v_new ->> 'archived_at' IS NOT NULL THEN
+            v_row_action := 'archived';
+        ELSIF v_old ->> 'archived_at' IS NOT NULL AND v_new ->> 'archived_at' IS NULL THEN
+            v_row_action := 'unarchived';
+        END IF;
+    END IF;
     IF v_history THEN
         IF v_facet = '' AND TG_OP <> 'UPDATE' THEN
             -- The item itself arriving, or going for good: its current state,
@@ -666,7 +679,8 @@ BEGIN
              WHERE value IS DISTINCT FROM (v_old -> e.key)
                AND NOT (key = ANY (TG_ARGV[12]::text[]));
             -- Nothing history keeps changed (a card dragged, a body saved).
-            v_history := v_values IS NOT NULL;
+            v_history := v_values IS NOT NULL
+                OR v_row_action IN ('trashed', 'restored', 'archived', 'unarchived');
         END IF;
     END IF;
     IF v_history THEN
@@ -784,8 +798,11 @@ ORDER_COLUMNS: frozenset[str] = frozenset({"position"})
 
 def history_excluded(table: Table) -> frozenset[str]:
     """The columns of ``table`` a revision leaves out: what the log leaves
-    out, anything binary, where a row sits in a list, and a collaborative
-    body's columns, which its room's saves record as body revisions."""
+    out, anything binary, where a row sits in a list, the archive's and the
+    trash's (``frozen.LIFECYCLE_COLUMNS``), whose moves a revision records as
+    what they are, and a collaborative body's columns, which its room's saves
+    record as body revisions."""
+    from app.db.frozen import LIFECYCLE_COLUMNS
     from app.services.tenant.collaborative_resources import (
         YJS_STATE_COLUMN,
         YJS_UPDATED_COLUMN,
@@ -807,6 +824,7 @@ def history_excluded(table: Table) -> frozenset[str]:
         if c.name in HOUSEKEEPING_COLUMNS
         or c.name.endswith(HOUSEKEEPING_SUFFIXES)
         or c.name in ORDER_COLUMNS
+        or c.name in LIFECYCLE_COLUMNS
         or c.name in bodies.get(table.name, ())
         or isinstance(c.type, LargeBinary)
     )

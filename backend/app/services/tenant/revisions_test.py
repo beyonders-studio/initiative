@@ -331,3 +331,21 @@ async def test_purging_an_item_takes_its_history(client, session, acting_user):
     assert purged.status_code in (200, 204), purged.text
 
     assert await _stored(session, a.guild.id, task.id) == []
+
+
+async def test_archiving_is_recorded_as_what_it_is(client, session, acting_user):
+    """Archiving and unarchiving are actions in the history, not columns that
+    moved, so restoring a version never sends them."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    task = await create_task(session, a.project)
+    for route in ("archive", "unarchive"):
+        response = await client.post(a.g(f"/{route}/task/{task.id}"), headers=a.headers)
+        assert response.status_code == 200, response.text
+
+    items = (await _history(client, a, "task", task.id)).json()["items"]
+    assert [(r["action"], r["changes"]) for r in items[:2]] == [
+        ("unarchived", None),
+        ("archived", None),
+    ]

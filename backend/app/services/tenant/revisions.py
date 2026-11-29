@@ -95,10 +95,10 @@ async def page(
     *,
     before: int | None,
     limit: int,
-) -> tuple[list[RevisionRead], bool]:
-    """One page of an item's history, newest first, and whether more is
-    older. A revision whose every change names a column the item no longer
-    has is passed over."""
+) -> tuple[list[RevisionRead], int | None]:
+    """One page of an item's history, newest first, and where the next page
+    starts (``None`` at the end). A revision whose every change names a
+    column the item no longer has is passed over."""
     query = (
         select(Revision)
         .where(col(Revision.item_kind) == kind, col(Revision.item_id) == item_id)
@@ -108,11 +108,10 @@ async def page(
     if before is not None:
         query = query.where(col(Revision.id) < before)
     rows = list((await session.exec(query)).all())
-    more = len(rows) > limit
     readable = [
         read for row in rows[:limit] if (read := _readable(row, tools)) is not None
     ]
-    return readable, more
+    return readable, (rows[limit - 1].id if len(rows) > limit else None)
 
 
 async def name(
