@@ -101,7 +101,9 @@ class QueryColumnSpec(SanitizedBaseModel):
     """One thing a built query returns."""
 
     field: str = Field(min_length=1, max_length=100)
-    #: Reduce the column across the group rather than returning it as it is.
+    #: Reduce the column across the group rather than returning it as it is:
+    #: ``count``, ``count_distinct`` (its different values), ``sum``, ``avg``,
+    #: ``min`` or ``max``.
     aggregate: str | None = Field(default=None, max_length=20)
     #: Round a date down before grouping by it.
     bucket: str | None = Field(default=None, max_length=20)
@@ -184,6 +186,9 @@ class QueryBuildRequest(SanitizedBaseModel):
     # As many as there are columns: what a statement is grouped by is drawn
     # from what it shows.
     group_by: list[str] = Field(default_factory=list, max_length=20)
+    #: What each group's counts and totals must be: conditions naming a counted
+    #: or totalled column by the name the statement gives it.
+    having: list[QueryFilterNode] = Field(default_factory=list, max_length=20)
     order_by: QuerySortSpec | None = None
     limit: int | None = Field(default=None, gt=0, le=10_000)
     #: Which initiative the answer is about. A statement names datasets, not a
@@ -217,6 +222,9 @@ class QueryBuildResponse(SanitizedBaseModel):
 
     sql: str
     columns: list[QueryColumnDescription]
+    #: What the description calls each column, in order: the name its sort,
+    #: grouping and group conditions name it by.
+    names: list[str] = []
     relations: list[str]
     #: The range it reads, when it reads one.
     sheets: list[QuerySheetDescription] = []

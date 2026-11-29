@@ -199,6 +199,7 @@ async def test_a_built_query_answers_with_its_sql_and_its_shape(client, acting_u
                 {"field": "*", "aggregate": "count", "alias": "tasks"},
             ],
             "group_by": ["priority"],
+            "having": [{"field": "tasks", "op": "gt", "value": 1}],
             "order_by": {"field": "tasks", "descending": True},
             "limit": 10,
         },
@@ -208,13 +209,15 @@ async def test_a_built_query_answers_with_its_sql_and_its_shape(client, acting_u
     body = response.json()
     assert body["sql"] == (
         "SELECT priority, count(*) AS tasks FROM tasks"
-        " GROUP BY 1 ORDER BY 2 DESC NULLS LAST LIMIT 10"
+        " GROUP BY 1 HAVING count(*) > 1 ORDER BY 2 DESC NULLS LAST LIMIT 10"
     )
     assert body["columns"] == [
         {"name": "priority", "type": "enum", "grain": None, "date_only": False},
         {"name": "tasks", "type": "number", "grain": None, "date_only": False},
     ]
     assert body["relations"] == ["tasks"]
+    # The names its sort and its group condition named the columns by.
+    assert body["names"] == ["priority", "tasks"]
 
 
 async def test_a_built_query_brackets_what_it_was_told_to(client, session, acting_user):
