@@ -167,6 +167,7 @@ __all__ = [
     "REFRESH_WINDOW_SECONDS",
     "SETUP_PATH",
     "ConnectionFlowError",
+    "HookAnswer",
     "HookError",
     "TokenSet",
     "app_handback",
@@ -251,6 +252,16 @@ class HookError(Exception):
     def __init__(self, message: str, *, status: int | None = None) -> None:
         super().__init__(message)
         self.status = status
+
+
+@dataclass(frozen=True)
+class HookAnswer:
+    """A plug-in's 2xx answer to a hook: the status, which tells a hook taken
+    for later (202) from one with nothing to do (204), and the JSON body
+    (``None`` for an empty one)."""
+
+    status: int
+    body: Any | None = None
 
 
 class HookNameRefused(HookError):
@@ -971,10 +982,10 @@ async def call_hook(
     install_id: int,
     body: Mapping[str, Any],
     guild_ref: str | None = None,
-) -> Any | None:
-    """Call one of the plug-in's hooks and return its JSON answer (``None`` for an
-    empty one). Raises :class:`HookError` for anything but a 2xx answer, with
-    the status the plug-in answered with when it answered.
+) -> HookAnswer:
+    """Call one of the plug-in's hooks and return its answer. Raises
+    :class:`HookError` for anything but a 2xx answer, with the status the
+    plug-in answered with when it answered.
 
     The token names the community by what the plug-in calls it, minted on first
     use; ``guild_ref`` hands one in instead, for a hook that must not mint a
@@ -1032,9 +1043,9 @@ async def call_hook(
             f"hook {name} answered {response.status_code}", status=response.status_code
         )
     if not response.content:
-        return None
+        return HookAnswer(response.status_code)
     try:
-        return response.json()
+        return HookAnswer(response.status_code, response.json())
     except ValueError as exc:
         raise HookError(
             f"hook {name} did not answer with JSON", status=response.status_code
@@ -1080,7 +1091,7 @@ async def after_connect(
     # Sent through the one door every hook goes through (community_hooks).
     from app.services.marketplace import community_hooks
 
-    answer = await community_hooks.call_now(
+    answered = await community_hooks.call_now(
         "after_connect",
         public_id=public_id,
         base_url=base_url,
@@ -1094,6 +1105,7 @@ async def after_connect(
             "params": dict(params),
         },
     )
+    answer = answered.body
     if not isinstance(answer, dict):
         raise HookError("after_connect answered with something other than an object")
     if answer.get("refuse") is True:

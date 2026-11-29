@@ -106,7 +106,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, func, insert, text, update
 from sqlmodel import col, select
@@ -128,6 +128,9 @@ from app.models.platform.plugin_install import (
 from app.services.marketplace import plugin_refs, registration_lookup
 from app.services.marketplace.registration_lookup import RegistrationSnapshot
 from app.services.platform import identity_refs
+
+if TYPE_CHECKING:
+    from app.services.tenant.plugin_connection_flows import HookAnswer
 
 logger = logging.getLogger(__name__)
 
@@ -975,7 +978,7 @@ async def call_now(
     guild_id: int,
     install_id: int,
     body: Mapping[str, Any],
-) -> Any | None:
+) -> HookAnswer:
     """Send one of :data:`ANSWERED_HOOK_NAMES` now and return the plug-in's
     answer, holding the same lease the queue sends under: it waits up to
     :data:`CALL_WAIT_SECONDS` for a send in flight to finish, and raises
