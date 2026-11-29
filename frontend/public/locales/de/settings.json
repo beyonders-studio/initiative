@@ -212,25 +212,22 @@
   "communityAI": {
     "title": "Community-KI",
     "adminOnly": "Nur Community-Admins können KI-Verbindungen verwalten.",
-    "disabledDescription": "KI-Funktionen sind für die Plattform deaktiviert.",
-    "managedByPlatform": "KI-Verbindungen werden auf Plattformebene verwaltet.",
-    "managedByServer": "Die Betreiber dieses Servers verwalten die KI für diese Community."
+    "notOffered": "Wer diesen Server betreibt, bietet dieser Community keine KI an.",
+    "platformLabel": "KI der Plattform nutzen",
+    "platformHelp": "Sendet KI-Anfragen an die Verbindungen, die eingerichtet hat, wer diesen Server betreibt.",
+    "platformHelpWithOwn": "Sendet KI-Anfragen an die Verbindungen des Servers, solange keine eigene Verbindung der Community antworten kann.",
+    "platformSaved": "KI-Einstellung gespeichert",
+    "platformError": "Diese KI-Einstellung konnte nicht gespeichert werden"
   },
   "platformAI": {
     "title": "Plattform-KI",
-    "description": "Lege fest, wie KI plattformweit konfiguriert wird. Wie bei der Anmeldung wird KI entweder von der Plattform oder von jeder Community verwaltet – niemals von beiden.",
+    "description": "KI-Hilfe beim Entwerfen, Zusammenfassen und Aufholen. In den Verwaltungseinstellungen jeder Community steht, ob sie deine Verbindungen bekommt und ob sie eigene einrichten darf.",
     "platformOnly": "Nur Plattform-Eigentümer können die KI-Einstellungen der Plattform verwalten.",
-    "modeLabel": "KI-Konfigurationsmodus",
-    "mode_disabled": "Deaktiviert",
-    "mode_disabled_description": "KI-Funktionen sind für alle deaktiviert.",
-    "mode_platform": "Von der Plattform verwaltet",
-    "mode_platform_description": "Du definierst die KI-Verbindungen, die jede Community verwendet.",
-    "mode_community": "Von der Community verwaltet",
-    "mode_community_description": "Jeder Community-Admin definiert eigene KI-Verbindungen.",
-    "saveMode": "Speichern",
-    "savingMode": "Wird gespeichert…",
-    "modeSaved": "KI-Einstellungen aktualisiert",
-    "modeSaveError": "KI-Einstellungen konnten nicht aktualisiert werden"
+    "toggleLabel": "KI-Funktionen",
+    "toggleHelp": "Schaltet KI-Funktionen für diesen Server ein. Aus geht nichts an einen Anbieter. Jede Verbindung bleibt erhalten.",
+    "enabledToast": "KI-Funktionen sind an.",
+    "disabledToast": "KI-Funktionen sind aus.",
+    "saveError": "KI-Einstellungen konnten nicht aktualisiert werden"
   },
   "marketplaceRegistry": {
     "title": "Plug-in-Registry",
@@ -1428,7 +1425,9 @@
       "supportHelp": "Erlaubt den Mitgliedern, eine Hilfeanfrage zu senden. Aus öffnet „Hilfe anfordern“ stattdessen die FAQ.",
       "supportNeedsIntake": "Hilfeanfragen können derzeit nirgendwohin gesendet werden. Verknüpfen Sie den Support-Stream unter Plattformeinstellungen › Eingang mit einem Projekt, dann lässt sich dies einschalten.",
       "aiConnectionsLabel": "Eigene KI-Verbindungen",
-      "aiConnectionsHelp": "Erlaubt der Community, eigene KI-Anbieter einzurichten. Aus bleiben die vorhandenen erhalten und werden nicht genutzt.",
+      "aiConnectionsHelp": "Erlaubt der Community, eigene KI-Anbieter einzurichten. Sie gehen Ihren vor. Aus bleiben die vorhandenen erhalten und werden nicht genutzt.",
+      "platformAILabel": "Plattform-KI",
+      "platformAIHelp": "Bietet dieser Community die KI-Verbindungen unter Plattformeinstellungen › Integrationen an. Ihr Superadmin kann sie ausschalten.",
       "pluginsLabel": "Eigene Plug-ins",
       "pluginsHelp": "Erlaubt der Community, Plug-ins zu installieren und einzurichten. Aus laufen die vorhandenen unverändert weiter.",
       "customRolesLabel": "Eigene Rollen",
