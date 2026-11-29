@@ -72,13 +72,18 @@ def _readable(revision: Revision, tools: ToolSet) -> RevisionRead | None:
     table = tools.tables.get(revision.source)
     if table is None:
         return None
-    changes = revision.changes
-    if changes is not None:
-        changes = {key: value for key, value in changes.items() if key in table.c}
-        if not changes:
+
+    def current(values: dict | None) -> dict | None:
+        if values is None:
             return None
+        return {key: value for key, value in values.items() if key in table.c}
+
+    changes = current(revision.changes)
+    if revision.changes and not changes:
+        return None
     read = RevisionRead.model_validate(revision)
     read.changes = changes
+    read.source_row = current(revision.source_row)
     return read
 
 

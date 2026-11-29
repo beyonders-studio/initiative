@@ -68,7 +68,6 @@ from app.db import gucs
 from app.db.initiative_rls import (
     EVENTED_TABLES,
     INITIATIVE_PATHS,
-    NAMED_BESIDE,
     NO_PARENTS,
     InitiativePath,
     event_source,
@@ -457,9 +456,6 @@ def build_specs(tools: ToolSet = BUILTIN_TOOLS) -> list[CaptureSpec]:
 #:       table writes no revisions
 #:  13 — expression that is true for a row whose changes are history, or ''
 #:       for every row
-#:  14 — expression resolving what a revision names besides its item: its
-#:       kind, or '' for nothing (``initiative_rls.NAMED_BESIDE``)
-#:  15 — expression resolving that thing's id, or ''
 CAPTURE_FUNCTION_SQL = f"""
 CREATE OR REPLACE FUNCTION {CAPTURE_FUNCTION}() RETURNS trigger
     LANGUAGE plpgsql AS $capture$
@@ -486,8 +482,7 @@ DECLARE
     v_item_id    integer;
     v_values     jsonb;
     v_source_id  bigint;
-    v_other_kind text;
-    v_other_id   integer;
+    v_filed      jsonb;
     v_prev_id    bigint;
     v_prev       jsonb;
 BEGIN
@@ -664,12 +659,7 @@ BEGIN
             -- with every later change undone, is what it was, so nothing more
             -- is kept, and an item gone for good has no history to read.
             v_history := TG_OP = 'INSERT';
-        ELSIF TG_OP <> 'UPDATE' THEN
-            -- A row filed on the item arriving or leaving: which one it was.
-            SELECT jsonb_object_agg(key, value) INTO v_values
-              FROM jsonb_each(to_jsonb(v_row)) AS e(key, value)
-             WHERE NOT (key = ANY (TG_ARGV[12]::text[]));
-        ELSIF NOT (v_was_quiet AND NOT v_is_quiet) THEN
+        ELSIF TG_OP = 'UPDATE' AND NOT (v_was_quiet AND NOT v_is_quiet) THEN
             SELECT jsonb_object_agg(key, jsonb_build_array(v_old -> key, value))
               INTO v_values
               FROM jsonb_each(v_new) AS e(key, value)
@@ -681,9 +671,12 @@ BEGIN
     END IF;
     IF v_history THEN
         v_source_id := (to_jsonb(v_row) ->> 'id')::bigint;
-        IF TG_ARGV[14] <> '' THEN
-            EXECUTE 'SELECT ' || TG_ARGV[14] || ', ' || TG_ARGV[15]
-              INTO v_other_kind, v_other_id USING v_row;
+        -- A row filed on the item, as it stood: which one it was, and what its
+        -- revision is read against (whoever could read that row).
+        IF v_facet <> '' THEN
+            SELECT jsonb_object_agg(key, value) INTO v_filed
+              FROM jsonb_each(to_jsonb(v_row)) AS e(key, value)
+             WHERE NOT (key = ANY (TG_ARGV[12]::text[]));
         END IF;
         -- One person's run of edits to the same row and columns is one
         -- revision: within two minutes of their last, nobody else's between.
@@ -721,24 +714,24 @@ BEGIN
                   USING v_prev_id;
             ELSE
                 EXECUTE format(
-                    'UPDATE %I.revisions SET changes = $1, occurred_at = now(),'
-                    ' txn_id = txid_current() WHERE id = $2',
+                    'UPDATE %I.revisions SET changes = $1, source_row = $2,'
+                    ' occurred_at = now(), txn_id = txid_current() WHERE id = $3',
                     TG_TABLE_SCHEMA
-                ) USING v_values, v_prev_id;
+                ) USING v_values, v_filed, v_prev_id;
             END IF;
         ELSE
             EXECUTE format(
                 'INSERT INTO %I.revisions ('
                 '  txn_id, occurred_at, editors, install_id, item_kind, item_id,'
-                '  source, source_id, action, changes, other_kind, other_id,'
+                '  source, source_id, action, changes, source_row,'
                 '  initiative_id, dac_tool, dac_id'
                 ') VALUES (txid_current(), now(), $1, $2, $3, $4, $5, $6, $7, $8,'
-                '  $9, $10, $11, $12, $13)',
+                '  $9, $10, $11, $12)',
                 TG_TABLE_SCHEMA
             ) USING CASE WHEN v_actor IS NULL THEN '{{}}'::integer[]
                          ELSE ARRAY[v_actor] END,
                     v_install, v_item_kind, v_item_id, TG_TABLE_NAME, v_source_id,
-                    v_row_action, v_values, v_other_kind, v_other_id,
+                    v_row_action, v_values, v_filed,
                     v_initiative, v_dac_tool, v_dac_id;
         END IF;
     END IF;
@@ -820,23 +813,18 @@ def history_excluded(table: Table) -> frozenset[str]:
 
 
 def _history_args(spec: CaptureSpec, tools: ToolSet) -> list[str]:
-    """Trigger arguments 12 to 15: whether and how the table writes revisions."""
+    """Trigger arguments 12 and 13: whether and how the table writes
+    revisions."""
     rule = history_rule(spec.table)
     # A change counts for an item only where it names one or sits under one:
     # an initiative's roster or a tag is no tool's, and asks nothing per write.
     named = spec.resource_types | parent_types(spec.parents_expr)
     if rule is False or not named & set(tools.kind_tables.values()):
-        return ["''", "''", "''", "''"]
+        return ["''", "''"]
     excluded = ",".join(
         f'"{c}"' for c in sorted(history_excluded(tools.tables[spec.table]))
     )
-    beside = NAMED_BESIDE.get(spec.table)
-    return [
-        f"'{{{excluded}}}'",
-        _quoted(rule(ROW) if callable(rule) else ""),
-        _quoted(beside.kind(ROW, spec.label) if beside is not None else ""),
-        _quoted(beside.id(ROW, spec.label) if beside is not None else ""),
-    ]
+    return [f"'{{{excluded}}}'", _quoted(rule(ROW) if callable(rule) else "")]
 
 
 def _tools_named(spec: CaptureSpec, tools: ToolSet) -> str:

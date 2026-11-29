@@ -81,6 +81,7 @@ from app.db.initiative_rls import (
     render_content_item_fn,
     render_entity_access_fn,
     render_entity_initiative_fn,
+    render_revision_readable_fn,
 )
 from app.db.names import object_name
 from app.db.plugin_rls import (
@@ -2063,6 +2064,8 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         + render_entity_initiative_fn(tools)
         + "\n"
         + render_content_item_fn(tools)
+        + "\n"
+        + render_revision_readable_fn(tools)
         + "\n"
         + render_resource_frozen_fn(tools)
         + "\n"

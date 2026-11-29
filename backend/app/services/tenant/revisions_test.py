@@ -13,6 +13,7 @@ from app.db import cohorts
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.metadata import MetadataDefinition, MetadataType
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.revision import Revision
 from app.models.tenant.task import Task
@@ -23,6 +24,9 @@ from app.testing import (
     create_access_grant,
     create_file,
     create_guild,
+    create_guild_plugin,
+    create_property_definition,
+    create_property_value,
     create_relationship,
     create_resource_grant,
     create_task,
@@ -181,7 +185,54 @@ async def test_a_link_to_what_the_editor_cannot_read_is_left_out(
 
     assert links(await _history(client, a, "task", task.id)) == []
     (link,) = links(await _history(client, admin, "task", task.id))
-    assert (link["other_kind"], link["other_id"]) == ("file", file.id)
+    row = link["source_row"]
+    assert {
+        (row["source_type"], row["source_id"]),
+        (row["target_type"], row["target_id"]),
+    } == {("task", task.id), ("file", file.id)}
+
+
+async def test_a_value_its_plugin_stops_showing_leaves_the_history_too(
+    client, session, acting_user
+):
+    """A revision of a property value is read as the value is: once its
+    plug-in stops showing it on tasks, a task's editor reads neither."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    plugin = await create_guild_plugin(
+        session,
+        a.guild,
+        a.user,
+        definition={
+            "plugin_kind": "service",
+            "service": {"public_id": "tests.history"},
+        },
+    )
+    definition = await create_property_definition(
+        session,
+        None,
+        plugin=plugin,
+        key="score",
+        type=MetadataType.number,
+        shown_on=["task"],
+    )
+    task = await create_task(session, a.project)
+    await create_property_value(session, task, definition, value_number=5)
+
+    def values(response) -> list[dict]:
+        assert response.status_code == 200, response.text
+        return [r for r in response.json()["items"] if r["source"] == "metadata_values"]
+
+    assert values(await _history(client, a, "task", task.id))
+    await route_session_to_guild(session, a.guild.id)
+    await session.exec(
+        update(MetadataDefinition)
+        .where(col(MetadataDefinition.id) == definition.id)
+        .values(shown_on=[])
+    )
+    await session.commit()
+    assert values(await _history(client, a, "task", task.id)) == []
 
 
 async def test_a_moved_item_takes_none_of_what_it_said_before(

@@ -1086,6 +1086,84 @@ $content_item_of$;
 """
 
 
+#: Whether the reader may read a revision (:func:`render_revision_readable_fn`).
+REVISION_READABLE_FN = "revision_readable"
+
+
+def filed_tables(tools: ToolSet) -> tuple[str, ...]:
+    """The tables whose rows are filed on an item rather than being one, and
+    whose changes are its history: what a revision keeps a row of."""
+    kinds = set(tools.kind_tables.values())
+    return tuple(
+        table
+        for table in sorted(paths_for(tools))
+        if table not in kinds and history_rule(table) is not False
+    )
+
+
+def render_revision_readable_fn(tools: ToolSet) -> str:
+    """Who may read a revision: whoever passes all three of
+
+    1. editing its item now: ``entity_access`` at write, which asks inside the
+       item's own table, so trash, holds and drafts decide there first;
+    2. reaching where the change was made: the change log's own predicate
+       over the initiative and tool the trigger stamped, so an item that moved
+       does not take what it said before into its new place;
+    3. reading the row it kept, for a row filed on the item: that table's own
+       read rule, asked of the row as it stood, one arm per table of
+       :func:`filed_tables`. A table read more narrowly than its item (a link,
+       a property value) needs nothing written for its history, and one added
+       later is covered as it is added. A row kept under a source this render
+       does not know reads as nothing.
+
+    Rendered from ``INITIATIVE_PATHS`` like every policy. ``plpgsql``, run as
+    the caller, like :func:`render_entity_access_fn`.
+    """
+    paths = paths_for(tools)
+    stamped = named_tool_path(tools).predicate("rv", False)
+    tool = _named_tool_gate("rv", False, tools)
+    arms = "\n".join(
+        f"        WHEN '{table}' THEN\n"
+        f"            RETURN EXISTS (SELECT 1 FROM"
+        f" jsonb_populate_record(NULL::{table}, p_row) fr"
+        f" WHERE {paths[table].predicate('fr', False)});"
+        for table in filed_tables(tools)
+    )
+    body = in_body(
+        f"""    IF NOT {ENTITY_ACCESS_FN}(p_item_kind, p_item_id, true, true, {STANDING}) THEN
+        RETURN false;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM (
+            SELECT p_initiative_id AS initiative_id, p_dac_tool AS dac_tool,
+                   p_dac_id AS dac_id
+        ) rv WHERE {stamped} AND {tool}
+    ) THEN
+        RETURN false;
+    END IF;
+    IF p_row IS NULL THEN
+        RETURN true;
+    END IF;
+    CASE p_source
+{arms}
+        ELSE
+            RETURN false;
+    END CASE;"""
+    )
+    return f"""
+CREATE OR REPLACE FUNCTION {REVISION_READABLE_FN}(
+    p_item_kind text, p_item_id integer, p_initiative_id integer,
+    p_dac_tool text, p_dac_id integer, p_source text, p_row jsonb, p_st standing
+) RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS $revision_readable$
+BEGIN
+{body}
+END;
+$revision_readable$;
+"""
+
+
 def _entity_readable(t: str, tools: ToolSet) -> str:
     """A row on a ``(entity_type, entity_id)`` pair is read by whoever can see
     the thing it is on: one ``EXISTS`` into that thing's own table, whose
@@ -1561,76 +1639,21 @@ def named_tool_path(
     )
 
 
-@dataclass(frozen=True)
-class NamedBeside:
-    """What a revision from one table names besides its item, for a table
-    whose rows are read more narrowly than the item they are filed on: the
-    capture trigger stamps it into ``other_kind``/``other_id``, and a revision
-    is read only by whoever can read it."""
-
-    #: The kind and the id it names, as row expressions. ``side`` is the
-    #: report's label, for a table that reports against both things it holds.
-    kind: Callable[[str, str | None], str]
-    id: Callable[[str, str | None], str]
-    #: Whether the reader can read it, over the revision ``t``.
-    readable: Callable[[str], str]
-
-
-def _other_end(side: str | None) -> str:
-    return "target" if side == "source" else "source"
-
-
-#: table -> what its revisions name besides their item. Every other table a
-#: revision comes from reads as the item does (``child_read_shortcut_test``).
-NAMED_BESIDE: dict[str, NamedBeside] = {
-    # A link is read by whoever can reach both of the things it connects.
-    "relationships": NamedBeside(
-        kind=lambda r, side: f"{r}.{_other_end(side)}_type",
-        id=lambda r, side: f"{r}.{_other_end(side)}_id",
-        readable=lambda t: (
-            f"{ENTITY_ACCESS_FN}({t}.other_kind, {t}.other_id, false, false, {STANDING})"
-        ),
-    ),
-    # A value is read through its definition, whose owner may be read more
-    # narrowly than the item (a project's or a collection's metadata).
-    "metadata_values": NamedBeside(
-        kind=lambda r, side: "NULL",
-        id=lambda r, side: f"{r}.property_id",
-        readable=lambda t: (
-            f"EXISTS (SELECT 1 FROM metadata_definitions md WHERE md.id = {t}.other_id)"
-        ),
-    ),
-}
-
-
 def revisions_path(tools: ToolSet) -> InitiativePath:
-    """A revision is read by whoever passes all three of:
-
-    1. editing its item now: ``entity_access`` at write, which asks inside the
-       item's own table, so trash, holds and drafts decide there first;
-    2. reaching where the change was made: the change log's own predicate over
-       the initiative and tool the trigger stamped, so an item that moved does
-       not take what it said before into its new place;
-    3. reading what the change names besides the item (:data:`NAMED_BESIDE`).
-
-    Every command asks the same, so naming a version is for the same people;
-    inserting is the trigger's (``guild_ddl._WRITTEN_BY``).
-    """
-    stamped = named_tool_path(tools)
+    """A revision is read by whoever :data:`REVISION_READABLE_FN` admits, for
+    every command, so naming a version is for the same people; inserting is
+    the trigger's (``guild_ddl._WRITTEN_BY``). One call, so the table's
+    policies stay a few hundred bytes on every connection that writes
+    content, which opens this table through the trigger."""
 
     def predicate(t: str, w: bool) -> str:
-        item = f"{ENTITY_ACCESS_FN}({t}.item_kind, {t}.item_id, true, true, {STANDING})"
-        arms = " ".join(
-            f"WHEN '{table}' THEN {named.readable(t)}"
-            for table, named in NAMED_BESIDE.items()
+        return (
+            f"{REVISION_READABLE_FN}({t}.item_kind, {t}.item_id, {t}.initiative_id,"
+            f" {t}.dac_tool, {t}.dac_id, {t}.source, {t}.source_row, {STANDING})"
         )
-        beside = f"(CASE {t}.source {arms} ELSE true END)"
-        return f"({item} AND {stamped.predicate(t, False)} AND {beside})"
 
     return InitiativePath(
-        predicate=predicate,
-        initiative_expr=lambda r: f"{r}.initiative_id",
-        dac=DacPath(predicate=lambda t, c, w: _named_tool_gate(t, False, tools)),
+        predicate=predicate, initiative_expr=lambda r: f"{r}.initiative_id"
     )
 
 

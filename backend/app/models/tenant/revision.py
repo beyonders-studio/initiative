@@ -12,8 +12,11 @@ something inside one, else the item it is filed on (an assignee, a property
 value, a link). ``source`` and ``source_id`` say which row changed.
 
 ``changes`` holds, for an update, ``{column: [old, new]}`` for each changed
-column; for a row filed on the item arriving or leaving, that row's columns;
-for the item being created, nothing.
+column, and nothing otherwise. For a row filed on the item, ``source_row`` is
+that row as it stood: after an insert or an update, before a delete. A
+revision of one is read by whoever could read that row as it stood
+(``initiative_rls.REVISION_READABLE_FN``), so it says nothing its own table
+would not.
 
 Like the log, the people and the plug-in are weak references, and so are the
 stamped initiative and tool: the scope the change was made in, which the read
@@ -93,13 +96,10 @@ class Revision(SQLModel, table=True):
     changes: dict[str, Any] | None = Field(
         default=None, sa_column=Column(JSONB, nullable=True)
     )
-    #: What the change names besides its item, where reading the changed row
-    #: asks more than reading the item does: a link's other end, a value's
-    #: definition (``initiative_rls.NAMED_BESIDE``).
-    other_kind: str | None = Field(
-        default=None, sa_column=Column(String(32), nullable=True)
+    #: A row filed on the item, as it stood; ``None`` for the item's own row.
+    source_row: dict[str, Any] | None = Field(
+        default=None, sa_column=Column(JSONB, nullable=True)
     )
-    other_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
 
     #: The scope the change was made in, stamped as the log stamps it.
     initiative_id: int | None = Field(

@@ -176,7 +176,7 @@ SYSTEM_GUILD_MAINTENANCE_GRANTS: dict[str, tuple[str, ...]] = {
     "revisions": (
         (
             "INSERT (txn_id, occurred_at, editors, install_id, item_kind, item_id, "
-            "source, source_id, action, changes, other_kind, other_id, "
+            "source, source_id, action, changes, source_row, "
             "initiative_id, dac_tool, dac_id)"
         ),
     ),

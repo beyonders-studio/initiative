@@ -1610,6 +1610,7 @@ GUILD_FUNCTION_SIGNATURES: dict[str, str] = {
     "entity_access": "(text, integer, boolean, boolean, public.standing)",
     "entity_initiative": "(text, integer)",
     "content_item_of": "(text, integer, jsonb)",
+    "revision_readable": "(text, integer, integer, text, integer, text, jsonb, public.standing)",
     # What ``guild_ddl`` renders from the community's tools: a comment's trash
     # following what it is on, and a person leaving its content.
     "fn_comment_trash_follows": "()",

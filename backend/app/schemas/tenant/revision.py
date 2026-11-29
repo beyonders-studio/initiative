@@ -17,10 +17,11 @@ class RevisionRead(SanitizedBaseModel):
     """One change to an item: who made it, when, and what it held before and
     after.
 
-    ``changes`` is ``{column: [old, new]}`` for an update; for a row filed on
-    the item (``source`` names its table) arriving or leaving, that row's
-    columns; and nothing for the item being created. Only columns the item
-    still has are listed.
+    ``changes`` is ``{column: [old, new]}`` for an update, and nothing
+    otherwise. For a row filed on the item (``source`` names its table: an
+    assignee, a link, a property value, a version), ``source_row`` is that row
+    as it stood, after an insert or an update and before a delete. Only
+    columns the table still has are listed.
     """
 
     model_config = ConfigDict(
@@ -39,9 +40,7 @@ class RevisionRead(SanitizedBaseModel):
     #: ``created``, ``updated`` or ``deleted``: what happened to that row.
     action: str
     changes: dict[str, Any] | None = None
-    #: A link's other end, or a value's definition (``other_id``).
-    other_kind: str | None = None
-    other_id: int | None = None
+    source_row: dict[str, Any] | None = None
     #: A named version's name.
     name: str | None = None
 
