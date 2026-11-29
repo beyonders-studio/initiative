@@ -16,8 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Plug-ins say how to set them up.** When you add a plug-in or open its settings, the **?** beside its name opens its own help. Each connection lists the permissions to grant, with a line under each field. When it turns down what you saved, its reason stays under the form, such as a permission the service didn't grant.
 - **Archiving and the trash are written to the audit log.** Nobody can edit an archived item, so archive is how you lock a finished entry, such as a log's. Archiving and unarchiving an item, putting it in the trash and restoring it are now each recorded with who did it and when, beside purges, which already were. If an item was unarchived, changed and archived again, the audit log shows it.
 
+### Changed
+
+- **A restored backup keeps each item's own sharing.** Restoring a community or initiative backup used to make everything it brought in the importer's, and a restore that added members, such as a demo copy, shared every item with all of them to edit. Each item now comes back shared as it was, with the same people, initiative roles, or everyone in the initiative. A person who isn't in the community, or a role the initiative doesn't have, is left off, so a restore never opens an item to more people than before. Sharing with plug-ins isn't restored. A backup made before this release restores as it did.
+
 ### Fixed
 
+- **A backup brings back much more of a community.** Restoring a backup now brings back who wrote each item and when, notices at their original dates, comments on every kind of item and their replies, reactions, the links between items from either end, archived items and initiatives as archived, and events with their attendees, their answers and whether they're open to more people. Initiative members come back for everyone the people step matched, not only those an item names, with their role and the date they joined, and the built-in roles keep their changed permissions. Saved list filters on tags and people survive, and so do calendar, notice and plug-in list layouts. The community's own calendars, contacts and dashboards, its tags in their colours (used or not), its pictures and its initiative defaults are now in the backup too. A restore adds the tags to the community it goes into, and leaves that community's settings as they are.
 - **Dashboards stack cleanly on a narrow screen.** When a dashboard's top row held several tiles, a narrow window left a gap at the top and moved those tiles below the rest. Its tiles now stack top to bottom and left to right, with no gap, as the home page's widgets do.
 
 ## [0.80.2] - 2026-11-28

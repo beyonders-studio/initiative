@@ -2475,6 +2475,10 @@ async def test_initiative_backup_zip_layout_and_manifest(
         # The initiative's own shape rides as an entry too: it is applied by
         # the same loop, ahead of the content that refers to it.
         "initiative-structure",
+        # And what its items carry beyond their envelopes: who they are shared
+        # with, and their history, threads and edges, applied after them.
+        "initiative-sharing",
+        "initiative-activity",
     }
 
     # Spot-check envelopes round-trip through the archive paths.

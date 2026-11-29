@@ -615,9 +615,13 @@ async def confirm_import(
     {handle: user id}}`` says who each name the archive quotes is here — the
     answers to the wizard's people step. ``{"exclude_properties": [name]}``
     names properties unticked on the review, which are then not created, and
-    whose values are left out with them. All are recorded on the job and read
-    at apply time; the mapping is re-checked against real membership there,
-    because this confirm may be hours old by then.
+    whose values are left out with them. ``{"restore_community": true}``
+    (backup only; off unless sent) fills the community itself from the
+    archive — its description, banner, location, trash retention, pictures
+    and initiative defaults — for a community being stood up from one; left
+    off, the community's own settings stay as they are. All are recorded on
+    the job and read at apply time; the mapping is re-checked against real
+    membership there, because this confirm may be hours old by then.
 
     Two kinds of job reach this, and they are gated differently because they
     were created differently. A **backup** puts a whole community back, so it
@@ -707,6 +711,16 @@ async def confirm_import(
                 detail=ImportEngineMessages.IMPORT_INVALID_PARAMS,
             )
         job.params = {**(job.params or {}), "exclude_properties": exclude_properties}
+    restore_community = (
+        (body or {}).get("restore_community") if job.source == "backup" else None
+    )
+    if restore_community is not None:
+        if not isinstance(restore_community, bool):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=ImportEngineMessages.IMPORT_INVALID_PARAMS,
+            )
+        job.params = {**(job.params or {}), "restore_community": restore_community}
     job.status = DataJobStatus.queued
     # Fresh TTL window: the confirmed job now waits on the worker, and a
     # nearly-elapsed staging TTL must not let GC sweep it out of the queue.

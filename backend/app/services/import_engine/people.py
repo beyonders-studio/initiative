@@ -157,7 +157,11 @@ def initiative_member_id(
 
 
 async def bring_in_named(
-    session: AsyncSession, governing: named_people.Governing, *, initiative_id: int
+    session: AsyncSession,
+    governing: named_people.Governing,
+    *,
+    initiative_id: int,
+    sharing_carried: bool = False,
 ) -> set[int]:
     """Let everyone an imported tool names open it, and answer who could not.
 
@@ -167,7 +171,14 @@ async def bring_in_named(
     with everyone it names at read. Anybody who still cannot open it (the
     importer could not add them, or their role does not show the tool) is
     taken off it, and returned.
+
+    Not where the tool's own sharing comes with it (``sharing_carried``):
+    then who may open it is what it was where it came from, and naming
+    somebody on it lets nobody in. Whoever that sharing does not reach is
+    taken off it once it is in place (``backup_extras.restore_sharing``).
     """
+    if sharing_carried:
+        return set()
     named = await named_people.named_on(session, governing)
     if not named:
         return set()

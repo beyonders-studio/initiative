@@ -352,6 +352,99 @@ async def _build_plugins(ctx: SectionContext) -> tuple[dict[str, Any], int] | No
     return payload, len(kept)
 
 
+async def _build_images(ctx: SectionContext) -> tuple[dict[str, Any], int] | None:
+    """The pictures the community is known by: its icon, and its banner's
+    two renditions, each as its bytes. They are kept on the platform rather
+    than in the community's store (``models.platform.guild_image``), so they
+    are read there, for the community this export is already the seat's of."""
+    import base64
+
+    from sqlmodel import select
+
+    from app.db import cohorts
+    from app.db.request_context import Unattributed
+    from app.db.session import set_rls_context
+    from app.models.platform.guild_image import GuildImage
+
+    async with cohorts.system_session(None) as platform:
+        await set_rls_context(platform, Unattributed())
+        rows = list(
+            await platform.exec(
+                select(GuildImage)
+                .where(GuildImage.guild_id == ctx.guild_id)
+                .order_by(GuildImage.variant)
+            )
+        )
+    if not rows:
+        return None
+    payload = {
+        "type": "guild-images",
+        "schema_version": 1,
+        "images": {
+            row.variant: {
+                "content_type": row.content_type,
+                "data": base64.b64encode(row.data).decode("ascii"),
+            }
+            for row in rows
+        },
+    }
+    return payload, len(rows)
+
+
+async def _build_initiative_defaults(
+    ctx: SectionContext,
+) -> tuple[dict[str, Any], int] | None:
+    """What the community sets for every initiative in it: each tool's
+    switch, each permission of the built-in member role, whether managers
+    may add roles of their own, and what members hold of each plug-in, the
+    plug-in named by its listing as the plugins section names it."""
+    from sqlmodel import col, select
+
+    from app.models.tenant.guild_plugin import GuildPlugin
+    from app.services.tenant.initiatives import community_defaults
+
+    defaults = await community_defaults(ctx.session)
+    listings = dict(
+        (
+            await ctx.session.exec(
+                select(GuildPlugin.id, GuildPlugin.listing_uid).where(
+                    col(GuildPlugin.id).in_(
+                        [rule.install_id for rule in defaults.plugin_member_permissions]
+                    )
+                )
+            )
+        ).all()
+        if defaults.plugin_member_permissions
+        else []
+    )
+    plugin_rules = [
+        {
+            "listing_uid": listings[rule.install_id],
+            "permission": rule.permission,
+            "enabled": rule.enabled,
+        }
+        for rule in defaults.plugin_member_permissions
+        if listings.get(rule.install_id)
+    ]
+    count = (
+        len(defaults.tools)
+        + len(defaults.member_permissions)
+        + len(plugin_rules)
+        + (0 if defaults.custom_roles else 1)
+    )
+    if not count:
+        return None
+    payload = {
+        "type": "guild-initiative-defaults",
+        "schema_version": 1,
+        "tools": dict(defaults.tools),
+        "member_permissions": dict(defaults.member_permissions),
+        "custom_roles": defaults.custom_roles,
+        "plugin_member_permissions": plugin_rules,
+    }
+    return payload, count
+
+
 def _iso(value) -> str | None:
     return value.isoformat() if value is not None else None
 
@@ -366,6 +459,12 @@ def _enum_value(value) -> Any:
 
 GUILD_SECTIONS: tuple[GuildSection, ...] = (
     GuildSection("settings", "guild/settings.json", _build_settings),
+    GuildSection("images", "guild/images.json", _build_images),
+    GuildSection(
+        "initiative_defaults",
+        "guild/initiative-defaults.json",
+        _build_initiative_defaults,
+    ),
     GuildSection(
         "tags",
         "guild/tags.json",
@@ -397,6 +496,8 @@ SECTION_TABLES: dict[str, str] = {
     "initiatives": "initiatives",
     "initiative_members": "initiatives",
     "initiative_roles": "initiatives",
+    # An initiative's own rules ride with it; the community's (no initiative)
+    # are its initiative defaults.
     "initiative_rules": "initiatives",
     "custom_roles": "roles",
     "custom_role_members": "roles",

@@ -174,10 +174,6 @@ async def make_pitch(
         )
         guild_id = cast(int, guild.id)
         await guilds_service.welcome_new_guild(guild_id, owner_user_id=host.id)
-        if icon is not None:
-            await guild_images.set_images(
-                session, guild_id=guild_id, renditions={GuildImageVariant.icon: icon}
-            )
         for user_id, seat in placed.items():
             await guilds_service.ensure_membership(
                 session,
@@ -204,11 +200,24 @@ async def make_pitch(
                 if plan.exported_at
                 else None,
                 people_map=seated,
+                # The pitch is made from the bundle, so it takes the bundle's
+                # community settings and pictures too.
+                restore_community=True,
             )
             await session.commit()
             job_id = cast(int, job.id)
         await _wait_for_import(guild_id, job_id)
         await _seat_in_initiatives(guild_id, placed)
+        if icon is not None:
+            # The logo it was made with, over the bundle's own.
+            async with cohorts.system_session(None) as session:
+                await set_rls_context(session, Unattributed())
+                await guild_images.set_images(
+                    session,
+                    guild_id=guild_id,
+                    renditions={GuildImageVariant.icon: icon},
+                )
+                await session.commit()
     except Exception:
         # A pitch whose import did not finish is not left behind, so trying
         # again makes one community rather than two.
