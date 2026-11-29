@@ -51,10 +51,12 @@ from fastapi import HTTPException, status
 from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 from pydantic_core import PydanticCustomError
 from sqlalchemy import (
+    Boolean,
     Integer,
     Table,
     and_,
     any_,
+    cast,
     column,
     exists,
     func,
@@ -62,6 +64,7 @@ from sqlalchemy import (
     literal,
     literal_column,
     not_,
+    null,
     or_,
     true,
     tuple_,
@@ -1741,19 +1744,36 @@ def build_single_property_clause(
     return _value_on(target, parent_id, property_id, predicate)
 
 
+def unknown_property_clause() -> Any:
+    """What a condition on a property the reader cannot see, or one that does
+    not exist, compiles to: SQL's unknown, which no row satisfies, negated or
+    not.
+
+    A list keeps a row only when its filter holds whatever that condition would
+    say, so an all-of filter holding one returns nothing, and an any-of filter
+    still returns what its other conditions match. The two cases read the same:
+    which definitions a reader is shown is decided when they are loaded, by the
+    table's policies, and a filter answers alike for every id it cannot use.
+    """
+    return cast(null(), Boolean)
+
+
 def build_property_filter_clauses(
     target: str,
     conditions: Sequence[ParsedPropertyFilter],
     defs_map: dict[int, MetadataDefinition],
 ) -> list[Any]:
     """The WHERE-clause list for a set of parsed property filters on
-    ``target`` rows. Unknown / inaccessible property ids are skipped: RLS on
-    ``property_definitions`` decided visibility when ``defs_map`` was loaded.
+    ``target`` rows, ALL-of. A condition on a property id ``defs_map`` lacks
+    (none such, or one the reader is not shown: the policies on the
+    definitions decided when ``defs_map`` was loaded) matches nothing
+    (:func:`unknown_property_clause`), so the list does too.
     """
     clauses: list[Any] = []
     for cond in conditions:
         defn = defs_map.get(cond.property_id)
         if defn is None:
+            clauses.append(unknown_property_clause())
             continue
         clause = build_single_property_clause(
             target, cond.property_id, cond.op, cond.value, defn
@@ -3271,9 +3291,10 @@ async def filter_fields(
 ) -> dict[str, FilterField]:
     """Of these ``plugin:<install>:<key>`` ids, the fields the reader may filter
     tasks by: those declared on tasks by an install that is on, where
-    :func:`summaries_by_id` would draw them. A filter on any other narrows
-    nothing, so it tells nobody which tasks hold a value they are not drawn.
-    An installed plug-in and a guest are drawn none."""
+    :func:`summaries_by_id` would draw them. A filter on any other matches no
+    task, as one on a property the reader cannot see does
+    (:func:`unknown_property_clause`), so it tells nobody which tasks hold a
+    value they are not drawn. An installed plug-in and a guest are drawn none."""
     from app.schemas.tenant.tool_layout import PLUGIN_FIELD_PREFIX
 
     context = guild_context(session)
@@ -3340,8 +3361,9 @@ def filter_clause(
     rows of its definition, which a list's element each answers alone, on a
     task in an initiative where the reader is drawn the field. With
     ``facet``, one of the facets of the field's states, a value is compared by
-    the key it names for that facet. ``None`` when the value cannot be
-    compared."""
+    the key it names for that facet. A facet the field does not declare
+    matches nothing, as an unknown field does; ``None`` when the value cannot
+    be compared."""
     defn = field.definition
     form: Any
     by = defn.type
@@ -3353,7 +3375,7 @@ def filter_clause(
     elif isinstance(facet, str) and facet in field.facets:
         form, by = col(MetadataValue.state)[facet].astext, MetadataType.text
     else:
-        return None
+        return unknown_property_clause()
 
     def held(*where: Any) -> Any:
         return and_(

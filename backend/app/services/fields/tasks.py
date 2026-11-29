@@ -109,19 +109,20 @@ def _property_values(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
 
     ``value`` is a dict of ``{"property_id": int, "value": <any>}``. Compilation
     is delegated to ``build_single_property_clause`` so the typed-column and
-    is_empty semantics stay in sync with files and events.
+    is_empty semantics stay in sync with files and events. A condition naming
+    no property the reader is shown, whether it does not exist or they cannot
+    see it, matches no task, as it does on every other list
+    (``metadata_service.unknown_property_clause``).
     """
     if not isinstance(value, dict):
-        return None
+        return metadata_service.unknown_property_clause()
     try:
         pid = int(value.get("property_id"))
     except TypeError, ValueError:
-        return None
+        return metadata_service.unknown_property_clause()
     defn = ctx.property_definitions.get(pid)
     if defn is None:
-        # Unknown or cross-guild property — silently skip (defense in depth,
-        # consistent with the rest of apply_filters).
-        return None
+        return metadata_service.unknown_property_clause()
     return metadata_service.build_single_property_clause(
         "task", pid, op, value.get("value"), defn
     )
@@ -133,13 +134,13 @@ def _plugin_values(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
     ``value`` is a dict of ``{"field": "plugin:<install>:<key>", "value": <any>}``,
     with ``"facet"`` naming one of the facets of the field's states to compare
     by the key a value names for it. A field the person is not drawn, or a
-    facet it does not declare, contributes nothing, as an unknown property
+    facet it does not declare, matches no task, as an unknown property
     does."""
     if not isinstance(value, dict):
-        return None
+        return metadata_service.unknown_property_clause()
     field = ctx.plugin_fields.get(str(value.get("field")))
     if field is None:
-        return None
+        return metadata_service.unknown_property_clause()
     return metadata_service.filter_clause(
         field, op, value.get("value"), value.get("facet")
     )
