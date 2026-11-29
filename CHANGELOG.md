@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Community dashboards.** A new built-in plug-in, **Community dashboards**, gives a community dashboards of its own, and every widget on one counts across its initiatives. Each person sees the numbers for what they can already open: a community admin the whole community, a member the initiatives they're in. A community admin adds it from the marketplace, then adds the dashboards.
 - **Plug-ins say how to set them up.** When you add a plug-in or open its settings, the **?** beside its name opens its own help. Each connection lists the permissions to grant, with a line under each field. When it turns down what you saved, its reason stays under the form, such as a permission the service didn't grant.
 
 ### Fixed
