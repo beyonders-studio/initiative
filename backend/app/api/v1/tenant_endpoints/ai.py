@@ -1,7 +1,9 @@
 """AI work on text a member sends, mounted under ``/c/{community_id}/ai``.
 
 Work on something in the community — a task, a file, a page — is a route of
-that thing. These take only the text in the request, and read nothing else.
+that thing. These take only the text in the request, and read nothing else of
+the community's: a dashboard query is written from the shape of its datasets,
+never their rows.
 """
 
 from typing import Annotated
@@ -10,7 +12,12 @@ from fastapi import APIRouter, Depends
 
 from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
 from app.models.platform.user import User
-from app.schemas.ai_generation import AIStreamEvent, AIWriteRequest
+from app.schemas.ai_generation import (
+    AIQueryRequest,
+    AIQueryResponse,
+    AIStreamEvent,
+    AIWriteRequest,
+)
 from app.services import ai_generation
 
 router = APIRouter()
@@ -31,6 +38,22 @@ async def write_with_ai(
     written: rewritten, shortened, corrected, translated, or written on from."""
     return ai_generation.AIStreamResponse(
         await ai_generation.write(
+            session, current_user, guild_context.guild_id, request
+        )
+    )
+
+
+@router.post("/query", response_model=AIQueryResponse)
+async def write_query_with_ai(
+    request: AIQueryRequest,
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+) -> AIQueryResponse:
+    """A dashboard widget's statement, written from what it should show and
+    checked as the widget's own check would check it."""
+    return AIQueryResponse(
+        sql=await ai_generation.write_query(
             session, current_user, guild_context.guild_id, request
         )
     )

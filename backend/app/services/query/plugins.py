@@ -23,9 +23,11 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import PluginDataMessages
+from app.db.session import routed_context, routed_tools
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.services.marketplace import plugin_data
 from app.services.marketplace.registration_lookup import registration_for_definition
+from app.services.query.executor import QueryColumn, describe
 from app.services.query.resolve import (
     PluginCall,
     PluginRows,
@@ -175,3 +177,21 @@ async def with_rows(
         fetch=fetch,
     )
     return resolved_with(statement.source, statement, await answered(prepared))
+
+
+async def described(
+    session: AsyncSession, sql: str, *, initiative_id: int | None
+) -> tuple[tuple[QueryColumn, ...], ResolvedQuery]:
+    """What *sql* would return in *initiative_id* to the person *session* was
+    routed for, and the statement it resolved to, without running it: each
+    ``plugin()`` call is described from its declaration, not called."""
+    return await describe(
+        await with_rows(
+            session,
+            resolve(sql, tools=routed_tools(session)),
+            initiative_id=initiative_id,
+            fetch=False,
+        ),
+        context=routed_context(session),
+        initiative_id=initiative_id,
+    )
