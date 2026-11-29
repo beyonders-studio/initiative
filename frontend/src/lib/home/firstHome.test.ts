@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import { server } from "@/__tests__/helpers/msw-server";
 import { createTestQueryClient } from "@/__tests__/helpers/render";
+import { GRID_COLUMNS } from "@/lib/widgets/definition";
 
 import { firstHomeLayout, seedFirstHome } from "./firstHome";
-import { HOME_GRID_COLUMNS, readHomeLayout } from "./layout";
+import { readHomeLayout } from "./layout";
 import { HOME_VIEWS_KEY, homeViewKey, MAIN_VIEW_ID } from "./views";
 
 const list = { communityId: 4, initiativeId: 2, projectId: 9 };
@@ -30,7 +31,7 @@ describe("firstHomeLayout", () => {
       expect(readHomeLayout(JSON.parse(JSON.stringify(layout)))).toEqual(layout);
       const cells = new Set<string>();
       for (const { grid } of layout.widgets) {
-        expect(grid.x + grid.w).toBeLessThanOrEqual(HOME_GRID_COLUMNS);
+        expect(grid.x + grid.w).toBeLessThanOrEqual(GRID_COLUMNS);
         for (let x = grid.x; x < grid.x + grid.w; x++) {
           for (let y = grid.y; y < grid.y + grid.h; y++) {
             expect(cells.has(`${x},${y}`)).toBe(false);

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Dashboards stack cleanly on a narrow screen.** When a dashboard's top row held several tiles, a narrow window left a gap at the top and moved those tiles below the rest. Its tiles now stack top to bottom and left to right, with no gap, as the home page's widgets do.
+
 ## [0.80.2] - 2026-11-28
 
 ### Fixed

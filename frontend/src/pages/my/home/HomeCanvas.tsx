@@ -1,45 +1,28 @@
 /**
  * The home page's canvas: the reader's widgets, where they put them.
  *
- * Wide, it is the dashboard canvas's twelve-column grid, each widget its own
- * `{x, y, w, h}`, dragged and resized while the page is being customized.
- * Narrow, the same widgets stack in reading order, each as tall as it needs,
- * and customizing moves them up and down instead: a grid you have to drag on is
- * no way to arrange a phone.
+ * It is the dashboards' canvas (`WidgetCanvas`). Narrow, each widget is as tall
+ * as it needs, and customizing moves them up and down instead of dragging.
  *
  * While customizing, a widget's own content is inert — a tile full of
  * checkboxes and links is not a drag surface anyone could use otherwise.
  */
 
 import { ArrowDown, ArrowUp, GripVertical, Settings2, TriangleAlert, X } from "lucide-react";
-import { Component, type ReactNode, useMemo, useState } from "react";
-import GridLayout, { type Layout, useContainerWidth, verticalCompactor } from "react-grid-layout";
+import { Component, type ReactNode } from "react";
+import type { Layout } from "react-grid-layout";
 import { useTranslation } from "react-i18next";
 
+import { WidgetCanvas } from "@/components/canvas/WidgetCanvas";
 import { HOME_WIDGETS } from "@/components/home/widgets";
-import {
-  HOME_GRID_COLUMNS,
-  type HomeLayout,
-  type HomeWidget,
-  type HomeWidgetOptions,
-  readingOrder,
-} from "@/lib/home/layout";
+import type { HomeLayout, HomeWidget, HomeWidgetOptions } from "@/lib/home/layout";
 import { HOME_WIDGET_SIZES } from "@/lib/home/widgetTypes";
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/lib/utils";
 
-import "react-grid-layout/css/styles.css";
-
-const ROW_HEIGHT = 56;
-const MARGIN: [number, number] = [16, 16];
-const NO_PADDING: [number, number] = [0, 0];
-
 export interface HomeCanvasProps {
   layout: HomeLayout;
   editing: boolean;
-  /** Room for the grid: the page measures its own width, since what it says
-   *  about arranging depends on the same answer. */
-  wide: boolean;
   /** The grid settled somewhere new: every widget's position, by id. */
   onArrange: (placed: Layout) => void;
   onMove: (id: string, step: -1 | 1) => void;
@@ -51,7 +34,6 @@ export interface HomeCanvasProps {
 export function HomeCanvas({
   layout,
   editing,
-  wide,
   onArrange,
   onMove,
   onRemove,
@@ -59,125 +41,24 @@ export function HomeCanvas({
   onOptionsChange,
 }: HomeCanvasProps) {
   return (
-    <div className="w-full">
-      {wide ? (
-        <WideCanvas
-          layout={layout}
+    <WidgetCanvas
+      widgets={layout.widgets}
+      arranging={editing}
+      minimum={(widget) => HOME_WIDGET_SIZES[widget.type]}
+      onArrange={onArrange}
+      renderWidget={(widget, stacked) => (
+        <HomeTile
+          widget={widget}
           editing={editing}
-          onArrange={onArrange}
-          onRemove={onRemove}
-          onConfigure={onConfigure}
-          onOptionsChange={onOptionsChange}
+          stacked={Boolean(stacked)}
+          onMoveUp={stacked && !stacked.first ? () => onMove(widget.id, -1) : undefined}
+          onMoveDown={stacked && !stacked.last ? () => onMove(widget.id, 1) : undefined}
+          onRemove={() => onRemove(widget.id)}
+          onConfigure={() => onConfigure(widget.id)}
+          onOptionsChange={(options) => onOptionsChange(widget.id, options)}
         />
-      ) : (
-        <ol className="space-y-4">
-          {readingOrder(layout.widgets).map((widget, index, all) => (
-            <li key={widget.id}>
-              <HomeTile
-                widget={widget}
-                editing={editing}
-                stacked
-                onMoveUp={index > 0 ? () => onMove(widget.id, -1) : undefined}
-                onMoveDown={index < all.length - 1 ? () => onMove(widget.id, 1) : undefined}
-                onRemove={() => onRemove(widget.id)}
-                onConfigure={() => onConfigure(widget.id)}
-                onOptionsChange={(options) => onOptionsChange(widget.id, options)}
-              />
-            </li>
-          ))}
-        </ol>
       )}
-    </div>
-  );
-}
-
-function WideCanvas({
-  layout,
-  editing,
-  onArrange,
-  onRemove,
-  onConfigure,
-  onOptionsChange,
-}: Omit<HomeCanvasProps, "onMove" | "wide">) {
-  const [dragging, setDragging] = useState(false);
-  const { width, mounted, containerRef } = useContainerWidth();
-
-  const items = useMemo<Layout>(
-    () =>
-      layout.widgets.map((widget) => ({
-        i: widget.id,
-        ...widget.grid,
-        minW: HOME_WIDGET_SIZES[widget.type].minW,
-        minH: HOME_WIDGET_SIZES[widget.type].minH,
-        static: !editing,
-      })),
-    [layout.widgets, editing]
-  );
-
-  // The grid reports a layout on mount as well as on every settle; only a
-  // change while customizing is the reader's doing. Anything else (the grid
-  // settling a stored layout it compacted) is left for the next real change.
-  const handleLayoutChange = (next: Layout) => {
-    if (editing) onArrange(next);
-  };
-
-  // A dot per cell, in the gutters, while there is arranging to do.
-  const cellWidth = (width - MARGIN[0] * (HOME_GRID_COLUMNS - 1)) / HOME_GRID_COLUMNS;
-  const dotGrid = {
-    backgroundImage: "radial-gradient(circle, currentColor 1px, transparent 1px)",
-    backgroundSize: `${cellWidth + MARGIN[0]}px ${ROW_HEIGHT + MARGIN[1]}px`,
-    backgroundPosition: `${-(cellWidth + MARGIN[0]) / 2 - MARGIN[0] / 2}px ${-(ROW_HEIGHT + MARGIN[1]) / 2 - MARGIN[1] / 2}px`,
-  };
-
-  return (
-    <div
-      ref={containerRef}
-      className={cn(
-        "w-full rounded-lg transition-colors",
-        editing && (dragging ? "text-muted-foreground/60" : "text-muted-foreground/30")
-      )}
-      style={editing ? dotGrid : undefined}
-    >
-      {/* Nothing is placed until the container has a width, or every widget
-          would mount at the fallback size and then jump. */}
-      {mounted && (
-        <GridLayout
-          width={width}
-          layout={items}
-          className={cn(dragging && "select-none")}
-          gridConfig={{
-            cols: HOME_GRID_COLUMNS,
-            rowHeight: ROW_HEIGHT,
-            margin: MARGIN,
-            containerPadding: NO_PADDING,
-          }}
-          dragConfig={{
-            enabled: editing,
-            handle: "[data-home-tile-handle]",
-            cancel: "[data-home-tile-actions]",
-          }}
-          resizeConfig={{ enabled: editing }}
-          compactor={verticalCompactor}
-          onDragStart={() => setDragging(true)}
-          onDragStop={() => setDragging(false)}
-          onResizeStart={() => setDragging(true)}
-          onResizeStop={() => setDragging(false)}
-          onLayoutChange={handleLayoutChange}
-        >
-          {layout.widgets.map((widget) => (
-            <div key={widget.id}>
-              <HomeTile
-                widget={widget}
-                editing={editing}
-                onRemove={() => onRemove(widget.id)}
-                onConfigure={() => onConfigure(widget.id)}
-                onOptionsChange={(options) => onOptionsChange(widget.id, options)}
-              />
-            </div>
-          ))}
-        </GridLayout>
-      )}
-    </div>
+    />
   );
 }
 
@@ -279,7 +160,7 @@ function HomeTile({
 
       {!stacked && editing ? (
         <div
-          data-home-tile-handle=""
+          data-canvas-handle=""
           className="absolute inset-0 flex cursor-move items-start justify-between gap-2 rounded-xl border-2 border-primary/50 border-dashed p-2"
         >
           <span className="flex min-w-0 items-center gap-1.5 rounded-md bg-background px-2 py-1 font-medium text-sm shadow-sm">
@@ -288,7 +169,7 @@ function HomeTile({
           </span>
           {/* Buttons are not drag handles: a press on one is a click. */}
           <div
-            data-home-tile-actions=""
+            data-canvas-cancel=""
             className="flex shrink-0 items-center gap-1 rounded-md bg-background p-0.5 shadow-sm"
           >
             {actions}

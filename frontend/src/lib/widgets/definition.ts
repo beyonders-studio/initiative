@@ -25,6 +25,10 @@ export interface WidgetGrid {
   h: number;
 }
 
+/** Top to bottom, then left to right: the order a narrow canvas stacks widgets in. */
+export const readingOrder = <W extends { grid: WidgetGrid }>(widgets: readonly W[]): W[] =>
+  [...widgets].sort((a, b) => a.grid.y - b.grid.y || a.grid.x - b.grid.x);
+
 export interface DefinitionWidget {
   id: string;
   type: string;

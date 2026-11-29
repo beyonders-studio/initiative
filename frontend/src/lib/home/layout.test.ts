@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 
+import { GRID_COLUMNS, readingOrder } from "@/lib/widgets/definition";
+
 import {
   addWidget,
   applyGrid,
   canAddWidget,
-  HOME_GRID_COLUMNS,
   HOME_LAYOUT_VERSION,
   type HomeLayout,
   layoutFits,
   MAX_HOME_WIDGETS,
   moveWidget,
   readHomeLayout,
-  readingOrder,
   removeWidget,
   setViewBanner,
   setWidgetOptions,
@@ -58,7 +58,7 @@ describe("readHomeLayout", () => {
     });
     const [a, b] = layout?.widgets ?? [];
     expect(a.grid).toEqual({
-      x: HOME_GRID_COLUMNS - 6,
+      x: GRID_COLUMNS - 6,
       y: 0,
       w: 6,
       h: HOME_WIDGET_SIZES.clock.minH,

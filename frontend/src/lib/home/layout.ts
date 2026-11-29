@@ -12,10 +12,11 @@
  * which drops what this build no longer knows rather than failing on it.
  */
 
+import { GRID_COLUMNS, readingOrder } from "@/lib/widgets/definition";
+
 import { HOME_WIDGET_SIZES, HOME_WIDGET_TYPES, type HomeWidgetType } from "./widgetTypes";
 
 export const HOME_LAYOUT_VERSION = 1;
-export const HOME_GRID_COLUMNS = 12;
 /** More than anyone arranges on one page, and well inside the preference's size. */
 export const MAX_HOME_WIDGETS = 24;
 /** The preference store refuses a value over 16 KiB; this leaves room for the envelope. */
@@ -65,9 +66,9 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 /** A grid that fits the canvas and the widget's own minimum. */
 export const clampGrid = (type: HomeWidgetType, grid: Partial<HomeGrid>): HomeGrid => {
   const size = HOME_WIDGET_SIZES[type];
-  const w = clamp(whole(grid.w, size.w), size.minW, HOME_GRID_COLUMNS);
+  const w = clamp(whole(grid.w, size.w), size.minW, GRID_COLUMNS);
   const h = clamp(whole(grid.h, size.h), size.minH, MAX_ROWS);
-  const x = clamp(whole(grid.x, 0), 0, HOME_GRID_COLUMNS - w);
+  const x = clamp(whole(grid.x, 0), 0, GRID_COLUMNS - w);
   const y = Math.max(whole(grid.y, 0), 0);
   return { x, y, w, h };
 };
@@ -108,10 +109,6 @@ export const readHomeLayout = (raw: unknown): HomeLayout | null => {
     widgets,
   };
 };
-
-/** Top to bottom, then left to right: the order a narrow screen stacks them in. */
-export const readingOrder = (widgets: readonly HomeWidget[]): HomeWidget[] =>
-  [...widgets].sort((a, b) => a.grid.y - b.grid.y || a.grid.x - b.grid.x);
 
 /** Whether the layout still fits the preference it is saved in. */
 export const layoutFits = (layout: HomeLayout): boolean =>

@@ -33,7 +33,7 @@ test("home customize", async ({ page }) => {
   // open tabs, which change with whatever was opened last, to the top of the
   // third widget.
   await page
-    .locator("[data-home-tile-handle]")
+    .locator("[data-canvas-handle]")
     .nth(2)
     .evaluate((third) => {
       const area = third.closest("main")?.parentElement;
