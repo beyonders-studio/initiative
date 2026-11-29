@@ -165,8 +165,8 @@ async def install(c: Community, public_id: str, installer: str) -> GuildPlugin:
     )
 
 
-#: The community's own dashboard: each tile counts across every initiative
-#: its viewer is in.
+#: The community's own dashboard: the work of every initiative its viewer is
+#: in, beside the community calendar's own events.
 COMMUNITY_DASHBOARD = {
     "name": "Across the community",
     "description": "Every initiative's work, as far as you can see it.",
@@ -175,7 +175,7 @@ COMMUNITY_DASHBOARD = {
             "w1",
             "stat",
             "SELECT count(*) AS open FROM tasks WHERE completed_at IS NULL",
-            (0, 0, 3, 3),
+            (0, 0, 3, 4),
             title="Open tasks",
         ),
         widget(
@@ -184,18 +184,28 @@ COMMUNITY_DASHBOARD = {
             "SELECT s.category AS stage, count(*) AS tasks FROM tasks t "
             "JOIN task_statuses s ON t.task_status_id = s.id "
             "GROUP BY s.category",
-            (3, 0, 9, 5),
+            (3, 0, 4, 4),
             title="Work by status",
             options={"mark": "bar"},
         ),
         widget(
             "w3",
             "table",
+            "SELECT e.start_at AS starts, e.title AS event FROM calendar_events e "
+            "JOIN calendars c ON e.calendar_id = c.id "
+            "WHERE c.initiative_id IS NULL AND e.start_at >= now() "
+            "ORDER BY e.start_at LIMIT 5",
+            (7, 0, 5, 4),
+            title="Coming up in the community",
+        ),
+        widget(
+            "w4",
+            "table",
             "SELECT p.name AS project, count(*) - count(t.completed_at) AS open, "
             "count(*) AS total "
             "FROM projects p JOIN tasks t ON t.project_id = p.id "
             "GROUP BY p.name ORDER BY p.name",
-            (0, 5, 12, 5),
+            (0, 4, 12, 5),
             title="Projects",
         ),
     ],
