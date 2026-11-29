@@ -84,6 +84,7 @@ import { Route as ServerRequiredAuthenticatedSettingsPlatformSecurityRouteImport
 import { Route as ServerRequiredAuthenticatedSettingsPlatformStorageRouteImport } from './routes/_serverRequired/_authenticated/settings/platform/storage'
 import { Route as ServerRequiredAuthenticatedCCommunityIdCalendarsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/calendars/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdContactsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/contacts/index'
+import { Route as ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/dashboards/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId'
 import { Route as ServerRequiredAuthenticatedCCommunityIdMarketplacePublicIdRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/marketplace_.$publicId'
 import { Route as ServerRequiredAuthenticatedCCommunityIdPluginsPluginIdRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/plugins_.$pluginId'
@@ -105,6 +106,8 @@ import { Route as ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdInde
 import { Route as ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings'
 import { Route as ServerRequiredAuthenticatedCCommunityIdContactsContactIdIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings'
+import { Route as ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/index'
+import { Route as ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings'
 import { Route as ServerRequiredAuthenticatedCCommunityIdGoRefTypeRefIdRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/go/$refType/$refId'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdModerationRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/moderation'
@@ -117,6 +120,9 @@ import { Route as ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSett
 import { Route as ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsAccessRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/access'
 import { Route as ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsAdvancedRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/advanced'
+import { Route as ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/index'
+import { Route as ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/access'
+import { Route as ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/advanced'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsLayoutsRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/layouts'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/index'
@@ -626,6 +632,12 @@ const ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute =
     path: '/contacts/',
     getParentRoute: () => ServerRequiredAuthenticatedCCommunityIdRoute,
   } as any)
+const ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute =
+  ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRouteImport.update({
+    id: '/dashboards/',
+    path: '/dashboards/',
+    getParentRoute: () => ServerRequiredAuthenticatedCCommunityIdRoute,
+  } as any)
 const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdRoute =
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdRouteImport.update({
     id: '/i/$initiativeId',
@@ -765,6 +777,22 @@ const ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRoute =
       getParentRoute: () => ServerRequiredAuthenticatedCCommunityIdRoute,
     } as any,
   )
+const ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRoute =
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRouteImport.update(
+    {
+      id: '/dashboards/$dashboardId/',
+      path: '/dashboards/$dashboardId/',
+      getParentRoute: () => ServerRequiredAuthenticatedCCommunityIdRoute,
+    } as any,
+  )
+const ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRoute =
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteImport.update(
+    {
+      id: '/dashboards/$dashboardId/settings',
+      path: '/dashboards/$dashboardId/settings',
+      getParentRoute: () => ServerRequiredAuthenticatedCCommunityIdRoute,
+    } as any,
+  )
 const ServerRequiredAuthenticatedCCommunityIdGoRefTypeRefIdRoute =
   ServerRequiredAuthenticatedCCommunityIdGoRefTypeRefIdRouteImport.update({
     id: '/go/$refType/$refId',
@@ -864,6 +892,33 @@ const ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsAdvancedRo
       path: '/advanced',
       getParentRoute: () =>
         ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRoute,
+    } as any,
+  )
+const ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute =
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRouteImport.update(
+    {
+      id: '/',
+      path: '/',
+      getParentRoute: () =>
+        ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRoute,
+    } as any,
+  )
+const ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRoute =
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRouteImport.update(
+    {
+      id: '/access',
+      path: '/access',
+      getParentRoute: () =>
+        ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRoute,
+    } as any,
+  )
+const ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRoute =
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRouteImport.update(
+    {
+      id: '/advanced',
+      path: '/advanced',
+      getParentRoute: () =>
+        ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRoute,
     } as any,
   )
 const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsIndexRoute =
@@ -1595,9 +1650,11 @@ export interface FileRoutesByFullPath {
   '/c/$communityId/tags/$tagId': typeof ServerRequiredAuthenticatedCCommunityIdTagsTagIdRoute
   '/c/$communityId/calendars/': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsIndexRoute
   '/c/$communityId/contacts/': typeof ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute
+  '/c/$communityId/dashboards/': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute
   '/c/$communityId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdSettingsIndexRoute
   '/c/$communityId/calendars/$calendarId/settings': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsRouteWithChildren
   '/c/$communityId/contacts/$contactId/settings': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRouteWithChildren
+  '/c/$communityId/dashboards/$dashboardId/settings': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteWithChildren
   '/c/$communityId/go/$refType/$refId': typeof ServerRequiredAuthenticatedCCommunityIdGoRefTypeRefIdRoute
   '/c/$communityId/i/$initiativeId/moderation': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdModerationRoute
   '/c/$communityId/i/$initiativeId/settings': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsRouteWithChildren
@@ -1605,11 +1662,14 @@ export interface FileRoutesByFullPath {
   '/settings/platform/integrations/vendor-setup/$registrationId': typeof ServerRequiredAuthenticatedSettingsPlatformIntegrationsVendorSetupRegistrationIdRoute
   '/c/$communityId/calendars/$calendarId/': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdIndexRoute
   '/c/$communityId/contacts/$contactId/': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdIndexRoute
+  '/c/$communityId/dashboards/$dashboardId/': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRoute
   '/c/$communityId/i/$initiativeId/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdIndexRoute
   '/c/$communityId/calendars/$calendarId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsAccessRoute
   '/c/$communityId/calendars/$calendarId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsAdvancedRoute
   '/c/$communityId/contacts/$contactId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsAccessRoute
   '/c/$communityId/contacts/$contactId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsAdvancedRoute
+  '/c/$communityId/dashboards/$dashboardId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRoute
+  '/c/$communityId/dashboards/$dashboardId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRoute
   '/c/$communityId/i/$initiativeId/calendars/layouts': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsLayoutsRoute
   '/c/$communityId/i/$initiativeId/counter-groups/$': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCounterGroupsSplatRoute
   '/c/$communityId/i/$initiativeId/dashboards/gallery': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdDashboardsGalleryRoute
@@ -1623,6 +1683,7 @@ export interface FileRoutesByFullPath {
   '/c/$communityId/i/$initiativeId/settings/roles': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsRolesRoute
   '/c/$communityId/calendars/$calendarId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsIndexRoute
   '/c/$communityId/contacts/$contactId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsIndexRoute
+  '/c/$communityId/dashboards/$dashboardId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute
   '/c/$communityId/i/$initiativeId/calendars/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsIndexRoute
   '/c/$communityId/i/$initiativeId/contacts/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsIndexRoute
   '/c/$communityId/i/$initiativeId/dashboards/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdDashboardsIndexRoute
@@ -1768,6 +1829,7 @@ export interface FileRoutesByTo {
   '/c/$communityId/tags/$tagId': typeof ServerRequiredAuthenticatedCCommunityIdTagsTagIdRoute
   '/c/$communityId/calendars': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsIndexRoute
   '/c/$communityId/contacts': typeof ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute
+  '/c/$communityId/dashboards': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute
   '/c/$communityId/settings': typeof ServerRequiredAuthenticatedCCommunityIdSettingsIndexRoute
   '/c/$communityId/go/$refType/$refId': typeof ServerRequiredAuthenticatedCCommunityIdGoRefTypeRefIdRoute
   '/c/$communityId/i/$initiativeId/moderation': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdModerationRoute
@@ -1775,11 +1837,14 @@ export interface FileRoutesByTo {
   '/settings/platform/integrations/vendor-setup/$registrationId': typeof ServerRequiredAuthenticatedSettingsPlatformIntegrationsVendorSetupRegistrationIdRoute
   '/c/$communityId/calendars/$calendarId': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdIndexRoute
   '/c/$communityId/contacts/$contactId': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdIndexRoute
+  '/c/$communityId/dashboards/$dashboardId': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRoute
   '/c/$communityId/i/$initiativeId': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdIndexRoute
   '/c/$communityId/calendars/$calendarId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsAccessRoute
   '/c/$communityId/calendars/$calendarId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsAdvancedRoute
   '/c/$communityId/contacts/$contactId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsAccessRoute
   '/c/$communityId/contacts/$contactId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsAdvancedRoute
+  '/c/$communityId/dashboards/$dashboardId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRoute
+  '/c/$communityId/dashboards/$dashboardId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRoute
   '/c/$communityId/i/$initiativeId/calendars/layouts': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsLayoutsRoute
   '/c/$communityId/i/$initiativeId/counter-groups/$': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCounterGroupsSplatRoute
   '/c/$communityId/i/$initiativeId/dashboards/gallery': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdDashboardsGalleryRoute
@@ -1793,6 +1858,7 @@ export interface FileRoutesByTo {
   '/c/$communityId/i/$initiativeId/settings/roles': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsRolesRoute
   '/c/$communityId/calendars/$calendarId/settings': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsIndexRoute
   '/c/$communityId/contacts/$contactId/settings': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsIndexRoute
+  '/c/$communityId/dashboards/$dashboardId/settings': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute
   '/c/$communityId/i/$initiativeId/calendars': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsIndexRoute
   '/c/$communityId/i/$initiativeId/contacts': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsIndexRoute
   '/c/$communityId/i/$initiativeId/dashboards': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdDashboardsIndexRoute
@@ -1940,9 +2006,11 @@ export interface FileRoutesById {
   '/_serverRequired/_authenticated/c/$communityId/tags_/$tagId': typeof ServerRequiredAuthenticatedCCommunityIdTagsTagIdRoute
   '/_serverRequired/_authenticated/c/$communityId/calendars/': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/contacts/': typeof ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute
+  '/_serverRequired/_authenticated/c/$communityId/dashboards/': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdSettingsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsRouteWithChildren
   '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRouteWithChildren
+  '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteWithChildren
   '/_serverRequired/_authenticated/c/$communityId/go/$refType/$refId': typeof ServerRequiredAuthenticatedCCommunityIdGoRefTypeRefIdRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/moderation': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdModerationRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsRouteWithChildren
@@ -1950,11 +2018,14 @@ export interface FileRoutesById {
   '/_serverRequired/_authenticated/settings/platform/integrations_/vendor-setup/$registrationId': typeof ServerRequiredAuthenticatedSettingsPlatformIntegrationsVendorSetupRegistrationIdRoute
   '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdIndexRoute
+  '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsAccessRoute
   '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsAdvancedRoute
   '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsAccessRoute
   '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsAdvancedRoute
+  '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRoute
+  '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/layouts': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsLayoutsRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/counter-groups/$': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCounterGroupsSplatRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/dashboards/gallery': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdDashboardsGalleryRoute
@@ -1968,6 +2039,7 @@ export interface FileRoutesById {
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings/roles': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsRolesRoute
   '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsIndexRoute
+  '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/dashboards/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdDashboardsIndexRoute
@@ -2121,9 +2193,11 @@ export interface FileRouteTypes {
     | '/c/$communityId/tags/$tagId'
     | '/c/$communityId/calendars/'
     | '/c/$communityId/contacts/'
+    | '/c/$communityId/dashboards/'
     | '/c/$communityId/settings/'
     | '/c/$communityId/calendars/$calendarId/settings'
     | '/c/$communityId/contacts/$contactId/settings'
+    | '/c/$communityId/dashboards/$dashboardId/settings'
     | '/c/$communityId/go/$refType/$refId'
     | '/c/$communityId/i/$initiativeId/moderation'
     | '/c/$communityId/i/$initiativeId/settings'
@@ -2131,11 +2205,14 @@ export interface FileRouteTypes {
     | '/settings/platform/integrations/vendor-setup/$registrationId'
     | '/c/$communityId/calendars/$calendarId/'
     | '/c/$communityId/contacts/$contactId/'
+    | '/c/$communityId/dashboards/$dashboardId/'
     | '/c/$communityId/i/$initiativeId/'
     | '/c/$communityId/calendars/$calendarId/settings/access'
     | '/c/$communityId/calendars/$calendarId/settings/advanced'
     | '/c/$communityId/contacts/$contactId/settings/access'
     | '/c/$communityId/contacts/$contactId/settings/advanced'
+    | '/c/$communityId/dashboards/$dashboardId/settings/access'
+    | '/c/$communityId/dashboards/$dashboardId/settings/advanced'
     | '/c/$communityId/i/$initiativeId/calendars/layouts'
     | '/c/$communityId/i/$initiativeId/counter-groups/$'
     | '/c/$communityId/i/$initiativeId/dashboards/gallery'
@@ -2149,6 +2226,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/i/$initiativeId/settings/roles'
     | '/c/$communityId/calendars/$calendarId/settings/'
     | '/c/$communityId/contacts/$contactId/settings/'
+    | '/c/$communityId/dashboards/$dashboardId/settings/'
     | '/c/$communityId/i/$initiativeId/calendars/'
     | '/c/$communityId/i/$initiativeId/contacts/'
     | '/c/$communityId/i/$initiativeId/dashboards/'
@@ -2294,6 +2372,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/tags/$tagId'
     | '/c/$communityId/calendars'
     | '/c/$communityId/contacts'
+    | '/c/$communityId/dashboards'
     | '/c/$communityId/settings'
     | '/c/$communityId/go/$refType/$refId'
     | '/c/$communityId/i/$initiativeId/moderation'
@@ -2301,11 +2380,14 @@ export interface FileRouteTypes {
     | '/settings/platform/integrations/vendor-setup/$registrationId'
     | '/c/$communityId/calendars/$calendarId'
     | '/c/$communityId/contacts/$contactId'
+    | '/c/$communityId/dashboards/$dashboardId'
     | '/c/$communityId/i/$initiativeId'
     | '/c/$communityId/calendars/$calendarId/settings/access'
     | '/c/$communityId/calendars/$calendarId/settings/advanced'
     | '/c/$communityId/contacts/$contactId/settings/access'
     | '/c/$communityId/contacts/$contactId/settings/advanced'
+    | '/c/$communityId/dashboards/$dashboardId/settings/access'
+    | '/c/$communityId/dashboards/$dashboardId/settings/advanced'
     | '/c/$communityId/i/$initiativeId/calendars/layouts'
     | '/c/$communityId/i/$initiativeId/counter-groups/$'
     | '/c/$communityId/i/$initiativeId/dashboards/gallery'
@@ -2319,6 +2401,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/i/$initiativeId/settings/roles'
     | '/c/$communityId/calendars/$calendarId/settings'
     | '/c/$communityId/contacts/$contactId/settings'
+    | '/c/$communityId/dashboards/$dashboardId/settings'
     | '/c/$communityId/i/$initiativeId/calendars'
     | '/c/$communityId/i/$initiativeId/contacts'
     | '/c/$communityId/i/$initiativeId/dashboards'
@@ -2465,9 +2548,11 @@ export interface FileRouteTypes {
     | '/_serverRequired/_authenticated/c/$communityId/tags_/$tagId'
     | '/_serverRequired/_authenticated/c/$communityId/calendars/'
     | '/_serverRequired/_authenticated/c/$communityId/contacts/'
+    | '/_serverRequired/_authenticated/c/$communityId/dashboards/'
     | '/_serverRequired/_authenticated/c/$communityId/settings/'
     | '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings'
     | '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings'
+    | '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings'
     | '/_serverRequired/_authenticated/c/$communityId/go/$refType/$refId'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/moderation'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings'
@@ -2475,11 +2560,14 @@ export interface FileRouteTypes {
     | '/_serverRequired/_authenticated/settings/platform/integrations_/vendor-setup/$registrationId'
     | '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/'
     | '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/'
+    | '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/'
     | '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings/access'
     | '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings/advanced'
     | '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/access'
     | '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/advanced'
+    | '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/access'
+    | '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/advanced'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/layouts'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/counter-groups/$'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/dashboards/gallery'
@@ -2493,6 +2581,7 @@ export interface FileRouteTypes {
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings/roles'
     | '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings/'
     | '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/'
+    | '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/dashboards/'
@@ -3087,6 +3176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdContactsIndexRouteImport
       parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdRoute
     }
+    '/_serverRequired/_authenticated/c/$communityId/dashboards/': {
+      id: '/_serverRequired/_authenticated/c/$communityId/dashboards/'
+      path: '/dashboards'
+      fullPath: '/c/$communityId/dashboards/'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdRoute
+    }
     '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId': {
       id: '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId'
       path: '/i/$initiativeId'
@@ -3234,6 +3330,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRouteImport
       parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdRoute
     }
+    '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/': {
+      id: '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/'
+      path: '/dashboards/$dashboardId'
+      fullPath: '/c/$communityId/dashboards/$dashboardId/'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdRoute
+    }
+    '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings': {
+      id: '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings'
+      path: '/dashboards/$dashboardId/settings'
+      fullPath: '/c/$communityId/dashboards/$dashboardId/settings'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdRoute
+    }
     '/_serverRequired/_authenticated/c/$communityId/go/$refType/$refId': {
       id: '/_serverRequired/_authenticated/c/$communityId/go/$refType/$refId'
       path: '/go/$refType/$refId'
@@ -3317,6 +3427,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/c/$communityId/contacts/$contactId/settings/advanced'
       preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsAdvancedRouteImport
       parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRoute
+    }
+    '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/': {
+      id: '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/'
+      path: '/'
+      fullPath: '/c/$communityId/dashboards/$dashboardId/settings/'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRoute
+    }
+    '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/access': {
+      id: '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/access'
+      path: '/access'
+      fullPath: '/c/$communityId/dashboards/$dashboardId/settings/access'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRoute
+    }
+    '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/advanced': {
+      id: '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/advanced'
+      path: '/advanced'
+      fullPath: '/c/$communityId/dashboards/$dashboardId/settings/advanced'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRoute
     }
     '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/': {
       id: '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/'
@@ -4271,6 +4402,27 @@ const ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRouteWithC
     ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRouteChildren,
   )
 
+interface ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteChildren {
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRoute
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRoute
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute
+}
+
+const ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteChildren: ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteChildren =
+  {
+    ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRoute:
+      ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAccessRoute,
+    ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRoute:
+      ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsAdvancedRoute,
+    ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute:
+      ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute,
+  }
+
+const ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteWithChildren =
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRoute._addFileChildren(
+    ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteChildren,
+  )
+
 interface ServerRequiredAuthenticatedCCommunityIdRouteChildren {
   ServerRequiredAuthenticatedCCommunityIdMarketplaceRoute: typeof ServerRequiredAuthenticatedCCommunityIdMarketplaceRoute
   ServerRequiredAuthenticatedCCommunityIdMembersRoute: typeof ServerRequiredAuthenticatedCCommunityIdMembersRoute
@@ -4284,11 +4436,14 @@ interface ServerRequiredAuthenticatedCCommunityIdRouteChildren {
   ServerRequiredAuthenticatedCCommunityIdTagsTagIdRoute: typeof ServerRequiredAuthenticatedCCommunityIdTagsTagIdRoute
   ServerRequiredAuthenticatedCCommunityIdCalendarsIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdCalendarsIndexRoute
   ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute
+  ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute
   ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsRoute: typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsRouteWithChildren
   ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRoute: typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRouteWithChildren
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteWithChildren
   ServerRequiredAuthenticatedCCommunityIdGoRefTypeRefIdRoute: typeof ServerRequiredAuthenticatedCCommunityIdGoRefTypeRefIdRoute
   ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdIndexRoute
   ServerRequiredAuthenticatedCCommunityIdContactsContactIdIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdIndexRoute
+  ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRoute
   ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdEventsEventIdIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdEventsEventIdIndexRoute
 }
 
@@ -4318,16 +4473,22 @@ const ServerRequiredAuthenticatedCCommunityIdRouteChildren: ServerRequiredAuthen
       ServerRequiredAuthenticatedCCommunityIdCalendarsIndexRoute,
     ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute:
       ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute,
+    ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute:
+      ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute,
     ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsRoute:
       ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsRouteWithChildren,
     ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRoute:
       ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsRouteWithChildren,
+    ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRoute:
+      ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsRouteWithChildren,
     ServerRequiredAuthenticatedCCommunityIdGoRefTypeRefIdRoute:
       ServerRequiredAuthenticatedCCommunityIdGoRefTypeRefIdRoute,
     ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdIndexRoute:
       ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdIndexRoute,
     ServerRequiredAuthenticatedCCommunityIdContactsContactIdIndexRoute:
       ServerRequiredAuthenticatedCCommunityIdContactsContactIdIndexRoute,
+    ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRoute:
+      ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRoute,
     ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdEventsEventIdIndexRoute:
       ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdEventsEventIdIndexRoute,
   }

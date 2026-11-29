@@ -305,5 +305,9 @@
     "initiativeHint": "Todos ven las mismas cifras, con acceso total de lectura a esta iniciativa — sin importar sus propios permisos. Úsalo con precaución.",
     "notAllowed": "Tu rol no puede ejecutar paneles como Iniciativa. Quien gestiona la iniciativa puede activarlo o permitirlo para tu rol.",
     "notice": "Las mismas cifras para todos"
+  },
+  "community": {
+    "title": "Paneles de la comunidad",
+    "description": "Los paneles propios de la comunidad. Cada mosaico cuenta en todas las iniciativas que puedes ver."
   }
 }

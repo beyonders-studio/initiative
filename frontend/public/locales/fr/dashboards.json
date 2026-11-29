@@ -305,5 +305,9 @@
     "initiativeHint": "Tout le monde voit les mêmes chiffres, avec un accès complet en lecture à cette initiative — quelles que soient ses propres autorisations. À utiliser avec prudence.",
     "notAllowed": "Votre rôle ne peut pas exécuter les tableaux de bord en tant qu'Initiative. Un responsable de l'initiative peut l'activer ou l'autoriser pour votre rôle.",
     "notice": "Les mêmes chiffres pour tout le monde"
+  },
+  "community": {
+    "title": "Tableaux de bord de la communauté",
+    "description": "Les tableaux de bord propres à la communauté. Chaque tuile compte sur toutes les initiatives que vous voyez."
   }
 }

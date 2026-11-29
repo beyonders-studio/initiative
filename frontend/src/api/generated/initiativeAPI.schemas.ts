@@ -578,6 +578,7 @@ export const AdminSurface = {
   initiatives: "initiatives",
   community_calendars: "community_calendars",
   community_contacts: "community_contacts",
+  community_dashboards: "community_dashboards",
   webhooks: "webhooks",
   trash: "trash",
   usage: "usage",
@@ -5403,7 +5404,7 @@ export interface DashboardCreate {
    */
   name: string;
   description?: string | null;
-  initiative_id: number;
+  initiative_id?: number | null;
   tag_ids?: number[] | null;
   listing_uid?: string | null;
   definition?: DashboardCreateDefinition;
@@ -5481,7 +5482,7 @@ export type DashboardDataResponseWidgets = { [key: string]: DashboardWidgetData 
  * widget id.
  */
 export interface DashboardDataResponse {
-  initiative_id: number;
+  initiative_id: number | null;
   widgets: DashboardDataResponseWidgets;
 }
 
@@ -5543,7 +5544,7 @@ export interface DashboardSummary {
    */
   name: string;
   description: string | null;
-  initiative_id: number;
+  initiative_id: number | null;
   listing_uid: string | null;
   listing_version: string | null;
   view_mode: DashboardViewMode;
@@ -5583,7 +5584,7 @@ export interface DashboardRead {
    */
   name: string;
   description: string | null;
-  initiative_id: number;
+  initiative_id: number | null;
   listing_uid: string | null;
   listing_version: string | null;
   view_mode: DashboardViewMode;
@@ -11116,6 +11117,7 @@ export interface QueryRequest {
    */
   sql: string;
   initiative_id?: number | null;
+  dashboard_id?: number | null;
 }
 
 /**
@@ -13906,6 +13908,7 @@ export type ListCalendarsParams = {
 
 export type ListDashboardsParams = {
   initiative_id?: number | null;
+  scope?: "community" | null;
   /** Full-text match over the row — its name and its description. Reads the same index the search page does, so a list's filter box and a search agree about what matches. */
   search?: string | null;
   /** Order by one of: name, initiative, updated_at. Omit for this tool's own default order. */

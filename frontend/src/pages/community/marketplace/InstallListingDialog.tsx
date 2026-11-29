@@ -4,7 +4,9 @@
  * A tool's listing belongs to an initiative, so installing one is a choice of
  * which. The picker offers only the initiatives where the viewer may create
  * that tool — the same permission the create flow uses, and the same one the
- * server checks — so the list is what the install will actually accept.
+ * server checks — so the list is what the install will actually accept. A
+ * dashboard may go to the whole community too, for whoever holds the
+ * community's job for it once its plug-in is there to hold it.
  *
  * The definition is never sent. The request names the listing; the server reads
  * what that listing publishes.
@@ -29,6 +31,8 @@ import {
 import { useInstallMarketplaceListing } from "@/api/generated/marketplace/marketplace";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useCommunityPlugins } from "@/hooks/useCommunityPlugins";
+import { useHeldSurfaces } from "@/hooks/useCustomRoles";
 import { useCreateDashboard } from "@/hooks/useDashboards";
 import { useToolCreateAccess } from "@/hooks/useInitiativeAccess";
 import { useCommunityPath } from "@/lib/communityUrl";
@@ -36,7 +40,7 @@ import { getErrorMessage } from "@/lib/errorMessage";
 import { listingShownHere } from "@/lib/marketplaceCuration";
 import { toast } from "@/lib/mascotToast";
 import { projectEnvelopeHasDates, readProjectEnvelope } from "@/lib/projectListing";
-import { toolDetailRoute } from "@/lib/tools";
+import { communitySurface, toolDetailRoute } from "@/lib/tools";
 import type { DialogProps } from "@/types/dialog";
 import { DateTimePicker } from "@/ui/date-time-picker";
 import {
@@ -63,6 +67,9 @@ export interface InstallListingDialogProps extends DialogProps {
   defaultInitiativeId?: number;
 }
 
+/** The picker's value for the whole community rather than one initiative. */
+const COMMUNITY = "community";
+
 export function InstallListingDialog({
   listing,
   tool,
@@ -77,6 +84,14 @@ export function InstallListingDialog({
 
   const isDashboard = tool === Tool.dashboard;
   const { creatableInitiatives } = useToolCreateAccess(tool);
+  const surface = communitySurface(tool);
+  const { holds } = useHeldSurfaces();
+  const hasCommunityPlugin = Boolean(
+    useCommunityPlugins().data?.items.some((plugin) => plugin.tool === tool)
+  );
+  // Only a dashboard installs through its own create, which takes no initiative.
+  const offersCommunity =
+    isDashboard && surface !== undefined && holds(surface) && hasCommunityPlugin;
   const [initiativeId, setInitiativeId] = useState<string>("");
   const [name, setName] = useState(listing.name);
   const [startFrom, setStartFrom] = useState<ListingStartFrom>(ListingStartFrom.blank);
@@ -95,16 +110,23 @@ export function InstallListingDialog({
   // Seeded once the options are known: the initiative the viewer came from when
   // they may create there, otherwise the only one they can.
   useEffect(() => {
-    if (initiativeId || !creatableInitiatives.length) return;
+    if (initiativeId) return;
+    if (!creatableInitiatives.length) {
+      if (offersCommunity) setInitiativeId(COMMUNITY);
+      return;
+    }
     const fromContext = creatableInitiatives.find((i) => i.id === defaultInitiativeId);
     setInitiativeId(String((fromContext ?? creatableInitiatives[0]).id));
-  }, [creatableInitiatives, defaultInitiativeId, initiativeId]);
+  }, [creatableInitiatives, defaultInitiativeId, initiativeId, offersCommunity]);
+  const toCommunity = initiativeId === COMMUNITY;
 
   const installed = (createdName: string, createdId: number | null | undefined) => {
     toast.success(t("marketplace:install.done", { name: createdName }));
     onOpenChange(false);
     if (createdId != null) {
-      navigate({ to: gp(toolDetailRoute(tool, Number(initiativeId), createdId)) });
+      navigate({
+        to: gp(toolDetailRoute(tool, toCommunity ? null : Number(initiativeId), createdId)),
+      });
     }
   };
 
@@ -114,7 +136,7 @@ export function InstallListingDialog({
       createDashboard.mutate(
         {
           name: name.trim() || listing.name,
-          initiative_id: Number(initiativeId),
+          ...(toCommunity ? {} : { initiative_id: Number(initiativeId) }),
           listing_uid: listing.uid,
         },
         { onSuccess: (dashboard) => installed(dashboard.name, dashboard.id) }
@@ -141,7 +163,7 @@ export function InstallListingDialog({
     );
   };
 
-  const nowhereToInstall = creatableInitiatives.length === 0;
+  const nowhereToInstall = creatableInitiatives.length === 0 && !offersCommunity;
 
   // Only the catalogue this app shows can be installed from it.
   if (!listingShownHere(listing)) return null;
@@ -171,6 +193,11 @@ export function InstallListingDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  {offersCommunity ? (
+                    <SelectItem value={COMMUNITY}>
+                      {t("marketplace:install.wholeCommunity")}
+                    </SelectItem>
+                  ) : null}
                   {creatableInitiatives.map((initiative) => (
                     <SelectItem key={initiative.id} value={String(initiative.id)}>
                       {initiative.name}

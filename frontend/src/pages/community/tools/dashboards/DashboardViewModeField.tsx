@@ -21,6 +21,9 @@ export function DashboardViewModeField({ dashboard }: { dashboard: DashboardRead
   const mode = dashboard.view_mode;
   const canEdit = dashboard.can.edit;
   const mayChooseInitiative = dashboard.can_run_as_initiative;
+  // A dashboard of the whole community has no initiative to run as: it always
+  // answers as its viewer, so there is nothing to choose.
+  if (dashboard.initiative_id === null) return null;
 
   return (
     <Field label={t("viewMode.label")}>

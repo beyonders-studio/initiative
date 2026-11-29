@@ -54,6 +54,7 @@
     "title": "{{name}} hinzufügen",
     "description": "Wähle, wohin es kommt. Umbenennen kannst du es jetzt oder später.",
     "initiative": "Initiative",
+    "wholeCommunity": "Die ganze Community",
     "name": "Name",
     "action": "Hinzufügen",
     "done": "{{name}} hinzugefügt.",

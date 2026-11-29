@@ -255,6 +255,7 @@ You can also open the person's menu on the **Members** page and choose **Custom 
 | **Initiatives** | Create, archive and delete any initiative, and run ones they are not in. | No |
 | **Community calendars** | Add and change the community's own calendars. | Yes |
 | **Community contacts** | Add and change the community's own contacts, and move an initiative's contacts into them. | Yes |
+| **Community dashboards** | Add and change the community's own dashboards, which count across its initiatives. | Yes |
 | **Webhooks** | Set up the community's webhooks. | No |
 | **Trash** | Restore or delete for good anything in the community's trash. | No |
 | **Usage** | See what the community uses against its limits. | Yes |

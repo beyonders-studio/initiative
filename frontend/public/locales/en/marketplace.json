@@ -54,6 +54,7 @@
     "title": "Add {{name}}",
     "description": "Choose where it goes. You can rename it now or later.",
     "initiative": "Initiative",
+    "wholeCommunity": "The whole community",
     "name": "Name",
     "action": "Add",
     "done": "{{name}} added.",

@@ -2386,6 +2386,10 @@
         "label": "Community-Kontakte",
         "description": "Die eigenen Kontakte der Community hinzufügen und ändern und Kontakte einer Initiative dorthin verschieben."
       },
+      "community_dashboards": {
+        "label": "Community-Dashboards",
+        "description": "Die eigenen Dashboards der Community hinzufügen und ändern, die über ihre Initiativen hinweg zählen."
+      },
       "webhooks": {
         "label": "Webhooks",
         "description": "Die Webhooks der Community einrichten."

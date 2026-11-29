@@ -305,5 +305,9 @@
     "initiativeHint": "Alle sehen dieselben Zahlen, mit vollem Lesezugriff auf diese Initiative — unabhängig von ihren eigenen Berechtigungen. Mit Vorsicht verwenden.",
     "notAllowed": "Deine Rolle darf Dashboards nicht als Initiative ausführen. Eine Initiativleitung kann es einschalten oder deiner Rolle erlauben.",
     "notice": "Dieselben Zahlen für alle"
+  },
+  "community": {
+    "title": "Community-Dashboards",
+    "description": "Die eigenen Dashboards der Community. Jede Kachel zählt über die Initiativen hinweg, die du sehen kannst."
   }
 }

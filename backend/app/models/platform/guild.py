@@ -22,8 +22,10 @@ from sqlmodel import Enum as SQLEnum
 from sqlmodel import Field, Index, Relationship, SQLModel
 
 from app.core.encryption import FERNET_SALT, SALT_EMAIL, decrypt_field
+from app.core.tools import Tool
 
 if TYPE_CHECKING:  # pragma: no cover
+    from app.core.tool_set import ToolRecord
     from app.models.platform.guild_administration import GuildAdministration
     from app.models.platform.user_profile_view import MemberProfile
 
@@ -479,6 +481,8 @@ class AdminSurface(str, Enum):
     community_calendars = "community_calendars"
     #: Contacts that belong to the whole community.
     community_contacts = "community_contacts"
+    #: Dashboards that belong to the whole community.
+    community_dashboards = "community_dashboards"
     #: Webhook subscriptions that report on the whole community.
     webhooks = "webhooks"
     #: Restoring anybody's deletions, and purging.
@@ -490,18 +494,25 @@ class AdminSurface(str, Enum):
     roles = "roles"
 
 
-#: What a custom role on the member rung may hold. The rest reach the
-#: community's content (``initiatives`` writes every roster, ``webhooks``
-#: report across initiatives, ``trash`` reads the trash) or define roles, so
-#: they are for a role on the admin rung.
+def community_surface(tool: "Tool | ToolRecord") -> AdminSurface:
+    """The admin surface whose holders make and change the rows of ``tool``
+    that belong to the whole community (``ToolSpec.community_rows``). Each
+    such tool has one, named ``community_<plural>``."""
+    return AdminSurface(f"community_{tool.plural}")
+
+
+#: What a custom role on the member rung may hold: the community's profile,
+#: invites, roster and usage, and the community's own rows of every tool that
+#: has them. The rest reach the community's content (``initiatives`` writes
+#: every roster, ``webhooks`` report across initiatives, ``trash`` reads the
+#: trash) or define roles, so they are for a role on the admin rung.
 MEMBER_ROLE_SURFACES: frozenset[AdminSurface] = frozenset(
     {
         AdminSurface.profile,
         AdminSurface.invites,
         AdminSurface.members,
-        AdminSurface.community_calendars,
-        AdminSurface.community_contacts,
         AdminSurface.usage,
+        *(community_surface(tool) for tool in Tool if tool.spec.community_rows),
     }
 )
 

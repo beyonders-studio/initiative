@@ -393,9 +393,6 @@ class ToolListSpec:
     grants_note: str | None = None
     #: async (spec, req) -> the whole WHERE. Defaults to the shared set.
     conditions: Callable[..., Awaitable[list]] | None = None
-    #: Rows belonging to the guild rather than to an initiative
-    #: (``ToolSpec.community_rows``).
-    guild_level_rows: bool = False
     #: Send a reader whose page has fallen off the end back to the first one.
     clamp_page: bool = False
     #: Sort fields this tool offers beyond the shared three.
@@ -429,7 +426,6 @@ async def _default_conditions(spec: ToolListSpec, req: ListRequest) -> list:
             initiative_id=values.get("initiative_id"),
             search=values.get("search"),
             tag_ids=values.get("tag_ids"),
-            guild_level_rows=spec.guild_level_rows,
         ),
         archive_service.archive_filter_clause(spec.model, values.get("archived")),
     ]
@@ -819,9 +815,6 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         default_order=_order(Calendar.name.asc(), Calendar.id.asc()),
         serialize=_summaries(CalendarSummary),
         conditions=_community_conditions,
-        # A calendar may belong to the guild rather than to an initiative: the
-        # plug-in holds it, and no initiative's switch has anything to say about it.
-        guild_level_rows=True,
         params=(
             _initiative_id(),
             _COMMUNITY_SCOPE,
@@ -861,8 +854,10 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         loader_options=_loads(dashboards_service.dashboard_loader_options),
         default_order=_order(Dashboard.name.asc(), Dashboard.id.asc()),
         serialize=_summaries(DashboardSummary, preview=_dashboard_previews),
+        conditions=_community_conditions,
         params=(
             _initiative_id(),
+            _COMMUNITY_SCOPE,
             search_param(),
             sort_by_param(),
             sort_dir_param(),
@@ -873,7 +868,14 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             page_param(),
             page_size_param(100, ge=1, le=200),
         ),
-        list_doc="List dashboards visible to the current user (guild admins see all).",
+        list_doc=(
+            "List dashboards visible to the current user (guild admins see "
+            "all).\n"
+            "\n"
+            "``scope=community`` narrows to the community's own dashboards, the "
+            "ones the\n"
+            "dashboards plug-in holds, belonging to no initiative."
+        ),
     ),
     Tool.post: ToolListSpec(
         tool=Tool.post,
@@ -982,9 +984,6 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         default_order=_order(Contact.name.asc(), Contact.id.asc()),
         serialize=_serialize_contacts,
         conditions=_contact_conditions,
-        # A contact may belong to the community rather than to an initiative:
-        # the plug-in holds it, as it does a community calendar.
-        guild_level_rows=True,
         params=(
             _initiative_id(),
             _COMMUNITY_SCOPE,

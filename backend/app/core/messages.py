@@ -60,6 +60,9 @@ class KindMessages:
     CREATE_PERMISSION_REQUIRED = "CREATE_PERMISSION_REQUIRED"
     #: The initiative has this tool switched off.
     TOOL_NOT_ENABLED = "TOOL_NOT_ENABLED"
+    #: The community has not installed the plug-in that holds its own rows of
+    #: this tool (``ToolSpec.community_rows``).
+    COMMUNITY_PLUGIN_REQUIRED = "COMMUNITY_PLUGIN_REQUIRED"
     #: A temporary access grant reaches content, not who may see it.
     GRANT_CANNOT_MANAGE_MEMBERS = "GRANT_CANNOT_MANAGE_MEMBERS"
     #: Sharing was addressed to somebody whose role does not reach the tool.
@@ -1242,10 +1245,6 @@ class AnnouncementMessages:
 
 
 class CalendarMessages:
-    # A guild calendar lives inside the calendar plug-in, which is what reaches it
-    # and what its removal takes with it. Without the plug-in there is nowhere to
-    # put one.
-    GUILD_PLUGIN_REQUIRED = "CALENDAR_COMMUNITY_PLUGIN_REQUIRED"
     # An installed plug-in creates a calendar in an initiative; a guild calendar
     # is recorded on the calendar plug-in's install, which is the community's own
     # configuration.
@@ -1253,9 +1252,6 @@ class CalendarMessages:
 
 
 class ContactMessages:
-    # A community contact lives inside the community contacts plug-in, which is
-    # what reaches it and what its removal takes with it.
-    PLUGIN_REQUIRED = "CONTACT_COMMUNITY_PLUGIN_REQUIRED"
     # A plug-in on a token narrowed to one initiative creates a contact in an
     # initiative; a community one takes a token that is not narrowed.
     PLUGIN_INITIATIVE_REQUIRED = "CONTACT_PLUGIN_INITIATIVE_REQUIRED"

@@ -95,9 +95,7 @@ async def list_calendar_ids_for_export(
     replacing it, so a disabled initiative exports nothing here just as it
     lists nothing everywhere else."""
 
-    conditions = [
-        initiative_switch_clause(Tool.calendar, Calendar, guild_level_rows=True)
-    ]
+    conditions = [initiative_switch_clause(Tool.calendar, Calendar)]
     if initiative_id is not None:
         conditions.append(Calendar.initiative_id == initiative_id)
 

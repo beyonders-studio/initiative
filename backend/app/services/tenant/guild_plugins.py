@@ -25,9 +25,8 @@ configuration, which lives on the install row, in its secret values
 **Artifacts are what the install owns.** An install may produce more than
 one thing; what it produced is every guild-level row whose owner grant names
 it, read as `[{"type": …, "id": …}]`, and removal walks that through
-:data:`ARTIFACT_HANDLERS`. Every tool a plug-in may mount has a handler — asserted
-by a test rather than left to be noticed the day an uninstall quietly leaves a
-row behind.
+:data:`ARTIFACT_HANDLERS`, which is derived from the tool records, so every tool
+a plug-in may mount has a handler.
 """
 
 from __future__ import annotations
@@ -39,22 +38,22 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
+from fastapi import HTTPException, status
 from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
-from app.core.messages import GuildPluginMessages
+from app.core.messages import GuildMessages, GuildPluginMessages
 from app.core.plugin_scopes import ordered_scopes, plugin_scope, plugin_scope_target
 from app.core.tool_set import ToolRecord
 from app.core.tools import Tool
 from app.db.guild_standing import GuildContext
 from app.db.session import routed_guild_id
+from app.models.platform.guild import community_surface
 from app.models.platform.marketplace import MarketplaceListing
-from app.models.tenant._mixins import ActorKind
-from app.models.tenant.calendar import Calendar
-from app.models.tenant.contact import Contact
+from app.models.tenant._mixins import ActorKind, tool_models
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_secret import GuildPluginSecret
 from app.models.tenant.initiative import Initiative
@@ -151,33 +150,40 @@ class ArtifactHandler:
     create: Callable[..., Awaitable[None]] | None = None
 
 
-async def _create_calendar(
-    session: AsyncSession, *, plugin: GuildPlugin, name: str, guild_id: int
-) -> None:
-    calendar = Calendar(
-        # No initiative: this belongs to the guild. Its grants decide who reads
-        # and writes what it holds, exactly as for an initiative calendar.
-        initiative_id=None,
-        created_by=plugin.created_by,
-        created_by_kind=plugin.created_by_kind,
-        name=name,
-    )
-    session.add(calendar)
-    await session.flush()
-    # Shared with the guild from the start — a plug-in nobody can see is not
-    # useful, and narrowing it afterwards is one edit to its sharing.
-    await ownership_service.give_to_install(
-        session,
-        Tool.calendar,
-        calendar,
-        install_id=plugin.id,
-        guild_id=guild_id,
-        grants=initiative_readable(),
-    )
+def _first_row(tool: Tool) -> Callable[..., Awaitable[None]]:
+    """Making the first of ``tool``'s community rows, named after the install
+    (``CommunityRows.made_on_install``)."""
+
+    async def create(
+        session: AsyncSession, *, plugin: GuildPlugin, name: str, guild_id: int
+    ) -> None:
+        model: Any = tool_models()[tool.plural]
+        row = model(
+            # No initiative: this belongs to the guild. Its grants decide who
+            # reads and writes what it holds, exactly as for an initiative's.
+            initiative_id=None,
+            created_by=plugin.created_by,
+            created_by_kind=plugin.created_by_kind,
+            name=name,
+        )
+        session.add(row)
+        await session.flush()
+        # Shared with the guild from the start — a plug-in nobody can see is
+        # not useful, and narrowing it afterwards is one edit to its sharing.
+        await ownership_service.give_to_install(
+            session,
+            tool,
+            row,
+            install_id=plugin.id,
+            guild_id=guild_id,
+            grants=initiative_readable(),
+        )
+
+    return create
 
 
-def _trash(model: type[Calendar | Contact]) -> Callable[..., Awaitable[None]]:
-    """Removal that sends one of ``model``'s rows to the trash."""
+def _trash(tool: Tool) -> Callable[..., Awaitable[None]]:
+    """Removal that sends one of ``tool``'s rows to the trash."""
 
     async def remove(
         session: AsyncSession,
@@ -186,6 +192,7 @@ def _trash(model: type[Calendar | Contact]) -> Callable[..., Awaitable[None]]:
         deleted_by_user_id: int | None,
         retention_days: int | None,
     ) -> None:
+        model: Any = tool_models()[tool.plural]
         row = (await session.exec(select(model).where(model.id == artifact_id))).first()
         if row is None:
             return
@@ -199,15 +206,16 @@ def _trash(model: type[Calendar | Contact]) -> Callable[..., Awaitable[None]]:
     return remove
 
 
-#: One entry per tool a plug-in may mount at guild scope, keyed by the artifact
-#: type (which is the tool's own name). ``guild_plugins_test`` asserts this covers
-#: every entry in ``MOUNTABLE_TOOLS``, so a tool added to the manifest
-#: vocabulary cannot ship without a way to unmake what it created.
+#: One entry per tool a plug-in may mount at guild scope — every tool whose rows
+#: may belong to the whole community (``ToolSpec.community_rows``) — keyed by
+#: the artifact type, which is the tool's own name.
 ARTIFACT_HANDLERS: dict[str, ArtifactHandler] = {
-    Tool.calendar.value: ArtifactHandler(
-        create=_create_calendar, remove=_trash(Calendar)
-    ),
-    Tool.contact.value: ArtifactHandler(remove=_trash(Contact)),
+    tool.value: ArtifactHandler(
+        remove=_trash(tool),
+        create=_first_row(tool) if rows.made_on_install else None,
+    )
+    for tool in Tool
+    if (rows := tool.spec.community_rows) is not None
 }
 
 
@@ -343,6 +351,23 @@ async def find_mounting_plugin(
         ):
             return plugin
     return None
+
+
+async def community_holder(
+    session: AsyncSession, guild_context: GuildContext, tool: Tool
+) -> GuildPlugin:
+    """The install a new community row of ``tool`` goes into, once the person
+    asking may put one there: they hold the tool's community surface, and the
+    community has the plug-in that mounts the tool."""
+    if not guild_context.holds_surface(community_surface(tool)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+        )
+    plugin = await find_mounting_plugin(session, tool=tool.value)
+    if plugin is None:
+        raise tool.community_plugin_required()
+    return plugin
 
 
 async def create_plugin_artifacts(

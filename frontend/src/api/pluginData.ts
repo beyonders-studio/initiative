@@ -82,7 +82,7 @@ export interface PluginParamOptionsRequest {
   /** The initiative the form is filled in: the dashboard's, or the item's an
    *  action runs on. An endpoint naming a permission answers where the caller
    *  holds it there. */
-  initiativeId: number;
+  initiativeId: number | null;
 }
 
 /**

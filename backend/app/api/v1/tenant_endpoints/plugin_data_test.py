@@ -42,6 +42,7 @@ import pytest
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.v1.tenant_endpoints.dashboards_test import install_dashboards_plugin
 from app.core.config import settings
 from app.core.encryption import SALT_PLUGIN_CONFIG, encrypt_field
 from app.core.messages import GuildPluginMessages, PluginDataMessages
@@ -513,6 +514,34 @@ class TestPermission:
             _url(a, plugin, REVENUE, dashboard), headers=a.headers
         )
         assert response.status_code == 200, response.text
+
+    async def test_a_community_dashboard_asks_the_community_level_holders(
+        self, client, acting_user, session, upstream
+    ):
+        """A dashboard of the whole community reads in no initiative, so a
+        source naming a permission answers to those who hold it at the
+        community level: the admin rung holds every one, a member none."""
+        a = await acting_user(guild_role=CommunityRole.admin)
+        await _register(session)
+        await _install(session, a)
+        await install_dashboards_plugin(session, a.guild, a.user)
+        made = await client.post(
+            a.g("/dashboards/"),
+            headers=a.headers,
+            json={"name": "Revenue", "definition": _dashboard_definition(REVENUE)},
+        )
+        assert made.status_code == 201, made.text
+        data = f"/dashboards/{made.json()['id']}/data"
+        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+
+        refused = await client.get(member.g(data), headers=member.headers)
+        assert (
+            refused.json()["widgets"]["w1"]["error"]
+            == PluginDataMessages.PERMISSION_REQUIRED
+        )
+        assert upstream.count == 0
+        read = await client.get(a.g(data), headers=a.headers)
+        assert read.json()["widgets"]["w1"]["plugin"]["rows"] == [{"id": 1}]
 
 
 class TestKillSwitches:
@@ -1444,6 +1473,65 @@ class TestTheCanvas:
             == PluginDataMessages.CONNECTION_REQUIRED
         )
         assert upstream.count == 1
+
+
+#: A statement naming a plug-in endpoint that declares no permission.
+_ORDERS_BY_DAY = (
+    f"SELECT o.days AS day, sum(o.totals) AS total "
+    f"FROM plugin('{PUBLIC_ID}', 'orders-summary', range => '7d') AS o "
+    f"GROUP BY o.days ORDER BY 1"
+)
+
+
+class TestTheQueryPreview:
+    """A statement that calls a plug-in, run on its own, is a widget being
+    written: it reads for somebody who may change the dashboard it names."""
+
+    async def test_an_editor_reads_the_plugin_in_the_dashboards_initiative(
+        self, client, session, acting_user, upstream
+    ):
+        upstream.rows = [{"days": "mon", "totals": 3}, {"days": "mon", "totals": 4}]
+        a, _plugin, dashboard = await _workspace(session, acting_user)
+        editor = await _editor(session, acting_user, a, dashboard)
+
+        response = await client.post(
+            a.g("/query"),
+            headers=editor.headers,
+            json={"sql": _ORDERS_BY_DAY, "dashboard_id": dashboard.id},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["rows"] == [["mon", 7]]
+        assert upstream.count == 1
+
+    async def test_a_member_who_may_not_change_the_dashboard_reads_nothing(
+        self, client, session, acting_user, upstream
+    ):
+        a, _plugin, dashboard = await _workspace(session, acting_user)
+        member = await acting_user(
+            guild_role=CommunityRole.member,
+            guild=a.guild,
+            initiative=a.initiative,
+            initiative_role="member",
+        )
+
+        named = await client.post(
+            a.g("/query"),
+            headers=member.headers,
+            json={
+                "sql": _ORDERS_BY_DAY,
+                "initiative_id": a.initiative.id,
+                "dashboard_id": dashboard.id,
+            },
+        )
+        unnamed = await client.post(
+            a.g("/query"),
+            headers=member.headers,
+            json={"sql": _ORDERS_BY_DAY, "initiative_id": a.initiative.id},
+        )
+        assert named.status_code == 403, named.text
+        assert unnamed.status_code == 403, unnamed.text
+        assert unnamed.json()["detail"] == PluginDataMessages.PERMISSION_REQUIRED
+        assert upstream.count == 0
 
 
 class TestDeclarative:

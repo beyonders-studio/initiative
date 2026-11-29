@@ -93,6 +93,7 @@ describe("initiative route resolution", () => {
     ],
     ["/c/1/i/5/calendars/2/settings", `${INITIATIVE}/calendars/$calendarId/settings/`],
     ["/c/1/calendars/2/settings/access", `${COMMUNITY}/calendars/$calendarId/settings/access`],
+    ["/c/1/dashboards/5/settings/access", `${COMMUNITY}/dashboards/$dashboardId/settings/access`],
   ])("resolves %s", (pathname, routeId) => {
     expect(resolvedRouteId(pathname)).toBe(routeId);
   });
@@ -124,6 +125,13 @@ describe("initiative route resolution", () => {
     expect(resolvedRouteId("/c/1/calendars")).toBe(`${COMMUNITY}/calendars/`);
   });
 
+  // The dashboards plug-in's own surface: the community's dashboards, which
+  // read across its initiatives.
+  it("resolves the community's dashboards", () => {
+    expect(resolvedRouteId("/c/1/dashboards")).toBe(`${COMMUNITY}/dashboards/`);
+    expect(resolvedRouteId("/c/1/dashboards/5")).toBe(`${COMMUNITY}/dashboards/$dashboardId/`);
+  });
+
   it("resolves the entity-reference resolver", () => {
     expect(resolvedRouteId("/c/1/go/file/42")).toBe(`${COMMUNITY}/go/$refType/$refId`);
   });
@@ -132,7 +140,6 @@ describe("initiative route resolution", () => {
   it.each([
     "/c/1/projects",
     "/c/1/files",
-    "/c/1/dashboards",
     "/c/1/counter-groups",
     // Sub-entities moved under their parent tool in the same change.
     "/c/1/tasks/4",

@@ -1,6 +1,7 @@
 """The built-in plug-ins a community installs from the marketplace, and what
-it keeps in them: Community calendar's events and Community contacts' address
-book. Installed through the service the marketplace's install button calls."""
+it keeps in them: Community calendar's events, Community contacts' address
+book and a Community dashboards canvas that counts across the initiatives.
+Installed through the service the marketplace's install button calls."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from app.core.tools import Tool
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.calendar_event import CalendarEvent
 from app.models.tenant.contact import Contact
+from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.schemas.tenant.resource_grant import initiative_readable
 from app.services.marketplace import catalog as catalog_service
@@ -19,7 +21,9 @@ from app.services.marketplace.installs import resolve_listing_install
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import relationships as relationships_service
+from app.services.tenant.dashboard_definition import normalize_dashboard_definition
 from seed.common import NOW, Community
+from seed.dashboards import widget
 
 #: Who installs the plug-ins: a community admin, as the marketplace requires.
 INSTALLER: dict[str, str] = {"primary": "Guildmaster Aldric"}
@@ -161,9 +165,47 @@ async def install(c: Community, public_id: str, installer: str) -> GuildPlugin:
     )
 
 
+#: The community's own dashboard: each tile counts across every initiative
+#: its viewer is in.
+COMMUNITY_DASHBOARD = {
+    "name": "Across the community",
+    "description": "Every initiative's work, as far as you can see it.",
+    "widgets": [
+        widget(
+            "w1",
+            "stat",
+            "SELECT count(*) AS open FROM tasks WHERE completed_at IS NULL",
+            (0, 0, 3, 3),
+            title="Open tasks",
+        ),
+        widget(
+            "w2",
+            "chart",
+            "SELECT s.category AS stage, count(*) AS tasks FROM tasks t "
+            "JOIN task_statuses s ON t.task_status_id = s.id "
+            "GROUP BY s.category",
+            (3, 0, 9, 5),
+            title="Work by status",
+            options={"mark": "bar"},
+        ),
+        widget(
+            "w3",
+            "table",
+            "SELECT p.name AS project, count(*) - count(t.completed_at) AS open, "
+            "count(*) AS total "
+            "FROM projects p JOIN tasks t ON t.project_id = p.id "
+            "GROUP BY p.name ORDER BY p.name",
+            (0, 5, 12, 5),
+            title="Projects",
+        ),
+    ],
+}
+
+
 async def seed(c: Community) -> None:
     """Install Community calendar and fill the calendar it brings, then
-    Community contacts and add the address book to it."""
+    Community contacts and add the address book to it, then Community
+    dashboards and its one dashboard."""
     if c.key not in INSTALLER:
         return
     admin = c.users[INSTALLER[c.key]]
@@ -229,4 +271,33 @@ async def seed(c: Community) -> None:
                 ),
                 created_by=admin.id,
             )
+
+    dashboards_install = await install(c, "core.community-dashboards", INSTALLER[c.key])
+    dashboard = Dashboard(
+        initiative_id=None,
+        name=COMMUNITY_DASHBOARD["name"],
+        description=COMMUNITY_DASHBOARD["description"],
+        definition=normalize_dashboard_definition(
+            {
+                "schema_version": 1,
+                "kind": "dashboard",
+                "layout": {"columns": 12},
+                "widgets": COMMUNITY_DASHBOARD["widgets"],
+            },
+            c.tools,
+        ),
+        created_by=admin.id,
+        created_by_kind=ActorKind.member,
+    )
+    c.session.add(dashboard)
+    await c.session.flush()
+    await ownership_service.give_to_install(
+        c.session,
+        Tool.dashboard,
+        dashboard,
+        install_id=dashboards_install.id,
+        guild_id=c.guild.id,
+        grants=initiative_readable(),
+        actor_user_id=admin.id,
+    )
     await c.session.flush()

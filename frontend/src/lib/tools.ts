@@ -46,7 +46,7 @@ import {
   Megaphone,
 } from "lucide-react";
 
-import type { FileType, InitiativeRead } from "@/api/generated/initiativeAPI.schemas";
+import type { AdminSurface, FileType, InitiativeRead } from "@/api/generated/initiativeAPI.schemas";
 import { ListingKind, Tool } from "@/api/generated/initiativeAPI.schemas";
 import records from "@/api/generated/tools.json";
 
@@ -234,6 +234,14 @@ export const SIDEBAR_TOOLS: Tool[] = [
  */
 export const toolPlural = (tool: Tool | ChildKind): string =>
   /[^aeiou]y$/.test(tool) ? `${tool.slice(0, -1)}ies` : `${tool}s`;
+
+/**
+ * The part of running a community whose holders add the community's own rows
+ * of `tool`, as the backend names it; `undefined` for a tool whose rows all
+ * belong to initiatives.
+ */
+export const communitySurface = (tool: Tool): AdminSurface | undefined =>
+  (records.community_surfaces as Partial<Record<Tool, AdminSurface>>)[tool];
 
 /**
  * Inverse of {@link toolPlural} for any table-ish plural the bus names —
