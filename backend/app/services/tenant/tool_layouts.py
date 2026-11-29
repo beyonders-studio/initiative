@@ -812,6 +812,10 @@ IdMap = Callable[[int], int | None]
 _COMMUNITY_GROUPINGS = frozenset(
     {"assignee_ids", "created_by", "tag_ids", "project_id"}
 )
+#: The groupings of those whose groups are people, and the one whose groups
+#: are tags.
+_PEOPLE_GROUPINGS = frozenset({"assignee_ids", "created_by"})
+_TAG_GROUPING = "tag_ids"
 
 
 @dataclass(frozen=True)
@@ -823,7 +827,10 @@ class Remap:
     are the community's, so a layout leaving it (``community`` False) keeps
     none of them: their parts, fields, filters and the groups they name, the
     filters and groups of a person property (``people``, by the ids the layout
-    names) among them."""
+    names) among them — unless they are carried by a map of their own
+    (``tags``, ``users``, ``installs``), as a backup carries them by name:
+    then each goes through its map as a status does, whatever ``community``
+    says."""
 
     statuses: IdMap
     properties: IdMap | None = None
@@ -831,6 +838,37 @@ class Remap:
     types: IdMap | None = None
     community: bool = True
     people: frozenset[int] = frozenset()
+    #: The community's tags, people (users) and plug-in installs, each
+    #: through its map where it is given.
+    tags: IdMap | None = None
+    users: IdMap | None = None
+    installs: IdMap | None = None
+
+    def community_ids(self, ids: Iterable[Any], rows: IdMap | None) -> list[int]:
+        """A list of the community's row ids as this remap has them: through
+        ``rows`` where it is given, as they are in the community, and none
+        leaving it."""
+        if rows is not None:
+            return [
+                mapped
+                for old in ids
+                if isinstance(old, int) and (mapped := rows(old)) is not None
+            ]
+        return list(ids) if self.community else []
+
+    def community_keys(self, keys: Iterable[Any], rows: IdMap | None) -> list[str]:
+        """Ids written as text (a group's key, an assignee filter) as
+        :meth:`community_ids` has them; anything that is not an id stays."""
+        if rows is None:
+            return list(keys) if self.community else []
+        kept: list[str] = []
+        for key in keys:
+            if isinstance(key, str) and key.isdigit():
+                if (mapped := rows(int(key))) is not None:
+                    kept.append(str(mapped))
+            else:
+                kept.append(key)
+        return kept
 
 
 def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, Any]:
@@ -844,16 +882,32 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
             mapped = remap.properties(int(value.removeprefix(PROPERTY_FIELD_PREFIX)))
             return None if mapped is None else f"{PROPERTY_FIELD_PREFIX}{mapped}"
         if isinstance(value, str) and value.startswith(PLUGIN_FIELD_PREFIX):
-            return value if remap.community else None
+            install, _, key = value.removeprefix(PLUGIN_FIELD_PREFIX).partition(":")
+            if remap.installs is None or not install.isdigit():
+                return value if remap.community else None
+            placed = remap.installs(int(install))
+            return None if placed is None else f"{PLUGIN_FIELD_PREFIX}{placed}:{key}"
         return value
+
+    def plugin_node(node: dict[str, Any]) -> dict[str, Any] | None:
+        props = node.get("props")
+        if remap.installs is None or not isinstance(props, dict):
+            return node if remap.community else None
+        install = props.get("plugin")
+        placed = remap.installs(install) if isinstance(install, int) else None
+        return (
+            None if placed is None else {**node, "props": {**props, "plugin": placed}}
+        )
 
     def nodes(parts: list[Any]) -> list[Any]:
         kept: list[Any] = []
         for node in parts:
             if not isinstance(node, dict):
                 continue
-            if node.get("type") == "plugin" and not remap.community:
-                continue
+            if node.get("type") == "plugin":
+                node = plugin_node(node)
+                if node is None:
+                    continue
             node = dict(node)
             if node.get("type") == "field":
                 mapped = field((node.get("props") or {}).get("field"))
@@ -885,24 +939,56 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
         if "properties" in spec:
             spec["properties"] = [
                 {
-                    **entry,
+                    **valued,
                     "property_id": int(mapped.removeprefix(PROPERTY_FIELD_PREFIX)),
                 }
                 for entry in spec["properties"]
-                if (remap.community or entry["property_id"] not in remap.people)
+                if (
+                    remap.community
+                    or remap.users is not None
+                    or entry["property_id"] not in remap.people
+                )
+                and (valued := person_value(entry)) is not None
                 and (mapped := field(f"{PROPERTY_FIELD_PREFIX}{entry['property_id']}"))
             ]
-        if not remap.community:
-            for key in ("plugins", "tag_ids", "community_ids"):
-                if key in spec:
-                    spec[key] = []
-            if "assignees" in spec:
-                spec["assignees"] = [
-                    who
-                    for who in spec["assignees"]
-                    if who in (ASSIGNEE_ME, ASSIGNEE_NONE)
-                ]
+        if "tag_ids" in spec:
+            spec["tag_ids"] = remap.community_ids(spec["tag_ids"], remap.tags)
+        if "assignees" in spec:
+            spec["assignees"] = [
+                who
+                for who in remap.community_keys(spec["assignees"], remap.users)
+                if who in (ASSIGNEE_ME, ASSIGNEE_NONE)
+                or remap.community
+                or remap.users is not None
+            ]
+        if "plugins" in spec:
+            spec["plugins"] = [
+                {**entry, "field": mapped}
+                for entry in spec["plugins"]
+                if isinstance(entry, dict) and (mapped := field(entry.get("field")))
+            ]
+        if not remap.community and "community_ids" in spec:
+            spec["community_ids"] = []
         return spec
+
+    def person_value(entry: dict[str, Any]) -> dict[str, Any] | None:
+        """A filter on a person property, its people as the remap has them;
+        ``None`` when nobody it names has a counterpart."""
+        users = remap.users
+        if users is None or entry.get("property_id") not in remap.people:
+            return entry
+        value = entry.get("value")
+        if isinstance(value, list):
+            people = [
+                mapped
+                for old in value
+                if (mapped := _mapped_person(old, users)) is not None
+            ]
+            return {**entry, "value": people} if people or not value else None
+        if value is None:
+            return entry
+        mapped = _mapped_person(value, users)
+        return None if mapped is None else {**entry, "value": mapped}
 
     def hidden(grouping: dict[str, Any]) -> list[str]:
         keys = grouping.get("hidden", [])
@@ -915,10 +1001,12 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
                 for key in keys
                 if key.isdigit() and (mapped := rows(int(key))) is not None
             ]
-        if not remap.community and (
-            grouping.get("field") in _COMMUNITY_GROUPINGS
-            or _person_property(grouping.get("field"), remap.people)
-        ):
+        grouped = grouping.get("field")
+        if grouped in _PEOPLE_GROUPINGS or _person_property(grouped, remap.people):
+            return remap.community_keys(keys, remap.users)
+        if grouped == _TAG_GROUPING:
+            return remap.community_keys(keys, remap.tags)
+        if not remap.community and grouped in _COMMUNITY_GROUPINGS:
             return []
         return keys
 
@@ -962,6 +1050,17 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
             for preset in definition["presets"]
         ]
     return copy
+
+
+def _mapped_person(value: Any, users: IdMap) -> Any | None:
+    """One person a filter names, by id or by id as text, through ``users``,
+    in the form it was named in."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return users(value)
+    if isinstance(value, str) and value.isdigit():
+        mapped = users(int(value))
+        return None if mapped is None else str(mapped)
+    return value
 
 
 def _of_property(field: Any) -> bool:

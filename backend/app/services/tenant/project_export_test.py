@@ -382,29 +382,33 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
         session, await get_project_hydrated(session, project.id)
     )
 
-    # Statuses and properties by their place in the envelope; nothing of the
-    # community's people, tags or plug-ins.
+    # Statuses and properties by their place in the envelope; the community's
+    # people, tags and plug-ins by their place in its lists of their names.
     exported = {layout.kind: layout.definition for layout in envelope.layouts}
     place = {p.name: n for n, p in enumerate(envelope.property_definitions, start=1)}
     todo_place = 1 + [s.name for s in envelope.task_statuses].index(todo.name)
     bug_place = 1 + [t.name for t in envelope.task_types].index("Bug")
     assert set(place) == {"Severity", "Stage", "Lead"}
+    assert envelope.layout_people == [handle_of(assignee)]
+    assert envelope.layout_tags == [tag.name]
+    assert envelope.layout_plugins == [plugin.listing_uid]
     assert exported["board"]["card"]["children"] == [
         title,
         {"type": "field", "props": {"field": f"property:{place['Stage']}"}},
+        {"type": "field", "props": {"field": "plugin:1:build"}},
     ]
     assert exported["board"]["presets"][0]["filters"] == {
         "status_ids": [todo_place],
         "type_ids": [bug_place],
-        "assignees": ["me"],
-        "tag_ids": [],
-        "properties": [],
+        "assignees": ["me", "1"],
+        "tag_ids": [1],
+        "properties": [{"property_id": place["Lead"], "op": "eq", "value": 1}],
     }
     assert exported["board"]["limits"] == [{"status_id": todo_place, "limit": 3}]
-    # Nor the people a person property names.
+    # And the people a person property names.
     assert exported["table"]["groupings"][2:] == [
-        {"field": "assignee_ids", "hidden": []},
-        {"field": f"property:{place['Lead']}", "hidden": []},
+        {"field": "assignee_ids", "hidden": ["1"]},
+        {"field": f"property:{place['Lead']}", "hidden": ["1"]},
         {"field": "task_type_id", "hidden": [str(bug_place)]},
     ]
     # A task page names its type as a filter does.
@@ -412,7 +416,8 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
         layout.task_type for layout in envelope.layouts if layout.kind == "task"
     ] == [bug_place]
     assert exported["task"]["side"] == [
-        {"type": "field", "props": {"field": f"property:{place['Severity']}"}}
+        {"type": "field", "props": {"field": f"property:{place['Severity']}"}},
+        {"type": "plugin", "props": {"plugin": 1, "part": "panel"}},
     ]
 
     target_initiative = await create_initiative(
@@ -483,11 +488,18 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
         "hidden": [str(new_statuses[done.name])],
     }
     assert imported["table"]["group_by"] == f"property:{new_properties['Severity']}"
+    # The plug-in's part where the layout put it, and its field beside it as
+    # every saved layout shows a placed plug-in's.
     assert imported["task"]["side"] == [
         {"type": "field", "props": {"field": f"property:{new_properties['Severity']}"}},
-        new_build,
         panel,
+        new_build,
     ]
+    # The tag it names is the community's own; the person it names is not in
+    # the initiative it went into, so what named them is left out.
+    assert imported["board"]["presets"][0]["filters"]["tag_ids"] == [tag.id]
+    assert imported["board"]["presets"][0]["filters"]["assignees"] == ["me"]
+    assert imported["board"]["presets"][0]["filters"]["properties"] == []
     assert imported["default"] == {"kind": "board"}
 
 

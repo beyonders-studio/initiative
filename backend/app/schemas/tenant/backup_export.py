@@ -113,6 +113,9 @@ class ManifestInitiative(SanitizedBaseModel):
     # How members come to join it. Absent from an archive written before it
     # was carried, which restores as a new initiative's default.
     join_policy: InitiativeJoinPolicy | None = None
+    # When it was archived, where it was. Absent from an archive written before
+    # it was carried, which restores the initiative live.
+    archived_at: datetime | None = None
     # Apply into an initiative that already exists, rather than creating one.
     # An exporter never writes this — a backup describes where it came from,
     # not where it is going. A foreign source (an Atlassian fetch) writes it,
@@ -131,7 +134,7 @@ class ManifestCommunitySection(SanitizedBaseModel):
     reporting in a plan ("42 members, 17 tags").
     """
 
-    key: str  # "settings" | "tags" | "members" | "plugins"
+    key: str  # "settings" | "tags" | "members" | "roles" | "plugins" | …
     path: str
     count: int = 0
 
@@ -167,6 +170,13 @@ class BackupManifest(SanitizedBaseModel):
     skipped: list[ManifestSkipped]
     # Everyone the archive quotes.
     people: list[ManifestPerson]
+    #: Whether the exporter recorded who each item was shared with
+    #: (``sharing.json`` beside each initiative's items). Written by every
+    #: exporter that does, whatever its items' sharing turns out to hold, so
+    #: an archive with nothing shared reads as nothing shared. Absent from an
+    #: archive written before sharing was carried, which restores as it
+    #: always has.
+    carries_sharing: bool = False
 
 
 class BackupToolEstimate(SanitizedBaseModel):

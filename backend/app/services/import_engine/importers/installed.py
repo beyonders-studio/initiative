@@ -127,6 +127,12 @@ class InstalledToolImporter(NamesPeopleInPassing):
         )
         unmatched: set[str] = set()
         made: dict[str, int] = {}
+        # What the item tables' layouts name beside their own fields: the
+        # initiative's properties by place, bound as an envelope's are, and
+        # the community's tags, people and plug-ins by their names.
+        layout_remap = await _layout_remap(
+            session, env, props, people=people, member_handles=members
+        )
 
         def given(located: Located, row: InstalledToolRow) -> dict[str, Any]:
             """``row``'s fields as its table takes them: a person by who the
@@ -230,7 +236,12 @@ class InstalledToolImporter(NamesPeopleInPassing):
                     session,
                     tool_layouts.Target(child.kind, row_id, target_initiative.id),
                     (
-                        tool_layouts.Restored(layout.kind, layout.definition)
+                        tool_layouts.Restored(
+                            layout.kind,
+                            tool_layouts.remapped_definition(
+                                layout.definition, layout_remap
+                            ),
+                        )
                         for layout in row.layouts.get(key, [])
                     ),
                 )
@@ -252,3 +263,50 @@ class InstalledToolImporter(NamesPeopleInPassing):
             matched={"tags": tags.matched, "properties": props.matched},
             unmatched_handles=sorted(unmatched | set(await props.settle(tool_row))),
         )
+
+
+async def _layout_remap(
+    session: AsyncSession,
+    env: InstalledToolEnvelope,
+    props: PropertyRestore,
+    *,
+    people: PeopleMap,
+    member_handles: dict[str, int],
+) -> tool_layouts.Remap:
+    """How an envelope's item-table layouts are read here: its properties by
+    their places in ``layout_properties``, bound by name and type, and the
+    community's rows by their names. From an envelope written before those
+    were carried, a property it names by its old id is left out."""
+    from pydantic import ValidationError
+
+    from app.models.tenant.metadata import MetadataType
+    from app.schemas.tenant.project_export import ProjectExportPropertyDefinition
+    from app.services.tenant.layout_community import CommunityNames, placed_community
+
+    declared: list[ProjectExportPropertyDefinition] = []
+    for raw in env.layout_properties:
+        try:
+            declared.append(ProjectExportPropertyDefinition.model_validate(raw))
+        except ValidationError:
+            continue
+    await props.declare(declared)
+    placed = {
+        place: props.bound_id(definition.name, definition.type)
+        for place, definition in enumerate(declared, start=1)
+    }
+    return tool_layouts.Remap(
+        statuses=lambda _: None,
+        properties=placed.get,
+        community=False,
+        people=frozenset(
+            place
+            for place, definition in enumerate(declared, start=1)
+            if definition.type == MetadataType.user_reference
+        ),
+        **await placed_community(
+            session,
+            CommunityNames.of(env),
+            people=people,
+            member_handles=member_handles,
+        ),
+    )

@@ -27,7 +27,7 @@ and its people and references are written as every tool's are.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -96,11 +96,16 @@ class Prepared:
     handles: Mapping[int, str]
     carried: Mapping[tuple[str, int], Mapping[str, Any]]
     #: The layouts each item table keeps under a row, by the table's kind
-    #: and the row's id.
+    #: and the row's id, naming the properties they show by place in
+    #: ``layout_properties`` and the community's rows by place in its lists.
     layouts: Mapping[tuple[str, int], list[dict[str, Any]]]
     #: A text with each mention in it named as the person reads now
     #: (``mention_namer``), for a table's cells.
     named: Callable[[Any], Any]
+    #: What the layouts name beside the item tables' own fields: the
+    #: initiative's properties, by place, and the community's tags, people
+    #: and plug-ins (``layout_community``), as an envelope carries them.
+    layout_names: Mapping[str, Any] = field(default_factory=dict)
 
 
 def envelope_type(tool: ToolRecord) -> str:
@@ -162,6 +167,66 @@ async def _carried(
                 ],
             }
     return carried
+
+
+async def _portable_layouts(
+    session: AsyncSession, rows: list[ToolRow], definitions: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Item-table layouts as an envelope carries them: each property of the
+    rows' initiatives they name by its place in ``layout_properties``, and
+    the community's tags, people and plug-ins by place in their lists."""
+    from app.models.tenant.metadata import MetadataDefinition, MetadataType
+    from app.services.tenant import tool_layouts as tool_layouts_service
+    from app.services.tenant.layout_community import carry_community
+
+    initiatives = {row.values.get("initiative_id") for row in rows} - {None}
+    properties = {
+        definition.id: definition
+        for definition in await session.exec(
+            select(MetadataDefinition).where(
+                col(MetadataDefinition.initiative_id).in_(initiatives),
+                col(MetadataDefinition.project_id).is_(None),
+                col(MetadataDefinition.collection_id).is_(None),
+                col(MetadataDefinition.install_id).is_(None),
+            )
+        )
+    }
+    places: dict[int, int] = {}
+
+    def place(property_id: int) -> int | None:
+        if property_id not in properties:
+            return None
+        return places.setdefault(property_id, len(places) + 1)
+
+    carried, community = await carry_community(
+        session,
+        definitions,
+        tool_layouts_service.Remap(
+            statuses=lambda _: None,
+            properties=place,
+            community=False,
+            people=frozenset(
+                property_id
+                for property_id, definition in properties.items()
+                if definition.type == MetadataType.user_reference
+            ),
+        ),
+    )
+    return carried, {
+        "layout_properties": [
+            {
+                "name": properties[property_id].name,
+                "type": properties[property_id].type.value,
+                "position": float(properties[property_id].position),
+                "color": properties[property_id].color,
+                "options": list(properties[property_id].options or []),
+                "currency": properties[property_id].currency,
+                "counter": properties[property_id].counter,
+            }
+            for property_id in places
+        ],
+        **community.as_fields(),
+    }
 
 
 class InstalledToolAdapter(ToolExportAdapter):
@@ -307,18 +372,29 @@ class InstalledToolAdapter(ToolExportAdapter):
         for table, row in cells:
             ids.setdefault(kinds[table.name], []).append(row["id"])
         layouts: dict[tuple[str, int], list[dict[str, Any]]] = {}
+        stored = []
         if tool.children:
-            for layout in await session.exec(
-                select(ToolLayout)
-                .where(
-                    col(ToolLayout.tool).in_([child.value for child in tool.children]),
-                    col(ToolLayout.tool_id).in_([row["id"] for _, row in cells]),
+            stored = list(
+                await session.exec(
+                    select(ToolLayout)
+                    .where(
+                        col(ToolLayout.tool).in_(
+                            [child.value for child in tool.children]
+                        ),
+                        col(ToolLayout.tool_id).in_([row["id"] for _, row in cells]),
+                    )
+                    .order_by(col(ToolLayout.id))
                 )
-                .order_by(col(ToolLayout.id))
-            ):
+            )
+        layout_names: dict[str, Any] = {}
+        if stored:
+            definitions, layout_names = await _portable_layouts(
+                session, rows, [layout.definition for layout in stored]
+            )
+            for layout, definition in zip(stored, definitions):
                 assert layout.tool_id is not None
                 layouts.setdefault((layout.tool, layout.tool_id), []).append(
-                    {"kind": layout.kind, "definition": layout.definition}
+                    {"kind": layout.kind, "definition": definition}
                 )
         return Prepared(
             tool,
@@ -333,6 +409,7 @@ class InstalledToolAdapter(ToolExportAdapter):
                 texts if ctx.format != "json" else [],
                 missing=et("fallback.formerMember", export_locale(ctx.user)),
             ),
+            layout_names,
         )
 
     # -- writing ---------------------------------------------------------------
@@ -432,6 +509,7 @@ class InstalledToolAdapter(ToolExportAdapter):
                     "type": envelope_type(tool),
                     "schema_version": CURRENT_SCHEMA_VERSION,
                     **self._json(tool.table, row.values, items, prepared),
+                    **prepared.layout_names,
                 },
             )
         # A table of the row's items, the one item table a tabular tool has.

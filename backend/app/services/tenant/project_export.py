@@ -74,6 +74,7 @@ from app.services.tenant import metadata as metadata_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_types as task_types_service
 from app.services.tenant import tool_layouts as tool_layouts_service
+from app.services.tenant.layout_community import carry_community
 
 
 async def build_project_export(
@@ -104,7 +105,7 @@ async def build_project_export(
     await metadata_service.annotate_properties(session, project_tasks)
 
     task_ids = [task.id for task in project_tasks if task.id is not None]
-    comments_by_task = await _load_comments(session, task_ids)
+    comments_by_task = await _load_comments(session, "task", task_ids)
     links_by_task = await load_links(
         session, SearchEntityType.task, task_ids, targets=_LINKABLE_TARGETS
     )
@@ -279,6 +280,23 @@ async def build_project_export(
         session,
         tool_layouts_service.Target(Tool.project, project.id, project.initiative_id),
     )
+    ordered = sorted(
+        layout_rows,
+        key=lambda row: (row.kind, type_places.get(row.task_type_id or 0, 0)),
+    )
+    # The community's tags, people and plug-ins they name go by name, each at
+    # its place in the lists written beside them (``layout_community``).
+    laid_out, community = await carry_community(
+        session,
+        [row.definition for row in ordered],
+        tool_layouts_service.Remap(
+            statuses=status_places.get,
+            properties=property_place,
+            community=False,
+            people=people,
+            types=type_places.get,
+        ),
+    )
     layouts = [
         ProjectExportLayout(
             kind=row.kind,
@@ -287,21 +305,9 @@ async def build_project_export(
                 if row.task_type_id is not None
                 else None
             ),
-            definition=tool_layouts_service.remapped_definition(
-                row.definition,
-                tool_layouts_service.Remap(
-                    statuses=status_places.get,
-                    properties=property_place,
-                    community=False,
-                    people=people,
-                    types=type_places.get,
-                ),
-            ),
+            definition=definition,
         )
-        for row in sorted(
-            layout_rows,
-            key=lambda row: (row.kind, type_places.get(row.task_type_id or 0, 0)),
-        )
+        for row, definition in zip(ordered, laid_out)
     ]
     property_definitions = [
         ProjectExportPropertyDefinition(
@@ -352,6 +358,7 @@ async def build_project_export(
         property_definitions=property_definitions,
         tasks=tasks,
         layouts=layouts,
+        **community.as_fields(),
     )
 
 
@@ -389,22 +396,48 @@ def _entity_ref(kind: str, entity_id: int) -> str:
     return f"{kind}:{entity_id}"
 
 
-async def _load_comments(
-    session: AsyncSession, task_ids: list[int]
+async def portable_comments(
+    session: AsyncSession, kind: str, ids: list[int]
 ) -> dict[int, list[ProjectExportComment]]:
-    """What was said on each of these tasks, oldest first.
+    """What was said on each of these rows of ``kind``, oldest first, as an
+    envelope carries it: each body's mentions by handle and its references
+    by ref, as a task's comments are written."""
+    comments = await _load_comments(session, kind, ids)
+    handles = await load_mention_handles(
+        session,
+        set().union(
+            *(
+                markdown_mention_ids(comment.body)
+                for thread in comments.values()
+                for comment in thread
+            )
+        ),
+    )
+    for thread in comments.values():
+        for comment in thread:
+            body, comment.mention_handles = detach_markdown_mentions(
+                comment.body, handles
+            )
+            comment.body = detach_markdown_references(body) or ""
+    return comments
+
+
+async def _load_comments(
+    session: AsyncSession, kind: str, ids: list[int]
+) -> dict[int, list[ProjectExportComment]]:
+    """What was said on each of these rows of ``kind``, oldest first.
 
     Authors cross as a handle and a display name and never as an id — the
     rule every envelope follows for people. Trashed comments do not cross at
     all: a restore is not where somebody's deleted words come back.
     """
-    if not task_ids:
+    if not ids:
         return {}
     rows = (
         await session.exec(
             select(Comment)
             .where(
-                said_on("task", task_ids),
+                said_on(kind, ids),
                 Comment.deleted_at.is_(None),
                 in_thread(),
             )

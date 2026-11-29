@@ -137,9 +137,19 @@ class InstalledToolRow(SanitizedBaseModel):
 
 class InstalledToolEnvelope(_EnvelopeBase, InstalledToolRow):
     """An installed tool's row and everything under it: ``initiative-<kind>``,
-    the kind being the community's."""
+    the kind being the community's.
+
+    Its item tables' layouts name the initiative's properties by place in
+    ``layout_properties`` (each as a project's definitions are written) and
+    the community's tags, people and plug-ins by place in ``layout_tags``,
+    ``layout_people`` and ``layout_plugins`` (``layout_community``). Absent
+    from an export taken before they were carried."""
 
     type: str
+    layout_properties: list[dict[str, Any]] = []
+    layout_tags: list[str] = []
+    layout_people: list[str] = []
+    layout_plugins: list[str] = []
 
 
 class FileEnvelope(_EnvelopeBase):
@@ -427,6 +437,10 @@ class EventEnvelopeItem(SanitizedBaseModel):
     # RRULE lines.
     recurrence: str | None = None
     recurrence_shift: int = 0
+    #: Whether anyone who can read it may answer it, or only those on its
+    #: list. Absent from an export taken before it was carried: open, as a new
+    #: event is.
+    rsvp_open: bool = True
     attendees: list[EventEnvelopeAttendee] = []
     tags: list[str] = []
     properties: list[EnvelopePropertyValue] = []

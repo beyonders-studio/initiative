@@ -19,7 +19,7 @@ links to them, and a mention of a page links to the page it became.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -33,6 +33,7 @@ from app.models.tenant._mixins import ActorKind
 from app.models.tenant.initiative import Initiative, PermissionKey
 from app.models.tenant.wiki import Wiki, WikiPage
 from app.schemas.tenant.import_envelopes import WikiEnvelope, WikiPageEnvelope
+from app.services.import_engine.comments import ImportedComment, write_comments
 from app.services.import_engine.common import (
     handle_key,
     load_initiative_member_handles,
@@ -47,7 +48,7 @@ from app.services.import_engine.importers._base import (
     grant_ownership,
     parse_envelope,
 )
-from app.services.import_engine.links import links_to_pages, wiki_page_slug_ref
+from app.services.import_engine.links import wiki_page_slug_ref
 from app.services.import_engine.mentions import MENTION_HANDLE, place_mention_node
 from app.services.import_engine.people import (
     PeopleMap,
@@ -330,15 +331,14 @@ class WikiImporter:
             row.content = note_or_settle(
                 context, SearchEntityType.wiki_page, row.id, row.content
             )
-            comment_count += await _write_comments(
+            comment_count += await write_comments(
                 session,
-                page_env,
-                row,
-                place=placed,
-                people=people,
-                member_handles=member_handles,
-                importer=importer,
+                subject_type=SearchEntityType.wiki_page.value,
+                subject_id=row.id,
+                comments=_page_comments(page_env, placed),
                 context=context,
+                member_handles=member_handles,
+                importer_id=importer.id,
             )
 
         if env.home_page and env.home_page in page_ids:
@@ -554,66 +554,26 @@ async def _upload_file(
     return file.id, (tags.created, tags.matched)
 
 
-async def _write_comments(
-    session: AsyncSession,
-    page_env: WikiPageEnvelope,
-    row: WikiPage,
-    *,
-    place: Any,
-    people: PeopleMap,
-    member_handles: dict[str, int],
-    importer: User,
-    context: ImportContext | None,
-) -> int:
-    """Write what was said on one page, as its comment thread.
-
-    Each body's references are placed the way the page's own are, and then
-    written as comment text. A comment belongs to the account the people step
-    placed its author on; anybody else's is written by the importer with the
-    source's name beside it, never under somebody else's face. A reply whose
-    parent did not come stands on its own.
-    """
-
-    from app.models.tenant.comment import Comment
+def _page_comments(page_env: WikiPageEnvelope, place: Any) -> list[ImportedComment]:
+    """What was said on one page, each body's references and mentions placed
+    the way the page's own are and then written as comment text."""
     from app.services.import_engine.comment_markdown import comment_markdown
 
-    written: dict[str, int] = {}
-    count = 0
-    for comment_env in page_env.comments:
-        content = comment_env.content
-        body = comment_markdown(place(content, comment_env.mention_handles) or content)
-        if not body:
-            continue
-        author = quoted_account(
-            comment_env.author_handle, people=people, member_handles=member_handles
+    return [
+        ImportedComment(
+            body=comment_markdown(
+                place(comment_env.content, comment_env.mention_handles)
+                or comment_env.content
+            )
+            or "",
+            author_handle=comment_env.author_handle,
+            author_name=comment_env.author_name,
+            created_at=parse_datetime(comment_env.created_at),
+            external_ref=comment_env.external_ref,
+            reply_to_ref=comment_env.reply_to_ref,
         )
-        source_name = (
-            comment_env.author_name or comment_env.author_handle or ""
-        ).strip()
-        created = parse_datetime(comment_env.created_at)
-        comment = Comment(
-            subject_type="wiki_page",
-            subject_id=row.id,
-            content=body,
-            created_by=author if author is not None else importer.id,
-            created_by_kind=ActorKind.member,
-            imported_author_name=None
-            if author is not None
-            else (source_name[:200] or None),
-            parent_comment_id=written.get(comment_env.reply_to_ref or ""),
-            created_at=created or datetime.now(UTC),
-        )
-        session.add(comment)
-        if context is not None and links_to_pages(body):
-            # A link to a page in another space of this job is joined once
-            # every wiki is in.
-            await session.flush()
-            context.links.note_body(SearchEntityType.comment, comment.id)
-        if comment_env.external_ref:
-            await session.flush()
-            written[comment_env.external_ref] = comment.id  # ty: ignore[invalid-assignment] — persisted row, id is set
-        count += 1
-    return count
+        for comment_env in page_env.comments
+    ]
 
 
 def _text_node(text: str) -> dict[str, Any]:

@@ -182,6 +182,7 @@ class CalendarImporter(NamesPeopleInPassing):
             session,
             Governing.of(Tool.calendar, calendar),
             initiative_id=target_initiative.id,
+            sharing_carried=context is not None and context.sharing_carried,
         )
         unmatched_handles.update(named_handles[user_id] for user_id in gone)
         return EnvelopeImportResult(
@@ -209,7 +210,7 @@ class CalendarImporter(NamesPeopleInPassing):
         *,
         item: EventEnvelopeItem,
         calendar_id: int,
-        initiative_id: int,
+        initiative_id: int | None,
         guild_id: int,
         importer: User,
         member_handles: dict[str, int],
@@ -246,6 +247,7 @@ class CalendarImporter(NamesPeopleInPassing):
             start_at=start_at,
             end_at=end_at,
             all_day=item.all_day,
+            rsvp_open=item.rsvp_open,
             recurrence=repeat,
             recurrence_shift=shift,
             created_by=importer.id,
@@ -318,22 +320,29 @@ class CalendarImporter(NamesPeopleInPassing):
         tags = TagRestore(session)
         await tags.attach(event, item.tags)
 
-        props = PropertyRestore(
-            session,
-            initiative_id=initiative_id,
-            context=context,
-            member_handles=member_handles,
+        # A calendar of the community's own has no initiative to hold
+        # properties, so its events carry none.
+        props = (
+            PropertyRestore(
+                session,
+                initiative_id=initiative_id,
+                context=context,
+                member_handles=member_handles,
+            )
+            if initiative_id is not None
+            else None
         )
-        await props.attach(event, item.properties)
-        unmatched_handles.update(props.unmatched)
-        for user_id, handle in props.named.items():
-            named_handles.setdefault(user_id, handle)
+        if props is not None:
+            await props.attach(event, item.properties)
+            unmatched_handles.update(props.unmatched)
+            for user_id, handle in props.named.items():
+                named_handles.setdefault(user_id, handle)
 
         return {
             "tags_created": tags.created,
             "tags_matched": tags.matched,
-            "props_created": props.created,
-            "props_matched": props.matched,
+            "props_created": props.created if props is not None else 0,
+            "props_matched": props.matched if props is not None else 0,
             "attendees_matched": attendees_matched,
         }
 

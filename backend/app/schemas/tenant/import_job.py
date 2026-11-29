@@ -335,3 +335,6 @@ class BackupImportResult(SanitizedBaseModel):
     links_unresolved: int = 0
     unmatched_handles: list[str] = []
     warnings: list[str] = []
+    # What the community's own files did, by section: tags made, and the
+    # settings, pictures and initiative defaults applied when it was filled.
+    community: dict[str, int] = {}
