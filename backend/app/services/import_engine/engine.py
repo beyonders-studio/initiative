@@ -288,6 +288,7 @@ async def apply_one_envelope(
     the handles in it are matched against the target initiative's own
     members, or carried as names.
     """
+    from app.services.import_engine.archive_stamps import stamp_archives
     from app.services.import_engine.context import (
         ImportContext,
         excluded_property_names,
@@ -319,6 +320,8 @@ async def apply_one_envelope(
     result.links_created = resolution.created
     result.links_unresolved = resolution.unresolved
     await resolve_references(session, context, author_id=user.id)
+    # Archived content takes no writes, so its stamps go on last.
+    await stamp_archives(session, context.archives)
     return result
 
 

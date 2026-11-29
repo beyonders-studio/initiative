@@ -17,7 +17,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
 from app.core.relationships import Related
-from app.core.user_display import display_name
+from app.core.user_display import display_name, handle_of
 from app.core.user_input_validators import resolve_zone
 from app.models.tenant.calendar_event import CalendarEvent, RSVPStatus
 from app.schemas.tenant.ical import (
@@ -84,9 +84,12 @@ def event_export_dict(
         else None,
         "created_at": event.created_at.isoformat(),
         "updated_at": event.updated_at.isoformat(),
+        "rsvp_open": event.rsvp_open,
         "attendees": [
             {
                 "name": display_name(attendee.user),
+                # The one identifier an import places a person by.
+                "handle": handle_of(attendee.user),
                 # An address is never a guild's to hand out, so ATTENDEE
                 # carries the participant without a reachable mailbox.
                 "email": None,

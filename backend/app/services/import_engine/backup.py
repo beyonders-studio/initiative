@@ -74,6 +74,7 @@ from app.schemas.tenant.import_job import (
 from app.schemas.tenant.project_export import ProjectExportPropertyDefinition
 from app.services import audit as audit_service
 from app.services.export.adapters.installed import envelope_type
+from app.services.import_engine import archive_stamps, backup_extras
 from app.services.import_engine import engine as import_engine
 from app.services.import_engine import limits as import_limits
 from app.services.import_engine.archive_assets import (
@@ -125,10 +126,55 @@ _BUILTIN_COUNTER_GROUP = "initiative-counter-group"
 # definition, and a member holds a role. Its collections go LAST: each is put
 # together from files the entries before it made.
 _STRUCTURAL_TOOL = "initiative"
+#: The ``tool`` of the community's own files that sit beside its rows of no
+#: initiative (``guild/sharing.json``, ``guild/activity.json``).
+_COMMUNITY_TOOL = "community"
 _COLLECTIONS_TYPE = "initiative-collections"
 _STRUCTURAL_TYPES = frozenset(
-    {"initiative-structure", "initiative-properties", _COLLECTIONS_TYPE}
+    {
+        "initiative-structure",
+        "initiative-properties",
+        _COLLECTIONS_TYPE,
+        backup_extras.SHARING_TYPE,
+        backup_extras.LAYOUTS_TYPE,
+        backup_extras.ACTIVITY_TYPE,
+    }
 )
+#: The structural files applied after an initiative's content, in this
+#: order: its sharing, before anything reads who may open what; its
+#: collections, put together from its files; its shared layouts; and its
+#: activity, which writes on everything before it.
+_AFTER_CONTENT = (
+    backup_extras.SHARING_TYPE,
+    _COLLECTIONS_TYPE,
+    backup_extras.LAYOUTS_TYPE,
+    backup_extras.ACTIVITY_TYPE,
+)
+
+
+#: The community's own files an import reads (``backup_extras``).
+_APPLIED_SECTIONS = frozenset({"tags", "settings", "images", "initiative_defaults"})
+
+#: The tools whose rows may belong to the whole community.
+_COMMUNITY_ROW_TOOLS = tuple(
+    tool for tool in Tool if tool.spec.community_rows is not None
+)
+
+#: The community's own files beside its rows of no initiative.
+_COMMUNITY_TYPES = frozenset({backup_extras.SHARING_TYPE, backup_extras.ACTIVITY_TYPE})
+
+
+def _apply_order(entry: ManifestEntry) -> int:
+    """Where an entry falls in its initiative's apply: its shape first, then
+    its tools in tool order, then what is written about its content."""
+    if entry.type in _AFTER_CONTENT:
+        return len(_TOOL_ORDER) + 1 + _AFTER_CONTENT.index(entry.type)
+    if entry.tool in (_STRUCTURAL_TOOL, _COMMUNITY_TOOL):
+        return -1
+    if entry.tool in _TOOL_ORDER:
+        return _TOOL_ORDER.index(entry.tool)
+    return len(_TOOL_ORDER)
+
 
 # Refresh the routed session's authorization context this often (see the
 # export backup adapter's identical constant).
@@ -334,6 +380,7 @@ async def stage_backup_job(
     people_map: dict[str, int] | None = None,
     join: list[int] | None = None,
     payload_ref: str | None = None,
+    restore_community: bool = False,
 ) -> DataJob:
     """Plan the backup zip at ``payload``, stage it in the community's storage
     and add its job, created by ``user``, to ``session`` without committing.
@@ -343,8 +390,8 @@ async def stage_backup_job(
     ``session`` is routed into the community, and the plan suggests who each
     name in the archive is from the roster it reads there. A ``staged`` job
     waits for the seat to confirm the plan; a ``queued`` one goes straight to
-    the worker. ``anchor`` and ``join`` are as for :func:`apply_backup`, and
-    ``people_map`` places people as a confirm does. Raises
+    the worker. ``anchor``, ``join`` and ``restore_community`` are as for
+    :func:`apply_backup`, and ``people_map`` places people as a confirm does. Raises
     ``IMPORT_JOB_LIMIT_REACHED`` once ``user`` has too many jobs open."""
     existing_names = set((await session.exec(select(Initiative.name))).all())
     roster = await load_guild_member_handles(session, guild_id=guild_id)
@@ -368,6 +415,8 @@ async def stage_backup_job(
         params["people_map"] = people_map
     if join:
         params["join"] = join
+    if restore_community:
+        params["restore_community"] = True
     job = DataJob(
         direction=DataJobDirection.import_,
         created_by=user.id,
@@ -419,10 +468,18 @@ async def apply_backup(
     fetched: bool = False,
     anchor: datetime | None = None,
     join: list[int] | None = None,
+    restore_community: bool = False,
 ) -> BackupImportResult:
     """Restore a backup zip into new initiatives, as ``user``, on the
     worker's creator-routed session. Flushes and COMMITS per chunk (the
     always-create policy makes partial progress durable and never re-run).
+
+    ``restore_community`` fills the community itself from the archive's own
+    files — its description, banner, location, trash retention, pictures and
+    initiative defaults — which is for a community the import is standing up
+    (a pitch, or a community moved here whole). Off, its settings are left
+    as they are; its tag vocabulary is added to either way
+    (``backup_extras.apply_guild_sections``).
 
     ``heartbeat`` is called after each asset and each entry, so the job can
     show it is still being applied. ``fetched`` is as for
@@ -455,7 +512,12 @@ async def apply_backup(
         # already runs is gated by the per-tool create permission in those
         # initiatives instead (§8.2), which is the same gate a lone envelope
         # passes.
-        if any(mi.target_initiative_id is None for mi in manifest.initiatives):
+        # The community's own rows and settings are the seat's as well.
+        if (
+            restore_community
+            or any(mi.target_initiative_id is None for mi in manifest.initiatives)
+            or any(entry.initiative_id is None for entry in manifest.entries)
+        ):
             membership = await guilds_service.get_membership(
                 session, guild_id=guild_id, user_id=user.id
             )
@@ -484,7 +546,7 @@ async def apply_backup(
                 raise
 
         assets_by_key = {a.storage_key: a for a in manifest.assets}
-        entries_by_initiative: dict[int, list[ManifestEntry]] = {}
+        entries_by_initiative: dict[int | None, list[ManifestEntry]] = {}
         for entry in manifest.entries:
             entries_by_initiative.setdefault(entry.initiative_id, []).append(entry)
 
@@ -505,6 +567,22 @@ async def apply_backup(
                 manifest.source_instance_url, manifest.guild.id, guild_id=guild_id
             ),
         )
+
+        # The community's own files first: the tags the content names, and
+        # what every initiative it makes starts from.
+        sections = await asyncio.to_thread(
+            _read_guild_sections, archive, manifest, max_json_bytes
+        )
+        if sections:
+            await establish_guild_access(session, user, guild_id, on_behalf=True)
+            result.community = await backup_extras.apply_guild_sections(
+                session,
+                sections,
+                user=user,
+                guild_id=guild_id,
+                restore_community=restore_community,
+            )
+            await session.commit()
 
         for mi in manifest.initiatives:
             # System sentinel: user-attributed job, gate passed at enqueue.
@@ -550,18 +628,20 @@ async def apply_backup(
                 else set()
             )
 
-            entries = sorted(
-                entries_here,
-                key=lambda e: (
-                    len(_TOOL_ORDER) + 1
-                    if e.type == _COLLECTIONS_TYPE
-                    else -1
-                    if e.tool == _STRUCTURAL_TOOL
-                    else _TOOL_ORDER.index(e.tool)
-                    if e.tool in _TOOL_ORDER
-                    else len(_TOOL_ORDER)
-                ),
+            entries = sorted(entries_here, key=_apply_order)
+            # Its items' sharing comes with it, into an initiative this import
+            # made: who may open each is what it was, and naming somebody on
+            # one lets nobody in (``people.bring_in_named``).
+            created = mi.target_initiative_id is None
+            context.sharing_carried = created and any(
+                e.type == backup_extras.SHARING_TYPE for e in entries_here
             )
+            if created and mi.archived_at is not None:
+                context.archive_later(
+                    archive_stamps.INITIATIVE,
+                    initiative.id,
+                    mi.archived_at + timedelta(days=shift_days),
+                )
             for entry in entries:
                 since_refresh += 1
                 if since_refresh >= _REFRESH_EVERY:
@@ -599,6 +679,7 @@ async def apply_backup(
                         context=context,
                         max_json_bytes=max_json_bytes,
                         shift_days=shift_days,
+                        created=created,
                     )
                 )
                 result.entries.append(outcome)
@@ -608,9 +689,28 @@ async def apply_backup(
                 bucket[outcome.status] += 1
                 if heartbeat is not None:
                     await heartbeat()
-            if joining and mi.target_initiative_id is None:
+            # An archive that carries no sharing (one written before it did)
+            # shares what it made with the members who join, as it always
+            # has; one that does keeps each item's own.
+            if joining and created and not context.sharing_carried:
                 await _share_with_members(session, initiative.id)
+            context.sharing_carried = False
             await session.commit()
+
+        # The community's own rows, which belong to no initiative.
+        await _apply_community_rows(
+            session,
+            archive=archive,
+            entries=entries_by_initiative.get(None, []),
+            user=user,
+            guild_id=guild_id,
+            include=include,
+            importers=importers_for(routed_tools(session)),
+            result=result,
+            context=context,
+            max_json_bytes=max_json_bytes,
+            shift_days=shift_days,
+        )
 
         # Everything is in the database; now the names can become edges.
         await establish_guild_access(session, user, guild_id, on_behalf=True)
@@ -626,8 +726,248 @@ async def apply_backup(
         # The files the entries show are kept for the initiative each went into.
         await claim_shown(session, set(assets_by_key))
         await session.commit()
+        # Who wrote each thing and when, and who reacted to it: the platform's
+        # to write, once everything is in. What it could not write is said,
+        # and the content it is about stays restored.
+        try:
+            await backup_extras.finish(guild_id, context)
+        except Exception:
+            logger.exception("backup import: history not restored guild=%s", guild_id)
+            result.warnings.append("history_not_restored")
+        # And archived content takes no writes, so its stamps go on last.
+        await establish_guild_access(session, user, guild_id, on_behalf=True)
+        await archive_stamps.stamp_archives(session, context.archives)
+        await session.commit()
 
         return result
+
+
+def _read_guild_sections(
+    archive: zipfile.ZipFile, manifest: BackupManifest, max_json_bytes: int
+) -> dict[str, dict[str, Any]]:
+    """The community's own files an import reads, each by its key: one that
+    is missing or unreadable is as if it was not there. Blocking."""
+    read: dict[str, dict[str, Any]] = {}
+    for section in manifest.guild_sections:
+        if section.key not in _APPLIED_SECTIONS:
+            continue
+        try:
+            payload = read_json_member(archive, section.path, max_bytes=max_json_bytes)
+        except Exception:
+            logger.info("backup import: community file %s unreadable", section.path)
+            continue
+        if isinstance(payload, dict):
+            read[section.key] = payload
+    return read
+
+
+async def _apply_community_rows(
+    session: AsyncSession,
+    *,
+    archive: zipfile.ZipFile,
+    entries: list[ManifestEntry],
+    user: User,
+    guild_id: int,
+    include: dict[str, bool] | None,
+    importers: dict,
+    result: BackupImportResult,
+    context: ImportContext,
+    max_json_bytes: int,
+    shift_days: int,
+) -> None:
+    """The community's rows of no initiative — its contacts, its calendars —
+    then their sharing and activity, each recorded on ``result`` like any
+    entry."""
+    if not entries:
+        return
+    from app.api.deps import establish_guild_access
+
+    await establish_guild_access(session, user, guild_id, on_behalf=True)
+    rows = [e for e in entries if e.tool not in (_STRUCTURAL_TOOL, _COMMUNITY_TOOL)]
+    files = sorted((e for e in entries if e.type in _COMMUNITY_TYPES), key=_apply_order)
+    for entry in rows:
+        outcome = await _apply_community_row(
+            session,
+            archive,
+            entry,
+            user=user,
+            guild_id=guild_id,
+            include=include,
+            importers=importers,
+            context=context,
+            max_json_bytes=max_json_bytes,
+            shift_days=shift_days,
+        )
+        _report(result, entry, outcome)
+    for entry in files:
+        outcome = await _apply_entry(
+            session,
+            archive=archive,
+            entry=entry,
+            initiative=None,
+            user=user,
+            include=include,
+            importers=importers,
+            assets_by_key={},
+            result=result,
+            context=context,
+            max_json_bytes=max_json_bytes,
+            shift_days=shift_days,
+        )
+        _report(result, entry, outcome)
+    await session.commit()
+
+
+def _report(
+    result: BackupImportResult, entry: ManifestEntry, outcome: EntryResult
+) -> None:
+    result.entries.append(outcome)
+    bucket = result.per_tool.setdefault(
+        entry.tool, {"created": 0, "failed": 0, "skipped": 0}
+    )
+    bucket[outcome.status] += 1
+
+
+async def _apply_community_row(
+    session: AsyncSession,
+    archive: zipfile.ZipFile,
+    entry: ManifestEntry,
+    *,
+    user: User,
+    guild_id: int,
+    include: dict[str, bool] | None,
+    importers: dict,
+    context: ImportContext,
+    max_json_bytes: int,
+    shift_days: int,
+) -> EntryResult:
+    """One of the community's own rows: made in the community, held by the
+    plug-in that holds its tool's community rows, as one made by hand is.
+    Where the community has no such plug-in it is skipped and said so."""
+    from app.services.tenant import guild_plugins as guild_plugins_service
+
+    base = {
+        "path": entry.path,
+        "tool": entry.tool,
+        "type": entry.type,
+        "title": entry.title,
+    }
+    if include is not None and not include.get(entry.tool, True):
+        return EntryResult(**base, status="skipped")
+    importer = importers.get(entry.type)
+    tool = next((t for t in _COMMUNITY_ROW_TOOLS if t.value == entry.tool), None)
+    if importer is None or tool is None:
+        return EntryResult(
+            **base, status="skipped", error=ImportEngineMessages.IMPORT_UNKNOWN_TYPE
+        )
+    plugin = await guild_plugins_service.find_mounting_plugin(session, tool=tool.value)
+    if plugin is None:
+        return EntryResult(
+            **base, status="skipped", error=ImportEngineMessages.IMPORT_TOOL_NOT_PLACED
+        )
+    try:
+        raw = await asyncio.to_thread(
+            read_json_member, archive, entry.path, max_bytes=max_json_bytes
+        )
+        if shift_days and isinstance(raw, dict):
+            raw = shift_dates(tool, raw, shift_days)
+        validated = importer.validate(raw)
+        async with session.begin_nested():
+            await raise_flag(session, gucs.IMPORTING)
+            row = await _write_community_row(
+                session,
+                tool,
+                validated,
+                user=user,
+                guild_id=guild_id,
+                install_id=int(plugin.id or 0),
+                context=context,
+            )
+            await raise_flag(session, gucs.IMPORTING, False)
+    except ImportEngineError as exc:
+        return EntryResult(**base, status="failed", error=exc.code)
+    except Exception:
+        logger.exception("backup community row failed path=%s", entry.path)
+        return EntryResult(
+            **base, status="failed", error=ImportEngineMessages.IMPORT_APPLY_FAILED
+        )
+    outcome = EntryResult(
+        **base,
+        status="created",
+        detail=EnvelopeImportResult(
+            entity_id=row.id, entity_title=row.name, created={tool.plural: 1}
+        ),
+    )
+    _record_entry(context, entry, outcome)
+    return outcome
+
+
+async def _write_community_row(
+    session: AsyncSession,
+    tool: Tool,
+    envelope: Any,
+    *,
+    user: User,
+    guild_id: int,
+    install_id: int,
+    context: ImportContext,
+) -> Any:
+    """Write a contact or a calendar of the community's own, with its tags
+    and, for a calendar, its events, and give it to ``install_id``. Who may
+    read it is its sharing's to say, which comes after it
+    (``backup_extras.restore_sharing``)."""
+    from app.models.tenant.calendar import DEFAULT_CALENDAR_COLOR, Calendar
+    from app.models.tenant.contact import DETAILS, Contact
+    from app.services.import_engine.importers._base import TagRestore
+    from app.services.import_engine.importers.calendar import CalendarImporter
+    from app.services.tenant.ownership import give_to_install
+
+    if tool is Tool.contact:
+        row: Any = Contact(
+            initiative_id=None,
+            created_by=user.id,
+            created_by_kind=ActorKind.member,
+            **envelope.model_dump(include={"name", "is_organization", *DETAILS}),
+        )
+    else:
+        row = Calendar(
+            initiative_id=None,
+            name=envelope.name,
+            description=envelope.description,
+            color=envelope.color or DEFAULT_CALENDAR_COLOR,
+            created_by=user.id,
+            created_by_kind=ActorKind.member,
+        )
+    session.add(row)
+    await session.flush()
+    await give_to_install(
+        session, tool, row, install_id=install_id, guild_id=guild_id, grants=[]
+    )
+    await TagRestore(session).attach(row, envelope.tags)
+    if tool is Tool.calendar:
+        roster = await load_guild_member_handles(session, guild_id=guild_id)
+        series_ids: dict[str, int] = {}
+        for item in sorted(
+            envelope.events, key=lambda item: item.series_ref is not None
+        ):
+            try:
+                async with session.begin_nested():
+                    await CalendarImporter()._apply_event(
+                        session,
+                        item=item,
+                        series_ids=series_ids,
+                        calendar_id=row.id,
+                        initiative_id=None,
+                        guild_id=guild_id,
+                        importer=user,
+                        member_handles=roster,
+                        unmatched_handles=set(),
+                        named_handles={},
+                        context=context,
+                    )
+            except Exception:
+                logger.info("backup import: community event %s left out", item.title)
+    return row
 
 
 async def _place_tool_plugins(
@@ -833,10 +1173,12 @@ async def _apply_entry(
     max_json_bytes: int,
     context: ImportContext | None = None,
     shift_days: int = 0,
+    created: bool = True,
 ) -> EntryResult:
     """Apply one manifest entry in its own savepoint and report how it went.
     Its envelope is read up to ``max_json_bytes``, and its dates moved by
-    ``shift_days``."""
+    ``shift_days``. ``created`` says whether this import made the initiative
+    it goes into, rather than filing into one that was there."""
     base = {
         "path": entry.path,
         "tool": entry.tool,
@@ -868,6 +1210,8 @@ async def _apply_entry(
             base,
             max_json_bytes,
             context=context,
+            created=created,
+            shift_days=shift_days,
         )
     importer = importers.get(entry.type)
     if importer is None:
@@ -967,15 +1311,22 @@ async def _apply_structural_entry(
     max_json_bytes: int,
     *,
     context: ImportContext | None = None,
+    created: bool = True,
+    shift_days: int = 0,
 ) -> EntryResult:
     """An initiative's own shape: its property definitions, its roles and
-    members, or its collections.
+    members, or its collections; and what is written about its content — its
+    sharing, its shared layouts and its activity (``backup_extras``).
+    ``initiative`` is ``None`` for the community's own files.
 
-    Both are **additive**. They create what the target does not have and leave
+    All are **additive**. They create what the target does not have and leave
     what it does alone: a role of the same name, or a definition of the same
     name and type, is the target's answer, not the archive's, and nobody is
     removed or demoted by an import. A definition whose name the target uses
-    for something else is made beside it, as every importer makes one.
+    for something else is made beside it, as every importer makes one. Into
+    an initiative this import made (``created``), a built-in role keeps the
+    archive's edits, and the items take the archive's sharing and shared
+    layouts; into one that was there, those stay the initiative's own.
     """
     invalid = EntryResult(
         **base, status="failed", error=ImportEngineMessages.IMPORT_INVALID_ENVELOPE
@@ -990,19 +1341,63 @@ async def _apply_structural_entry(
         return invalid
     if not isinstance(payload, dict):
         return invalid
+    initiative_id = initiative.id if initiative is not None else None
+    held_back = entry.type in (
+        backup_extras.SHARING_TYPE,
+        backup_extras.LAYOUTS_TYPE,
+    ) and (not created or context is None)
+    if held_back or (initiative is None and entry.type not in _COMMUNITY_TYPES):
+        return EntryResult(**base, status="skipped")
     try:
         async with session.begin_nested():
             if entry.type == "initiative-properties":
-                created = await _apply_property_definitions(
+                made = await _apply_property_definitions(
                     session, initiative, payload, context=context
                 )
             elif entry.type == _COLLECTIONS_TYPE:
-                created = await _apply_collections(
+                made = await _apply_collections(
                     session, initiative, user, payload, context=context
                 )
+            elif entry.type == backup_extras.SHARING_TYPE and context is not None:
+                made = {
+                    "shared": await backup_extras.restore_sharing(
+                        session,
+                        payload,
+                        initiative_id=initiative_id,
+                        importer=user,
+                        context=context,
+                    )
+                }
+            elif entry.type == backup_extras.LAYOUTS_TYPE and context is not None:
+                made = {
+                    "layouts": await backup_extras.restore_shared_layouts(
+                        session,
+                        payload,
+                        initiative_id=initiative.id,
+                        context=context,
+                    )
+                }
+            elif entry.type == backup_extras.ACTIVITY_TYPE:
+                made = (
+                    await backup_extras.restore_activity(
+                        session,
+                        payload,
+                        initiative_id=initiative_id,
+                        importer=user,
+                        context=context,
+                        shift_days=shift_days,
+                    )
+                    if context is not None
+                    else {}
+                )
             else:
-                created = await _apply_initiative_structure(
-                    session, initiative, user, payload
+                made = await _apply_initiative_structure(
+                    session,
+                    initiative,
+                    user,
+                    payload,
+                    context=context,
+                    created=created,
                 )
     except Exception:
         logger.exception("backup import: structural entry %s failed", entry.path)
@@ -1011,7 +1406,9 @@ async def _apply_structural_entry(
         **base,
         status="created",
         detail=EnvelopeImportResult(
-            entity_id=initiative.id, entity_title=initiative.name, created=created
+            entity_id=initiative_id,
+            entity_title=initiative.name if initiative is not None else entry.title,
+            created=made,
         ),
     )
 
@@ -1060,6 +1457,10 @@ class _CollectionRecord(SanitizedBaseModel):
     values: dict[int, list[EnvelopePropertyValue]] = {}
     layouts: list[dict] = []
     layout_properties: list[ProjectExportPropertyDefinition] = []
+    #: The community's tags, people and plug-ins the layouts name, by place.
+    layout_tags: list[str] = []
+    layout_people: list[str] = []
+    layout_plugins: list[str] = []
 
 
 async def _apply_collections(
@@ -1076,7 +1477,11 @@ async def _apply_collections(
     value names is placed as any property's is, and a value placing nobody is
     left out."""
     from app.models.tenant.collection import Collection
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+    from app.models.tenant.metadata import (
+        MetadataDefinition,
+        MetadataType,
+        MetadataValue,
+    )
     from app.services.import_engine.importers._base import (
         PropertyRestore,
         TagRestore,
@@ -1084,6 +1489,7 @@ async def _apply_collections(
     from app.services.tenant import collections as collections_service
     from app.services.tenant import metadata as metadata_service
     from app.services.tenant import tool_layouts as tool_layouts_service
+    from app.services.tenant.layout_community import CommunityNames, placed_community
 
     if context is None:
         return {}
@@ -1152,6 +1558,24 @@ async def _apply_collections(
                 for place, declared in enumerate(record.layout_properties, start=1)
             },
         }
+        remap = tool_layouts_service.Remap(
+            statuses=lambda _: None,
+            properties=placed.get,
+            community=False,
+            people=frozenset(
+                place
+                for place, declared in enumerate(
+                    (*record.fields, *record.layout_properties), start=1
+                )
+                if declared.type == MetadataType.user_reference
+            ),
+            **await placed_community(
+                session,
+                CommunityNames.of(record),
+                people=context.people,
+                member_handles=members,
+            ),
+        )
         await tool_layouts_service.restore_layouts(
             session,
             tool_layouts_service.Target("collection", collection.id, initiative.id),
@@ -1159,10 +1583,7 @@ async def _apply_collections(
                 tool_layouts_service.Restored(
                     str(layout.get("kind")),
                     tool_layouts_service.remapped_definition(
-                        layout.get("definition") or {},
-                        tool_layouts_service.Remap(
-                            statuses=lambda _: None, properties=placed.get
-                        ),
+                        layout.get("definition") or {}, remap
                     ),
                 )
                 for layout in record.layouts
@@ -1182,21 +1603,67 @@ async def _apply_collections(
     return {"collections": made}
 
 
-async def _apply_initiative_structure(session, initiative, user: User, payload) -> dict:
+async def _apply_initiative_structure(
+    session,
+    initiative,
+    user: User,
+    payload,
+    *,
+    context: ImportContext | None = None,
+    created: bool = False,
+) -> dict:
     """Create the roles the target lacks, then place people it can name.
 
-    A member is placed only where the handle resolves to somebody already in
-    this community — an archive names people, it does not create accounts —
-    and never over a membership that already exists.
+    A role keeps every rule the archive gives it that this community has —
+    a tool plug-in's keys among them. A built-in role is the target's own,
+    so the archive's edits to it are taken only into an initiative this
+    import made (``created``), where it is still as it was made.
+
+    A member is placed only where they are somebody already in this
+    community — the account the people step mapped their handle to, else the
+    member whose handle it is — since an archive names people and does not
+    create accounts, and never over a membership that already exists. They
+    keep the role they held, and when they joined.
     """
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
     from sqlmodel import select
 
     from app.models.tenant.initiative import (
         InitiativeMember,
         InitiativeRoleModel,
         InitiativeRule,
-        PermissionKey,
+        permission_defaults,
     )
+
+    keys = permission_defaults(routed_tools(session))
+
+    def rules_of(raw: dict) -> dict[str, bool]:
+        """A role's rules as the archive gives them: every rule it keeps,
+        or, from an archive written before those were carried, the keys it
+        held."""
+        given = raw.get("rules")
+        if isinstance(given, dict):
+            return {
+                key: on
+                for key, on in given.items()
+                if key in keys and isinstance(on, bool)
+            }
+        return {key: True for key in raw.get("permissions") or [] if key in keys}
+
+    async def keep_rules(role: InitiativeRoleModel, rules: dict[str, bool]) -> None:
+        for key, on in rules.items():
+            await session.exec(
+                pg_insert(InitiativeRule)
+                .values(
+                    initiative_id=role.initiative_id,
+                    initiative_role_id=role.id,
+                    key=key,
+                    enabled=on,
+                )
+                .on_conflict_do_update(
+                    constraint="uq_initiative_rules_subject", set_={"enabled": on}
+                )
+            )
 
     roles = {
         role.name: role
@@ -1207,9 +1674,15 @@ async def _apply_initiative_structure(session, initiative, user: User, payload) 
         )
     }
     roles_created = 0
+    roles_kept = 0
     for raw in payload.get("roles") or []:
         name = str(raw.get("name") or "").strip()
-        if not name or name in roles:
+        if not name:
+            continue
+        if name in roles:
+            if created and roles[name].is_builtin and raw.get("is_builtin"):
+                await keep_rules(roles[name], rules_of(raw))
+                roles_kept += 1
             continue
         role = InitiativeRoleModel(
             initiative_id=initiative.id,
@@ -1226,19 +1699,7 @@ async def _apply_initiative_structure(session, initiative, user: User, payload) 
         )
         session.add(role)
         await session.flush()
-        for key in raw.get("permissions") or []:
-            try:
-                permission_key = PermissionKey(key)
-            except ValueError:
-                continue  # a permission this build does not have
-            session.add(
-                InitiativeRule(
-                    initiative_id=role.initiative_id,
-                    initiative_role_id=role.id,
-                    key=permission_key,
-                    enabled=True,
-                )
-            )
+        await keep_rules(role, rules_of(raw))
         roles[name] = role
         roles_created += 1
 
@@ -1248,6 +1709,7 @@ async def _apply_initiative_structure(session, initiative, user: User, payload) 
         handles = await load_guild_member_handles(
             session, guild_id=routed_guild_id(session)
         )
+        community = set(handles.values())
         already = {
             row
             for row in await session.exec(
@@ -1257,22 +1719,44 @@ async def _apply_initiative_structure(session, initiative, user: User, payload) 
             )
         }
         for raw in members:
-            handle = (raw.get("handle") or "").strip().lower()
-            user_id = handles.get(handle)
+            handle = raw.get("handle") if isinstance(raw.get("handle"), str) else None
+            mapped = context.people.user_id(handle) if context is not None else None
+            user_id = (
+                mapped
+                if mapped is not None and mapped in community
+                else handles.get(handle_key(handle))
+            )
             if user_id is None or user_id in already:
                 continue
             role = roles.get(raw.get("role") or "")
+            joined = _parsed_datetime(raw.get("joined_at"))
             session.add(
                 InitiativeMember(
                     initiative_id=initiative.id,
                     user_id=user_id,
                     role_id=role.id if role is not None else None,
+                    **({"joined_at": joined} if joined is not None else {}),
                 )
             )
             already.add(user_id)
             placed += 1
     await session.flush()
-    return {"initiative_roles": roles_created, "initiative_members": placed}
+    return {
+        "initiative_roles": roles_created,
+        "initiative_roles_kept": roles_kept,
+        "initiative_members": placed,
+    }
+
+
+def _parsed_datetime(raw: Any) -> datetime | None:
+    """A moment an archive wrote, or ``None``."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
 
 
 async def _uploaded_file(

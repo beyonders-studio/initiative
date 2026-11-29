@@ -32,6 +32,7 @@ from app.models.tenant.initiative import (
     InitiativeRoleModel,
 )
 from app.models.tenant.plugin_event_outbox import PluginEventOutbox
+from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import Task
 from app.schemas.platform.demo import PitchSeat
 from app.services import data_jobs
@@ -51,6 +52,7 @@ from app.testing import (
     create_guild_plugin,
     create_import_job,
     create_initiative_member,
+    create_resource_grant,
     create_task,
     create_user,
     get_auth_headers,
@@ -84,6 +86,14 @@ async def pitch(demo, client, acting_user, session):
     await create_guild_membership(session, user=bea, guild=a.guild)
     await create_initiative_member(session, a.initiative, bea)
     await create_task(session, a.project, title="Proof the dough", assignees=[bea])
+    # Shared with everyone in its initiative, as a pitch shares what its
+    # visitors are to see: a copy keeps each item's own sharing.
+    await create_resource_grant(
+        session,
+        a.project,
+        level=ResourceAccessLevel.write,
+        all_initiative_members=True,
+    )
     queued = await client.get(a.g("/exports/community"), headers=a.headers)
     assert queued.status_code == 202, queued.text
     await export_worker.jobs.process()

@@ -203,7 +203,9 @@ async def test_envelope_import_roundtrips_calendar(client, acting_user, session)
     zero = await create_calendar_event(
         session, calendar, a.user, title="Session Zero", recurrence="RRULE:FREQ=WEEKLY"
     )
-    await create_calendar_event(session, calendar, a.user, title="One-shot")
+    await create_calendar_event(
+        session, calendar, a.user, title="One-shot", attendees=[a.user]
+    )
     # Its second week, changed alone, comes across as its second week.
     second = zero.start_at + timedelta(weeks=1)
     await create_calendar_event(
@@ -250,16 +252,18 @@ async def test_envelope_import_roundtrips_calendar(client, acting_user, session)
         second,
         ["attendees", "properties", "tags", "title"],
     )
-    # The exporter was the only attendee-resolvable member; attendee rows for
-    # the creator resolve by email.
+    # The one-shot's attendee crosses by handle and lands on the member it
+    # names, who is in the initiative it was imported into.
     attendees = list(
         await session.exec(
-            select(CalendarEventAttendee).where(
+            select(
+                CalendarEventAttendee.calendar_event_id, CalendarEventAttendee.user_id
+            ).where(
                 CalendarEventAttendee.calendar_event_id.in_([e.id for e in imported])
             )
         )
     )
-    assert all(att.user_id == a.user.id for att in attendees)
+    assert attendees == [(by_title["One-shot"].id, a.user.id)]
 
 
 async def _tool_with_a_row(session, a, tool):

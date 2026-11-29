@@ -113,6 +113,9 @@ class ManifestInitiative(SanitizedBaseModel):
     # How members come to join it. Absent from an archive written before it
     # was carried, which restores as a new initiative's default.
     join_policy: InitiativeJoinPolicy | None = None
+    # When it was archived, where it was. Absent from an archive written before
+    # it was carried, which restores the initiative live.
+    archived_at: datetime | None = None
     # Apply into an initiative that already exists, rather than creating one.
     # An exporter never writes this — a backup describes where it came from,
     # not where it is going. A foreign source (an Atlassian fetch) writes it,
@@ -131,7 +134,7 @@ class ManifestCommunitySection(SanitizedBaseModel):
     reporting in a plan ("42 members, 17 tags").
     """
 
-    key: str  # "settings" | "tags" | "members" | "plugins"
+    key: str  # "settings" | "tags" | "members" | "roles" | "plugins" | …
     path: str
     count: int = 0
 
