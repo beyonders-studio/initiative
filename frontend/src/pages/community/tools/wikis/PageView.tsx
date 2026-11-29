@@ -18,7 +18,8 @@ import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ModerationMenu } from "@/components/moderation/ModerationMenu";
 import { ReportButton } from "@/components/moderation/ReportButton";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
-import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
+import { ItemMenu } from "@/components/tools/ItemMenu";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useCollaboration } from "@/hooks/useCollaboration";
@@ -255,6 +256,13 @@ export const PageView = () => {
 
   const wiki = wikiQuery.data;
   const page = pageQuery.data;
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.wiki_page,
+    item: page ?? { id: pageId ?? 0 },
+    canEdit: canWrite,
+    initiativeId: wikiQuery.data?.initiative_id ?? null,
+    save: (patch) => restorePage.mutateAsync(patch),
+  });
 
   // Putting the eye back on. What was just typed is kept for the reading view,
   // and what has not been sent is sent now rather than waiting out a pause
@@ -468,16 +476,12 @@ export const PageView = () => {
                     authorId={page.created_by}
                     className="size-8"
                   />
+                  {/* A page's chrome has no menu of its own beside its name. */}
+                  <ItemMenu variant="ghost" className="size-8">
+                    {history.item}
+                  </ItemMenu>
                   {/* Taken down or held, the page is gone, so the reader is
                       put back at the wiki's front page. */}
-                  <VersionHistoryButton
-                    kind={ContentKind.wiki_page}
-                    item={page}
-                    canEdit={canWrite}
-                    initiativeId={wiki.initiative_id}
-                    save={(patch) => restorePage.mutateAsync(patch)}
-                    className="size-8"
-                  />
                   <ModerationMenu
                     targetType={SearchEntityType.wiki_page}
                     targetId={page.id}
@@ -618,6 +622,7 @@ export const PageView = () => {
         </SheetContent>
       </Sheet>
 
+      {history.sheet}
       <SummarySheet
         open={summaryOpen}
         onOpenChange={setSummaryOpen}

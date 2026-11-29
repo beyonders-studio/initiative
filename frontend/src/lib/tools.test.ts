@@ -86,23 +86,19 @@ const toolsWithRelationsPanel = (): Set<string> => {
   return found;
 };
 
-/** Which tools something keeps a version history on, for the tool itself or
- *  a kind inside it: a page's `VersionHistoryButton` for its kind, or the
- *  detail every item drawn from a layout carries, for the kind its home keeps
- *  history as. */
+/** Which tools offer a version history in an item's own menu, for the tool
+ *  itself or a kind inside it: the kind each `useVersionHistoryMenu` is for. */
 const toolsWithHistory = (): Set<string> => {
-  const kinds = new Set<string>();
+  const parents = PARENT_TOOL as Partial<Record<string, string>>;
+  const found = new Set<string>();
   for (const source of Object.values(componentSources)) {
     for (const [, kind] of source.matchAll(
-      /<VersionHistoryButton[^>]*?kind=\{ContentKind\.(\w+)\}/gs
+      /useVersionHistoryMenu\(\{[^}]*?kind: ContentKind\.(\w+)/gs
     )) {
-      kinds.add(kind);
+      found.add(parents[kind] ?? kind);
     }
-    for (const [, kind] of source.matchAll(/history: \{ kind: ContentKind\.(\w+)/g))
-      kinds.add(kind);
   }
-  const parents = PARENT_TOOL as Partial<Record<string, string>>;
-  return new Set([...kinds].map((kind) => parents[kind] ?? kind));
+  return found;
 };
 
 // Locale namespace files across every shipped language.
@@ -368,7 +364,7 @@ describe("tool relations", () => {
 });
 
 describe("tool history", () => {
-  it("every tool keeps a version history where it is edited", () => {
+  it("every tool offers its version history in an item's menu", () => {
     // History is a default surface, like relations: whoever can edit a tool's
     // items reads what changed and puts a version back, on every tool.
     const wired = toolsWithHistory();

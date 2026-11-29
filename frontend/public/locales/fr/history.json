@@ -52,7 +52,9 @@
     "archived": "L'a archivé",
     "unarchived": "L'a sorti des archives",
     "trashed": "L'a mis à la corbeille",
-    "restored": "L'a restauré depuis la corbeille"
+    "restored": "L'a restauré depuis la corbeille",
+    "published": "L'a publié",
+    "unpublished": "L'a remis en brouillon"
   },
   "filed": {
     "tag": {
@@ -115,7 +117,6 @@
     "comments_enabled": "Commentaires",
     "comments_locked_at": "Commentaires verrouillés",
     "scheduled_for": "Programmation",
-    "published_at": "Publié",
     "pinned_at": "Épinglé",
     "pin_expires_at": "Épinglé jusqu'au",
     "featured_image_url": "Image",
@@ -123,7 +124,6 @@
     "current_version_id": "Version actuelle",
     "slug": "Adresse",
     "parent_page_id": "Page parente",
-    "is_draft": "Brouillon",
     "is_organization": "Organisation",
     "emails": "E-mail",
     "phones": "Téléphone",

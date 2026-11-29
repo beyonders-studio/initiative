@@ -33,7 +33,7 @@ import {
   ContactKindToggle,
 } from "@/components/tools/contacts/ContactDetailsFields";
 import { CreateContactDialog } from "@/components/tools/contacts/CreateContactDialog";
-import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
@@ -392,6 +392,13 @@ export function ContactPage() {
   });
   // A version put back, which its history's sheet says it was.
   const restore = useUpdateContact(contactId ?? 0);
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.contact,
+    item: contact ?? { id: contactId ?? 0 },
+    canEdit,
+    initiativeId: contact?.initiative_id ?? null,
+    save: (patch) => restore.mutateAsync(patch),
+  });
   const linksQuery = useRelationshipsFor(
     { type: EndpointKind.contact, id: contactId ?? 0 },
     { enabled: contactId !== null }
@@ -469,35 +476,29 @@ export function ContactPage() {
           title={contact.name}
           onRename={canEdit ? (name) => rename.mutateAsync({ name }) : undefined}
           titleExtras={
-            <>
-              <VersionHistoryButton
-                kind={ContentKind.contact}
-                item={contact}
-                canEdit={canEdit}
-                initiativeId={contact.initiative_id}
-                save={(patch) => restore.mutateAsync(patch)}
-              />
-              {canMove ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      aria-label={t("common:toolbar.moreActions")}
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
+            canMove || history.item ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={t("common:toolbar.moreActions")}
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {canMove ? (
                     <DropdownMenuItem onSelect={() => setMoving(true)}>
                       <ArrowRightLeft className="h-4 w-4" />
                       {t("move.action")}
                     </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : null}
-            </>
+                  ) : null}
+                  {history.item}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null
           }
         >
           {kindLine}
@@ -538,6 +539,7 @@ export function ContactPage() {
           loadingLabel={t("move.moving")}
         />
       ) : null}
+      {history.sheet}
     </div>
   );
 }

@@ -34,7 +34,7 @@ import {
 } from "@/components/tools/files/collections/RequiredMetadataDialog";
 import { FileChooserDialog } from "@/components/tools/files/FileChooserDialog";
 import { COLLECTION_SORT_FIELDS } from "@/components/tools/files/fileColumns";
-import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { detailLayoutLooks } from "@/components/tools/projects/projectTasksConfig";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest } from "@/components/tools/ToolChest";
@@ -356,6 +356,13 @@ export function CollectionPage() {
   );
 
   const update = useUpdateCollection(collectionId ?? 0);
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.collection,
+    item: collection ?? { id: collectionId ?? 0 },
+    canEdit,
+    initiativeId: collection?.initiative_id ?? null,
+    save: (patch) => update.mutateAsync(patch),
+  });
   const [trashing, setTrashing] = useState(false);
   const [layoutsOpen, setLayoutsOpen] = useState(false);
   const trash = useDeleteCollection({
@@ -515,15 +522,6 @@ export function CollectionPage() {
           }
           title={collection.name}
           onRename={canEdit ? (name) => update.mutateAsync({ name }) : undefined}
-          titleExtras={
-            <VersionHistoryButton
-              kind={ContentKind.collection}
-              item={collection}
-              canEdit={canEdit}
-              initiativeId={collection.initiative_id}
-              save={(patch) => update.mutateAsync(patch)}
-            />
-          }
         >
           {collection.description ? (
             <p className="max-w-prose text-muted-foreground">{collection.description}</p>
@@ -590,6 +588,7 @@ export function CollectionPage() {
                   {t("layouts:tab")}
                 </DropdownMenuItem>
               ) : null}
+              {history.item}
               {canEdit ? (
                 <DropdownMenuItem onSelect={() => setTrashing(true)}>
                   <Trash2 className="h-4 w-4" />
@@ -831,6 +830,7 @@ export function CollectionPage() {
         </SheetContent>
       </Sheet>
 
+      {history.sheet}
       {collection ? (
         <FileChooserDialog
           initiativeId={collection.initiative_id}

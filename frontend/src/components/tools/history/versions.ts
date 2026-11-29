@@ -112,8 +112,16 @@ export interface Upload {
 }
 
 /** What the server records the item going into the trash or the archive,
- *  and coming back, as: actions rather than columns that moved. */
-export const LIFECYCLE_ACTIONS = ["trashed", "restored", "archived", "unarchived"] as const;
+ *  or out of draft, and coming back, as: actions rather than columns that
+ *  moved. */
+export const LIFECYCLE_ACTIONS = [
+  "trashed",
+  "restored",
+  "archived",
+  "unarchived",
+  "published",
+  "unpublished",
+] as const;
 export type LifecycleAction = (typeof LIFECYCLE_ACTIONS)[number];
 
 const isLifecycle = (action: string): action is LifecycleAction =>
@@ -124,7 +132,8 @@ const isLifecycle = (action: string): action is LifecycleAction =>
 export interface Changes {
   /** The item was made in them. */
   created: boolean;
-  /** It went into the trash or the archive, or came back, in the order it did. */
+  /** It went into the trash or the archive, or out of draft, or came back, in
+   *  the order it did. */
   lifecycle: LifecycleAction[];
   /** Each of the item's own columns that moved, before and after. */
   fields: Map<string, { from: unknown; to: unknown }>;

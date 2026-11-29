@@ -40,7 +40,6 @@ import { Label } from "@/ui/label";
 import { formatDateTime, formatDayHeading, localDayKey } from "@/ui/lib/formatDate";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { hour12Option } from "@/ui/lib/timeFormat";
-import { cn } from "@/ui/lib/utils";
 import { LoadMore } from "@/ui/load-more";
 import type { MetadataOwner } from "@/ui/properties/propertyHelpers";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ui/sheet";
@@ -50,6 +49,9 @@ import { Switch } from "@/ui/switch";
 
 import { type ColumnLabel, useColumnLabel, VersionChanges, Who } from "./VersionChanges";
 import { groupVersions, heldAt, namedVersions, type Version, versionOf } from "./versions";
+
+/** The longest name a version takes, as the server takes it. */
+const VERSION_NAME_MAX_LENGTH = 120;
 
 export interface VersionHistoryProps {
   /** What the item's history is kept as: its kind (a task, a file), or a
@@ -67,32 +69,30 @@ export interface VersionHistoryProps {
   label?: ColumnLabel;
 }
 
-/** "Version history", for whoever can change the item: opens its sheet. */
-export const VersionHistoryButton = ({
+/**
+ * "Version history" for an item's own overflow menu, and the sheet it opens:
+ * for whoever can change the item, nothing for anyone else. The page puts
+ * `item` in its menu and `sheet` anywhere on itself, as it does a plug-in's
+ * entries and the dialog they open.
+ */
+export const useVersionHistoryMenu = ({
   canEdit,
-  className,
   ...props
 }: VersionHistoryProps & {
   /** Whether the reader can change the item, which reading its history asks. */
   canEdit: boolean;
-  className?: string;
-}) => {
+}): { item: ReactNode; sheet: ReactNode } => {
   const { t } = useTranslation("history");
   const [open, setOpen] = useState(false);
-  if (!canEdit) return null;
-  return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className={cn("shrink-0 text-muted-foreground", className)}
-        aria-label={t("open")}
-        title={t("open")}
-        onClick={() => setOpen(true)}
-      >
-        <History className="size-4" aria-hidden />
-      </Button>
+  if (!canEdit) return { item: null, sheet: null };
+  return {
+    item: (
+      <DropdownMenuItem onSelect={() => setOpen(true)}>
+        <History className="h-4 w-4" />
+        {t("open")}
+      </DropdownMenuItem>
+    ),
+    sheet: (
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
           <SheetHeader
@@ -108,8 +108,8 @@ export const VersionHistoryButton = ({
           <HistoryBody {...props} />
         </SheetContent>
       </Sheet>
-    </>
-  );
+    ),
+  };
 };
 
 /** The time of day a version was made. */
@@ -439,7 +439,7 @@ const NameDialog = ({
               <Input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                maxLength={200}
+                maxLength={VERSION_NAME_MAX_LENGTH}
                 autoFocus
               />
             </Field>

@@ -52,7 +52,9 @@
     "archived": "Hat es archiviert",
     "unarchived": "Hat es aus dem Archiv geholt",
     "trashed": "Hat es in den Papierkorb verschoben",
-    "restored": "Hat es aus dem Papierkorb wiederhergestellt"
+    "restored": "Hat es aus dem Papierkorb wiederhergestellt",
+    "published": "Hat es veröffentlicht",
+    "unpublished": "Hat es wieder zum Entwurf gemacht"
   },
   "filed": {
     "tag": {
@@ -115,7 +117,6 @@
     "comments_enabled": "Kommentare",
     "comments_locked_at": "Kommentare gesperrt",
     "scheduled_for": "Zeitplan",
-    "published_at": "Veröffentlicht",
     "pinned_at": "Angeheftet",
     "pin_expires_at": "Angeheftet bis",
     "featured_image_url": "Bild",
@@ -123,7 +124,6 @@
     "current_version_id": "Aktuelle Version",
     "slug": "Adresse",
     "parent_page_id": "Übergeordnete Seite",
-    "is_draft": "Entwurf",
     "is_organization": "Organisation",
     "emails": "E-Mail",
     "phones": "Telefon",

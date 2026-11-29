@@ -51,7 +51,7 @@ import {
   CreateEventDialog,
   isWritableCalendar,
 } from "@/components/tools/calendars/CreateEventDialog";
-import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
@@ -205,8 +205,9 @@ type CalendarsViewProps = {
    * plug-in holds many calendars, so this one keeps the calendar list panel and
    * the create seam. */
   communityScope?: boolean;
-  /** Beside the title: what can be done with the focused calendar. */
-  titleExtras?: ReactNode;
+  /** What can be done with the focused calendar, after the view's own in
+   *  its overflow menu. */
+  menuItems?: ReactNode;
 };
 
 export const CalendarsView = ({
@@ -215,7 +216,7 @@ export const CalendarsView = ({
   focusCalendarId,
   soloCalendar,
   communityScope = false,
-  titleExtras,
+  menuItems,
 }: CalendarsViewProps) => {
   const { t } = useTranslation(["calendars", "tasks", "common", "access", "exports", "projects"]);
   const router = useRouter();
@@ -763,7 +764,6 @@ export const CalendarsView = ({
           }
           // The solo deep link is one calendar's surface: nothing to pick.
           title={solo ? soloCalendar.name : calendarPicker}
-          titleExtras={titleExtras}
         />
       )}
 
@@ -836,6 +836,7 @@ export const CalendarsView = ({
               </DropdownMenuItem>
             ) : null}
             {calendarImport.menuItem}
+            {menuItems}
           </>
         }
       />
@@ -1014,18 +1015,37 @@ export function CommunityCalendarsPage() {
   return <CalendarsView communityScope />;
 }
 
-/** A calendar's version history, a version of it saved back as its settings
- *  save it. */
-const CalendarHistory = ({ calendar }: { calendar: CalendarRead }) => {
+/** One calendar's own surface, with its version history in the view's
+ *  overflow menu, saved back as its settings save it. */
+const CalendarFocus = ({ calendar }: { calendar: CalendarRead }) => {
   const update = useUpdateCalendar(calendar.id);
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.calendar,
+    item: calendar,
+    canEdit: calendar.can.edit,
+    initiativeId: calendar.initiative_id,
+    save: (patch) => update.mutateAsync(patch),
+  });
+  const isCommunityCalendar = calendar.initiative_id == null;
   return (
-    <VersionHistoryButton
-      kind={ContentKind.calendar}
-      item={calendar}
-      canEdit={calendar.can.edit}
-      initiativeId={calendar.initiative_id}
-      save={(patch) => update.mutateAsync(patch)}
-    />
+    <div className="space-y-6">
+      <CalendarsView
+        focusCalendarId={calendar.id}
+        soloCalendar={isCommunityCalendar ? calendar : undefined}
+        menuItems={history.item}
+      />
+      {history.sheet}
+      {/* A community calendar belongs to no initiative, and a link is only ever
+          made inside one — the panel takes itself out of the way there. */}
+      <ToolRelationsPanel
+        tool={Tool.calendar}
+        entity={calendar}
+        canEdit={calendar.can.edit}
+        entityTitle={calendar.name}
+      />
+
+      <ToolCommentsPanel tool={Tool.calendar} entity={calendar} />
+    </div>
   );
 };
 
@@ -1064,24 +1084,5 @@ export function CalendarFocusPage() {
     );
   }
 
-  const isCommunityCalendar = calendar.initiative_id == null;
-  return (
-    <div className="space-y-6">
-      <CalendarsView
-        focusCalendarId={calendar.id}
-        soloCalendar={isCommunityCalendar ? calendar : undefined}
-        titleExtras={<CalendarHistory calendar={calendar} />}
-      />
-      {/* A community calendar belongs to no initiative, and a link is only ever
-          made inside one — the panel takes itself out of the way there. */}
-      <ToolRelationsPanel
-        tool={Tool.calendar}
-        entity={calendar}
-        canEdit={calendar.can.edit}
-        entityTitle={calendar.name}
-      />
-
-      <ToolCommentsPanel tool={Tool.calendar} entity={calendar} />
-    </div>
-  );
+  return <CalendarFocus calendar={calendar} />;
 }

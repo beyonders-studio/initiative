@@ -15,7 +15,6 @@ import { useTranslation } from "react-i18next";
 import {
   ActorKind,
   type CalendarEventRead,
-  ContentKind,
   type RSVPStatus,
   SearchEntityType,
   Tool,
@@ -657,7 +656,6 @@ export const EVENT_DETAIL: InitiativeDetail<CalendarEventRead, EventLayoutContex
   ),
   home: (event, context) => ({
     saves: itemSaves(eventSaves(context.occurrence), event.id),
-    history: { kind: ContentKind.calendar_event, saves: eventSaves(context.occurrence) },
     readOnly: context.readOnly,
     initiativeId: event.initiative_id,
     canOpen: { tool: Tool.calendar, id: event.calendar_id },

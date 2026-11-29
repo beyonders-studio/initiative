@@ -52,7 +52,9 @@
     "archived": "Archived it",
     "unarchived": "Unarchived it",
     "trashed": "Moved it to the trash",
-    "restored": "Restored it from the trash"
+    "restored": "Restored it from the trash",
+    "published": "Published it",
+    "unpublished": "Made it a draft again"
   },
   "filed": {
     "tag": {
@@ -115,7 +117,6 @@
     "comments_enabled": "Comments",
     "comments_locked_at": "Comments locked",
     "scheduled_for": "Schedule",
-    "published_at": "Published",
     "pinned_at": "Pinned",
     "pin_expires_at": "Pinned until",
     "featured_image_url": "Picture",
@@ -123,7 +124,6 @@
     "current_version_id": "Current version",
     "slug": "Address",
     "parent_page_id": "Parent page",
-    "is_draft": "Draft",
     "is_organization": "Organization",
     "emails": "Email",
     "phones": "Phone",

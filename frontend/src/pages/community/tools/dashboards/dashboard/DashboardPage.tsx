@@ -6,7 +6,8 @@ import { ContentKind, DashboardViewMode, Tool } from "@/api/generated/initiative
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { DashboardCanvas } from "@/components/tools/dashboards/DashboardCanvas";
-import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
+import { ItemMenu } from "@/components/tools/ItemMenu";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
@@ -58,6 +59,13 @@ export function DashboardPage() {
   const canEdit = Boolean(dashboard?.can.edit);
   const editor = useDashboardEditor(dashboard, catalogQuery.data, canEdit);
   const rename = useUpdateDashboard(dashboardId ?? 0);
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.dashboard,
+    item: dashboard ?? { id: dashboardId ?? 0 },
+    canEdit,
+    initiativeId: dashboard?.initiative_id ?? null,
+    save: (patch) => rename.mutateAsync(patch),
+  });
   const [configuringId, setConfiguringId] = useState<string | null>(null);
   const configuring =
     editor.definition.widgets.find((widget) => widget.id === configuringId) ?? null;
@@ -111,15 +119,8 @@ export function DashboardPage() {
           }
           title={dashboard.name}
           onRename={canEdit ? (name) => rename.mutateAsync({ name }) : undefined}
-          titleExtras={
-            <VersionHistoryButton
-              kind={ContentKind.dashboard}
-              item={dashboard}
-              canEdit={canEdit}
-              initiativeId={dashboard.initiative_id}
-              save={(patch) => rename.mutateAsync(patch)}
-            />
-          }
+          // A dashboard's page has no menu of its own beside its name.
+          titleExtras={<ItemMenu>{history.item}</ItemMenu>}
         >
           {dashboard.description && (
             <p className="text-muted-foreground text-sm">{dashboard.description}</p>
@@ -163,6 +164,7 @@ export function DashboardPage() {
           onSave={(patch) => configuringId && editor.updateWidget(configuringId, patch)}
         />
       )}
+      {history.sheet}
     </div>
   );
 }

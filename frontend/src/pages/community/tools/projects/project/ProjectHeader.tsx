@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { ContentKind, type ProjectRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { CatchUpButton } from "@/components/activity/CatchUpButton";
 import { Markdown } from "@/components/markdown/Markdown";
-import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
+import { ItemMenu } from "@/components/tools/ItemMenu";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -26,6 +27,13 @@ export const ProjectHeader = ({ project, projectIsArchived }: ProjectHeaderProps
   const { t } = useTranslation(["projects", "common"]);
   const updateProject = useUpdateProject(project.id);
   const canEdit = project.can.edit;
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.project,
+    item: project,
+    canEdit,
+    initiativeId: project.initiative_id,
+    save: (patch) => updateProject.mutateAsync(patch),
+  });
   const { user } = useAuth();
   const communityId = useActiveCommunityId();
   const lastVisit = useLastVisit(
@@ -61,19 +69,15 @@ export const ProjectHeader = ({ project, projectIsArchived }: ProjectHeaderProps
       title={project.name}
       titleExtras={
         <>
-          <VersionHistoryButton
-            kind={ContentKind.project}
-            item={project}
-            canEdit={canEdit}
-            initiativeId={project.initiative_id}
-            save={(patch) => updateProject.mutateAsync(patch)}
-          />
           <CatchUpButton
             // Another project's answer is not this one's.
             key={`${project.community_id}:${project.id}`}
             since={lastVisit}
             scope={{ tool: Tool.project, toolId: project.id }}
           />
+          {/* A project's page has no menu of its own beside its name. */}
+          <ItemMenu>{history.item}</ItemMenu>
+          {history.sheet}
         </>
       }
       onRename={

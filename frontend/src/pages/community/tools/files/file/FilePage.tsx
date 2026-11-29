@@ -13,7 +13,8 @@ import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { fileBody } from "@/components/tools/files/detail/fileBodies";
 import { clearWhiteboardSceneCache } from "@/components/tools/files/whiteboardSceneCache";
-import { VersionHistoryButton } from "@/components/tools/history/VersionHistory";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
+import { ItemMenu } from "@/components/tools/ItemMenu";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
@@ -218,6 +219,16 @@ export const FilePage = () => {
   // it can name another of the file's uploads as its current one.
   const restoreFile = useUpdateFile(fileId ?? 0, {
     onSuccess: () => invalidate(q.fileVersions(fileId ?? 0)),
+  });
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.file,
+    item: file ?? { id: fileId ?? 0 },
+    canEdit: canEditFile,
+    initiativeId: file?.initiative_id ?? null,
+    save: (patch) => {
+      seededFileRef.current = null;
+      return restoreFile.mutateAsync(patch);
+    },
   });
   const saveFile = useUpdateFile(fileId ?? 0, {
     onSuccess: (_updated, sent) => {
@@ -584,16 +595,8 @@ export const FilePage = () => {
         starId={file.id}
         settingsTo={canEditFile ? toolSettingsRoute(Tool.file, initiativeId, file.id) : undefined}
         titleExtras={
-          <VersionHistoryButton
-            kind={ContentKind.file}
-            item={file}
-            canEdit={canEditFile}
-            initiativeId={file.initiative_id}
-            save={(patch) => {
-              seededFileRef.current = null;
-              return restoreFile.mutateAsync(patch);
-            }}
-          />
+          // The file's page has no menu of its own beside its name.
+          <ItemMenu>{history.item}</ItemMenu>
         }
         chest={
           <ToolChest
@@ -822,6 +825,7 @@ export const FilePage = () => {
         </div>
       </FeaturedImageProvider>
 
+      {history.sheet}
       {/* Side panel for the AI summary */}
       {showSummaryTab && (
         <SummarySheet

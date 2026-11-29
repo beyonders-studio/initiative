@@ -12,7 +12,6 @@ import {
 import { useTranslation } from "react-i18next";
 
 import {
-  ContentKind,
   type PostRead,
   type PostUpdate,
   ReactionTarget,
@@ -336,7 +335,6 @@ export const POST_DETAIL: InitiativeDetail<PostRead, PostLayoutContext, PostUpda
   },
   home: (post, context) => ({
     saves: itemSaves(POST_SAVES, post.id),
-    history: { kind: ContentKind.post, saves: POST_SAVES },
     readOnly: !context.canEdit || Boolean(context.preview),
     initiativeId: post.initiative_id,
     canOpen: { tool: Tool.post, id: post.id },

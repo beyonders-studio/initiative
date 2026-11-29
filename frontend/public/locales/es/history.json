@@ -52,7 +52,9 @@
     "archived": "Lo archivó",
     "unarchived": "Lo sacó del archivo",
     "trashed": "Lo movió a la papelera",
-    "restored": "Lo restauró de la papelera"
+    "restored": "Lo restauró de la papelera",
+    "published": "Lo publicó",
+    "unpublished": "Lo volvió a dejar como borrador"
   },
   "filed": {
     "tag": {
@@ -115,7 +117,6 @@
     "comments_enabled": "Comentarios",
     "comments_locked_at": "Comentarios bloqueados",
     "scheduled_for": "Programación",
-    "published_at": "Publicado",
     "pinned_at": "Fijado",
     "pin_expires_at": "Fijado hasta",
     "featured_image_url": "Imagen",
@@ -123,7 +124,6 @@
     "current_version_id": "Versión actual",
     "slug": "Dirección",
     "parent_page_id": "Página superior",
-    "is_draft": "Borrador",
     "is_organization": "Organización",
     "emails": "Correo",
     "phones": "Teléfono",

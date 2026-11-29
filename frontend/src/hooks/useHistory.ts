@@ -19,7 +19,7 @@ import {
 import { ContentKind, type Tool } from "@/api/generated/initiativeAPI.schemas";
 import { type Held, isTag, PEOPLE_ON, setAt } from "@/components/tools/history/versions";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useItemFieldSave } from "@/hooks/useFieldSave";
+import { type FieldSaveKind, useItemFieldSave } from "@/hooks/useFieldSave";
 import { propertySaves } from "@/hooks/useProperties";
 import { useSetToolTags } from "@/hooks/useToolTags";
 import { getErrorMessage } from "@/lib/errorMessage";
@@ -42,6 +42,33 @@ export const itemField = (item: HistoryItem, field: string): unknown =>
 /** The item's own update, as its page sends it: answers once saved, and
  *  rejects with why where it is refused. */
 export type SaveFields = (patch: Record<string, unknown>) => Promise<unknown>;
+
+/**
+ * The item's own update through its kind's field save (a task's, an event's,
+ * a notice's, a plug-in row's), for a restore: rejects with why where it is
+ * refused. `toPatch` turns its columns into its update where that does not
+ * take them by their names.
+ */
+export const useFieldRestore = <I, P>(
+  saves: FieldSaveKind<I, P>,
+  id: number,
+  toPatch?: (columns: Record<string, unknown>) => P
+): SaveFields => {
+  const { t } = useTranslation("history");
+  const refused = useRef<unknown>(null);
+  const fields = useItemFieldSave(saves, id, t("restore.parts.fields"), {
+    onFailed: (error) => {
+      refused.current = error;
+    },
+  });
+  return async (columns) => {
+    refused.current = null;
+    // An update takes the item's own columns by their names, unless its kind
+    // says how it takes them.
+    const patch = toPatch ? toPatch(columns) : (columns as P);
+    if (!(await fields.save({ patch, shows: {} }))) throw refused.current;
+  };
+};
 
 /** Every revision of the item read so far, newest first, a page at a time:
  *  read afresh each time the sheet opens. */

@@ -20,6 +20,7 @@ import { invalidate, q } from "@/api/query-keys";
 import { SendButton } from "@/components/access/SendTo";
 import { ModerationMenu } from "@/components/moderation/ModerationMenu";
 import { useScopePrompt } from "@/components/recurrence/OccurrenceScopeDialog";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { SubscribeButton } from "@/components/tools/SubscribeButton";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolBreadcrumb } from "@/components/tools/ToolBreadcrumb";
@@ -30,6 +31,7 @@ import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useColumnLimits } from "@/hooks/useColumnLimits";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useFillRequired } from "@/hooks/useFillRequired";
+import { useFieldRestore } from "@/hooks/useHistory";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { useRecordOpen } from "@/hooks/usePersonalItems";
@@ -40,6 +42,7 @@ import {
   useWritableProjects,
 } from "@/hooks/useProjects";
 import {
+  TASK_SAVES,
   useDeleteTask,
   useDuplicateTask,
   useMoveTask,
@@ -295,6 +298,15 @@ export const TaskPage = () => {
       ),
     [writableProjectsQuery.data, keptIn, project?.initiative_id]
   );
+  const restore = useFieldRestore(TASK_SAVES, parsedTaskId);
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.task,
+    item: task ?? { id: parsedTaskId },
+    canEdit: !isReadOnly,
+    initiativeId: project?.initiative_id ?? null,
+    owner: taskProjectId ? { kind: "project", id: taskProjectId } : undefined,
+    save: restore,
+  });
 
   if (
     taskQuery.isLoading ||
@@ -400,6 +412,7 @@ export const TaskPage = () => {
                   {t("edit.skipOccurrence")}
                 </DropdownMenuItem>
               ) : null}
+              {history.item}
             </>
           )}
           {!isReadOnly && pluginActions.items.length > 0 ? <DropdownMenuSeparator /> : null}
@@ -480,6 +493,7 @@ export const TaskPage = () => {
       />
 
       {pluginActions.dialog}
+      {history.sheet}
       {fillForMove.dialog}
       <MoveTaskDialog
         open={isMoveDialogOpen}
