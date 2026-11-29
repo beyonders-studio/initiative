@@ -746,8 +746,9 @@ async def apply_backup(
             session, guild_id=guild_id, folders=folders, context=context
         )
         for each in folders:
-            if each.outcome is not None:
-                _report(result, each.outcome)
+            for outcome in (each.outcome, *each.unread):
+                if outcome is not None:
+                    _report(result, outcome)
         resolution = await context.links.resolve(session, created_by=user.id)
         result.links_created = resolution.created
         result.links_unresolved = resolution.unresolved

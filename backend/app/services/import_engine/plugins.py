@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlmodel import select
@@ -35,7 +35,6 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import CodedError
 from app.core.messages import GuildMessages, ImportEngineMessages
-from app.core.references import format_ref
 from app.core.rules import SURFACE_PLUGINS
 from app.models.platform.user import User
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -43,7 +42,10 @@ from app.schemas.tenant.backup_export import BackupManifest, ManifestPlugin
 from app.schemas.tenant.import_job import BackupPlanPlugin, EntryResult
 from app.services.export.plugins import INSTALL_TYPE, VALUES_TYPE, folder
 from app.services.import_engine.context import ImportContext
-from app.services.import_engine.contract import EnvelopeImportResult
+from app.services.import_engine.contract import (
+    EnvelopeImportResult,
+    ImportEngineError,
+)
 from app.services.import_engine.zip_bounds import read_json_member
 
 logger = logging.getLogger(__name__)
@@ -68,6 +70,22 @@ def plan(manifest: BackupManifest) -> list[BackupPlanPlugin]:
     ]
 
 
+async def _present(session: AsyncSession, guild_id: int) -> dict[str, int]:
+    """The community's installs that are there for it, by listing. One it
+    uninstalled, waiting out its deletion window, is not, and nor is one the
+    platform suspended or holds: the community sees nothing of either."""
+    from app.services.marketplace.registration_lookup import install_state
+
+    present: dict[str, int] = {}
+    for row in await session.exec(select(GuildPlugin)):
+        state = await install_state(
+            row.definition, guild_id=guild_id, listing_uid=row.listing_uid
+        )
+        if not state.hidden:
+            present[row.listing_uid] = int(row.id or 0)
+    return present
+
+
 async def offer(
     session: AsyncSession, plugins: list[BackupPlanPlugin], *, guild_id: int
 ) -> None:
@@ -77,7 +95,7 @@ async def offer(
 
     if not plugins:
         return
-    installed = set(await session.exec(select(GuildPlugin.listing_uid)))
+    installed = await _present(session, guild_id)
     for plugin in plugins:
         plugin.installed = plugin.listing_uid in installed
         if plugin.installed:
@@ -92,13 +110,15 @@ async def offer(
 
 @dataclass
 class Folder:
-    """One plug-in of the archive: its record in the manifest, the files of
-    its folder that could be read, the install it is restored into once
-    there is one, and what became of it."""
+    """One plug-in of the archive: its record in the manifest, what its
+    folder's files hold (its install, and its values by item ref, every part
+    of them), each file that could not be read, the install it is restored
+    into once there is one, and what became of it."""
 
     plugin: ManifestPlugin
     install: dict[str, Any] | None = None
-    values: dict[str, Any] | None = None
+    values: dict[str, Any] = field(default_factory=dict)
+    unread: list[EntryResult] = field(default_factory=list)
     install_id: int | None = None
     outcome: EntryResult | None = None
 
@@ -121,25 +141,42 @@ class Folder:
 def read_folders(
     archive: zipfile.ZipFile, manifest: BackupManifest, max_json_bytes: int
 ) -> list[Folder]:
-    """Each plug-in of the archive with its files. One that is missing or
-    unreadable is as if it was not there. Blocking."""
+    """Each plug-in of the archive with its files, its values' parts merged.
+    A file that is missing, unreadable or not what its part says is reported
+    as skipped, with why. Blocking."""
     folders = []
     for plugin in manifest.plugins:
         read = Folder(plugin)
         for part in plugin.parts:
+            payload, code = None, ImportEngineMessages.IMPORT_INVALID_ENVELOPE
             try:
                 payload = read_json_member(archive, part.path, max_bytes=max_json_bytes)
+            except ImportEngineError as exc:
+                code = exc.code
             except Exception:
-                logger.info("backup import: plug-in file %s unreadable", part.path)
-                continue
-            if not isinstance(payload, dict):
-                continue
-            if payload.get("type") == INSTALL_TYPE:
-                read.install = payload
-            elif payload.get("type") == VALUES_TYPE and isinstance(
-                payload.get("items"), dict
+                pass
+            held: dict[str, Any] = payload if isinstance(payload, dict) else {}
+            items = held.get("items")
+            if part.key == "install" and held.get("type") == INSTALL_TYPE:
+                read.install = held
+            elif (
+                part.key == "values"
+                and held.get("type") == VALUES_TYPE
+                and isinstance(items, dict)
             ):
-                read.values = payload
+                read.values.update(items)
+            else:
+                logger.info("backup import: plug-in file %s unreadable", part.path)
+                read.unread.append(
+                    EntryResult(
+                        path=part.path,
+                        tool=PLUGIN_TOOL,
+                        type=part.key,
+                        title=plugin.name,
+                        status="skipped",
+                        error=code,
+                    )
+                )
         folders.append(read)
     return folders
 
@@ -162,13 +199,13 @@ async def install_ticked(
 ) -> None:
     """Install each ticked plug-in the community lacks, as the marketplace's
     install button does, on the seat's own routing, and give each the
-    install it is restored into. The restore's routing is taken back after."""
+    install it is restored into: one it uninstalled within its deletion
+    window is installed again, which calls the deletion off. The restore's
+    routing is taken back after."""
     from app.api.deps import GuildAccessError, establish_guild_access
     from app.services.tenant import guild_plugins as guild_plugins_service
 
-    present = dict(
-        (await session.exec(select(GuildPlugin.listing_uid, GuildPlugin.id))).all()
-    )
+    present = await _present(session, guild_id)
     wanted = {
         each.plugin.listing_uid
         for each in folders
@@ -339,11 +376,12 @@ async def _apply_values(
     from app.db import cohorts
     from app.db.request_context import SystemGuild
     from app.db.session import set_rls_context
+    from app.services.export.backup_extras import parse
     from app.services.import_engine.common import load_guild_member_handles
     from app.services.import_engine.people import initiative_member_id
     from app.services.tenant import metadata as metadata_service
 
-    carried = [each for each in restored if each.values is not None]
+    carried = [each for each in restored if each.values]
     if not carried:
         return {}
     roster = await load_guild_member_handles(session, guild_id=guild_id)
@@ -359,28 +397,25 @@ async def _apply_values(
         for each in carried:
             install_id = int(each.install_id or 0)
             fields = await metadata_service.pinned_fields(system, install_id)
-            for kind, by_id in (each.values or {})["items"].items():
-                if not isinstance(by_id, dict):
+            for ref, held in each.values.items():
+                parsed = parse(ref)
+                endpoint = context.links.lookup(ref) if parsed else None
+                if (
+                    parsed is None
+                    or endpoint is None
+                    or getattr(endpoint.kind, "value", endpoint.kind) != parsed[0]
+                ):
                     continue
-                for source, held in by_id.items():
-                    if not (source.isascii() and source.isdigit()):
-                        continue
-                    endpoint = context.links.lookup(format_ref(kind, int(source)))
-                    if (
-                        endpoint is None
-                        or getattr(endpoint.kind, "value", endpoint.kind) != kind
-                    ):
-                        continue
-                    written = await metadata_service.restore_kept(
-                        system,
-                        install_id,
-                        kind,
-                        endpoint.id,
-                        held,
-                        fields=fields,
-                        person=person,
-                    )
-                    made[install_id] = made.get(install_id, 0) + written
+                written = await metadata_service.restore_kept(
+                    system,
+                    install_id,
+                    parsed[0],
+                    endpoint.id,
+                    held,
+                    fields=fields,
+                    person=person,
+                )
+                made[install_id] = made.get(install_id, 0) + written
         await system.commit()
     return made
 

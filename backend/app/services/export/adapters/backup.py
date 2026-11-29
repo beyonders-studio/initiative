@@ -26,7 +26,7 @@ with one ``initiatives/`` entry, so ONE import path serves both)::
     initiatives/{id}-{slug}/properties.json         (backup mode)
     initiatives/{id}-{slug}/collections.json        (backup mode)
     plugins/{listing_uid}/install.json              (community backup mode)
-    plugins/{listing_uid}/values.json               (backup mode)
+    plugins/{listing_uid}/values/{part:04}.json     (backup mode)
     assets/{storage_key}                            (include_uploads only)
 
 Authorization: the initiative source requires the creator to manage the
@@ -1722,17 +1722,24 @@ class _ScopeBuilder:
     async def add_plugins(self, scope_kind: str) -> None:
         """Each plug-in's folder (``export.plugins``): every install's
         record in a community backup, and in either the values each keeps on
-        the items written."""
+        the items written. Everyone a value names joins the people the
+        import asks about, since it is placed through their answer."""
         if self.mode != "backup":
             return
         from app.services.export.plugins import plugin_folders
 
         await self._refresh_access(force=True)
         self._next_scope()
-        handles = {
-            user_id: handle_of(profile)
-            for user_id, profile in (await self._guild_profiles()).items()
-        }
+        profiles = await self._guild_profiles()
+
+        def handle(user_id: int) -> str | None:
+            profile = profiles.get(user_id)
+            if profile is None:
+                return None
+            named = handle_of(profile)
+            self._note_person(named, profile.display_name)
+            return named
+
         files, self.plugins = await plugin_folders(
             self.session,
             whole_community=scope_kind == "guild",
@@ -1742,7 +1749,7 @@ class _ScopeBuilder:
                 for tool in routed_tools(self.session).installed
                 if any(entry.type == envelope_type(tool) for entry in self.entries)
             },
-            handle=handles.get,
+            handle=handle,
         )
         for path, payload in files:
             self.items.append(

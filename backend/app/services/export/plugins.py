@@ -9,8 +9,10 @@ is backed up with the community:
   one for every install; an initiative backup writes none, since what the
   community set up is a community backup's to carry, as its own files are
   (``guild_sections``).
-* ``values.json`` is what the install keeps on the items the archive carries,
-  by item kind and the id each had here, as the plug-in wrote them.
+* ``values/0001.json`` and on are what the install keeps on the items the
+  archive carries, by each item's ref here (``task:12``), as the plug-in
+  wrote them: in parts an import reads whole, as a scope's activity is
+  (``backup_extras.bounded_parts``), one item's values never split.
 
 A tool plug-in's rows stay in their initiatives, and a tool_instance plug-in's
 community rows in ``guild/``: the record names the listing, which is how a
@@ -107,6 +109,7 @@ async def plugin_folders(
     (``tool_listings``). ``written`` is every item the archive wrote, by
     kind: the values carried are the ones on them, a person a value names
     by ``handle``."""
+    from app.services.export.backup_extras import bounded_parts, ref_of
     from app.services.tenant import metadata as metadata_service
 
     installs = list(
@@ -131,8 +134,15 @@ async def plugin_folders(
             path = f"{base}/install.json"
             files.append((path, records[install_id]))
             parts.append(ManifestPluginPart(key="install", path=path, count=1))
-        if values := kept.get(install_id):
-            path = f"{base}/values.json"
+        items = {
+            ref_of(kind, item): held
+            for kind, by_id in kept.get(install_id, {}).items()
+            for item, held in by_id.items()
+        }
+        for number, (held, _) in enumerate(
+            bounded_parts(items, splittable=()), start=1
+        ):
+            path = f"{base}/values/{number:04d}.json"
             files.append(
                 (
                     path,
@@ -140,20 +150,11 @@ async def plugin_folders(
                         "type": VALUES_TYPE,
                         "schema_version": 1,
                         "listing_uid": row.listing_uid,
-                        "items": {
-                            kind: {str(item): held for item, held in by_id.items()}
-                            for kind, by_id in values.items()
-                        },
+                        "items": held,
                     },
                 )
             )
-            parts.append(
-                ManifestPluginPart(
-                    key="values",
-                    path=path,
-                    count=sum(len(by_id) for by_id in values.values()),
-                )
-            )
+            parts.append(ManifestPluginPart(key="values", path=path, count=len(held)))
         listed.append(
             ManifestPlugin(
                 listing_uid=row.listing_uid,

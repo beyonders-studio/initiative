@@ -32,6 +32,7 @@ from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.task import Task
+from app.services.export import backup_extras
 from app.testing import COUNTERS_UID, add_counter, install_tool_plugin
 from app.testing.factories import (
     create_guild_calendar,
@@ -43,6 +44,7 @@ from app.testing.factories import (
 
 CALENDAR_UID = "TESTCAPP000001"
 THEIRS_UID = "NOTBUILTIN0001"
+WHO_UID = "TESTWHQ0000001"
 
 
 async def _community(client: Any, session: Any, acting_user: Any) -> Any:
@@ -110,11 +112,12 @@ async def _community(client: Any, session: Any, acting_user: Any) -> Any:
     return seat, task, installs
 
 
-def _rezipped(archive: zipfile.ZipFile) -> bytes:
+def _rezipped(archive: zipfile.ZipFile, *, leave_out: str = "") -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as copy:
         for name in archive.namelist():
-            copy.writestr(name, archive.read(name))
+            if name != leave_out:
+                copy.writestr(name, archive.read(name))
     return buffer.getvalue()
 
 
@@ -176,8 +179,8 @@ async def test_a_community_backup_holds_every_install_and_what_it_keeps(
         assert "secret_fields" not in record and "connection_refs" not in record
     theirs = json.loads(archive.read(f"plugins/{THEIRS_UID}/install.json"))
     assert theirs["config"] == {"repo": {"owner": "acme"}}
-    values = json.loads(archive.read(f"plugins/{COUNTERS_UID}/values.json"))
-    assert values["items"] == {"task": {str(task.id): {"score": {"n": 3}}}}
+    values = json.loads(archive.read(f"plugins/{COUNTERS_UID}/values/0001.json"))
+    assert values["items"] == {f"task:{task.id}": {"score": {"n": 3}}}
     assert [part["key"] for part in listed[COUNTERS_UID]["parts"]] == [
         "install",
         "values",
@@ -189,7 +192,7 @@ async def test_a_community_backup_holds_every_install_and_what_it_keeps(
     manifest = json.loads(archive.read("manifest.json"))
     names = archive.namelist()
     assert not [name for name in names if name.endswith("install.json")]
-    assert f"plugins/{COUNTERS_UID}/values.json" in names
+    assert f"plugins/{COUNTERS_UID}/values/0001.json" in names
     (counters,) = manifest["plugins"]
     assert (counters["listing_uid"], [p["key"] for p in counters["parts"]]) == (
         COUNTERS_UID,
@@ -364,3 +367,191 @@ async def test_a_version_one_backup_restores_as_it_did(
     assert not _plugin_entries(job)
     await route_session_to_guild(session, seat.guild.id)
     assert not (await session.exec(select(GuildPlugin))).all()
+
+
+async def test_values_in_parts_restore_whole_and_a_part_unread_is_said(
+    client, session, acting_user, monkeypatch, role_session
+):
+    """Values too many for one file go in parts, each listed in the manifest,
+    and a restore puts back every part's. A part it cannot read is reported
+    skipped with why, and the rest still come back."""
+    seat, task, _ = await _community(client, session, acting_user)
+    second = await create_task(session, seat.project, title="Count the silver")
+    await route_session_to_guild(session, seat.guild.id)
+    score = (
+        await session.exec(
+            select(MetadataDefinition).where(MetadataDefinition.key == "score")
+        )
+    ).one()
+    session.add(
+        MetadataValue(
+            entity_type="task",
+            entity_id=second.id,
+            property_id=score.id,
+            value_json={"n": 5},
+        )
+    )
+    await session.commit()
+    monkeypatch.setattr(backup_extras, "PART_BUDGET_BYTES", 64)
+    resp = await _export(client, seat, "community")
+    archive = await _rendered_zip(client, seat, monkeypatch, role_session, resp)
+    manifest = json.loads(archive.read("manifest.json"))
+    (counters,) = (p for p in manifest["plugins"] if p["listing_uid"] == COUNTERS_UID)
+    parts = [part for part in counters["parts"] if part["key"] == "values"]
+    assert [(part["path"], part["count"]) for part in parts] == [
+        (f"plugins/{COUNTERS_UID}/values/0001.json", 1),
+        (f"plugins/{COUNTERS_UID}/values/0002.json", 1),
+    ]
+    folder = f"plugins/{COUNTERS_UID}/"
+
+    whole = await acting_user(guild_role=CommunityRole.superadmin)
+    _, job = await _restore(
+        client,
+        whole,
+        _rezipped(archive),
+        monkeypatch,
+        role_session,
+        install_plugins=[COUNTERS_UID],
+    )
+    assert _plugin_entries(job)[folder]["detail"]["created"]["values"] == 2
+
+    partial = await acting_user(guild_role=CommunityRole.superadmin)
+    _, job = await _restore(
+        client,
+        partial,
+        _rezipped(archive, leave_out=parts[1]["path"]),
+        monkeypatch,
+        role_session,
+        install_plugins=[COUNTERS_UID],
+    )
+    entries = _plugin_entries(job)
+    assert (
+        entries[parts[1]["path"]]["status"],
+        entries[parts[1]["path"]]["error"],
+    ) == (
+        "skipped",
+        ImportEngineMessages.IMPORT_INVALID_ENVELOPE,
+    )
+    assert entries[folder]["detail"]["created"]["values"] == 1
+    await route_session_to_guild(session, partial.guild.id)
+    kept = (
+        await session.exec(
+            select(Task.title)
+            .join(MetadataValue, col(MetadataValue.entity_id) == Task.id)
+            .where(MetadataValue.entity_type == "task")
+        )
+    ).all()
+    assert kept == [task.title]
+
+
+async def test_a_plugin_in_its_deletion_window_is_offered_and_installed_again(
+    client, session, acting_user, monkeypatch, role_session
+):
+    """A tool plug-in the community uninstalled is offered while its install
+    waits out the deletion window, and ticking it installs it again, which
+    calls the deletion off, so what it held comes back into it."""
+    seat, _, installs = await _community(client, session, acting_user)
+    resp = await _export(client, seat, "community")
+    archive = await _rendered_zip(client, seat, monkeypatch, role_session, resp)
+    counters = installs[COUNTERS_UID].id
+    removed = await client.delete(
+        seat.g(f"/plugins/{counters}"),
+        headers=seat.headers,
+        params={"delete_content": "true"},
+    )
+    assert removed.status_code == 204, removed.text
+
+    plan, job = await _restore(
+        client,
+        seat,
+        _rezipped(archive),
+        monkeypatch,
+        role_session,
+        install_plugins=[COUNTERS_UID],
+    )
+    offered = {plugin["listing_uid"]: plugin for plugin in plan["plugins"]}
+    assert (
+        offered[COUNTERS_UID]["installed"],
+        offered[COUNTERS_UID]["unavailable"],
+    ) == (
+        False,
+        None,
+    )
+    assert offered[CALENDAR_UID]["installed"] is True
+    entry = _plugin_entries(job)[f"plugins/{COUNTERS_UID}/"]
+    assert (entry["status"], entry["detail"]["created"]["installs"]) == ("created", 1)
+    listed = await client.get(seat.g("/plugins/"), headers=seat.headers)
+    assert counters in {plugin["id"] for plugin in listed.json()["items"]}
+    (group,) = (e for e in job["result"]["entries"] if e["title"] == "Scores")
+    assert group["status"] == "created", group
+
+
+async def test_a_person_named_only_in_a_plugin_value_is_asked_about_and_placed(
+    client, session, acting_user, monkeypatch, role_session
+):
+    """Somebody a plug-in's value names, and nothing else in the backup does,
+    is on the people step, and the value names whoever they are mapped to."""
+    from app.core.user_display import handle_of
+
+    definition = {
+        "plugin_kind": "service",
+        "fields": [{"key": "owner", "kind": "user_reference", "on": ["task"]}],
+    }
+    seat = await acting_user(
+        guild_role=CommunityRole.superadmin, initiative=True, project=True
+    )
+    named = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
+    plugin = await create_guild_plugin(
+        session, seat.guild, seat.user, definition=definition, listing_uid=WHO_UID
+    )
+    task = await create_task(session, seat.project, title="Who has the keys")
+    await route_session_to_guild(session, seat.guild.id)
+    owner = MetadataDefinition(
+        install_id=plugin.id,
+        key="owner",
+        name="owner",
+        type=MetadataType.user_reference,
+        shown_on=["task"],
+    )
+    session.add(owner)
+    await session.flush()
+    session.add(
+        MetadataValue(
+            entity_type="task",
+            entity_id=task.id,
+            property_id=owner.id,
+            value_user_id=named.user.id,
+        )
+    )
+    await session.commit()
+    handle = handle_of(named.user)
+    resp = await _export(client, seat, "community")
+    archive = await _rendered_zip(client, seat, monkeypatch, role_session, resp)
+    manifest = json.loads(archive.read("manifest.json"))
+    assert handle in [person["handle"] for person in manifest["people"]]
+
+    other = await acting_user(guild_role=CommunityRole.superadmin)
+    there = await acting_user(guild_role=CommunityRole.member, guild=other.guild)
+    await create_guild_plugin(
+        session, other.guild, other.user, definition=definition, listing_uid=WHO_UID
+    )
+    plan, _ = await _restore(
+        client,
+        other,
+        _rezipped(archive),
+        monkeypatch,
+        role_session,
+        people_map={handle: there.user.id},
+    )
+    assert handle in [person["handle"] for person in plan["people"]]
+    await route_session_to_guild(session, other.guild.id)
+    placed = (
+        await session.exec(
+            select(MetadataValue.value_user_id)
+            .join(Task, col(Task.id) == MetadataValue.entity_id)
+            .where(
+                MetadataValue.entity_type == "task", Task.title == "Who has the keys"
+            )
+        )
+    ).one()
+    assert placed == there.user.id

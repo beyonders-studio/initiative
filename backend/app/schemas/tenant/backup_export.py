@@ -151,8 +151,9 @@ class PluginPartState(str, Enum):
 
 class ManifestPluginPart(SanitizedBaseModel):
     """One file of a plug-in's folder, ``plugins/<listing_uid>/``: its install
-    (``install.json``) or the values it keeps on the archive's items
-    (``values.json``). ``count`` is how many records it holds."""
+    (``install.json``) or one part of the values it keeps on the archive's
+    items (``values/0001.json`` and on, each within what an import reads of
+    one file). ``count`` is how many records it holds: items, for a part."""
 
     key: str  # "install" | "values"
     path: str
