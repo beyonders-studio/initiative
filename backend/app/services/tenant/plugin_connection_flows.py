@@ -124,6 +124,7 @@ from app.services.marketplace.plugin_refs import (
     ensure_plugin_guild_ref,
 )
 from app.services.marketplace.vendor_values import load_vendor_values
+from app.services.marketplace.widget_meta import MAX_TEXT_LENGTH, localized_text
 from app.services.platform import access_grants as access_grants_service
 from app.services.platform import rules
 from app.services.safe_http import ResponseTooLargeError, request_public_target
@@ -1047,6 +1048,8 @@ class AfterConnect:
     account_label: str | None
     #: What a declarative refusal answers.
     code: str | None = None
+    #: What a refusal says to fix, by language.
+    message: dict[str, str] | None = None
 
 
 def connected(answer: Mapping[str, Any]) -> AfterConnect:
@@ -1094,7 +1097,12 @@ async def after_connect(
     if not isinstance(answer, dict):
         raise HookError("after_connect answered with something other than an object")
     if answer.get("refuse") is True:
-        return AfterConnect(refused=True, values={}, account_label=None)
+        return AfterConnect(
+            refused=True,
+            values={},
+            account_label=None,
+            message=localized_text(answer.get("message"), MAX_TEXT_LENGTH),
+        )
     return connected(answer)
 
 
@@ -1870,7 +1878,13 @@ async def check_typed(
         ) from exc
     if answer.refused:
         raise plugin_config_service.PluginConfigError(
-            GuildPluginMessages.CONNECTION_REFUSED, status_code=422
+            GuildPluginMessages.CONNECTION_REFUSED,
+            status_code=422,
+            params=(
+                {"message": json.dumps(answer.message, ensure_ascii=False)}
+                if answer.message
+                else None
+            ),
         )
     connection = typed.connection
     try:

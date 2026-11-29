@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Plug-ins say how to set them up.** When you add a plug-in or open its settings, the **?** beside its name opens its own help. Each connection lists the permissions to grant, with a line under each field. When it turns down what you saved, its reason stays under the form, such as a permission the service didn't grant.
+
 ### Fixed
 
 - **Dashboards stack cleanly on a narrow screen.** When a dashboard's top row held several tiles, a narrow window left a gap at the top and moved those tiles below the rest. Its tiles now stack top to bottom and left to right, with no gap, as the home page's widgets do.

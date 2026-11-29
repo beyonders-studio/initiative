@@ -1,5 +1,8 @@
 {
   "title": "Plug-ins",
+  "help": {
+    "open": "Hilfe zu {{name}}"
+  },
   "add": "Plug-in hinzufügen",
   "none": "Noch keine Plug-ins.",
   "error": "Mit diesem Plug-in ist etwas schiefgelaufen.",
@@ -116,6 +119,9 @@
     "connectOpened": "Schließe die Verbindung im soeben geöffneten Tab ab.",
     "connectUnavailable": "Dieses Plug-in ist auf diesem Server noch nicht eingerichtet, es gibt also keine Anmeldung.",
     "connectedAs": "Verbunden als {{account}}",
+    "accessHint": "Zu gewährende Berechtigungen",
+    "copyScopes": "Alle kopieren",
+    "scopesCopied": "Berechtigungen kopiert.",
     "blocked": "Eine Community-Administration hat dir diese Verbindung untersagt.",
     "status": {
       "pending": "Wartet auf Abschluss",

@@ -3,7 +3,7 @@
 import { isAxiosError } from "axios";
 
 import type { PluginServiceRegistrationRead } from "@/api/generated/initiativeAPI.schemas";
-import { getErrorCode } from "@/lib/errorMessage";
+import { getErrorCode, pluginMessageIn } from "@/lib/errorMessage";
 
 /**
  * Whether Initiative calls the registration's plug-in: a container, the one
@@ -36,18 +36,9 @@ export const vendorCheckRefusalIn = (error: unknown): VendorCheckRefusal | null 
   if (!VENDOR_CHECK_CODES.has(getErrorCode(error) ?? "") || !isAxiosError(error)) return null;
   const params =
     (error.response?.data as { params?: Record<string, string> } | undefined)?.params ?? {};
-  let message: Record<string, string> = {};
-  if (params.message) {
-    try {
-      const parsed: unknown = JSON.parse(params.message);
-      if (parsed && typeof parsed === "object") message = parsed as Record<string, string>;
-    } catch {
-      // A message that is not JSON is shown as the code's own wording.
-    }
-  }
   return {
     fields: params.fields ? params.fields.split("\n") : [],
-    message,
+    message: pluginMessageIn(error),
     shows: params.shows ?? null,
   };
 };
