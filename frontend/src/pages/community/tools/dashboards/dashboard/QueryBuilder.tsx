@@ -36,7 +36,13 @@ import { PluginParamControl } from "@/components/plugins/PluginParamControl";
 import { useFieldCatalog } from "@/hooks/useFieldCatalog";
 import { useFieldCatalogs, useQueryVocabulary } from "@/hooks/useQueryVocabulary";
 import { joinRange, splitRange } from "@/lib/spreadsheet/range";
-import { type FilterLeaf, type FilterNode, toFilterFieldSpec } from "@/lib/widgets/conditions";
+import {
+  type FilterFieldSpec,
+  type FilterLeaf,
+  type FilterNode,
+  isGroup,
+  toFilterFieldSpec,
+} from "@/lib/widgets/conditions";
 import { withParamAnswer } from "@/lib/widgets/pluginParams";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
@@ -48,7 +54,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FilterBuilder, fieldLabel } from "./FilterBuilder";
 
 /** What a column may be reduced to, mirroring the builder's own set. */
-const AGGREGATES = ["count", "sum", "avg", "min", "max"] as const;
+const AGGREGATES = ["count", "count_distinct", "sum", "avg", "min", "max"] as const;
+/** What a group's count or total may be compared with: the number control's
+ *  comparisons. */
+const GROUP_OPS = ["gt", "gte", "lt", "lte", "eq"] as const;
+/** The most rows a description may ask for (`QueryBuildRequest.limit`). */
+const MAX_LIMIT = 10_000;
 /** What may be added up along the grouping, mirroring the builder's set. */
 const RUNNING = ["count", "sum"] as const;
 /** How a running aggregate is held in the "Show as" choice. */
@@ -84,6 +95,16 @@ const groupingFor = (columns: QueryColumnSpec[]): string[] =>
       ]
     : [];
 
+/** *nodes* without any condition on *name*, however it is bracketed. */
+const withoutField = (nodes: FilterNode[], name: string): FilterNode[] =>
+  nodes.flatMap((node): FilterNode[] =>
+    isGroup(node)
+      ? [{ ...node, conditions: withoutField(node.conditions, name) }]
+      : node.field === name
+        ? []
+        : [node]
+  );
+
 export interface QueryBuilderProps {
   spec: QueryBuildRequest;
   onChange: (spec: QueryBuildRequest) => void;
@@ -102,6 +123,9 @@ export interface QueryBuilderProps {
    *  from the plug-in's declaration. Absent until it has answered for this
    *  description. */
   plugin?: QueryPluginDescription;
+  /** What the server calls each column, in order: the name a sort and a group
+   *  condition name it by. Absent until it has answered. */
+  names?: readonly string[];
 }
 
 export function QueryBuilder({
@@ -112,6 +136,7 @@ export function QueryBuilder({
   sheet,
   plugins,
   plugin,
+  names,
 }: QueryBuilderProps) {
   const { t, i18n } = useTranslation(["dashboards", "common"]);
   const reading = spec.sheet ?? null;
@@ -262,8 +287,52 @@ export function QueryBuilder({
     onChange({ ...spec, plugin: { ...calling, params: params as QueryPluginSpecParams } });
   };
 
-  const setColumn = (index: number, column: QueryColumnSpec) =>
-    patch({ columns: spec.columns.map((held, at) => (at === index ? column : held)) });
+  /** What a column is called: the server's name for it, or its field until
+   *  the server has answered. */
+  const nameOf = (index: number) =>
+    names?.[index] ?? spec.columns[index]?.alias ?? spec.columns[index]?.field ?? "";
+  /** What a column reads as: its field, or its count or total of one. */
+  const columnLabel = (column: QueryColumnSpec) => {
+    if (!column.aggregate) return labelOf(column.field);
+    const fn = t(
+      `dashboards:aggregate.${column.running ? RUNNING_PREFIX : ""}${column.aggregate}` as const,
+      { defaultValue: column.aggregate }
+    );
+    return column.field === "*"
+      ? fn
+      : t("dashboards:builder.columnOf", { fn, field: labelOf(column.field) });
+  };
+
+  /** A sort or a group condition on a column that is about to be renamed or
+   *  removed goes with it, rather than naming a column that is not there. */
+  const forget = (index: number): Partial<QueryBuildRequest> => {
+    const name = nameOf(index);
+    return {
+      order_by: spec.order_by?.field === name ? null : spec.order_by,
+      having: withoutField(
+        (spec.having ?? []) as FilterNode[],
+        name
+      ) as QueryBuildRequest["having"],
+    };
+  };
+
+  const setColumn = (index: number, column: QueryColumnSpec, renamed = false) =>
+    patch({
+      ...(renamed ? forget(index) : {}),
+      columns: spec.columns.map((held, at) => (at === index ? column : held)),
+    });
+
+  // Which column the rows are sorted by, by position: the choices are
+  // positions, so no column's name can be mistaken for "default order".
+  const sorted = spec.columns.findIndex((_column, index) => nameOf(index) === spec.order_by?.field);
+
+  // The counts and totals a group condition may ask about. A running column
+  // is a window over the groups, which no condition on a group can read.
+  const totals: FilterFieldSpec[] = spec.columns.flatMap((column, index) =>
+    column.aggregate && !column.running
+      ? [{ field: nameOf(index), kind: "number", ops: GROUP_OPS, label: columnLabel(column) }]
+      : []
+  );
 
   const isDate = (field?: { kind?: string }) => field?.kind === "date";
   /** Whether another column is shown as it is, for this one to add up along. */
@@ -432,14 +501,18 @@ export function QueryBuilder({
             <Select
               value={column.field}
               onValueChange={(fieldName) =>
-                setColumn(index, {
-                  ...column,
-                  field: fieldName,
-                  // A rounding that meant something for a date means nothing
-                  // for the column that replaced it.
-                  bucket: isDate(byName.get(fieldName)) ? column.bucket : null,
-                  alias: null,
-                })
+                setColumn(
+                  index,
+                  {
+                    ...column,
+                    field: fieldName,
+                    // A rounding that meant something for a date means nothing
+                    // for the column that replaced it.
+                    bucket: isDate(byName.get(fieldName)) ? column.bucket : null,
+                    alias: null,
+                  },
+                  true
+                )
               }
             >
               <SelectTrigger className="flex-1" aria-label={t("dashboards:builder.field")}>
@@ -469,13 +542,17 @@ export function QueryBuilder({
               onValueChange={(choice) => {
                 const running = choice.startsWith(RUNNING_PREFIX);
                 const aggregate = running ? choice.slice(RUNNING_PREFIX.length) : choice;
-                setColumn(index, {
-                  ...column,
-                  aggregate: aggregate === "none" ? null : aggregate,
-                  running: running || undefined,
-                  // Named for what it now is: "count" or "running_count".
-                  alias: null,
-                });
+                setColumn(
+                  index,
+                  {
+                    ...column,
+                    aggregate: aggregate === "none" ? null : aggregate,
+                    running: running || undefined,
+                    // Named for what it now is: "count" or "running_count".
+                    alias: null,
+                  },
+                  true
+                );
               }}
             >
               <SelectTrigger className="w-32" aria-label={t("dashboards:builder.fn")}>
@@ -483,7 +560,10 @@ export function QueryBuilder({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">{t("dashboards:builder.asItIs")}</SelectItem>
-                {AGGREGATES.map((aggregate) => (
+                {/* Rows have no values to tell apart. */}
+                {AGGREGATES.filter(
+                  (aggregate) => aggregate !== "count_distinct" || column.field !== "*"
+                ).map((aggregate) => (
                   <SelectItem key={aggregate} value={aggregate}>
                     {t(`dashboards:aggregate.${aggregate}` as const, {
                       defaultValue: aggregate,
@@ -533,7 +613,12 @@ export function QueryBuilder({
               className="h-8 w-8 shrink-0"
               aria-label={t("dashboards:builder.removeColumn")}
               disabled={spec.columns.length <= 1}
-              onClick={() => patch({ columns: spec.columns.filter((_held, at) => at !== index) })}
+              onClick={() =>
+                patch({
+                  ...forget(index),
+                  columns: spec.columns.filter((_held, at) => at !== index),
+                })
+              }
             >
               <X className="h-4 w-4" />
             </Button>
@@ -581,6 +666,88 @@ export function QueryBuilder({
             : t("dashboards:builder.notGrouped")}
         </p>
         <p className="text-muted-foreground text-xs">{t("dashboards:builder.groupByHelp")}</p>
+      </section>
+
+      {/* A condition on a group, once there are groups and something in
+          them is counted. */}
+      {grouping.length > 0 && totals.length > 0 && (
+        <section className="space-y-2">
+          <Label>{t("dashboards:builder.having")}</Label>
+          <p className="text-muted-foreground text-xs">{t("dashboards:builder.havingHelp")}</p>
+          <FilterBuilder
+            fields={totals}
+            defaults={[]}
+            loading={false}
+            emptyText={t("dashboards:builder.havingEmpty")}
+            initiativeId={initiativeId}
+            value={(spec.having ?? []) as FilterNode[]}
+            onChange={(having) => patch({ having: having as QueryBuildRequest["having"] })}
+          />
+        </section>
+      )}
+
+      <section className="grid grid-cols-pair gap-2">
+        <Field label={t("dashboards:builder.sortBy")} className="space-y-1">
+          <Select
+            value={sorted >= 0 ? String(sorted) : "none"}
+            onValueChange={(choice) =>
+              patch({
+                order_by:
+                  choice === "none"
+                    ? null
+                    : {
+                        field: nameOf(Number(choice)),
+                        descending: spec.order_by?.descending ?? true,
+                      },
+              })
+            }
+          >
+            <SelectTrigger aria-label={t("dashboards:builder.sortBy")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">{t("dashboards:builder.defaultOrder")}</SelectItem>
+              {spec.columns.map((column, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: position is the identity here
+                <SelectItem key={index} value={String(index)}>
+                  {columnLabel(column)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        {spec.order_by && (
+          <Field label={t("dashboards:builder.direction")} className="space-y-1">
+            <Select
+              value={spec.order_by.descending ? "desc" : "asc"}
+              onValueChange={(direction) =>
+                spec.order_by &&
+                patch({ order_by: { ...spec.order_by, descending: direction === "desc" } })
+              }
+            >
+              <SelectTrigger aria-label={t("dashboards:builder.direction")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="desc">{t("dashboards:builder.descending")}</SelectItem>
+                <SelectItem value="asc">{t("dashboards:builder.ascending")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+        <Field label={t("dashboards:builder.limit")} className="space-y-1">
+          <Input
+            type="number"
+            min={1}
+            max={MAX_LIMIT}
+            value={spec.limit ?? ""}
+            placeholder={t("dashboards:builder.everyRowShown")}
+            onChange={(event) => {
+              const limit = Math.trunc(Number(event.target.value));
+              patch({ limit: limit > 0 ? Math.min(limit, MAX_LIMIT) : null });
+            }}
+          />
+        </Field>
       </section>
     </div>
   );

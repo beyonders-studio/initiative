@@ -11088,6 +11088,8 @@ export interface QueryBuildRequest {
   where?: (QueryFilterGroupSpec | QueryConditionSpec)[];
   /** @maxItems 20 */
   group_by?: string[];
+  /** @maxItems 20 */
+  having?: (QueryFilterGroupSpec | QueryConditionSpec)[];
   order_by?: QuerySortSpec | null;
   limit?: number | null;
   initiative_id?: number | null;
@@ -11117,6 +11119,7 @@ export interface QueryPluginDescription {
 export interface QueryBuildResponse {
   sql: string;
   columns: QueryColumnDescription[];
+  names?: string[];
   relations: string[];
   sheets?: QuerySheetDescription[];
   plugins?: QueryPluginDescription[];

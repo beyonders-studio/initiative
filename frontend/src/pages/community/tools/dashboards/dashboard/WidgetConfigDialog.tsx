@@ -650,6 +650,9 @@ function QueryParam({
             // endpoint would offer another one's columns.
             sheet={built.isPlaceholderData ? undefined : built.data?.sheets?.[0]}
             plugin={built.isPlaceholderData ? undefined : built.data?.plugins?.[0]}
+            // The last answer's names while a new one is on its way: a sort or
+            // a group condition names the columns the same way until they change.
+            names={built.data?.names}
           />
         ) : (
           <div className="space-y-2 rounded-lg border border-dashed p-3">
