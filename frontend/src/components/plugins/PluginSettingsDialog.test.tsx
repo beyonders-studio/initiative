@@ -23,7 +23,7 @@ const detail = {
   id: 3,
   name: "Shop",
   listing_uid: "SHOP0000000001",
-  definition: {},
+  definition: { help: { en: "Shop keeps your stock in step with your store." } },
   requested_scopes: [],
   consents: [],
   connections: [
@@ -96,6 +96,16 @@ describe("PluginSettingsDialog", () => {
     expect(
       screen.getByRole("link", { name: "Community settings for this plug-in" })
     ).toHaveAttribute("href", expect.stringContaining("/settings/integrations?plugin=3"));
+  });
+
+  it("offers the plug-in's help beside its name, to everyone", async () => {
+    const user = userEvent.setup();
+    renderAs("admin");
+
+    await user.click(await screen.findByRole("button", { name: "Help with Shop" }));
+    expect(
+      await screen.findByText("Shop keeps your stock in step with your store.")
+    ).toBeInTheDocument();
   });
 
   it("tells an admin below the seat whether it is set", async () => {

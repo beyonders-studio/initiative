@@ -1,5 +1,8 @@
 {
   "title": "Complementos",
+  "help": {
+    "open": "Ayuda con {{name}}"
+  },
   "add": "Añadir un complemento",
   "none": "Aún no hay complementos.",
   "error": "Algo ha fallado con ese complemento.",

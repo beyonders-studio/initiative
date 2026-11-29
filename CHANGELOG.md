@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A plug-in's own help.** Click the **?** beside a plug-in's name in its settings, or on the header of a panel it adds to a task or another item, to read the help its publisher wrote.
+
 ## [0.80.2] - 2026-11-28
 
 ### Fixed

@@ -463,5 +463,19 @@ describe("a plug-in on a card", () => {
     draw({ type: "card", children: [{ type: "plugin", props: { plugin: 3, part: "builds" } }] });
 
     expect(screen.getByText("Name a branch acme-41.")).toBeInTheDocument();
+    // A plug-in that wrote no help offers none.
+    expect(screen.queryByRole("button", { name: "Help with CI" })).toBeNull();
+  });
+
+  it("offers the plug-in's help on the header of its part", async () => {
+    const user = userEvent.setup();
+    draw(
+      { type: "card", children: [{ type: "plugin", props: { plugin: 3, part: "builds" } }] },
+      task,
+      [{ ...install, definition: { ...definition, help: { en: "Builds run on every push." } } }]
+    );
+
+    await user.click(screen.getByRole("button", { name: "Help with CI" }));
+    expect(await screen.findByText("Builds run on every push.")).toBeInTheDocument();
   });
 });

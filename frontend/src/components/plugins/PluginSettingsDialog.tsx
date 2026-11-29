@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 
 import { PluginConnectionsPanel } from "@/components/plugins/PluginConnectionsPanel";
 import { PluginConsentRequests } from "@/components/plugins/PluginConsentRequests";
+import { PluginHelp, pluginHelp } from "@/components/plugins/PluginHelp";
 import { PluginPlanEnded } from "@/components/plugins/PluginOffer";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useCommunityPluginDetail } from "@/hooks/useCommunityPluginDetail";
@@ -46,6 +47,7 @@ export function PluginSettingsDialog({ pluginId, open, onOpenChange }: PluginSet
         <DialogHeader>
           <div className="flex items-center gap-2 pr-6">
             <DialogTitle>{plugin?.name ?? t("plugins:title")}</DialogTitle>
+            {plugin && <PluginHelp help={pluginHelp(plugin.definition)} name={plugin.name} />}
             {holdsTheSeat && (
               <Button
                 size="icon"

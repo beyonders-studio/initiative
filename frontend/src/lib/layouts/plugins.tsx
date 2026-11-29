@@ -18,6 +18,7 @@ import {
   type PropertySummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import type { PluginDataParam } from "@/api/pluginData";
+import { PluginHelp, pluginHelp } from "@/components/plugins/PluginHelp";
 import { PluginParamControl } from "@/components/plugins/PluginParamControl";
 import { caps } from "@/contract/manifest.contract.json";
 import { useCommunityPlugins, useRunPluginAction } from "@/hooks/useCommunityPlugins";
@@ -122,6 +123,8 @@ export type PluginOnItems = {
   kind: PluginItemKind;
   /** What the community calls the install. */
   name: string;
+  /** Its publisher's help, which the header of each of its parts offers. */
+  help?: LocalizedText;
   fields: ReadonlyMap<string, PluginFieldDecl>;
   parts: ReadonlyMap<string, PluginPartDecl>;
   actions: ReadonlyMap<string, PluginActionDecl>;
@@ -187,6 +190,7 @@ export const pluginsOnItems = (
         initiativeId,
         kind,
         name: install.name,
+        help: pluginHelp(install.definition),
         fields: declared<PluginFieldDecl>(
           install.definition,
           "fields",
@@ -941,6 +945,8 @@ type Drawing = {
   plugin: PluginOnItems;
   item: PluginItem;
   language: string;
+  /** Whether this node heads the part, where the plug-in's help is offered. */
+  heads?: boolean;
   start: (plugin: PluginOnItems, action: PluginActionDecl, element?: string) => void;
   pending: boolean;
 };
@@ -948,7 +954,7 @@ type Drawing = {
 const drawChildren = (node: LayoutNode, drawing: Drawing): ReactNode =>
   node.children?.map((child, index) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: a part's tree is fixed by its manifest
-    <Fragment key={index}>{drawPart(child, drawing)}</Fragment>
+    <Fragment key={index}>{drawPart(child, { ...drawing, heads: false })}</Fragment>
   ));
 
 const drawPart = (node: LayoutNode, drawing: Drawing): ReactNode => {
@@ -961,6 +967,7 @@ const drawPart = (node: LayoutNode, drawing: Drawing): ReactNode => {
           title={localized(props.title as LocalizedText | undefined, language)}
           collapsed={props.collapsed === true}
           spacing="space-y-2"
+          aside={drawing.heads && <PluginHelp help={plugin.help} name={plugin.name} />}
         >
           {drawChildren(node, drawing)}
         </Section>
@@ -1057,6 +1064,7 @@ const PluginPartView = ({
         plugin,
         item,
         language: i18n.language,
+        heads: true,
         start: runner.start,
         pending: runner.pending,
       })}

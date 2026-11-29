@@ -40,6 +40,7 @@ import { useTranslation } from "react-i18next";
 
 import { ListingKind } from "@/api/generated/initiativeAPI.schemas";
 import { ListingTermsBadge } from "@/components/plugins/ListingTermsBadge";
+import { PluginHelp, pluginHelp } from "@/components/plugins/PluginHelp";
 import { PluginPlanEnded } from "@/components/plugins/PluginOffer";
 import { PluginSettingsDialog } from "@/components/plugins/PluginSettingsDialog";
 import { SettingsSection } from "@/components/settings/SettingsSection";
@@ -157,6 +158,8 @@ export interface PluginListItem {
   pending_version?: string | null;
   /** A tool plug-in's (`tool`) removal deletes its tool's content later. */
   plugin_kind?: string;
+  /** The pinned definition, whose help the row offers. */
+  definition?: object;
 }
 
 function PluginRow({
@@ -229,7 +232,14 @@ function PluginRow({
           <Blocks className="h-8 w-8 shrink-0 p-1.5 text-muted-foreground" aria-hidden />
         )}
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="font-medium text-sm">{plugin.name}</p>
+          <div className="flex items-center gap-1">
+            <p className="font-medium text-sm">{plugin.name}</p>
+            <PluginHelp
+              help={pluginHelp(plugin.definition ?? {})}
+              name={plugin.name}
+              className="h-6 w-6"
+            />
+          </div>
           <p className="text-muted-foreground text-xs">
             {t("plugins:manage.installed", {
               date: formatDate(plugin.created_at),
