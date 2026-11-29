@@ -1244,6 +1244,9 @@ def _connection(
         field = _field(
             entry, types=FIELD_TYPES, allow_managed=True, what=f"{what} field"
         )
+        description = localized_text(entry.get("description"), MAX_TEXT_LENGTH)
+        if description is not None:
+            field["description"] = description
         if field["key"] in seen:
             fail(f"{what}: two fields share the key {field['key']!r}")
         if field["key"] in RESERVED_TOKEN_KEYS:
@@ -1261,6 +1264,8 @@ def _connection(
         "label": _label(connection.get("label"), what=what),
         "fields": fields,
     }
+    if connection.get("help") is not None:
+        cleaned["help"] = _help(connection["help"], what=f"{what} help")
 
     flow_raw = connection.get("flow")
     if flow_raw is None:
@@ -3480,18 +3485,15 @@ def _setting(raw: Any) -> dict[str, Any]:
     return cleaned
 
 
-def _help(raw: Any) -> dict[str, str]:
-    """Help with the plug-in, in markdown, by language: at most
-    :data:`MAX_HELP_LENGTH` characters in each."""
-    for language, text in require_mapping(raw, "service plug-in: help").items():
+def _help(raw: Any, *, what: str) -> dict[str, str]:
+    """Help with the plug-in or one of its connections, in markdown, by
+    language: at most :data:`MAX_HELP_LENGTH` characters in each."""
+    for language, text in require_mapping(raw, what).items():
         if isinstance(text, str) and len(text.strip()) > MAX_HELP_LENGTH:
-            fail(
-                f"service plug-in: help in {language!r} is longer than "
-                f"{MAX_HELP_LENGTH} characters"
-            )
+            fail(f"{what} in {language!r} is longer than {MAX_HELP_LENGTH} characters")
     text = localized_text(raw, MAX_HELP_LENGTH)
     if text is None:
-        fail("service plug-in: help says nothing in any language")
+        fail(f"{what} says nothing in any language")
     return text
 
 
@@ -3651,7 +3653,7 @@ def listing_terms(body: Mapping[str, Any]) -> dict[str, Any]:
     term left out, or at its default, is not stored."""
     cleaned: dict[str, Any] = {}
     if body.get("help") is not None:
-        cleaned["help"] = _help(body["help"])
+        cleaned["help"] = _help(body["help"], what="service plug-in: help")
 
     default_name = clean_text(
         body.get("default_name"),

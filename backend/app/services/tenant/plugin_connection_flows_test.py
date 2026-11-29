@@ -14,6 +14,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import json
 import secrets
 import time
 from dataclasses import replace
@@ -2391,16 +2392,20 @@ class TestCheckedTypedConnection:
     async def test_a_refused_shop_stores_nothing(
         self, client: AsyncClient, acting_user, session, vendor, shop
     ):
+        """The plug-in's word on what to fix reaches the admin who saved."""
         seat = await acting_user(guild_role=CommunityRole.superadmin)
         plugin = await _install(session, seat, SHOP_DEFINITION)
-        vendor.after_connect_answer = {"refuse": True}
+        message = {"en": "This key can't read orders."}
+        vendor.after_connect_answer = {"refuse": True, "message": message}
 
         response = await self._save(
             client, seat, plugin, {"url": "https://shop.example", "key": "ck_1"}
         )
 
         assert response.status_code == 422
-        assert response.json()["detail"] == GuildPluginMessages.CONNECTION_REFUSED
+        body = response.json()
+        assert body["detail"] == GuildPluginMessages.CONNECTION_REFUSED
+        assert json.loads(body["params"]["message"]) == message
         stored = await _reload(session, seat.guild.id, plugin.id)
         assert not stored.config and not stored.secret_fields
 

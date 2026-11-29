@@ -137,6 +137,9 @@ class CommunityPluginConnectionRead(SanitizedBaseModel):
     id: str
     scope: str
     label: dict[str, str] = {}
+    #: How to set it up, in markdown by language: where to create the
+    #: credential, what to grant it, where each value is found.
+    help: dict[str, str] | None = None
     #: The declared fields, verbatim from the pinned definition, so one generic
     #: form renderer can draw any plug-in's settings page.
     fields: list[dict[str, Any]] = []
@@ -769,6 +772,7 @@ def serialize_connection(
         id=connection_id,
         scope=scope,
         label=connection.get("label") or {},
+        help=connection.get("help"),
         fields=connection.get("fields") or [],
         access_hint=connection.get("access_hint"),
         # Declared fields only: a flow's tokens and their expiry sit beside

@@ -4059,6 +4059,8 @@ export interface CommunityPluginConnectStart {
 
 export type CommunityPluginConnectionReadLabel = { [key: string]: string };
 
+export type CommunityPluginConnectionReadHelp = { [key: string]: string } | null;
+
 export type CommunityPluginConnectionReadFieldsItem = { [key: string]: unknown };
 
 export type CommunityPluginConnectionReadAccessHint = { [key: string]: unknown } | null;
@@ -4080,6 +4082,7 @@ export interface CommunityPluginConnectionRead {
   id: string;
   scope: string;
   label: CommunityPluginConnectionReadLabel;
+  help: CommunityPluginConnectionReadHelp;
   fields: CommunityPluginConnectionReadFieldsItem[];
   access_hint: CommunityPluginConnectionReadAccessHint;
   values: CommunityPluginConnectionReadValues;
