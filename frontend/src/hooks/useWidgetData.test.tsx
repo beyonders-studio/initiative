@@ -41,8 +41,10 @@ vi.mock("@/hooks/usePluginData", () => ({
 const asked = (): unknown => useSqlQuery.mock.calls.at(-1)?.[0];
 /** The initiative it was asked to narrow the answer to. */
 const scopedTo = (): unknown => useSqlQuery.mock.calls.at(-1)?.[1];
+/** The dashboard it said the statement is written for. */
+const writtenFor = (): unknown => useSqlQuery.mock.calls.at(-1)?.[2];
 const enabled = (): boolean =>
-  Boolean((useSqlQuery.mock.calls.at(-1)?.[2] as { enabled?: boolean } | undefined)?.enabled);
+  Boolean((useSqlQuery.mock.calls.at(-1)?.[3] as { enabled?: boolean } | undefined)?.enabled);
 
 const run = (binding: WidgetBinding, initiativeId: number | undefined) =>
   renderHook(() => useWidgetData(binding, initiativeId));
@@ -65,6 +67,13 @@ describe("a query binding", () => {
     // A statement names datasets, not a scope, so the dashboard's own
     // initiative is what decides which rows the answer is about.
     expect(scopedTo()).toBe(4);
+  });
+
+  it("names the dashboard the statement is written for", () => {
+    // A statement that calls a plug-in reads only for somebody who may
+    // change the dashboard it names.
+    renderHook(() => useWidgetData({ source: "query", sql: "SELECT title FROM tasks" }, 4, 9));
+    expect(writtenFor()).toBe(9);
   });
 
   it("asks for nothing without an initiative", () => {
@@ -131,7 +140,7 @@ describe("a widget already on a dashboard", () => {
     expect(useWidgetQuery.mock.calls.at(-1)?.slice(0, 2)).toEqual([11, "w1"]);
     // The statement hook is not the one asking.
     expect(
-      Boolean((useSqlQuery.mock.calls.at(-1)?.[2] as { enabled?: boolean } | undefined)?.enabled)
+      Boolean((useSqlQuery.mock.calls.at(-1)?.[3] as { enabled?: boolean } | undefined)?.enabled)
     ).toBe(false);
   });
 
@@ -160,7 +169,7 @@ describe("a widget already on a dashboard", () => {
 
     // Still the widget read that is asking, disabled rather than replaced.
     expect(
-      Boolean((useSqlQuery.mock.calls.at(-1)?.[2] as { enabled?: boolean } | undefined)?.enabled)
+      Boolean((useSqlQuery.mock.calls.at(-1)?.[3] as { enabled?: boolean } | undefined)?.enabled)
     ).toBe(false);
   });
 
@@ -169,7 +178,7 @@ describe("a widget already on a dashboard", () => {
     // nothing stored yet for the server to look up.
     renderHook(() => useWidgetData({ source: "query", sql: "SELECT 1 AS n FROM tasks" }, 7));
     expect(
-      Boolean((useSqlQuery.mock.calls.at(-1)?.[2] as { enabled?: boolean } | undefined)?.enabled)
+      Boolean((useSqlQuery.mock.calls.at(-1)?.[3] as { enabled?: boolean } | undefined)?.enabled)
     ).toBe(true);
   });
 });

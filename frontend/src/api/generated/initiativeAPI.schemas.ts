@@ -11116,6 +11116,7 @@ export interface QueryRequest {
    */
   sql: string;
   initiative_id?: number | null;
+  dashboard_id?: number | null;
 }
 
 /**

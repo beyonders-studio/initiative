@@ -23,7 +23,6 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import PluginDataMessages
-from app.db.session import routed_tools
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.services.marketplace import plugin_data
 from app.services.marketplace.registration_lookup import registration_for_definition
@@ -160,16 +159,14 @@ def resolved_with(
 
 async def with_rows(
     session: AsyncSession,
-    sql: str,
+    statement: ResolvedQuery,
     *,
     initiative_id: int | None,
     as_installation: bool = False,
     fetch: bool = True,
 ) -> ResolvedQuery:
-    """*sql*, resolved with what its ``plugin()`` calls read in
-    *initiative_id*, naming the datasets of the community *session* is routed
-    into. Its spreadsheets are read where it runs."""
-    statement = resolve(sql, tools=routed_tools(session))
+    """*statement*, resolved again with what its ``plugin()`` calls read in
+    *initiative_id*. Its spreadsheets are read where it runs."""
     prepared = await prepare(
         session,
         statement.unread,
@@ -177,4 +174,4 @@ async def with_rows(
         as_installation=as_installation,
         fetch=fetch,
     )
-    return resolved_with(sql, statement, await answered(prepared))
+    return resolved_with(statement.source, statement, await answered(prepared))

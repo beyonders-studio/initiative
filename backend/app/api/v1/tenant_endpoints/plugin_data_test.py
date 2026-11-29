@@ -1446,6 +1446,65 @@ class TestTheCanvas:
         assert upstream.count == 1
 
 
+#: A statement naming a plug-in endpoint that declares no permission.
+_ORDERS_BY_DAY = (
+    f"SELECT o.days AS day, sum(o.totals) AS total "
+    f"FROM plugin('{PUBLIC_ID}', 'orders-summary', range => '7d') AS o "
+    f"GROUP BY o.days ORDER BY 1"
+)
+
+
+class TestTheQueryPreview:
+    """A statement that calls a plug-in, run on its own, is a widget being
+    written: it reads for somebody who may change the dashboard it names."""
+
+    async def test_an_editor_reads_the_plugin_in_the_dashboards_initiative(
+        self, client, session, acting_user, upstream
+    ):
+        upstream.rows = [{"days": "mon", "totals": 3}, {"days": "mon", "totals": 4}]
+        a, _plugin, dashboard = await _workspace(session, acting_user)
+        editor = await _editor(session, acting_user, a, dashboard)
+
+        response = await client.post(
+            a.g("/query"),
+            headers=editor.headers,
+            json={"sql": _ORDERS_BY_DAY, "dashboard_id": dashboard.id},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["rows"] == [["mon", 7]]
+        assert upstream.count == 1
+
+    async def test_a_member_who_may_not_change_the_dashboard_reads_nothing(
+        self, client, session, acting_user, upstream
+    ):
+        a, _plugin, dashboard = await _workspace(session, acting_user)
+        member = await acting_user(
+            guild_role=CommunityRole.member,
+            guild=a.guild,
+            initiative=a.initiative,
+            initiative_role="member",
+        )
+
+        named = await client.post(
+            a.g("/query"),
+            headers=member.headers,
+            json={
+                "sql": _ORDERS_BY_DAY,
+                "initiative_id": a.initiative.id,
+                "dashboard_id": dashboard.id,
+            },
+        )
+        unnamed = await client.post(
+            a.g("/query"),
+            headers=member.headers,
+            json={"sql": _ORDERS_BY_DAY, "initiative_id": a.initiative.id},
+        )
+        assert named.status_code == 403, named.text
+        assert unnamed.status_code == 403, unnamed.text
+        assert unnamed.json()["detail"] == PluginDataMessages.PERMISSION_REQUIRED
+        assert upstream.count == 0
+
+
 class TestDeclarative:
     """No container and no context token: the endpoint is the manifest's
     request, sent to the vendor with the community's credential, and its map.
