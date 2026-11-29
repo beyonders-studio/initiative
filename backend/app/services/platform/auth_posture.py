@@ -883,6 +883,9 @@ PLATFORM_RULES: dict[str, Rule] = {
         # Counted from each community's last export, so changing it moves the
         # date for one already waiting.
         _platform("community_export_cooldown_hours", "community"),
+        # Counted from each change's time, so the next expiry visit lets go of
+        # whatever a shorter window leaves behind.
+        _platform("history_days", "community"),
         _platform("breached_password_check_enabled", "passwords"),
     )
 }

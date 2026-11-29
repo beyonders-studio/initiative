@@ -391,6 +391,7 @@ CREATED_BY_EXEMPT_TABLES: frozenset[str] = frozenset(
         # by a person; each already records the actor it needs (the outbox
         # carries ``actor_user_id``) or has none to record.
         "event_outbox",
+        "revisions",
         "plugin_event_outbox",
         "plugin_hook_deliveries",
         "plugin_schedule_runs",

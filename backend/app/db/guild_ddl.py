@@ -520,6 +520,13 @@ _INDEXERS = f"pg_trigger_depth() > 0 OR {IN_POLICY.system}"
 # the log is unchanged: the initiative gate, via the other three policies.
 _WRITTEN_BY: dict[str, dict[str, str]] = {
     "event_outbox": {"INSERT": "pg_trigger_depth() > 0"},
+    # History, the same way: the capture trigger records a change the write
+    # already cleared, and extends or drops its own run of edits. Purging an
+    # item takes its history, which is the admin's and the sweep's to do.
+    "revisions": {
+        "INSERT": "pg_trigger_depth() > 0",
+        "DELETE": f"pg_trigger_depth() > 0 OR {IN_POLICY.system} OR {IN_POLICY.admin}",
+    },
     # The search index is derived: rows arrive from the refresh trigger as a
     # consequence of a content write that already cleared its own table's gate.
     # The reindex sweep routes as the guild admin, which is the second leg.

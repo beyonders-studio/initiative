@@ -172,6 +172,14 @@ SYSTEM_GUILD_MAINTENANCE_GRANTS: dict[str, tuple[str, ...]] = {
         # subscription's owner, where RLS decides it.
         "SELECT (id, txn_id)",
     ),
+    # History, recorded by the same trigger on the same writes.
+    "revisions": (
+        (
+            "INSERT (txn_id, occurred_at, editors, install_id, item_kind, item_id, "
+            "source, source_id, action, changes, other_kind, other_id, "
+            "initiative_id, dac_tool, dac_id)"
+        ),
+    ),
     # The same scan over the events plug-ins emit.
     "plugin_event_outbox": ("SELECT (id, txn_id)",),
     # The other half of that scan: what the ledger already records as settled
@@ -206,6 +214,7 @@ def system_maintenance_grants() -> dict[str, tuple[str, ...]]:
 
 SYSTEM_GUILD_MAINTENANCE_SEQUENCE_GRANTS: dict[str, tuple[str, ...]] = {
     "event_outbox_id_seq": ("USAGE",),
+    "revisions_id_seq": ("USAGE",),
 }
 
 

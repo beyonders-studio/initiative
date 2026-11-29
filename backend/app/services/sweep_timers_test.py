@@ -13,6 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import metrics
 from app.core.config import settings
+from app.core.rules import DEFAULT_HISTORY_DAYS
 from app.db import cohorts, timers
 from app.models.platform.guild import CommunityRole, CommunityStatus, Guild
 from app.models.platform.user_notification_prefs import DigestCadence
@@ -464,7 +465,8 @@ async def test_a_kept_tab_is_not_work_but_an_old_view_is(session: AsyncSession):
         async with cohorts.system_session(community_id) as routed:
             await route_system(routed, guild_id=community_id)
             return await personal_items.next_due(
-                routed, Expiring(now=now, tab_limits={})
+                routed,
+                Expiring(now=now, tab_limits={}, history_days=DEFAULT_HISTORY_DAYS),
             )
 
     assert await next_due() is None

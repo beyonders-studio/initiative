@@ -1,0 +1,188 @@
+"""An item's history: reading it, naming a version, and letting it go.
+
+The capture trigger writes every revision (``app.db.event_capture``); nothing
+here does. A revision is read under its own policies, which admit whoever can
+edit its item now, could reach where the change was made, and can read what it
+names (``app.db.initiative_rls.revisions_path``), so a page lists exactly what
+its reader may see.
+
+History is kept for the community's window: the figure its plan gives it
+(``history_days``, a community rule only the deployment writes), or the
+deployment's. A revision of an item the platform holds waits out the hold,
+whatever its age, and purging an item takes its history with it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
+
+from sqlalchemy import TextClause, text
+from sqlmodel import col, delete, func, select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.core.rules import SetBy
+from app.core.tool_set import ToolSet
+from app.db.session import session_tools
+from app.models.platform.rule import CommunityRule
+from app.models.tenant.revision import Revision
+from app.schemas.tenant.revision import RevisionRead
+
+if TYPE_CHECKING:
+    from app.services.tenant.expiry import Expiring
+
+#: The community and deployment rule that says how long history is kept.
+RULE = "history_days"
+
+
+@dataclass(frozen=True)
+class Windows:
+    """How long each community keeps history, read once for a pass."""
+
+    default: int
+    #: The communities whose plan gives a figure of its own.
+    by_guild: dict[int, int]
+
+    def days(self, guild_id: int) -> int:
+        return self.by_guild.get(guild_id, self.default)
+
+
+async def windows(session: AsyncSession) -> Windows:
+    """Every community's window, from the rules it and the deployment keep.
+    Read outside any community, where the rules are."""
+    from app.services.platform import rules
+
+    default = (await rules.platform_values(session))[RULE]
+    rows = await session.exec(
+        select(CommunityRule.guild_id, CommunityRule.amount).where(
+            col(CommunityRule.key) == RULE,
+            col(CommunityRule.user_id).is_(None),
+            col(CommunityRule.set_by) == SetBy.deployment.value,
+            col(CommunityRule.amount).is_not(None),
+        )
+    )
+    return Windows(default=default, by_guild={g: int(d) for g, d in rows.all()})
+
+
+def _readable(revision: Revision, tools: ToolSet) -> RevisionRead | None:
+    """A revision as its item reads today: only the columns its table still
+    has, and nothing at all where none of what it changed is left."""
+    table = tools.tables.get(revision.source)
+    if table is None:
+        return None
+    changes = revision.changes
+    if changes is not None:
+        changes = {key: value for key, value in changes.items() if key in table.c}
+        if not changes:
+            return None
+    read = RevisionRead.model_validate(revision)
+    read.changes = changes
+    return read
+
+
+async def page(
+    session: AsyncSession,
+    tools: ToolSet,
+    kind: str,
+    item_id: int,
+    *,
+    before: int | None,
+    limit: int,
+) -> tuple[list[RevisionRead], bool]:
+    """One page of an item's history, newest first, and whether more is
+    older. A revision whose every change names a column the item no longer
+    has is passed over."""
+    query = (
+        select(Revision)
+        .where(col(Revision.item_kind) == kind, col(Revision.item_id) == item_id)
+        .order_by(col(Revision.id).desc())
+        .limit(limit + 1)
+    )
+    if before is not None:
+        query = query.where(col(Revision.id) < before)
+    rows = list((await session.exec(query)).all())
+    more = len(rows) > limit
+    readable = [
+        read for row in rows[:limit] if (read := _readable(row, tools)) is not None
+    ]
+    return readable, more
+
+
+async def name(
+    session: AsyncSession,
+    kind: str,
+    item_id: int,
+    revision_id: int,
+    value: str | None,
+) -> Revision | None:
+    """Name the version ending at ``revision_id``, or clear its name. ``None``
+    where the item has no such revision its reader may see."""
+    revision = (
+        await session.exec(
+            select(Revision).where(
+                col(Revision.id) == revision_id,
+                col(Revision.item_kind) == kind,
+                col(Revision.item_id) == item_id,
+            )
+        )
+    ).one_or_none()
+    if revision is None:
+        return None
+    revision.name = value
+    session.add(revision)
+    await session.flush()
+    return revision
+
+
+async def purge_for_entities(
+    session: AsyncSession, kind: str, item_ids: Sequence[int]
+) -> None:
+    """Purging items takes their history: a purge still means gone."""
+    if not item_ids:
+        return
+    await session.exec(
+        delete(Revision).where(
+            col(Revision.item_kind) == kind,
+            col(Revision.item_id).in_(item_ids),
+        )
+    )
+
+
+def _not_held(tools: ToolSet) -> TextClause:
+    """Whether a revision's item is free of a platform hold, one arm per kind
+    whose table can be held."""
+    carrying = tools.tables_carrying("held_at")
+    arms = " ".join(
+        f"WHEN '{kind}' THEN EXISTS (SELECT 1 FROM {table} h"
+        f" WHERE h.id = revisions.item_id AND h.held_at IS NOT NULL)"
+        for kind, table in sorted(tools.kind_tables.items())
+        if table in carrying
+    )
+    return text(f"NOT (CASE revisions.item_kind {arms} ELSE false END)")
+
+
+async def expire(session: AsyncSession, expiring: Expiring) -> None:
+    """Let go of what is older than the community's window, except an item
+    the platform holds, whose history waits out the hold."""
+    tools = await session_tools(session)
+    cutoff = expiring.now - timedelta(days=expiring.history_days)
+    await session.exec(
+        delete(Revision).where(
+            col(Revision.occurred_at) < cutoff,
+            _not_held(tools),
+        )
+    )
+
+
+async def next_due(session: AsyncSession, expiring: Expiring) -> datetime | None:
+    """When the community's oldest history that is not held passes its
+    window."""
+    tools = await session_tools(session)
+    oldest = (
+        await session.exec(
+            select(func.min(Revision.occurred_at)).where(_not_held(tools))
+        )
+    ).first()
+    return None if oldest is None else oldest + timedelta(days=expiring.history_days)

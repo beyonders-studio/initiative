@@ -311,6 +311,7 @@ async def apply_community_sync(
         "max_storage_bytes": fields.max_storage_bytes,
         "max_users": fields.max_users,
         "max_guests": fields.max_guests,
+        "history_days": fields.history_days,
         **billing_capabilities.capability_values(fields.feature_keys),
     }
     guild_values: dict[str, Any] = {"updated_at": now}

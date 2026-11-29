@@ -1,0 +1,282 @@
+"""An item's history: what the capture trigger keeps, who reads it, and how
+long it is kept."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from sqlmodel import col, select, update
+
+from app.core.relationships import RelationshipType
+from app.core.rules import SetBy
+from app.db import cohorts
+from app.db.request_context import SystemGuild
+from app.db.session import set_rls_context
+from app.models.platform.guild import CommunityRole
+from app.models.tenant.resource_grant import ResourceAccessLevel
+from app.models.tenant.revision import Revision
+from app.models.tenant.task import Task
+from app.services.platform import rules
+from app.services.tenant import revisions as revisions_service
+from app.services.tenant.expiry import Expiring
+from app.testing import (
+    create_access_grant,
+    create_file,
+    create_guild,
+    create_relationship,
+    create_resource_grant,
+    create_task,
+    route_session_to_guild,
+    route_system,
+)
+
+
+async def _history(client, actor, kind: str, item_id: int):
+    return await client.get(
+        actor.g(f"/history/{kind}/{item_id}"), headers=actor.headers
+    )
+
+
+async def _patch_task(client, actor, task_id: int, **fields) -> None:
+    response = await client.patch(
+        actor.g(f"/tasks/{task_id}"), headers=actor.headers, json=fields
+    )
+    assert response.status_code == 200, response.text
+
+
+async def _stored(session, guild_id: int, task_id: int) -> list[Revision]:
+    await set_rls_context(session, SystemGuild(guild_id))
+    rows = await session.exec(
+        select(Revision)
+        .where(col(Revision.item_kind) == "task", col(Revision.item_id) == task_id)
+        .order_by(col(Revision.id))
+    )
+    return list(rows.all())
+
+
+async def test_an_edit_keeps_what_it_held_and_who_made_it(client, session, acting_user):
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    task = await create_task(session, a.project, title="Draft")
+    await _patch_task(client, a, task.id, title="Final")
+
+    response = await _history(client, a, "task", task.id)
+    assert response.status_code == 200, response.text
+    newest, *_, created = response.json()["items"]
+    assert newest["source"] == "tasks"
+    assert newest["action"] == "updated"
+    assert newest["changes"]["title"] == ["Draft", "Final"]
+    assert newest["editors"] == [a.user.id]
+    assert created["action"] == "created"
+    assert created["changes"] is None
+
+
+async def test_one_persons_run_of_edits_is_one_revision(client, session, acting_user):
+    """Edits to the same columns in a row extend one revision, from the first
+    old value to the latest new one; a run that puts a column back leaves
+    nothing of it."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    task = await create_task(session, a.project, title="One")
+    await _patch_task(client, a, task.id, title="Two")
+    await _patch_task(client, a, task.id, title="Three")
+
+    updates = [r for r in await _stored(session, a.guild.id, task.id) if r.changes]
+    assert [r.changes for r in updates] == [{"title": ["One", "Three"]}]
+
+    await _patch_task(client, a, task.id, priority="high")
+    await _patch_task(client, a, task.id, title="Four")
+    await _patch_task(client, a, task.id, title="Three")
+    updates = [r for r in await _stored(session, a.guild.id, task.id) if r.changes]
+    assert [sorted(r.changes) for r in updates] == [["title"], ["priority"]]
+
+
+async def test_moving_a_card_writes_no_version(session, acting_user):
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    task = await create_task(session, a.project)
+    before = len(await _stored(session, a.guild.id, task.id))
+
+    await route_session_to_guild(session, a.guild.id)
+    await session.exec(
+        update(Task).where(col(Task.id) == task.id).values(position=task.position + 5)
+    )
+    await session.commit()
+
+    assert len(await _stored(session, a.guild.id, task.id)) == before
+
+
+async def test_history_is_for_whoever_can_edit_the_item(
+    client, session, acting_user, reading_as
+):
+    """Its owner and the community's admin read it. A member it is shared with
+    to read, a member outside its initiative and a moderation grant read
+    none of it."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    reader = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    await create_resource_grant(
+        session, a.project, user=reader.user, level=ResourceAccessLevel.read
+    )
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    moderator = await acting_user("moderator")
+    await create_access_grant(
+        session, user=moderator.user, guild=a.guild, access_level="moderate"
+    )
+    task = await create_task(session, a.project, title="Draft")
+    await _patch_task(client, a, task.id, title="Final")
+
+    for editor in (a, admin):
+        response = await _history(client, editor, "task", task.id)
+        assert response.status_code == 200, response.text
+        assert response.json()["items"]
+    for refused in (reader, outsider):
+        response = await _history(client, refused, "task", task.id)
+        assert response.status_code in (403, 404), response.text
+    moderated = await client.get(
+        f"/api/v1/c/{a.guild.id}/history/task/{task.id}", headers=moderator.headers
+    )
+    assert moderated.status_code in (403, 404), moderated.text
+
+    as_reader = await reading_as(reader.user.id, a.guild.id)
+    assert (await as_reader.exec(select(Revision.id))).all() == []
+    await as_reader.rollback()
+
+
+async def test_a_link_to_what_the_editor_cannot_read_is_left_out(
+    client, session, acting_user
+):
+    """A link is read by whoever can reach both of its ends, and so is the
+    revision recording it."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    other = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=True
+    )
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    file = await create_file(session, other.initiative, other.user)
+    task = await create_task(session, a.project)
+    await create_relationship(
+        session,
+        a.guild,
+        source=("task", task.id),
+        target=("file", file.id),
+        relationship_type=RelationshipType.related_to,
+    )
+
+    def links(response) -> list[dict]:
+        assert response.status_code == 200, response.text
+        return [r for r in response.json()["items"] if r["source"] == "relationships"]
+
+    assert links(await _history(client, a, "task", task.id)) == []
+    (link,) = links(await _history(client, admin, "task", task.id))
+    assert (link["other_kind"], link["other_id"]) == ("file", file.id)
+
+
+async def test_a_moved_item_takes_none_of_what_it_said_before(
+    client, session, acting_user
+):
+    """History made in one initiative stays read there: the item's new
+    initiative reads what happened from the move on."""
+    admin = await acting_user(
+        guild_role=CommunityRole.admin, initiative=True, project=True
+    )
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=admin.guild,
+        initiative=True,
+        project=True,
+    )
+    task = await create_task(session, admin.project, title="Before")
+    await _patch_task(client, admin, task.id, title="Said before")
+    moved = await client.post(
+        admin.g(f"/tasks/{task.id}/move"),
+        headers=admin.headers,
+        json={"target_project_id": b.project.id},
+    )
+    assert moved.status_code == 200, moved.text
+    await _patch_task(client, b, task.id, title="Said after")
+
+    def titles(response) -> list[list[str]]:
+        assert response.status_code == 200, response.text
+        return [
+            r["changes"]["title"]
+            for r in response.json()["items"]
+            if r["changes"] and "title" in r["changes"]
+        ]
+
+    assert titles(await _history(client, b, "task", task.id)) == [
+        ["Said before", "Said after"]
+    ]
+    assert ["Before", "Said before"] in titles(
+        await _history(client, admin, "task", task.id)
+    )
+
+
+async def test_history_past_its_window_goes_unless_the_item_is_held(
+    client, session, acting_user
+):
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    kept = await create_task(session, a.project, title="Kept")
+    held = await create_task(session, a.project, title="Held")
+    await _patch_task(client, a, kept.id, title="Kept, edited")
+    await _patch_task(client, a, held.id, title="Held, edited")
+    now = datetime.now(UTC)
+    await route_session_to_guild(session, a.guild.id)
+    await session.exec(update(Revision).values(occurred_at=now - timedelta(days=40)))
+    await session.exec(update(Task).where(col(Task.id) == held.id).values(held_at=now))
+    await session.commit()
+
+    async with cohorts.system_session(a.guild.id) as routed:
+        await route_system(routed, guild_id=a.guild.id)
+        expiring = Expiring(now=now, tab_limits={}, history_days=30)
+        await revisions_service.expire(routed, expiring)
+        await routed.commit()
+        # What is left is held, which no window counts down.
+        assert await revisions_service.next_due(routed, expiring) is None
+
+    assert await _stored(session, a.guild.id, kept.id) == []
+    assert await _stored(session, a.guild.id, held.id)
+
+
+async def test_a_plans_window_is_the_communitys_own(session):
+    planned = await create_guild(session)
+    unplanned = await create_guild(session)
+    await rules.put(session, revisions_service.RULE, 60)
+    await rules.put(
+        session,
+        revisions_service.RULE,
+        365,
+        guild_id=planned.id,
+        set_by=SetBy.deployment,
+    )
+    await session.commit()
+
+    windows = await revisions_service.windows(session)
+    assert windows.days(planned.id) == 365
+    assert windows.days(unplanned.id) == 60
+
+
+async def test_purging_an_item_takes_its_history(client, session, acting_user):
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    task = await create_task(session, a.project, title="Draft")
+    await _patch_task(client, a, task.id, title="Final")
+    assert await _stored(session, a.guild.id, task.id)
+
+    trashed = await client.delete(a.g(f"/tasks/{task.id}"), headers=a.headers)
+    assert trashed.status_code == 204, trashed.text
+    purged = await client.delete(a.g(f"/trash/task/{task.id}/purge"), headers=a.headers)
+    assert purged.status_code in (200, 204), purged.text
+
+    assert await _stored(session, a.guild.id, task.id) == []

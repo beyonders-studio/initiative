@@ -1341,6 +1341,8 @@ async def update_guild(
     max_users_provided: bool = False,
     max_guests: int | None = None,
     max_guests_provided: bool = False,
+    history_days: int | None = None,
+    history_days_provided: bool = False,
     auth_options: list[CommunityAuthOption] | None = None,
     banner_image_enabled: bool | None = None,
     support_enabled: bool | None = None,
@@ -1423,6 +1425,7 @@ async def update_guild(
         max_storage_bytes_provided
         or max_users_provided
         or max_guests_provided
+        or history_days_provided
         or auth_options is not None
         or banner_image_enabled is not None
         or support_enabled is not None
@@ -1438,6 +1441,8 @@ async def update_guild(
             changes["max_users"] = max_users
         if max_guests_provided:
             changes["max_guests"] = max_guests
+        if history_days_provided:
+            changes["history_days"] = history_days
         # An explicit ``null`` is meaningless for an entitlement (unlike the
         # caps, where null resets to unlimited), so guard on ``is not None`` and
         # treat null/omitted alike as a no-op — mirroring how the operator

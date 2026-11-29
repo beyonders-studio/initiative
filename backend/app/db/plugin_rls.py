@@ -87,6 +87,8 @@ _SIDE_EFFECTS: frozenset[str] = frozenset(
     {
         # The change log, written by the capture trigger.
         "event_outbox",
+        # History, written by the same trigger.
+        "revisions",
         # The search index, written by the refresh trigger.
         "search_entries",
         # Queued when a task is assigned, cleared when it is unassigned. A

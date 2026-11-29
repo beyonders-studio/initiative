@@ -306,6 +306,7 @@ async def _purge_references(
         personal_items,
         reactions,
         relationships,
+        revisions,
         tool_layouts,
     )
 
@@ -357,6 +358,11 @@ async def _purge_references(
                 .where(said_on(kind, ids))
                 .execution_options(synchronize_session=False)
             )
+    # Their history last: everything above that removes a row filed on one of
+    # them records that change on it, and it goes too.
+    for table, ids in doomed.items():
+        if ids and (content := content_kinds.get(table.name)) is not None:
+            await revisions.purge_for_entities(session, content, ids)
 
 
 #: The tables whose rows the purge hooks read, not just their ids, with the

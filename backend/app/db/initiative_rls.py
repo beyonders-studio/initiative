@@ -1561,6 +1561,79 @@ def named_tool_path(
     )
 
 
+@dataclass(frozen=True)
+class NamedBeside:
+    """What a revision from one table names besides its item, for a table
+    whose rows are read more narrowly than the item they are filed on: the
+    capture trigger stamps it into ``other_kind``/``other_id``, and a revision
+    is read only by whoever can read it."""
+
+    #: The kind and the id it names, as row expressions. ``side`` is the
+    #: report's label, for a table that reports against both things it holds.
+    kind: Callable[[str, str | None], str]
+    id: Callable[[str, str | None], str]
+    #: Whether the reader can read it, over the revision ``t``.
+    readable: Callable[[str], str]
+
+
+def _other_end(side: str | None) -> str:
+    return "target" if side == "source" else "source"
+
+
+#: table -> what its revisions name besides their item. Every other table a
+#: revision comes from reads as the item does (``child_read_shortcut_test``).
+NAMED_BESIDE: dict[str, NamedBeside] = {
+    # A link is read by whoever can reach both of the things it connects.
+    "relationships": NamedBeside(
+        kind=lambda r, side: f"{r}.{_other_end(side)}_type",
+        id=lambda r, side: f"{r}.{_other_end(side)}_id",
+        readable=lambda t: (
+            f"{ENTITY_ACCESS_FN}({t}.other_kind, {t}.other_id, false, false, {STANDING})"
+        ),
+    ),
+    # A value is read through its definition, whose owner may be read more
+    # narrowly than the item (a project's or a collection's metadata).
+    "metadata_values": NamedBeside(
+        kind=lambda r, side: "NULL",
+        id=lambda r, side: f"{r}.property_id",
+        readable=lambda t: (
+            f"EXISTS (SELECT 1 FROM metadata_definitions md WHERE md.id = {t}.other_id)"
+        ),
+    ),
+}
+
+
+def revisions_path(tools: ToolSet) -> InitiativePath:
+    """A revision is read by whoever passes all three of:
+
+    1. editing its item now: ``entity_access`` at write, which asks inside the
+       item's own table, so trash, holds and drafts decide there first;
+    2. reaching where the change was made: the change log's own predicate over
+       the initiative and tool the trigger stamped, so an item that moved does
+       not take what it said before into its new place;
+    3. reading what the change names besides the item (:data:`NAMED_BESIDE`).
+
+    Every command asks the same, so naming a version is for the same people;
+    inserting is the trigger's (``guild_ddl._WRITTEN_BY``).
+    """
+    stamped = named_tool_path(tools)
+
+    def predicate(t: str, w: bool) -> str:
+        item = f"{ENTITY_ACCESS_FN}({t}.item_kind, {t}.item_id, true, true, {STANDING})"
+        arms = " ".join(
+            f"WHEN '{table}' THEN {named.readable(t)}"
+            for table, named in NAMED_BESIDE.items()
+        )
+        beside = f"(CASE {t}.source {arms} ELSE true END)"
+        return f"({item} AND {stamped.predicate(t, False)} AND {beside})"
+
+    return InitiativePath(
+        predicate=predicate,
+        initiative_expr=lambda r: f"{r}.initiative_id",
+        dac=DacPath(predicate=lambda t, c, w: _named_tool_gate(t, False, tools)),
+    )
+
+
 def uploads_path() -> InitiativePath:
     """A stored file is reached through the initiative whose content shows it.
 
@@ -1805,6 +1878,10 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         # outbox_poller's module docstring). Writing is the capture trigger's alone
         # (app.db.guild_ddl._WRITTEN_BY).
         "event_outbox": named_tool_path(tools),
+        # An item's history, read by whoever can edit the item now, could reach
+        # where each change was made, and can read what it names. Written by
+        # the capture trigger (app.db.guild_ddl._WRITTEN_BY).
+        "revisions": revisions_path(tools),
         # The events installed plug-ins emit, scoped by the initiative an event names
         # like the change log beside it. Written by the system engine alone
         # (app.db.guild_ddl._WRITTEN_BY) and read by the poller.
@@ -2350,12 +2427,18 @@ class Emit:
     #: of the table's writes never call the capture function. For a table
     #: whose rows only some readers are shown.
     when: RowLocator | None = None
+    #: Whether a change here is history of the item it counts for
+    #: (``app.models.tenant.revision``): False for one about the item rather
+    #: than in it, or a row expression for a table only some of whose rows
+    #: are. See :func:`history_rule` for the tables that never are.
+    history: bool | RowLocator = True
 
 
 #: table -> how it deviates. Anything absent takes the derived default.
 EVENT_SOURCES: dict[str, Emit | Silent] = {
     # -- Silent ------------------------------------------------------------
     "event_outbox": Silent("the log cannot log itself"),
+    "revisions": Silent("history of the content it records"),
     "plugin_event_outbox": Silent("delivered by the poller as events of its own"),
     # What one member did with their own UI, not a change to the initiative's
     # content, so every subscription would pay for pure noise.
@@ -2447,8 +2530,9 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
         )
     ),
     # A layout is read in its instance's set, or its initiative's for a shared
-    # tool, so a change reports as that.
-    "tool_layouts": Emit(reports_as=layouts_report_on_their_target),
+    # tool, so a change reports as that. How a thing is shown is not what it
+    # says, so it is no part of its history.
+    "tool_layouts": Emit(reports_as=layouts_report_on_their_target, history=False),
     # An answer is read with the event it answers, as its attendees are.
     "calendar_event_answers": Emit(
         reports_as=reports_as("calendar_events", "calendar_event_id", "answers")
@@ -2473,7 +2557,8 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     # A draft page is read only by the wiki's writers, so like an unpublished
     # notice it is not news until it is finished.
     "wiki_pages": Emit(quiet_when=lambda r: f"{r}.is_draft"),
-    "resource_grants": Emit(reports_as=grants_report_on_their_resource),
+    # Who may reach a thing is not what it says: no part of its history.
+    "resource_grants": Emit(reports_as=grants_report_on_their_resource, history=False),
     "post_polls": Emit(reports_as=reports_as("posts", "post_id", "poll")),
     "post_poll_options": Emit(reports_as=poll_options_report_on_their_post()),
     # A vote is the one gesture whose author is the private half of it — a poll
@@ -2506,10 +2591,31 @@ def event_source(table: str) -> Emit:
     return source if isinstance(source, Emit) else Emit()
 
 
+def history_rule(table: str) -> bool | RowLocator:
+    """Whether ``table``'s changes write revisions, or the row expression
+    saying which of its rows do.
+
+    History keeps what the change log reports, with values, so a silent table
+    writes none, and neither does one whose events name no actor. Nor does a
+    table a reader writes without editing the item (a comment, a reaction, an
+    answer, a read): what somebody did about an item is not what it says.
+    """
+    if isinstance(EVENT_SOURCES.get(table), Silent):
+        return False
+    source = event_source(table)
+    if source.anonymous or not dac_asks_at_write(table, "UPDATE"):
+        return False
+    return source.history
+
+
 # Registered after the registry it reads: an edge reports against whatever its
 # endpoints report against, so it can only be built once every endpoint's own
-# entry above exists.
-EVENT_SOURCES["relationships"] = Emit(reports_as=relationships_report_on_both_ends())
+# entry above exists. A link a body's save wrote, from a mention or a wikilink
+# in it, restates the body, so it is no part of the history beside it.
+EVENT_SOURCES["relationships"] = Emit(
+    reports_as=relationships_report_on_both_ends(),
+    history=lambda r: f"{r}.provenance <> {_FROM_CONTENT}",
+)
 # The same, for whatever a metadata value is on; an install's values on itself
 # name no item, and are skipped. A plug-in's values report as ``plugin_values``,
 # which is no news about the item (``activity_feed.QUIET_FACETS``), and one no

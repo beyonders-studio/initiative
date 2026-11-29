@@ -15,6 +15,13 @@ What lands in ``event_outbox`` is identifiers, an action, and the **names** of
 the columns that changed. Never a value: a consumer reads current state back
 through the REST API, where the six gates apply to the read.
 
+The same call writes the change's history to ``revisions``
+(``app.models.tenant.revision``): the values before and after, filed on the
+item the change counts for, read only by whoever can edit that item. Its
+readers are not the log's, which is why it is a table of its own; one trigger
+writing both keeps what they cover the same. ``initiative_rls.history_rule``
+says which tables keep history, and :func:`history_excluded` which columns.
+
 Every event names its parents
 -----------------------------
 A row is rarely interesting on its own: a comment moves a thread AND the count
@@ -54,16 +61,18 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import Column, Table
+from sqlalchemy import Column, LargeBinary, Table
 
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.db import gucs
 from app.db.initiative_rls import (
     EVENTED_TABLES,
     INITIATIVE_PATHS,
+    NAMED_BESIDE,
     NO_PARENTS,
     InitiativePath,
     event_source,
+    history_rule,
     initiative_locator,
     parent_types,
     paths_for,
@@ -444,6 +453,13 @@ def build_specs(tools: ToolSet = BUILTIN_TOOLS) -> list[CaptureSpec]:
 #:       it reads the row as ``$1`` and the operation (``TG_OP``) as ``$2``
 #:  11 — the tools among the types the event can name, as a JSON object of
 #:       each one's table to its kind, rendered from the community's tool set
+#:  12 — array literal of the columns history leaves out, or '' when this
+#:       table writes no revisions
+#:  13 — expression that is true for a row whose changes are history, or ''
+#:       for every row
+#:  14 — expression resolving what a revision names besides its item: its
+#:       kind, or '' for nothing (``initiative_rls.NAMED_BESIDE``)
+#:  15 — expression resolving that thing's id, or ''
 CAPTURE_FUNCTION_SQL = f"""
 CREATE OR REPLACE FUNCTION {CAPTURE_FUNCTION}() RETURNS trigger
     LANGUAGE plpgsql AS $capture$
@@ -464,6 +480,16 @@ DECLARE
     v_is_quiet   boolean := false;
     v_dac_tool   text;
     v_dac_id     integer;
+    v_row_action text;
+    v_history    boolean := TG_ARGV[12] <> '';
+    v_item_kind  text;
+    v_item_id    integer;
+    v_values     jsonb;
+    v_source_id  bigint;
+    v_other_kind text;
+    v_other_id   integer;
+    v_prev_id    bigint;
+    v_prev       jsonb;
 BEGIN
     IF TG_OP = 'DELETE' THEN
         v_row := OLD;
@@ -576,6 +602,10 @@ BEGIN
         v_facet := COALESCE(v_facet, '');
     END IF;
 
+    -- What happened to the changed row itself, which history keeps where the
+    -- log reports a facet as its owner being updated.
+    v_row_action := v_action;
+
     -- A facet has no columns of its own worth naming; report the change as the
     -- owning resource being updated in one respect.
     IF v_facet <> '' THEN
@@ -614,6 +644,103 @@ BEGIN
     IF TG_ARGV[9] <> 'anonymous' THEN
         v_actor := {gucs.USER_ID};
         v_install := {gucs.INSTALL_ID};
+    END IF;
+
+    -- History: the same change, with what it held before and after, filed on
+    -- the item it counts for. A table may keep only some rows' changes.
+    IF v_history AND TG_ARGV[13] <> '' THEN
+        EXECUTE 'SELECT ' || TG_ARGV[13] INTO v_history USING v_row;
+        v_history := COALESCE(v_history, false);
+    END IF;
+    IF v_history THEN
+        EXECUTE format(
+            'SELECT kind, id FROM %I.content_item_of($1, $2, $3)', TG_TABLE_SCHEMA
+        ) INTO v_item_kind, v_item_id USING v_type, v_resource, v_parents;
+        v_history := v_item_kind IS NOT NULL;
+    END IF;
+    IF v_history THEN
+        IF v_facet = '' AND TG_OP <> 'UPDATE' THEN
+            -- The item itself arriving, or going for good: its current state,
+            -- with every later change undone, is what it was, so nothing more
+            -- is kept, and an item gone for good has no history to read.
+            v_history := TG_OP = 'INSERT';
+        ELSIF TG_OP <> 'UPDATE' THEN
+            -- A row filed on the item arriving or leaving: which one it was.
+            SELECT jsonb_object_agg(key, value) INTO v_values
+              FROM jsonb_each(to_jsonb(v_row)) AS e(key, value)
+             WHERE NOT (key = ANY (TG_ARGV[12]::text[]));
+        ELSIF NOT (v_was_quiet AND NOT v_is_quiet) THEN
+            SELECT jsonb_object_agg(key, jsonb_build_array(v_old -> key, value))
+              INTO v_values
+              FROM jsonb_each(v_new) AS e(key, value)
+             WHERE value IS DISTINCT FROM (v_old -> e.key)
+               AND NOT (key = ANY (TG_ARGV[12]::text[]));
+            -- Nothing history keeps changed (a card dragged, a body saved).
+            v_history := v_values IS NOT NULL;
+        END IF;
+    END IF;
+    IF v_history THEN
+        v_source_id := (to_jsonb(v_row) ->> 'id')::bigint;
+        IF TG_ARGV[14] <> '' THEN
+            EXECUTE 'SELECT ' || TG_ARGV[14] || ', ' || TG_ARGV[15]
+              INTO v_other_kind, v_other_id USING v_row;
+        END IF;
+        -- One person's run of edits to the same row and columns is one
+        -- revision: within two minutes of their last, nobody else's between.
+        IF TG_OP = 'UPDATE' AND v_values IS NOT NULL
+           AND v_actor IS NOT NULL AND v_install IS NULL THEN
+            EXECUTE format(
+                'SELECT r.id, r.changes FROM ('
+                '  SELECT * FROM %I.revisions'
+                '   WHERE item_kind = $1 AND item_id = $2'
+                '   ORDER BY id DESC LIMIT 1'
+                ') r WHERE r.action = $3 AND r.source = $4'
+                '  AND r.source_id IS NOT DISTINCT FROM $5'
+                '  AND r.editors = ARRAY[$6] AND r.install_id IS NULL'
+                '  AND r.name IS NULL'
+                '  AND r.occurred_at > now() - interval ''2 minutes'''
+                '  AND ARRAY(SELECT jsonb_object_keys(r.changes) ORDER BY 1)'
+                '    = ARRAY(SELECT jsonb_object_keys($7) ORDER BY 1)',
+                TG_TABLE_SCHEMA
+            ) INTO v_prev_id, v_prev
+              USING v_item_kind, v_item_id, v_row_action, TG_TABLE_NAME,
+                    v_source_id, v_actor, v_values;
+        END IF;
+        IF v_prev_id IS NOT NULL THEN
+            -- The run's first old value and its latest new one; a column the
+            -- run put back as it was drops out, and a run that undid itself
+            -- leaves nothing.
+            SELECT jsonb_object_agg(key, pair) INTO v_values
+              FROM (
+                    SELECT key, jsonb_build_array(v_prev -> key -> 0, value -> 1) AS pair
+                      FROM jsonb_each(v_values) AS e(key, value)
+                   ) m
+             WHERE pair -> 0 IS DISTINCT FROM pair -> 1;
+            IF v_values IS NULL THEN
+                EXECUTE format('DELETE FROM %I.revisions WHERE id = $1', TG_TABLE_SCHEMA)
+                  USING v_prev_id;
+            ELSE
+                EXECUTE format(
+                    'UPDATE %I.revisions SET changes = $1, occurred_at = now(),'
+                    ' txn_id = txid_current() WHERE id = $2',
+                    TG_TABLE_SCHEMA
+                ) USING v_values, v_prev_id;
+            END IF;
+        ELSE
+            EXECUTE format(
+                'INSERT INTO %I.revisions ('
+                '  txn_id, occurred_at, editors, install_id, item_kind, item_id,'
+                '  source, source_id, action, changes, other_kind, other_id,'
+                '  initiative_id, dac_tool, dac_id'
+                ') VALUES (txid_current(), now(), $1, $2, $3, $4, $5, $6, $7, $8,'
+                '  $9, $10, $11, $12, $13)',
+                TG_TABLE_SCHEMA
+            ) USING CASE WHEN v_actor IS NULL THEN '{{}}'::integer[]
+                         ELSE ARRAY[v_actor] END,
+                    v_install, v_item_kind, v_item_id, TG_TABLE_NAME, v_source_id,
+                    v_row_action, v_values, v_other_kind, v_other_id,
+                    v_initiative, v_dac_tool, v_dac_id;
+        END IF;
     END IF;
 
     -- Write to the outbox of the schema the CHANGED ROW lives in, named from
@@ -657,6 +784,61 @@ def _quoted(expr: str) -> str:
     return "'" + expr.replace("'", "''") + "'"
 
 
+#: Columns that say where a thing sits in a list rather than what it says:
+#: dragging a card moves them, and writes no version.
+ORDER_COLUMNS: frozenset[str] = frozenset({"position"})
+
+
+def history_excluded(table: Table) -> frozenset[str]:
+    """The columns of ``table`` a revision leaves out: what the log leaves
+    out, anything binary, where a row sits in a list, and a collaborative
+    body's columns, which its room's saves record as body revisions."""
+    from app.services.tenant.collaborative_resources import (
+        YJS_STATE_COLUMN,
+        YJS_UPDATED_COLUMN,
+        registered_types,
+        resource_for,
+    )
+
+    bodies = {
+        resource.model.__table__.name: {
+            resource.content_column,
+            YJS_STATE_COLUMN,
+            YJS_UPDATED_COLUMN,
+        }
+        for resource in map(resource_for, registered_types())
+    }
+    return frozenset(
+        c.name
+        for c in table.columns
+        if c.name in HOUSEKEEPING_COLUMNS
+        or c.name.endswith(HOUSEKEEPING_SUFFIXES)
+        or c.name in ORDER_COLUMNS
+        or c.name in bodies.get(table.name, ())
+        or isinstance(c.type, LargeBinary)
+    )
+
+
+def _history_args(spec: CaptureSpec, tools: ToolSet) -> list[str]:
+    """Trigger arguments 12 to 15: whether and how the table writes revisions."""
+    rule = history_rule(spec.table)
+    # A change counts for an item only where it names one or sits under one:
+    # an initiative's roster or a tag is no tool's, and asks nothing per write.
+    named = spec.resource_types | parent_types(spec.parents_expr)
+    if rule is False or not named & set(tools.kind_tables.values()):
+        return ["''", "''", "''", "''"]
+    excluded = ",".join(
+        f'"{c}"' for c in sorted(history_excluded(tools.tables[spec.table]))
+    )
+    beside = NAMED_BESIDE.get(spec.table)
+    return [
+        f"'{{{excluded}}}'",
+        _quoted(rule(ROW) if callable(rule) else ""),
+        _quoted(beside.kind(ROW, spec.label) if beside is not None else ""),
+        _quoted(beside.id(ROW, spec.label) if beside is not None else ""),
+    ]
+
+
 def _tools_named(spec: CaptureSpec, tools: ToolSet) -> str:
     """The tools among the types an event from ``spec`` can name, each
     table to its kind: what the capture function reads the governing tool
@@ -687,7 +869,8 @@ def _trigger_block(spec: CaptureSpec, tools: ToolSet) -> str:
             f"    {_quoted(spec.quiet_expr)},",
             f"    '{'anonymous' if source.anonymous else ''}',",
             f"    {_quoted(spec.facet_expr or '')},",
-            f"    {_tools_named(spec, tools)}",
+            f"    {_tools_named(spec, tools)},",
+            "    " + ",\n    ".join(_history_args(spec, tools)),
             "  );",
         ]
     )
@@ -731,6 +914,9 @@ _HEADER = """\
 -- The outbox carries identifiers, a parent chain and changed column NAMES only.
 -- Values are read back through the REST API, where the six gates apply to the
 -- read.
+--
+-- The same call writes the change's values to revisions, the item's history,
+-- which its own policies admit only whoever can edit the item.
 -- ============================================================================"""
 
 

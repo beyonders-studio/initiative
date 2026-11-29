@@ -200,6 +200,7 @@ FREEZE_EXEMPT_TABLES: frozenset[str] = frozenset(
         "engagement_levels",
         "post_reads",
         "event_outbox",
+        "revisions",
         "plugin_event_outbox",
         "search_entries",
         "batched_notices",
