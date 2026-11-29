@@ -15,12 +15,15 @@ the exporter under sharing rules are simply absent everywhere.
 from __future__ import annotations
 
 from datetime import datetime
+from enum import Enum
 
 from app.models.platform.guild import CommunityJoinPolicy
 from app.models.tenant.initiative import InitiativeJoinPolicy
 from app.schemas.base import SanitizedBaseModel
 
-BACKUP_SCHEMA_VERSION = 1
+#: 2 gives each plug-in a folder of its own (``plugins``); a version 1
+#: archive, which has none, restores as it always has.
+BACKUP_SCHEMA_VERSION = 2
 MIN_SUPPORTED_IMPORT_VERSION = 1
 
 
@@ -134,9 +137,43 @@ class ManifestCommunitySection(SanitizedBaseModel):
     reporting in a plan ("42 members, 17 tags").
     """
 
-    key: str  # "settings" | "tags" | "members" | "roles" | "plugins" | …
+    key: str  # "settings" | "tags" | "members" | "roles" | …
     path: str
     count: int = 0
+
+
+class PluginPartState(str, Enum):
+    """Whether one of a plug-in's files is in the archive."""
+
+    #: Written from what Initiative holds of the plug-in.
+    included = "included"
+
+
+class ManifestPluginPart(SanitizedBaseModel):
+    """One file of a plug-in's folder, ``plugins/<listing_uid>/``: its install
+    (``install.json``) or the values it keeps on the archive's items
+    (``values.json``). ``count`` is how many records it holds."""
+
+    key: str  # "install" | "values"
+    path: str
+    count: int = 0
+    state: PluginPartState = PluginPartState.included
+
+
+class ManifestPlugin(SanitizedBaseModel):
+    """A plug-in the archive holds something of, by its listing: every
+    install of a community, and of an initiative those whose rows or values
+    its items carry.
+
+    Listed for the reason ``entries`` is: the restore offers to install what
+    the backup used, and reads only the manifest to do so. ``parts`` is what
+    its folder holds; a tool plug-in's rows stay in their initiatives."""
+
+    listing_uid: str
+    listing_version: str
+    plugin_kind: str
+    name: str
+    parts: list[ManifestPluginPart] = []
 
 
 class ManifestCommunity(SanitizedBaseModel):
@@ -165,6 +202,9 @@ class BackupManifest(SanitizedBaseModel):
     initiatives: list[ManifestInitiative]
     # Guild-level files: what the community owns outside its initiatives.
     guild_sections: list[ManifestCommunitySection] = []
+    #: The plug-ins it holds something of, each with a folder under
+    #: ``plugins/``. Absent from a version 1 archive.
+    plugins: list[ManifestPlugin] = []
     entries: list[ManifestEntry]
     assets: list[ManifestAsset]
     skipped: list[ManifestSkipped]

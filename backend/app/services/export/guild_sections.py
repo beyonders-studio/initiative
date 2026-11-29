@@ -2,7 +2,7 @@
 
 The per-tool envelopes in ``adapters/`` cover the work done *inside* an
 initiative. They do not cover the community itself: its configuration, its tag
-vocabulary, its roster, or the plug-ins it installed. Those live in guild-level
+vocabulary or its roster. Those live in guild-level
 tables (``db.tenancy.GUILD_LEVEL_TABLES``) and had no representation in a
 backup at all, so a guild that exported and re-imported got its content back
 and lost everything that made it that community.
@@ -17,7 +17,8 @@ Two rules the builders hold to:
 
 * **Secrets never leave.** A row that holds a credential is exempt, and a
   section over a table that holds one selects columns rather than dumping the
-  row (``guild_plugins.connection_refs`` is the live example).
+  row. The plug-ins the community installed have folders of their own
+  (``export.plugins``), held to the same rule.
 * **People are named the way the rest of the app names them.** The roster goes
   through ``GuildMember``/``handle_of``, the same shape every other
   server-generated text uses, so a name reads here exactly as it does
@@ -27,7 +28,7 @@ Two rules the builders hold to:
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -41,17 +42,11 @@ from app.models.platform.user import User
 
 @dataclass(frozen=True)
 class SectionContext:
-    """What a builder is given: a guild-routed session, who is asking, and the
-    manifest's ``skipped`` list to record anything it leaves out.
-
-    A builder that drops something the caller can see appends to ``skipped``
-    rather than staying quiet, so the archive states what it does not hold.
-    """
+    """What a builder is given: a guild-routed session and who is asking."""
 
     session: AsyncSession
     user: User
     guild_id: int
-    skipped: list = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -63,7 +58,7 @@ class GuildSection:
     which is why an empty one is not written.
 
     ``scopes`` decides which exports carry the section. A section describing
-    the COMMUNITY — its configuration, its roster, what it installed — belongs
+    the COMMUNITY — its configuration, its roster — belongs
     to the community-scoped export. ``tags`` is in both, because the
     vocabulary is part of the content an initiative archive carries: without
     it every tag in that archive arrives with its colour missing.
@@ -221,8 +216,8 @@ async def _build_roles(ctx: SectionContext) -> tuple[dict[str, Any], int] | None
     )
     if not roles:
         return None
-    # A role's plug-in permissions name the plug-in as the plugins section
-    # does: by its listing.
+    # A role's plug-in permissions name the plug-in as its folder does: by
+    # its listing.
     kept: dict[int, list[dict[str, str]]] = {}
     for role_id, listing_uid, permission in await ctx.session.exec(
         select(
@@ -259,97 +254,6 @@ async def _build_roles(ctx: SectionContext) -> tuple[dict[str, Any], int] | None
         ],
     }
     return payload, len(roles)
-
-
-async def _build_plugins(ctx: SectionContext) -> tuple[dict[str, Any], int] | None:
-    """Plug-ins the community installed — built-in ones only.
-
-    A plug-in published by anybody but this build is not ours to put in a file:
-    its definition belongs to its publisher, and restoring it elsewhere means
-    installing it there from the catalog, not unpacking a copy. Third-party
-    installs are recorded in the manifest's ``skipped`` list instead, so the
-    archive says they existed.
-
-    Columns are selected rather than dumped: ``secret_fields`` and
-    ``connection_refs`` never appear, and the secret values are in
-    ``guild_plugin_secrets``, which is exempt.
-    """
-    from sqlmodel import select
-
-    from app.models.tenant.guild_plugin import GuildPlugin
-    from app.schemas.tenant.backup_export import ManifestSkipped
-    from app.services.export.provenance import THIRD_PARTY_REASON, builtin_listing_uids
-
-    rows = list(
-        await ctx.session.exec(select(GuildPlugin).order_by(GuildPlugin.id.asc()))
-    )
-    if not rows:
-        return None
-    builtin = await builtin_listing_uids(
-        ctx.session, [row.listing_uid for row in rows if row.listing_uid]
-    )
-    kept = []
-    for row in rows:
-        if row.listing_uid in builtin:
-            kept.append(row)
-        else:
-            ctx.skipped.append(
-                ManifestSkipped(
-                    tool="plugin",
-                    entity_id=row.id,
-                    title=row.name,
-                    reason=THIRD_PARTY_REASON,
-                )
-            )
-    if not kept:
-        return None
-    from sqlmodel import col, select
-
-    from app.models.tenant.initiative import InitiativeRoleModel, InitiativeRule
-    from app.services.tenant.guild_plugins import placements_by_install
-
-    placements = await placements_by_install(ctx.session, [row.id for row in kept])
-    # Who holds each install's initiative permissions: a role's answer, by the
-    # role's name in its initiative, or what members hold in every initiative.
-    rules: dict[int, list[dict[str, Any]]] = {}
-    for rule, role_name in await ctx.session.exec(
-        select(InitiativeRule, InitiativeRoleModel.name)
-        .outerjoin(
-            InitiativeRoleModel,
-            col(InitiativeRoleModel.id) == InitiativeRule.initiative_role_id,
-        )
-        .where(col(InitiativeRule.install_id).in_([row.id for row in kept]))
-        .order_by(InitiativeRule.initiative_id, InitiativeRule.key)
-    ):
-        rules.setdefault(int(rule.install_id or 0), []).append(
-            {
-                "initiative_id": rule.initiative_id,
-                "role": role_name,
-                "permission": rule.key,
-                "enabled": rule.enabled,
-            }
-        )
-    payload = {
-        "type": "guild-plugins",
-        "schema_version": 3,
-        "plugins": [
-            {
-                "listing_uid": row.listing_uid,
-                "listing_version": row.listing_version,
-                "plugin_kind": row.plugin_kind,
-                "name": row.name,
-                "enabled": row.enabled,
-                "auto_update": row.auto_update,
-                "config": dict(row.config or {}),
-                "placed_initiative_ids": [
-                    placement.initiative_id for placement in placements.get(row.id, [])
-                ],
-                "permissions": rules.get(row.id, []),
-            }
-            for row in kept
-        ],
-    }
-    return payload, len(kept)
 
 
 async def _build_images(ctx: SectionContext) -> tuple[dict[str, Any], int] | None:
@@ -397,7 +301,7 @@ async def _build_initiative_defaults(
     """What the community sets for every initiative in it: each tool's
     switch, each permission of the built-in member role, whether managers
     may add roles of their own, and what members hold of each plug-in, the
-    plug-in named by its listing as the plugins section names it."""
+    plug-in named by its listing as its folder is."""
     from sqlmodel import col, select
 
     from app.models.tenant.guild_plugin import GuildPlugin
@@ -473,7 +377,6 @@ GUILD_SECTIONS: tuple[GuildSection, ...] = (
     ),
     GuildSection("members", "guild/members.json", _build_members),
     GuildSection("roles", "guild/roles.json", _build_roles),
-    GuildSection("plugins", "guild/plugins.json", _build_plugins),
 )
 
 
@@ -488,8 +391,9 @@ def sections_for(scope_kind: str) -> tuple[GuildSection, ...]:
 SECTION_TABLES: dict[str, str] = {
     "guild_settings": "settings",
     "tags": "tags",
+    # Each install's record, its placements in it, is its own file under
+    # ``plugins/`` (``export.plugins``).
     "guild_plugins": "plugins",
-    # Each install's placements ride inside its entry in the plugins section.
     "plugin_placements": "plugins",
     # Carried per-initiative rather than at the guild root: an initiative's
     # roster and role set belong beside its content, not in one flat file.

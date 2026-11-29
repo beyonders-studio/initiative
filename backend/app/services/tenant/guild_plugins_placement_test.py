@@ -19,7 +19,7 @@ from app.models.platform.guild import Guild
 from app.models.tenant.initiative import InitiativeRule
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.tool_layout import ToolLayout
-from app.services.export.guild_sections import SectionContext, _build_plugins
+from app.services.export.plugins import install_records
 from app.services.marketplace.tool_plugins import normalize_tool_plugin_definition
 from app.services.tenant.guild_plugins import (
     SurfaceAccess,
@@ -113,7 +113,7 @@ class TestToolPlugins:
 
 
 class TestExport:
-    async def test_the_plugins_section_carries_placements_and_who_holds_what(
+    async def test_the_install_record_carries_placements_and_who_holds_what(
         self, session: AsyncSession
     ):
         await create_marketplace_listing(
@@ -145,14 +145,8 @@ class TestExport:
         await session.commit()
 
         await route_session_to_guild(session, guild.id)
-        built = await _build_plugins(
-            SectionContext(session=session, user=user, guild_id=guild.id)
-        )
-        assert built is not None
-        payload, count = built
-        assert count == 1
-        assert payload["schema_version"] == 3
-        [entry] = payload["plugins"]
+        entry = (await install_records(session, [plugin]))[plugin.id]
+        assert entry["type"] == "plugin-install"
         assert entry["placed_initiative_ids"] == [first.id]
         assert entry["permissions"] == [
             {

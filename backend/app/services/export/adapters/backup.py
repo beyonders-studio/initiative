@@ -25,6 +25,8 @@ with one ``initiatives/`` entry, so ONE import path serves both)::
     initiatives/{id}-{slug}/structure.json          (backup mode)
     initiatives/{id}-{slug}/properties.json         (backup mode)
     initiatives/{id}-{slug}/collections.json        (backup mode)
+    plugins/{listing_uid}/install.json              (community backup mode)
+    plugins/{listing_uid}/values.json               (backup mode)
     assets/{storage_key}                            (include_uploads only)
 
 Authorization: the initiative source requires the creator to manage the
@@ -464,6 +466,7 @@ async def _build_scope(
     if scope_kind == "guild":
         await builder.add_guild_rows()
     await builder.add_guild_sections(scope_kind)
+    await builder.add_plugins(scope_kind)
     if scope_kind == "guild":
         await builder.add_remaining_uploads()
 
@@ -497,6 +500,7 @@ async def _build_scope(
                 for i in initiatives
             ],
             guild_sections=builder.guild_sections,
+            plugins=builder.plugins,
             entries=builder.entries,
             assets=builder.assets,
             skipped=builder.skipped,
@@ -588,6 +592,10 @@ class _ScopeBuilder:
         # its sharing and activity files are about (``backup_extras``).
         self._refs: dict[str, set[int]] = {}
         self._comment_ids: set[int] = set()
+        #: Every item written for the scopes before the one being built.
+        self._written: dict[str, set[int]] = {}
+        #: The manifest's record of each plug-in the archive holds of.
+        self.plugins: list = []
 
     async def _refresh_access(self, force: bool = False) -> None:
         """Re-validate the creator's guild access mid-build — keeps a long
@@ -607,10 +615,16 @@ class _ScopeBuilder:
         )
         self._since_refresh = 0
 
+    def _next_scope(self) -> None:
+        """Start on another scope's items, keeping what was written."""
+        for kind, ids in self._refs.items():
+            self._written.setdefault(kind, set()).update(ids)
+        self._refs, self._comment_ids = {}, set()
+
     async def add_initiative(self, initiative) -> None:
         await self._refresh_access(force=True)
         folder = f"initiatives/{_slug(initiative.id, initiative.name)}"
-        self._refs, self._comment_ids = {}, set()
+        self._next_scope()
         for section in _sections(self.session):
             await self._add_section(section, initiative, folder)
         await self._add_initiative_structure(initiative, folder)
@@ -631,7 +645,7 @@ class _ScopeBuilder:
         if self.mode != "backup":
             return
         await self._refresh_access(force=True)
-        self._refs, self._comment_ids = {}, set()
+        self._next_scope()
         community = _Community()
         for section in _sections(self.session):
             if section.tool not in _COMMUNITY_ROW_TOOLS:
@@ -1682,13 +1696,8 @@ class _ScopeBuilder:
         from app.schemas.tenant.backup_export import ManifestCommunitySection
         from app.services.export.guild_sections import SectionContext, sections_for
 
-        # The manifest's own list, so anything a section leaves out is
-        # reported beside everything else that was.
         ctx = SectionContext(
-            session=self.session,
-            user=self.user,
-            guild_id=self.guild_id,
-            skipped=self.skipped,
+            session=self.session, user=self.user, guild_id=self.guild_id
         )
         for section in sections_for(scope_kind):
             await self._refresh_access()
@@ -1708,6 +1717,36 @@ class _ScopeBuilder:
                 ManifestCommunitySection(
                     key=section.key, path=section.path, count=count
                 )
+            )
+
+    async def add_plugins(self, scope_kind: str) -> None:
+        """Each plug-in's folder (``export.plugins``): every install's
+        record in a community backup, and in either the values each keeps on
+        the items written."""
+        if self.mode != "backup":
+            return
+        from app.services.export.plugins import plugin_folders
+
+        await self._refresh_access(force=True)
+        self._next_scope()
+        handles = {
+            user_id: handle_of(profile)
+            for user_id, profile in (await self._guild_profiles()).items()
+        }
+        files, self.plugins = await plugin_folders(
+            self.session,
+            whole_community=scope_kind == "guild",
+            written=self._written,
+            tool_listings={
+                tool.listing_uid
+                for tool in routed_tools(self.session).installed
+                if any(entry.type == envelope_type(tool) for entry in self.entries)
+            },
+            handle=handles.get,
+        )
+        for path, payload in files:
+            self.items.append(
+                RenderItem(key=path, data=payload, filename=path, format="json")
             )
 
     async def add_remaining_uploads(self) -> None:

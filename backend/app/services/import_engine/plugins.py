@@ -1,0 +1,399 @@
+"""Restoring the plug-ins a backup used (``export.plugins``).
+
+The confirm step lists each plug-in in the manifest (:func:`plan`), says which
+the community has and which it could not install now (:func:`offer`), and the
+seat ticks those to install. Before anything else is written, each ticked one
+it lacks is installed as the marketplace's install button installs it
+(:func:`install_ticked`), so its plan, its billing and every gate the
+marketplace holds an install to are asked here too; one refused is skipped
+with the refusal's code, and so is one left unticked, whose rows the restore
+then skips as it skips any tool or community row with no install to hold it.
+An install the community already has is restored into as it is: its own
+configuration stands.
+
+Each initiative the restore makes is placed in the plug-ins the archive had
+placed there (:func:`placed_in`). Once every item is written, the rules the
+archive's roles held of each plug-in go on the roles of the same name in the
+new initiatives, and the values each kept on the archive's items go on the
+items they became, through the job's map from the ids the archive names to
+the ones it wrote (:func:`apply_records`).
+
+The connections and configuration a plug-in was set up with are not
+restored: the archive carries no credentials, so its connections are made
+again. Neither are its scopes, which the seat grants it.
+"""
+
+from __future__ import annotations
+
+import logging
+import zipfile
+from dataclasses import dataclass
+from typing import Any
+
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.core.errors import CodedError
+from app.core.messages import GuildMessages, ImportEngineMessages
+from app.core.references import format_ref
+from app.core.rules import SURFACE_PLUGINS
+from app.models.platform.user import User
+from app.models.tenant.guild_plugin import GuildPlugin
+from app.schemas.tenant.backup_export import BackupManifest, ManifestPlugin
+from app.schemas.tenant.import_job import BackupPlanPlugin, EntryResult
+from app.services.export.plugins import INSTALL_TYPE, VALUES_TYPE, folder
+from app.services.import_engine.context import ImportContext
+from app.services.import_engine.contract import EnvelopeImportResult
+from app.services.import_engine.zip_bounds import read_json_member
+
+logger = logging.getLogger(__name__)
+
+#: The ``tool`` a plug-in's result is reported under.
+PLUGIN_TOOL = "plugin"
+
+#: The most listings one confirm may ask to install.
+MAX_TICKED = 200
+
+
+def plan(manifest: BackupManifest) -> list[BackupPlanPlugin]:
+    """The plug-ins the confirm step lists, as the manifest names them."""
+    return [
+        BackupPlanPlugin(
+            listing_uid=plugin.listing_uid,
+            name=plugin.name,
+            plugin_kind=plugin.plugin_kind,
+            listing_version=plugin.listing_version,
+        )
+        for plugin in manifest.plugins
+    ]
+
+
+async def offer(
+    session: AsyncSession, plugins: list[BackupPlanPlugin], *, guild_id: int
+) -> None:
+    """Say of each plug-in whether the community ``session`` is routed into
+    has it, and of one it lacks why it could not install it now."""
+    from app.services.tenant import guild_plugins as guild_plugins_service
+
+    if not plugins:
+        return
+    installed = set(await session.exec(select(GuildPlugin.listing_uid)))
+    for plugin in plugins:
+        plugin.installed = plugin.listing_uid in installed
+        if plugin.installed:
+            continue
+        try:
+            await guild_plugins_service.installable_listing(
+                session, plugin.listing_uid, guild_id=guild_id
+            )
+        except CodedError as exc:
+            plugin.unavailable = exc.code
+
+
+@dataclass
+class Folder:
+    """One plug-in of the archive: its record in the manifest, the files of
+    its folder that could be read, the install it is restored into once
+    there is one, and what became of it."""
+
+    plugin: ManifestPlugin
+    install: dict[str, Any] | None = None
+    values: dict[str, Any] | None = None
+    install_id: int | None = None
+    outcome: EntryResult | None = None
+
+    def report(self, status: str, error: str | None = None, **made: int) -> None:
+        self.outcome = EntryResult(
+            path=f"{folder(self.plugin.listing_uid)}/",
+            tool=PLUGIN_TOOL,
+            type=PLUGIN_TOOL,
+            title=self.plugin.name,
+            status=status,
+            error=error,
+            detail=EnvelopeImportResult(
+                entity_id=self.install_id, entity_title=self.plugin.name, created=made
+            )
+            if status == "created"
+            else None,
+        )
+
+
+def read_folders(
+    archive: zipfile.ZipFile, manifest: BackupManifest, max_json_bytes: int
+) -> list[Folder]:
+    """Each plug-in of the archive with its files. One that is missing or
+    unreadable is as if it was not there. Blocking."""
+    folders = []
+    for plugin in manifest.plugins:
+        read = Folder(plugin)
+        for part in plugin.parts:
+            try:
+                payload = read_json_member(archive, part.path, max_bytes=max_json_bytes)
+            except Exception:
+                logger.info("backup import: plug-in file %s unreadable", part.path)
+                continue
+            if not isinstance(payload, dict):
+                continue
+            if payload.get("type") == INSTALL_TYPE:
+                read.install = payload
+            elif payload.get("type") == VALUES_TYPE and isinstance(
+                payload.get("items"), dict
+            ):
+                read.values = payload
+        folders.append(read)
+    return folders
+
+
+def ticked_listings(raw: Any) -> frozenset[str]:
+    """What a confirm asked to install, read back defensively: anything that
+    is not a list of listing uids is nothing ticked."""
+    if not isinstance(raw, list):
+        return frozenset()
+    return frozenset(uid for uid in raw if isinstance(uid, str) and uid)
+
+
+async def install_ticked(
+    session: AsyncSession,
+    *,
+    user: User,
+    guild_id: int,
+    folders: list[Folder],
+    ticked: frozenset[str],
+) -> None:
+    """Install each ticked plug-in the community lacks, as the marketplace's
+    install button does, on the seat's own routing, and give each the
+    install it is restored into. The restore's routing is taken back after."""
+    from app.api.deps import GuildAccessError, establish_guild_access
+    from app.services.tenant import guild_plugins as guild_plugins_service
+
+    present = dict(
+        (await session.exec(select(GuildPlugin.listing_uid, GuildPlugin.id))).all()
+    )
+    wanted = {
+        each.plugin.listing_uid
+        for each in folders
+        if each.plugin.listing_uid in ticked and each.plugin.listing_uid not in present
+    }
+    refused: str | None = None
+    if wanted:
+        try:
+            seat = await establish_guild_access(
+                session,
+                user,
+                guild_id,
+                on_behalf=True,
+                for_settings=True,
+                for_seat=True,
+            )
+        except GuildAccessError:
+            seat = None
+        if seat is None or not (seat.guild_seat and seat.grant_writes):
+            refused = ImportEngineMessages.IMPORT_SUPERADMIN_REQUIRED
+        elif SURFACE_PLUGINS in seat.closed_surfaces:
+            refused = GuildMessages.COMMUNITY_SURFACE_CLOSED
+    for each in folders:
+        uid = each.plugin.listing_uid
+        if uid in present:
+            each.install_id = present[uid]
+            each.report("created")
+        elif uid not in wanted:
+            each.report("skipped", ImportEngineMessages.IMPORT_PLUGIN_NOT_INSTALLED)
+        elif refused is not None:
+            each.report("skipped", refused)
+        else:
+            try:
+                plugin = await guild_plugins_service.install_listing(
+                    session,
+                    uid,
+                    guild_id=guild_id,
+                    actor_user_id=user.id,
+                    name=each.plugin.name,
+                )
+            except CodedError as exc:
+                await session.rollback()
+                each.report("skipped", exc.code)
+                continue
+            except Exception:
+                logger.exception("backup import: plug-in %s not installed", uid)
+                await session.rollback()
+                each.report("failed", ImportEngineMessages.IMPORT_APPLY_FAILED)
+                continue
+            each.install_id = plugin.id
+            each.report("created", installs=1)
+    if wanted:
+        await establish_guild_access(session, user, guild_id, on_behalf=True)
+
+
+def placed_in(folders: list[Folder], initiative_id: int) -> set[str]:
+    """The listings of the installs the archive had placed in the initiative
+    that had ``initiative_id`` where it was exported, and which the restore
+    holds an install of."""
+    return {
+        each.plugin.listing_uid
+        for each in folders
+        if each.install_id is not None
+        and each.install is not None
+        and initiative_id in (each.install.get("placed_initiative_ids") or [])
+    }
+
+
+async def apply_records(
+    session: AsyncSession,
+    *,
+    guild_id: int,
+    folders: list[Folder],
+    context: ImportContext,
+) -> None:
+    """Once every item is written: the rules each plug-in's archive gave the
+    roles of the initiatives the restore made, on the roles of the same name,
+    and the values it kept on the items the restore wrote. Committed."""
+    restored = [each for each in folders if each.install_id is not None]
+    if not restored:
+        return
+    rules = await _apply_rules(session, restored, context)
+    await session.commit()
+    values = await _apply_values(session, restored, guild_id, context)
+    for each in restored:
+        install_id = int(each.install_id or 0)
+        made = {
+            "rules": rules.get(install_id, 0),
+            "values": values.get(install_id, 0),
+        }
+        if each.outcome is not None and each.outcome.detail is not None:
+            each.outcome.detail.created.update(
+                {noun: count for noun, count in made.items() if count}
+            )
+
+
+async def _apply_rules(
+    session: AsyncSession, restored: list[Folder], context: ImportContext
+) -> dict[int, int]:
+    """Each install's rules on the new initiatives' roles, by their names,
+    where the install declares the permission. A rule for every initiative is
+    the community's initiative defaults, restored with them."""
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+    from sqlmodel import col
+
+    from app.models.tenant.initiative import InitiativeRoleModel, InitiativeRule
+    from app.services.tenant.guild_plugins import declared_permission_ids
+
+    if not context.initiatives:
+        return {}
+    roles = {
+        (role.initiative_id, role.name): int(role.id or 0)
+        for role in await session.exec(
+            select(InitiativeRoleModel).where(
+                col(InitiativeRoleModel.initiative_id).in_(
+                    list(context.initiatives.values())
+                )
+            )
+        )
+    }
+    declared = await declared_permission_ids(session, "initiative")
+    made: dict[int, int] = {}
+    for each in restored:
+        install_id = int(each.install_id or 0)
+        for rule in (each.install or {}).get("permissions") or []:
+            if not isinstance(rule, dict):
+                continue
+            source = rule.get("initiative_id")
+            initiative_id = (
+                context.initiatives.get(source) if isinstance(source, int) else None
+            )
+            role_id = roles.get((initiative_id, rule.get("role")))
+            enabled, key = rule.get("enabled"), rule.get("permission")
+            if (
+                role_id is None
+                or not isinstance(enabled, bool)
+                or (install_id, key) not in declared
+            ):
+                continue
+            await session.exec(
+                pg_insert(InitiativeRule)
+                .values(
+                    initiative_id=initiative_id,
+                    initiative_role_id=role_id,
+                    install_id=install_id,
+                    key=key,
+                    enabled=enabled,
+                )
+                .on_conflict_do_update(
+                    constraint="uq_initiative_rules_subject",
+                    set_={"enabled": enabled},
+                )
+            )
+            made[install_id] = made.get(install_id, 0) + 1
+    return made
+
+
+async def _apply_values(
+    session: AsyncSession,
+    restored: list[Folder],
+    guild_id: int,
+    context: ImportContext,
+) -> dict[int, int]:
+    """The values each install kept, on the items the job wrote of those the
+    archive names, on the community's system session: the install's own
+    values, which nobody but it writes through the app. A person a value
+    names is placed as an assignee is."""
+    from app.db import cohorts
+    from app.db.request_context import SystemGuild
+    from app.db.session import set_rls_context
+    from app.services.import_engine.common import load_guild_member_handles
+    from app.services.import_engine.people import initiative_member_id
+    from app.services.tenant import metadata as metadata_service
+
+    carried = [each for each in restored if each.values is not None]
+    if not carried:
+        return {}
+    roster = await load_guild_member_handles(session, guild_id=guild_id)
+
+    def person(handle: str) -> int | None:
+        return initiative_member_id(
+            handle, people=context.people, member_handles=roster
+        )
+
+    made: dict[int, int] = {}
+    async with cohorts.system_session(guild_id) as system:
+        await set_rls_context(system, SystemGuild(guild_id))
+        for each in carried:
+            install_id = int(each.install_id or 0)
+            fields = await metadata_service.pinned_fields(system, install_id)
+            for kind, by_id in (each.values or {})["items"].items():
+                if not isinstance(by_id, dict):
+                    continue
+                for source, held in by_id.items():
+                    if not (source.isascii() and source.isdigit()):
+                        continue
+                    endpoint = context.links.lookup(format_ref(kind, int(source)))
+                    if (
+                        endpoint is None
+                        or getattr(endpoint.kind, "value", endpoint.kind) != kind
+                    ):
+                        continue
+                    written = await metadata_service.restore_kept(
+                        system,
+                        install_id,
+                        kind,
+                        endpoint.id,
+                        held,
+                        fields=fields,
+                        person=person,
+                    )
+                    made[install_id] = made.get(install_id, 0) + written
+        await system.commit()
+    return made
+
+
+__all__ = [
+    "MAX_TICKED",
+    "PLUGIN_TOOL",
+    "Folder",
+    "apply_records",
+    "install_ticked",
+    "offer",
+    "placed_in",
+    "plan",
+    "read_folders",
+    "ticked_listings",
+]
