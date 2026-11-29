@@ -14,8 +14,9 @@ import { server } from "@/__tests__/helpers/msw-server";
 import { createTestQueryClient, renderPage } from "@/__tests__/helpers/render";
 import { keepViewPreferences } from "@/__tests__/helpers/viewPreferences";
 import type { PersonalItemRead } from "@/api/generated/initiativeAPI.schemas";
-import { type HomeLayout, readingOrder } from "@/lib/home/layout";
+import type { HomeLayout } from "@/lib/home/layout";
 import { HOME_VIEWS_KEY, type HomeViews, homeViewKey, MAIN_VIEW_ID } from "@/lib/home/views";
+import { readingOrder } from "@/lib/widgets/definition";
 
 import { HomePage } from "./HomePage";
 

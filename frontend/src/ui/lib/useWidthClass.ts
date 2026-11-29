@@ -27,7 +27,8 @@ const breakpointPixels = (name: WidthClass): number => {
   return amount;
 };
 
-const classForWidth = (width: number): WidthClass => {
+/** The breakpoint a width in pixels falls in, for an element measured some other way. */
+export const classForWidth = (width: number): WidthClass => {
   let current: WidthClass = "base";
   for (const name of WIDTH_CLASSES.slice(1)) {
     if (width >= breakpointPixels(name)) current = name;

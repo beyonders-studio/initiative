@@ -161,7 +161,8 @@ export const HomePage = () => {
   const [choosingBanner, setChoosingBanner] = useState(false);
   const { user } = useAuth();
   const [region, setRegion] = useState<HTMLDivElement | null>(null);
-  // The grid needs room for two widgets side by side; narrower, they stack.
+  // Whether the canvas is a grid or a stack, for the hint on arranging it:
+  // the canvas fills this region and stacks below the same width.
   const wide = atLeast(useRegionWidthClass(region), "md");
 
   const handleRefresh = useCallback(async () => {
@@ -328,7 +329,6 @@ export const HomePage = () => {
                   key={home.activeId}
                   layout={layout}
                   editing={editing}
-                  wide={wide}
                   onArrange={(placed) => updateLayout((current) => applyGrid(current, placed))}
                   onMove={(id, step) => updateLayout((current) => moveWidget(current, id, step))}
                   onRemove={(id) => updateLayout((current) => removeWidget(current, id))}

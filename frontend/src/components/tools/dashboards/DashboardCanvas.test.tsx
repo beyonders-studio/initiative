@@ -6,17 +6,17 @@
  * authoring affordances at all — not a disabled-looking one that still emits
  * layout changes.
  */
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-// jsdom measures every element at zero, which would put the canvas on its
-// stacked breakpoint and make every assertion below pass for the wrong reason.
-// A desktop width is what these tests are actually about.
-const VIEWPORT_WIDTH = 1200;
+// jsdom measures every element at zero, which would stack the canvas and make
+// most assertions below pass for the wrong reason. A desktop width is what they
+// are about; the narrow test sets its own.
+const canvas = vi.hoisted(() => ({ width: 1200 }));
 vi.mock("react-grid-layout", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-grid-layout")>()),
   useContainerWidth: () => ({
-    width: VIEWPORT_WIDTH,
+    width: canvas.width,
     mounted: true,
     containerRef: { current: null },
     measureWidth: () => {},
@@ -121,6 +121,46 @@ describe("DashboardCanvas", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /options for/i })).toBeNull();
     expect(onLayoutChange).not.toHaveBeenCalled();
+  });
+
+  it("stacks a narrow canvas in reading order, each widget at the height it was placed at", () => {
+    canvas.width = 600;
+    try {
+      const stat = withStat().widgets[0];
+      const placed = (title: string, grid: DashboardDefinition["widgets"][number]["grid"]) => ({
+        ...stat,
+        id: title,
+        title,
+        grid,
+      });
+      // Three across the top and one under them, listed out of order.
+      const { container } = render(
+        {
+          ...withStat(),
+          widgets: [
+            placed("Opened and closed", { x: 0, y: 3, w: 12, h: 4 }),
+            placed("Open issues", { x: 0, y: 0, w: 3, h: 3 }),
+            placed("Review queue", { x: 3, y: 0, w: 6, h: 3 }),
+            placed("Alerts", { x: 9, y: 0, w: 3, h: 3 }),
+          ],
+        },
+        true
+      );
+      const items = screen.getAllByRole("listitem");
+      expect(items.map((item) => within(item).getByRole("heading").textContent)).toEqual([
+        "Open issues",
+        "Review queue",
+        "Alerts",
+        "Opened and closed",
+      ]);
+      // Rows of 56px with 16px between them.
+      expect(items[0]).toHaveStyle({ height: "200px" });
+      expect(items[3]).toHaveStyle({ height: "272px" });
+      expect(container.querySelector(".react-grid-layout")).toBeNull();
+      expect(surface(container)).toBeNull();
+    } finally {
+      canvas.width = 1200;
+    }
   });
 
   it("stops a resize at each widget's catalog size floor", () => {
