@@ -18,10 +18,26 @@ const save = vi.fn();
 vi.mock(import("@/hooks/useCommunities"), async (importOriginal) => ({
   ...(await importOriginal()),
   useCommunities: () => {
-    const activeCommunity = {
-      ...buildCommunity({ id: 4, role: "superadmin", closed_surfaces: closedSurfaces }),
-    } as CommunityEntry;
-    return { activeCommunity, activeCommunityReadOnly: false };
+    const activeCommunity: CommunityEntry = buildCommunity({
+      id: 4,
+      role: "superadmin",
+      closed_surfaces: closedSurfaces,
+    });
+    return {
+      communities: [activeCommunity],
+      activeCommunity,
+      activeCommunityId: 4,
+      activeCommunityReadOnly: false,
+      loading: false,
+      error: null,
+      refreshCommunities: vi.fn(),
+      switchCommunity: vi.fn(),
+      syncCommunityFromUrl: vi.fn(),
+      createCommunity: vi.fn(),
+      updateCommunityInState: vi.fn(),
+      reorderCommunities: vi.fn(),
+      canCreateCommunities: false,
+    };
   },
 }));
 
