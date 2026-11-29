@@ -149,6 +149,7 @@ export function useWidgetData(
   const sqlQuery = useSqlQuery(
     source === "query" && !placed ? (binding.sql ?? null) : null,
     scoped ? initiativeId : undefined,
+    dashboardId,
     { enabled: scoped && source === "query" && !placed }
   );
   const answering = placed ? widgetQuery : sqlQuery;

@@ -22,10 +22,14 @@ import type { QueryOpts } from "@/types/query";
  *
  * The key carries the statement itself, because the statement *is* the request
  * — and the initiative beside it, because the same statement asked about two
- * initiatives is two different answers.
+ * initiatives is two different answers, and the dashboard it is written for.
  */
-export const sqlQueryKey = (communityId: number, sql: string, initiativeId?: number) =>
-  ["query", communityId, sql, initiativeId ?? null] as const;
+export const sqlQueryKey = (
+  communityId: number,
+  sql: string,
+  initiativeId?: number,
+  dashboardId?: number
+) => ["query", communityId, sql, initiativeId ?? null, dashboardId ?? null] as const;
 
 /** A canvas's widgets, answered together. Keyed by the dashboard rather than
  *  by what its widgets ask, because the statements and a plug-in widget's
@@ -41,18 +45,26 @@ export const dashboardDataKey = (communityId: number, dashboardId: number) =>
  * initiative has to say which one or it gets every initiative its reader is in.
  * The narrowing is applied by the policies on the tables the statement reads,
  * so it removes rows and never adds any.
+ *
+ * `dashboardId` is the dashboard the statement is being written for. A
+ * statement that calls a plug-in is read only for somebody who may change it.
  */
 export const useSqlQuery = (
   sql: string | null,
   initiativeId: number | undefined,
+  dashboardId: number | undefined,
   options?: QueryOpts<QueryResponse>
 ) => {
   const communityId = useActiveCommunityId();
   return useQuery<QueryResponse>({
-    queryKey: sqlQueryKey(communityId, sql ?? "", initiativeId),
+    queryKey: sqlQueryKey(communityId, sql ?? "", initiativeId, dashboardId),
     queryFn: () =>
       inQueryLane(communityId, () =>
-        runQuery(communityId, { sql: sql ?? "", initiative_id: initiativeId })
+        runQuery(communityId, {
+          sql: sql ?? "",
+          initiative_id: initiativeId,
+          dashboard_id: dashboardId,
+        })
       ),
     // Not retried: a statement either resolves against the registry or it does
     // not, and a refused one is refused the same way every time. A community with

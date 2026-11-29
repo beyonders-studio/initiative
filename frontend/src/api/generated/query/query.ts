@@ -118,6 +118,9 @@ export const useDescribeQuery = <TError = ErrorType<HTTPValidationError>, TConte
 };
 /**
  * Read one statement and return its rows.
+ *
+ * One that calls a plug-in takes write access to ``dashboard_id`` and reads
+ * in its initiative, before any plug-in is called.
  * @summary Run Query
  */
 export const runQuery = (
