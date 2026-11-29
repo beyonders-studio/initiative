@@ -354,7 +354,7 @@ async def find_mounting_plugin(
 
 
 async def community_holder(
-    session: AsyncSession, guild_context: GuildContext, tool: Tool
+    session: AsyncSession, guild_context: GuildContext, tool: Tool | ToolRecord
 ) -> GuildPlugin:
     """The install a new community row of ``tool`` goes into, once the person
     asking may put one there: they hold the tool's community surface, and the

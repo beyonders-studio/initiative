@@ -107,12 +107,16 @@
     "duplicate": {
       "title": "Duplicar",
       "description": "Haz una copia con todo lo que contiene, en esta iniciativa o en otra donde puedas crearlo.",
+      "communityDescription": "Haz una copia con todo lo que contiene, en la comunidad o en una iniciativa donde puedas crearla.",
       "action": "Duplicar",
       "dialogTitle": "Duplicar «{{name}}»",
       "initiative": "Iniciativa",
+      "destination": "Copiar en",
+      "wholeCommunity": "Toda la comunidad",
       "defaultName": "{{name}} (Copia)",
       "duplicating": "Duplicando…",
       "duplicated": "Copiado en {{initiative}}",
+      "duplicatedCommunity": "Copiado en la comunidad",
       "error": "No se pudo hacer la copia."
     },
     "template": {
