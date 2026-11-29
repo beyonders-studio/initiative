@@ -41,8 +41,9 @@ Three things happen here and nowhere else:
   with a ``lifecycle`` context token naming the install and the hook. Only
   :mod:`app.services.marketplace.community_hooks` calls it, under one lock per
   community and plug-in: the hooks about the community, queued and retried, and
-  ``after_connect``, ``webhook`` and ``schedule``, sent at once by its
-  ``call_now``. A ``revoke`` rides that queue too (``plugin_revocation``).
+  ``after_connect``, ``webhook``, ``schedule`` and ``backup``, sent at once by
+  its ``call_now``. A ``revoke`` rides that queue too (``plugin_revocation``),
+  as does a ``restore`` (``plugin_parts``).
 
 Every call to a vendor goes through the pinned egress helper, https only, with
 a timeout and a size cap. A call to the plug-in goes to its registration's
@@ -225,6 +226,9 @@ HOOK_NAMES: frozenset[str] = frozenset(
     # The hooks about the community's install, delivered by
     # ``app.services.marketplace.community_hooks``.
     | {"installed", "uninstalled", "erase", "community_status", "plugin_status"}
+    # A plug-in's own part of a backup and of its restore
+    # (``app.services.tenant.plugin_parts``).
+    | {"backup", "restore"}
 )
 #: The widest account label kept, matching what the members view shows.
 MAX_ACCOUNT_LABEL_LENGTH = 200
