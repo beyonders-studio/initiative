@@ -38,6 +38,16 @@ community plug-in is refused with one code for every tool,
 `COMMUNITY_PLUGIN_REQUIRED` (with the kind), in place of
 `CALENDAR_COMMUNITY_PLUGIN_REQUIRED` and `CONTACT_COMMUNITY_PLUGIN_REQUIRED`.
 
+### AI is a switch
+
+The deployment's AI mode (`disabled`, `platform` or `community`) is now one
+on/off switch, read and set at `/settings/ai/platform/settings` as
+`{ "enabled": bool }`. The operator's connections and each community's own
+serve side by side.
+
+- GET /api/v1/settings/ai/platform/mode api path removed without deprecation
+- PUT /api/v1/settings/ai/platform/mode api path removed without deprecation
+
 ## After 0.79.2
 
 ### A universal route takes any kind its community has

@@ -54,7 +54,7 @@ from app.core.plugin_scopes import (
     STANDING_SCOPES,
     InstallLevel,
 )
-from app.core.rules import SetBy
+from app.core.rules import COMMUNITY_RULES, SetBy
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.core.tools import Tool
 from app.db import gucs
@@ -124,6 +124,13 @@ _ADMIN_RUNGS: tuple[CommunityRole, ...] = tuple(
 _ADMIN_RUNGS_SQL = sql_values(rung.value for rung in _ADMIN_RUNGS)
 #: ``app.held_surfaces`` for the admin rung: every surface.
 _EVERY_SURFACE = ",".join(surface.value for surface in AdminSurface)
+#: The deployment's surface keys (``app.core.rules``) and whether each is open
+#: while no row says otherwise, as SQL ``VALUES`` rows.
+_SURFACE_DEFAULTS = ", ".join(
+    f"('{key}', {str(rule.default).lower()})"
+    for key, rule in sorted(COMMUNITY_RULES.items())
+    if rule.surface
+)
 #: The highest rung held wins, so the ladder is walked from the top.
 _SETTINGS_RUNG_CASE = "\n".join(
     f"               WHEN bool_or(rung = '{rung.value}') THEN '{rung.value}'"
@@ -536,14 +543,16 @@ _PERSON_STANDING: dict[gucs.Guc, _Expr] = {
     gucs.GUEST_ITEM_INITIATIVES: """COALESCE((
       SELECT string_agg(it.initiative_id::text, ',') FROM my_items it
     ), '')""",
+    # Each surface as the deployment's row says, else as its default.
     gucs.CLOSED_SURFACES: f"""COALESCE((
-      SELECT string_agg(r.key, ',' ORDER BY r.key)
-      FROM public.community_rules r
-      WHERE r.guild_id = {gucs.ROUTED_GUILD_ID}
+      SELECT string_agg(s.key, ',' ORDER BY s.key)
+      FROM (VALUES {_SURFACE_DEFAULTS}) AS s(key, open)
+      LEFT JOIN public.community_rules r
+        ON r.guild_id = {gucs.ROUTED_GUILD_ID}
         AND r.user_id IS NULL
         AND r.set_by = '{SetBy.deployment.value}'
-        AND r.key LIKE 'surface.%'
-        AND NOT r.enabled
+        AND r.key = s.key
+      WHERE NOT COALESCE(r.enabled, s.open)
     ), '')""",
     gucs.GUILD_AUTH_OK: """   (SELECT public.guild_auth_satisfied()::text)""",
     # The community's content is frozen, or this member is timed out in it.

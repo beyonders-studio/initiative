@@ -30,7 +30,6 @@ from app.core.login_methods import (
     SecondFactorRequirement,
 )
 from app.models.platform.user_dm_settings import DmPolicy
-from app.schemas.ai_settings import AIConfigMode
 
 
 class Slot(str, Enum):
@@ -73,9 +72,9 @@ class StoredRule:
     #: one — billing's sync, or the operator where billing does not manage
     #: plans — so a community never raises its own.
     paid: bool = False
-    #: A surface key: whether the community may configure that thing at all.
-    #: On, as a deployment has it, until the deployment takes it away for one
-    #: community; only the deployment writes one.
+    #: A surface key: whether the community may have that thing at all. Its
+    #: default stands until the deployment says otherwise for one community;
+    #: only the deployment writes one.
     surface: bool = False
 
 
@@ -183,9 +182,9 @@ PLATFORM_RULES: dict[str, StoredRule] = _catalog(
     # The direct-message policy a newly created account starts on. Read once,
     # when the account is made; changing it moves no existing account.
     StoredRule("default_dm_policy", Slot.choice, DmPolicy.private),
-    # Who owns AI configuration: the operator for every community, each
-    # community for itself, or nobody.
-    StoredRule("ai_config_mode", Slot.choice, AIConfigMode.disabled),
+    # Whether AI features run at all. On, the operator's connections serve the
+    # communities they are offered to, beside each community's own.
+    StoredRule("ai_enabled", _ON, False),
     # Whether somebody may register without an invite. Seeded from
     # ``ENABLE_PUBLIC_REGISTRATION`` when the rule arrived; registration also
     # closes while community creation is off.
@@ -257,10 +256,11 @@ PLATFORM_RULES: dict[str, StoredRule] = _catalog(
     ),
 )
 
-#: The surface keys: what a community's seat may configure, each on until the
-#: deployment takes it away. What it configured stays, unused while the
-#: surface is closed.
+#: The surface keys: what a community may have, each at its default until the
+#: deployment says otherwise for it. What its seat configured stays, unused
+#: while the surface is closed.
 SURFACE_AI_CONNECTIONS = "surface.ai_connections"
+SURFACE_PLATFORM_AI = "surface.platform_ai"
 SURFACE_PLUGINS = "surface.plugins"
 SURFACE_CUSTOM_ROLES = "surface.custom_roles"
 
@@ -280,6 +280,10 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     StoredRule("allow_engagement_ranking", _ON, True, _RESTRICTIONS),
     # Whether AI features may send its content to a provider at all.
     StoredRule("allow_ai", _ON, True, _RESTRICTIONS),
+    # Whether its requests may go to the operator's connections. Off, only its
+    # own serve it. Needs no option: giving up what the deployment offers is
+    # always the community's to do.
+    StoredRule("use_platform_ai", _ON, True),
     # The longest a guest may stay, in days, under the deployment's ceiling.
     StoredRule("guest_max_days", Slot.amount, None, _RESTRICTIONS),
     # Whether a member's personal API keys reach the community. The seat sets
@@ -309,9 +313,11 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     StoredRule("max_guests", Slot.amount, None, paid=True),
     # The most it may store, in bytes.
     StoredRule("max_storage_bytes", Slot.amount, None, paid=True),
-    # Whether its seat may set up its own AI connections. Closed, those it has
-    # are not used.
-    StoredRule(SURFACE_AI_CONNECTIONS, _ON, True, surface=True),
+    # Whether its seat may set up its own AI connections. Closed until the
+    # deployment opens it; closed, those it has are not used.
+    StoredRule(SURFACE_AI_CONNECTIONS, _ON, False, surface=True),
+    # Whether the operator's AI connections serve it. Closed, only its own do.
+    StoredRule(SURFACE_PLATFORM_AI, _ON, True, surface=True),
     # Whether its seat may install, configure and remove plug-ins. Closed, the
     # plug-ins it has keep running as they are.
     StoredRule(SURFACE_PLUGINS, _ON, True, surface=True),

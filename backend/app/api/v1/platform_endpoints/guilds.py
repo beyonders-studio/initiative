@@ -52,7 +52,13 @@ from app.core.intake import IntakeStream
 from app.core.login_methods import SecondFactorRequirement
 from app.core.messages import BillingMessages, GuildMessages, ImageMessages
 from app.core.rate_limit import limiter
-from app.core.rules import COMMUNITY_RULES, OPTION_RULES, SignInRequirement
+from app.core.rules import (
+    COMMUNITY_RULES,
+    OPTION_RULES,
+    SURFACE_AI_CONNECTIONS,
+    SURFACE_PLATFORM_AI,
+    SignInRequirement,
+)
 from app.core.security import (
     HandoffSigningNotConfiguredError,
     create_billing_portal_handoff_token,
@@ -82,7 +88,6 @@ from app.models.platform.guild_image import (
     GuildImageVariant,
 )
 from app.models.platform.user import User, UserStatus
-from app.schemas.ai_settings import AIConfigMode
 from app.schemas.platform.billing import BillingPortalHandoffResponse
 from app.schemas.platform.guild import (
     CommunityAuthPolicyRead,
@@ -1260,7 +1265,8 @@ async def _auth_settings_response(
         email_allowed_by_platform=platform["email_notifications_enabled"],
         redacted_by_platform=platform["redact_notification_content"],
         engagement_ranking_allowed_by_platform=platform["engagement_ranking_enabled"],
-        ai_offered_by_platform=platform["ai_config_mode"] is not AIConfigMode.disabled,
+        ai_offered_by_platform=platform["ai_enabled"]
+        and (community[SURFACE_PLATFORM_AI] or community[SURFACE_AI_CONNECTIONS]),
         guest_max_days_by_platform=platform["max_guest_days"],
         set_by_deployment=sorted(await rules.set_by_deployment(seat_session, guild_id)),
     )

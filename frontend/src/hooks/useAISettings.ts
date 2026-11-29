@@ -10,7 +10,7 @@ import {
   testCommunityConnection,
   testPlatformConnection,
   updateCommunityConnection,
-  updatePlatformAiMode,
+  updatePlatformAiSettings,
   updatePlatformConnection,
   useListCommunityConnections,
 } from "@/api/generated/ai-settings/ai-settings";
@@ -21,8 +21,7 @@ import type {
   AIConnectionUpdate,
   AIModelsResponse,
   ConnectionScope,
-  PlatformAIModeResponse,
-  PlatformAIModeUpdate,
+  PlatformAISettings,
 } from "@/api/generated/initiativeAPI.schemas";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -42,18 +41,18 @@ const invalidateConnectionSurfaces = (scope: ConnectionScope) =>
 
 type ConnectionUpdateVars = { connectionId: number; data: AIConnectionUpdate };
 
-// ── Platform mode (personal / platform) ───────────────────────────────────────
+// ── The platform's switch (personal / platform) ───────────────────────────────
 
-export const useUpdatePlatformAIMode = (
-  options?: MutationOpts<PlatformAIModeResponse, PlatformAIModeUpdate>
+export const useUpdatePlatformAISettings = (
+  options?: MutationOpts<PlatformAISettings, PlatformAISettings>
 ) =>
-  useApiMutation<PlatformAIModeResponse, PlatformAIModeUpdate>(
+  useApiMutation<PlatformAISettings, PlatformAISettings>(
     {
-      mutationFn: (data) => updatePlatformAiMode(data),
-      // A mode change flips every downstream surface (connections, resolved)
+      mutationFn: (data) => updatePlatformAiSettings(data),
+      // The switch flips every downstream surface (connections, resolved)
       // across the active community — flush the whole AI family.
       invalidate: () => invalidate(q.allAISettings()),
-      errorKey: "settings:platformAI.modeSaveError",
+      errorKey: "settings:platformAI.saveError",
     },
     options
   );

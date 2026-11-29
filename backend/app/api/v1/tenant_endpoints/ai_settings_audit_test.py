@@ -3,8 +3,7 @@
 A connection decides what leaves the deployment and for whom, at either level,
 so both levels record the same event and say which in ``detail.scope``. The
 key itself never appears — the record says it moved, and nothing more. The
-global mode is an area of the deployment's settings row, and is recorded as
-one.
+deployment's switch is an area of its settings, and is recorded as one.
 """
 
 import json
@@ -16,7 +15,7 @@ from app.models.platform.guild import CommunityRole
 from app.services import ai_settings as ai_settings_service
 from app.testing.audit import emitted
 
-PLATFORM_MODE = "/api/v1/settings/ai/platform/mode"
+PLATFORM_AI = "/api/v1/settings/ai/platform/settings"
 PLATFORM_CONNS = "/api/v1/settings/ai/platform/connections"
 API_KEY = "sk-never-in-the-log"
 
@@ -24,15 +23,15 @@ API_KEY = "sk-never-in-the-log"
 @pytest.fixture(autouse=True)
 def _reset_ai_cache():
     """The platform config is cached in-process; drop it around each test so a
-    mode or connection change never leaks into the next."""
+    switch or connection change never leaks into the next."""
     ai_settings_service.invalidate_platform_ai_cache()
     yield
     ai_settings_service.invalidate_platform_ai_cache()
 
 
-async def _set_mode(client, actor, mode: str) -> None:
+async def _switch_on(client, actor) -> None:
     response = await client.put(
-        PLATFORM_MODE, headers=actor.headers, json={"mode": mode}
+        PLATFORM_AI, headers=actor.headers, json={"enabled": True}
     )
     assert response.status_code == 200, response.text
 
@@ -52,29 +51,26 @@ def _of(envelopes: list[dict], event: AuditEventType) -> list[dict]:
     return [e for e in envelopes if e["event_type"] == event.value]
 
 
-# --- the global mode ---------------------------------------------------------
+# --- the deployment's switch -------------------------------------------------
 
 
-async def test_changing_the_global_mode_is_an_area_of_the_settings_row(
+async def test_switching_ai_on_is_an_area_of_the_settings_row(
     client, acting_user, capfd
 ):
-    """Setting the mode it is already on records nothing."""
+    """Switching it on while it is on records nothing."""
     owner = await acting_user()
     owner_id = owner.user.id
     capfd.readouterr()
 
-    await _set_mode(client, owner, "platform")
-    await _set_mode(client, owner, "platform")
+    await _switch_on(client, owner)
+    await _switch_on(client, owner)
 
     rows = emitted(capfd, AuditEventType.PLATFORM_SETTINGS_CHANGED)
     assert [(r["actor_user_id"], r["guild_id"]) for r in rows] == [(owner_id, None)]
     detail = rows[0]["detail"]
-    assert detail["area"] == "ai_mode"
-    assert detail["changed"] == ["ai_config_mode"]
-    # The mode is one of a fixed set, so its values ride along.
-    assert detail["values"] == {
-        "ai_config_mode": {"from": "disabled", "to": "platform"}
-    }
+    assert detail["area"] == "ai"
+    assert detail["changed"] == ["ai_enabled"]
+    assert detail["values"] == {"ai_enabled": {"from": False, "to": True}}
 
 
 # --- the operator's own connections ------------------------------------------
@@ -87,7 +83,7 @@ async def test_an_operator_connection_is_recorded_through_its_life(
     rotated later."""
     owner = await acting_user()
     owner_id = owner.user.id
-    await _set_mode(client, owner, "platform")
+    await _switch_on(client, owner)
     capfd.readouterr()
 
     created = await client.post(
@@ -140,8 +136,13 @@ async def test_a_community_connection_is_recorded_against_its_community(
     an admin's write is refused and records nothing; an edit that changes
     nothing records nothing either."""
     owner = await acting_user()
-    await _set_mode(client, owner, "community")
     seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    opened = await client.patch(
+        f"/api/v1/settings/communities/{seat.guild.id}",
+        headers=owner.headers,
+        json={"ai_connections_open": True},
+    )
+    assert opened.status_code == 200, opened.text
     admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
     seat_id, guild_id = seat.user.id, seat.guild.id
     connections = seat.g("/settings/ai/connections")

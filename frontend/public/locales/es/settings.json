@@ -212,25 +212,22 @@
   "communityAI": {
     "title": "IA de la comunidad",
     "adminOnly": "Solo los administradores de la comunidad pueden gestionar las conexiones de IA.",
-    "disabledDescription": "Las funciones de IA están desactivadas para la plataforma.",
-    "managedByPlatform": "Las conexiones de IA se gestionan a nivel de plataforma.",
-    "managedByServer": "Quien gestiona este servidor administra la IA de esta comunidad."
+    "notOffered": "Quien gestiona este servidor no ha ofrecido IA a esta comunidad.",
+    "platformLabel": "Usar la IA de la plataforma",
+    "platformHelp": "Envía las solicitudes de IA a las conexiones que configuró quien gestiona este servidor.",
+    "platformHelpWithOwn": "Envía las solicitudes de IA a las conexiones del servidor mientras ninguna de las propias de la comunidad pueda responder.",
+    "platformSaved": "Ajuste de IA guardado",
+    "platformError": "No se pudo guardar este ajuste de IA"
   },
   "platformAI": {
     "title": "IA de la plataforma",
-    "description": "Elige cómo se configura la IA en toda la plataforma. Al igual que el inicio de sesión, la IA la gestiona la plataforma o cada comunidad, nunca ambos.",
+    "description": "Ayuda de IA para redactar, resumir y ponerse al día. Los ajustes de gestión de cada comunidad indican si recibe tus conexiones y si puede configurar las suyas.",
     "platformOnly": "Solo los propietarios de la plataforma pueden gestionar la configuración de IA de la plataforma.",
-    "modeLabel": "Modo de configuración de IA",
-    "mode_disabled": "Desactivado",
-    "mode_disabled_description": "Las funciones de IA están desactivadas para todos.",
-    "mode_platform": "Gestionado por la plataforma",
-    "mode_platform_description": "Tú defines las conexiones de IA que usa cada comunidad.",
-    "mode_community": "Gestionado por la comunidad",
-    "mode_community_description": "Cada administrador de comunidad define sus propias conexiones de IA.",
-    "saveMode": "Guardar",
-    "savingMode": "Guardando…",
-    "modeSaved": "Configuración de IA actualizada",
-    "modeSaveError": "No se pudo actualizar la configuración de IA"
+    "toggleLabel": "Funciones de IA",
+    "toggleHelp": "Activa las funciones de IA en este servidor. Desactivado, nada se envía a ningún proveedor. Todas las conexiones se conservan.",
+    "enabledToast": "Las funciones de IA están activadas.",
+    "disabledToast": "Las funciones de IA están desactivadas.",
+    "saveError": "No se pudo actualizar la configuración de IA"
   },
   "marketplaceRegistry": {
     "title": "Registro de plug-ins",
@@ -1428,7 +1425,9 @@
       "supportHelp": "Permite que sus miembros envíen una solicitud de ayuda. Desactivado, el control Pedir ayuda abre las preguntas frecuentes.",
       "supportNeedsIntake": "Todavía no hay dónde enviar una solicitud de ayuda. Vincule el flujo de soporte a un proyecto en Configuración de la plataforma › Entradas y esto podrá activarse.",
       "aiConnectionsLabel": "Sus propias conexiones de IA",
-      "aiConnectionsHelp": "Permite que la comunidad configure sus propios proveedores de IA. Desactivado, las que tiene se conservan y no se usan.",
+      "aiConnectionsHelp": "Permite que la comunidad configure sus propios proveedores de IA. Se usan antes que los tuyos. Desactivado, los que tiene se conservan y no se usan.",
+      "platformAILabel": "IA de la plataforma",
+      "platformAIHelp": "Ofrece a esta comunidad las conexiones de IA de Ajustes de la plataforma › Integraciones. Su superadministrador puede desactivarlas.",
       "pluginsLabel": "Sus propios complementos",
       "pluginsHelp": "Permite que la comunidad instale y configure complementos. Desactivado, los que tiene siguen funcionando como están.",
       "customRolesLabel": "Roles personalizados",
