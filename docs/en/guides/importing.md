@@ -90,9 +90,9 @@ Every initiative in the backup is created fresh, beside what you already have; n
 
 What comes back with each item:
 
-- **Who can open it.** Each item is shared as it was: with the same people, the same initiative roles, or everyone in the initiative. A person who isn't in this community, or a role the initiative doesn't have, is left off. Nobody gets access they didn't have. Sharing with plug-ins isn't restored; share with a plug-in here again if it needs the item.
+- **Who can open it.** Each item is shared as it was: with the same people, the same initiative roles, or everyone in the initiative. Each person is the one you chose for them in step 7, or someone here with the same handle; anyone else, and any role the initiative doesn't have, is left off. Nobody gets access they didn't have. Sharing with plug-ins isn't restored; share with a plug-in here again if it needs the item.
 - **Who wrote it and when**, what was said on it and the reactions to it, the links between items, and whether it was archived. A person you matched in the people step gets their own posts, comments and reactions back. Anyone else's comments show their name from the backup.
-- **The initiative's members and roles**, with when each person joined, for everyone who is in this community.
+- **The initiative's members and roles**, with when each person joined, for everyone you matched in step 7 or who has the same handle here.
 - **The community's own calendars, contacts and dashboards**, if this community has the plug-ins that hold them.
 - **The community's tags**, in their colours, used or not. A tag this community already has keeps its own colour.
 
