@@ -116,6 +116,9 @@
     "connectOpened": "Terminez la connexion dans l'onglet qui vient de s'ouvrir.",
     "connectUnavailable": "Ce plug-in n'est pas encore configuré sur ce serveur : il n'y a nulle part où se connecter.",
     "connectedAs": "Connecté en tant que {{account}}",
+    "accessHint": "Autorisations à accorder",
+    "copyScopes": "Tout copier",
+    "scopesCopied": "Autorisations copiées.",
     "blocked": "L'administration de la communauté vous a interdit cette connexion.",
     "status": {
       "pending": "En attente de finalisation",

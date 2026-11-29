@@ -116,6 +116,9 @@
     "connectOpened": "Termina de conectar en la pestaña que se acaba de abrir.",
     "connectUnavailable": "Este complemento aún no está configurado en este servidor, así que no hay dónde iniciar sesión.",
     "connectedAs": "Conectada como {{account}}",
+    "accessHint": "Permisos que conceder",
+    "copyScopes": "Copiar todos",
+    "scopesCopied": "Permisos copiados.",
     "blocked": "Un administrador de la comunidad te ha impedido conectar esto.",
     "status": {
       "pending": "Pendiente de terminar",
