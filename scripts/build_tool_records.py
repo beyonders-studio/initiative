@@ -20,11 +20,19 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "backend"))
+
+# The surfaces live beside the community's model, whose module reads the
+# settings: a dummy key lets them validate without a .env file, as the spec
+# export does. Nothing here does any crypto.
+os.environ.setdefault(
+    "SECRET_KEY", "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+)
 
 from app.core.file_types import FileType, export_formats
 from app.core.palette import COLOR_PALETTE
