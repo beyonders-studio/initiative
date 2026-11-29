@@ -111,6 +111,16 @@ One thing to know before you start: once you've edited the SQL, **Build** can't 
 
 Window functions work (`sum(…) OVER (…)`, `row_number()`, `lag()` and friends), and the metadata and properties are in `metadata_values` and `metadata_definitions`.
 
+### Have AI write the query
+
+When AI is on in your community, there's a box above the **Build** and **SQL** tabs for asking in plain words. If it isn't there, AI is off; [Who switches AI on](../account/ai-features.md#who-switches-ai-on) says who to ask.
+
+1. Type what the widget should show, such as "open tasks for each person, by week".
+2. Select **Write query**.
+3. Check the **Preview**, then select **Save**.
+
+The query lands in **SQL**, checked before you see it and shaped for the widget: one number for a stat, labels and values for a chart. To change it, ask again ("only the high-priority ones") and it edits the query that's there. If AI couldn't get a query past the check in a few tries, you get its last one with the reason underneath, which is usually one column name away from working. Like any SQL, **Build** can't read it back afterwards.
+
 ??? techspec "Subtasks under their parent, on a Gantt"
     Links live in `relationships`. Each end is a kind and an id, so a join names both, and a subtask is the `source` of a `part_of` link whose `target` is its parent:
 
