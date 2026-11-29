@@ -1,9 +1,9 @@
 """Platform-level AI config endpoints.
 
 App-wide AI config gated on ``config.manage`` (owner only), mounted top-level
-under ``/settings`` — NOT guild-scoped. This owns the global **mode**
-(``platform`` / ``guild`` / ``disabled``) and, in ``platform`` mode, the
-operator's AI **connections** (the destination every guild uses). Guild-mode
+under ``/settings`` — NOT guild-scoped. This owns the deployment's **switch**
+(the rule ``ai_enabled``) and the operator's AI **connections** (the
+destinations the communities they are offered to use). A community's own
 connections and the member surface live in ``tenant_endpoints/ai_settings.py``.
 """
 
@@ -17,8 +17,7 @@ from app.schemas.ai_settings import (
     AIConnectionTestResponse,
     AIConnectionUpdate,
     AIModelsResponse,
-    PlatformAIModeResponse,
-    PlatformAIModeUpdate,
+    PlatformAISettings,
 )
 from app.services import ai_settings as ai_settings_service
 from app.services.platform import auth_posture
@@ -26,31 +25,33 @@ from app.services.platform import auth_posture
 platform_router = APIRouter()
 
 
-# --- Global mode -------------------------------------------------------------
-@platform_router.get("/ai/platform/mode", response_model=PlatformAIModeResponse)
-async def get_platform_ai_mode(
+# --- The switch --------------------------------------------------------------
+@platform_router.get("/ai/platform/settings", response_model=PlatformAISettings)
+async def get_platform_ai_settings(
     session: UserSessionDep,
     _owner: ConfigManageDep,
-) -> PlatformAIModeResponse:
-    """Get the global AI config mode (``config.manage`` — owner only)."""
-    return await ai_settings_service.get_platform_ai_mode(session)
+) -> PlatformAISettings:
+    """Whether AI features run on this deployment (``config.manage`` — owner
+    only)."""
+    return await ai_settings_service.get_platform_ai_settings(session)
 
 
-@platform_router.put("/ai/platform/mode", response_model=PlatformAIModeResponse)
-async def update_platform_ai_mode(
-    payload: PlatformAIModeUpdate,
+@platform_router.put("/ai/platform/settings", response_model=PlatformAISettings)
+async def update_platform_ai_settings(
+    payload: PlatformAISettings,
     session: UserSessionDep,
     owner: ConfigManageDep,
-) -> PlatformAIModeResponse:
-    """Set the global AI config mode (``config.manage`` — owner only)."""
+) -> PlatformAISettings:
+    """Switch AI features on or off (``config.manage`` — owner only). Every
+    connection is kept either way."""
     await auth_posture.change(
         auth_posture.RuleContext.platform(session, owner),
-        {"ai_config_mode": payload.mode},
+        {"ai_enabled": payload.enabled},
     )
-    return await ai_settings_service.get_platform_ai_mode(session)
+    return await ai_settings_service.get_platform_ai_settings(session)
 
 
-# --- Operator connections (platform mode) ------------------------------------
+# --- Operator connections ----------------------------------------------------
 @platform_router.get(
     "/ai/platform/connections", response_model=list[AIConnectionResponse]
 )

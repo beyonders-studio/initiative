@@ -545,13 +545,16 @@ class PlatformCommunityStorageRead(SanitizedBaseModel):
     # Off by default: the deployment that receives them is the one that decides
     # it is staffing them.
     support_enabled: bool = False
-    # Whether this guild's seat may set up its own AI connections, and install
-    # and configure plug-ins, and whether its admins may define and give custom
-    # roles (operator toggles). Open by default; closed, what it set up stays
-    # and nobody in it can change it.
-    ai_connections_open: bool = True
+    # Whether this guild's seat may set up its own AI connections (closed by
+    # default), and install and configure plug-ins, and whether its admins may
+    # define and give custom roles (both open by default) (operator toggles).
+    # Closed, what it set up stays and nobody in it can change it.
+    ai_connections_open: bool = False
     plugins_open: bool = True
     custom_roles_open: bool = True
+    # Whether the operator's AI connections serve it (operator toggle). Open by
+    # default.
+    platform_ai_open: bool = True
     # Where lifting its suspension returns it, while it is suspended. ``deleted``
     # where it was suspended out of deletion.
     lifts_to: CommunityStatus | None = None
@@ -666,11 +669,12 @@ class PlatformCommunityStorageUpdate(SanitizedBaseModel):
     banner_image_enabled: bool | None = None
     # Help-request entitlement. Omit-to-skip, same as the one above.
     support_enabled: bool | None = None
-    # The seat's own AI connections and plug-ins, and the community's custom
-    # roles. Omit-to-skip, same as above.
+    # The seat's own AI connections and plug-ins, the community's custom
+    # roles, and the operator's AI connections. Omit-to-skip, same as above.
     ai_connections_open: bool | None = None
     plugins_open: bool | None = None
     custom_roles_open: bool | None = None
+    platform_ai_open: bool | None = None
 
 
 #: What a community may require, beyond naming one provider. ``sso`` means its
@@ -777,9 +781,12 @@ class CommunityAuthSettingsRead(SanitizedBaseModel):
     allow_engagement_ranking: bool = True
     engagement_ranking_allowed_by_platform: bool = True
     #: Whether AI features may send its content to a provider, and whether the
-    #: deployment offers AI at all.
+    #: deployment offers AI here at all: switched on, and with the community's
+    #: own connections or the operator's open to it.
     allow_ai: bool = True
     ai_offered_by_platform: bool = True
+    #: Whether its requests may use the operator's connections.
+    use_platform_ai: bool = True
     #: The longest a guest may stay, in days, and the deployment's ceiling,
     #: which applies when it is ``None`` or longer.
     guest_max_days: int | None = None
@@ -813,6 +820,7 @@ class CommunityAuthSettingsUpdate(SanitizedBaseModel):
     redact_notification_content: bool | None = None
     allow_engagement_ranking: bool | None = None
     allow_ai: bool | None = None
+    use_platform_ai: bool | None = None
     #: ``null`` leaves only the deployment's ceiling.
     guest_max_days: int | None = Field(default=None, ge=1)
 

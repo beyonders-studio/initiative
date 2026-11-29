@@ -1,8 +1,9 @@
-"""Operator-owned AI connections (platform config mode).
+"""Operator-owned AI connections.
 
-The single source of truth for ``ai_config_mode == "platform"``: the
-operator configures one or more AI providers here (public table), and every
-guild uses them. Read on the request path via an in-process cache, not per-request DB reads.
+The operator configures one or more AI providers here (public table), and the
+communities they are offered to (``surface.platform_ai``) use them while
+they have no connection of their own that can answer. Read on the request
+path via an in-process cache, not per-request DB reads.
 """
 
 from datetime import UTC, datetime

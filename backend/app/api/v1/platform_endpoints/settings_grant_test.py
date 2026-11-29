@@ -142,12 +142,12 @@ async def test_settings_grantee_deletes_a_connection(
     await create_guild_membership(
         session, user=owner, guild=guild, role=CommunityRole.superadmin
     )
-    mode = await client.put(
-        "/api/v1/settings/ai/platform/mode",
+    opened = await client.patch(
+        f"/api/v1/settings/communities/{guild.id}",
         headers=get_auth_headers(owner),
-        json={"mode": "community"},
+        json={"ai_connections_open": True},
     )
-    assert mode.status_code == 200, mode.text
+    assert opened.status_code == 200, opened.text
 
     created = await client.post(
         f"/api/v1/c/{guild.id}/settings/ai/connections",
@@ -246,6 +246,7 @@ async def test_the_superadmin_grantee_reads_the_auth_controls(
         "guest_max_days_by_platform": 90,
         "allow_ai": True,
         "ai_offered_by_platform": False,
+        "use_platform_ai": True,
         "set_by_deployment": [],
     }
 
