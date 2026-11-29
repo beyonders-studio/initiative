@@ -71,7 +71,7 @@ frontend/openapi.json
 frontend/android/app/google-services.json
 
 # AI planning documents
-history/
+/history/
 
 # Docker
 docker-compose.yml
