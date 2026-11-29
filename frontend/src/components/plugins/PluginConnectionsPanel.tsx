@@ -22,9 +22,10 @@
  * as set and renders empty, so typing into it replaces the value and leaving it
  * alone keeps it. That is why the form sends only the keys that were touched.
  *
- * Whoever sets a connection up reads how, in the plug-in's words: its steps,
- * the permissions to grant the credential, a line under each field, and when
- * the plug-in turns what was typed down, what to fix.
+ * Whoever sets a connection up reads how, in the plug-in's words: the
+ * permissions to grant the credential, a line under each field, and when the
+ * plug-in turns what was typed down, what to fix. Its steps are the plug-in's
+ * help, which the body around this panel shows above it.
  *
  * One renderer draws every plug-in's form, from the field types the pinned
  * definition declares — a new plug-in needs no code here.
@@ -35,7 +36,6 @@ import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { CommunityPluginConnectionRead } from "@/api/generated/initiativeAPI.schemas";
-import { Markdown } from "@/components/markdown/Markdown";
 import {
   useConnectPlugin,
   useDisconnectPlugin,
@@ -184,8 +184,7 @@ function CommunityConnection({
   const platform = connection.platform;
   const typed = platform ? [] : fields.filter((field) => !field.managed);
   const vendorFlow = connection.runs_flow && !platform;
-  // How to set it up is for whoever can: nobody here, once the operator has.
-  const help = platform ? undefined : localized(connection.help, i18n.language);
+  // What to grant is for whoever sets it up: nobody here, once the operator has.
   const accessHint = platform ? null : (connection.access_hint as AccessHint | null);
 
   // What the flow recorded, shown rather than reduced to "Set". Otherwise the
@@ -240,7 +239,6 @@ function CommunityConnection({
               )}
             </p>
           )}
-          {help && <Markdown content={help} surface="comment" />}
           {accessHint && <AccessHintList hint={accessHint} />}
           {connection.account_label && (
             // The account the plug-in checked what was typed against.
@@ -485,11 +483,10 @@ function PersonalConnection({
   pluginId: number;
   connection: CommunityPluginConnectionRead;
 }) {
-  const { t, i18n } = useTranslation(["plugins", "common"]);
+  const { t } = useTranslation(["plugins", "common"]);
   const connect = useConnectPlugin(pluginId);
   const disconnect = useDisconnectPlugin(pluginId);
   const flow = useConnectFlow();
-  const help = localized(connection.help, i18n.language);
 
   const start = () =>
     connect.mutate(connection.id, {
@@ -512,7 +509,6 @@ function PersonalConnection({
       scopeLabel={t("plugins:connections.personalScope")}
     >
       <p className="text-muted-foreground text-sm">{t("plugins:connections.personalExplainer")}</p>
-      {help && <Markdown content={help} surface="comment" />}
 
       {connection.blocked ? (
         <p className="flex items-center gap-2 text-destructive text-sm">

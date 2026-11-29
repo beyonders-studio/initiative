@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Plug-in connections say how to set them up.** A plug-in can show the steps for a connection, the permissions to grant it and a line under each field. When it turns down what you saved, its reason stays under the form, such as a permission the service didn't grant.
+- **Plug-ins say how to set them up.** When you add a plug-in or open its settings, its own help shows above what it needs connected, with the permissions to grant and a line under each field. When it turns down what you saved, its reason stays under the form, such as a permission the service didn't grant.
 
 ## [0.80.2] - 2026-11-28
 

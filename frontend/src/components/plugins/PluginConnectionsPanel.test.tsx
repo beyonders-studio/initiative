@@ -46,7 +46,6 @@ const base: CommunityPluginConnectionRead = {
   scope: "static",
   label: { en: "GitHub organization" },
   fields: [],
-  help: null,
   access_hint: null,
   values: {},
   has_value: {},
@@ -162,10 +161,9 @@ describe("a community credential that is typed", () => {
     expect(await screen.findByText("Connected as Acme shop")).toBeInTheDocument();
   });
 
-  it("says how to set it up: the steps, the permissions to grant, a line under each field", async () => {
+  it("says what to grant the credential and what each field is", async () => {
     render({
       ...typed,
-      help: { en: "Create an app in the **Dev Dashboard**, then install it." },
       access_hint: { api: "Shopify Admin API", scopes: ["read_orders", "write_inventory"] },
       fields: [
         {
@@ -175,8 +173,7 @@ describe("a community credential that is typed", () => {
       ],
     });
 
-    expect(await screen.findByText("Dev Dashboard")).toBeInTheDocument();
-    expect(screen.getByText("Shopify Admin API")).toBeInTheDocument();
+    expect(await screen.findByText("Shopify Admin API")).toBeInTheDocument();
     expect(screen.getByText("read_orders")).toBeInTheDocument();
     expect(screen.getByText("write_inventory")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy all" })).toBeInTheDocument();

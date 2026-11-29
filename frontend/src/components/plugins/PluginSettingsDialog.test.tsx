@@ -23,7 +23,7 @@ const detail = {
   id: 3,
   name: "Shop",
   listing_uid: "SHOP0000000001",
-  definition: {},
+  definition: { help: { en: "Make an app for your store under **Apps**, then copy its key." } },
   requested_scopes: [],
   consents: [],
   connections: [
@@ -32,7 +32,6 @@ const detail = {
       scope: "static",
       label: { en: "Admin API" },
       fields: [{ key: "shop_domain", type: "string", label: { en: "Shop domain" } }],
-      help: null,
       access_hint: null,
       values: {},
       has_value: { shop_domain: true },
@@ -97,6 +96,12 @@ describe("PluginSettingsDialog", () => {
     expect(
       screen.getByRole("link", { name: "Community settings for this plug-in" })
     ).toHaveAttribute("href", expect.stringContaining("/settings/integrations?plugin=3"));
+  });
+
+  it("says how to set the plug-in up, above what it needs connected", async () => {
+    renderAs("superadmin");
+    expect(await screen.findByText("Apps")).toBeInTheDocument();
+    expect(screen.getByText(/Make an app for your store/)).toBeInTheDocument();
   });
 
   it("tells an admin below the seat whether it is set", async () => {

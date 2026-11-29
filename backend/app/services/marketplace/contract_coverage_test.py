@@ -139,7 +139,6 @@ def maximal_manifest() -> dict:
                 "id": "vendor",
                 "scope": "static",
                 "label": {"en": "Vendor"},
-                "help": {"en": "Install the Acme app on your account."},
                 "fields": [
                     {
                         "key": "choice",

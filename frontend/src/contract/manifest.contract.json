@@ -491,23 +491,6 @@
       "description": "Localized text, keyed by language tag. At least one usable entry; the platform falls back to the reader's language, then to any entry. Values should be strings: text longer than {textLength} characters is truncated, and an entry that is not a string, is not a language tag, or falls past the first {locales} is ignored rather than refused.",
       "minProperties": 1
     },
-    "help": {
-      "type": "object",
-      "description": "Markdown, keyed by language tag: at most {helpLength} characters in each language. Initiative shows it in the reader's language, or failing that in any.",
-      "minProperties": 1,
-      "maxProperties": "locales",
-      "propertyNames": {
-        "type": "string",
-        "maxLength": "localeTagLength",
-        "patternFrom": "localeTag",
-        "patternForm": "plus"
-      },
-      "additionalProperties": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": "helpLength"
-      }
-    },
     "requires": {
       "type": "object",
       "description": "Connection ids that must hold a value before this is offered. Exactly one of 'all_of' or 'any_of'; each id must name a connection this manifest declares. Absent means always available.",
@@ -1038,10 +1021,6 @@
         },
         "label": {
           "ref": "localizedText"
-        },
-        "help": {
-          "ref": "help",
-          "description": "How to get what the connection asks for, such as where to create the credential, what to grant it and where each value is found. Initiative shows it on the connection, above its form, to whoever sets it up."
         },
         "fields": {
           "type": "array",
@@ -4404,8 +4383,21 @@
         "description": "What the community decides who may do with this plug-in, at most {permissions}. Every page, field, part, action and endpoint answers to one: the one it names, or 'use' at its level. Absent: 'use' alone, at each level, which inside an initiative members start without."
       },
       "help": {
-        "ref": "help",
-        "description": "Help with the plug-in. Initiative shows it behind a '?' on the headers of the plug-in's parts and on its settings."
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": "locales",
+        "propertyNames": {
+          "type": "string",
+          "maxLength": "localeTagLength",
+          "patternFrom": "localeTag",
+          "patternForm": "plus"
+        },
+        "additionalProperties": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": "helpLength"
+        },
+        "description": "Help with the plug-in, keyed by language tag: markdown of at most {helpLength} characters in each language. Initiative shows it above the plug-in's connections, where an admin sets it up after adding it and from its settings later, in the reader's language, or failing that in any."
       }
     }
   }
