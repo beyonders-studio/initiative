@@ -460,6 +460,7 @@ async def kitchen(client, acting_user, session, tmp_path):
     bundle = await _export(client, a, tmp_path)
     return {
         **ids,
+        "acting": a,
         "bundle": bundle,
         "secret_task": secret_task.title,
         "published": published,
@@ -1120,3 +1121,77 @@ async def test_the_communitys_own_rows_keep_the_job_alive(
     community = [e for e in result["entries"] if e["path"].startswith("guild/")]
     assert community and all(e["status"] == "created" for e in community)
     assert len(beats) == len(manifest["entries"])
+
+
+async def test_activity_too_big_for_one_file_comes_back_from_its_parts(
+    kitchen, client, session, tmp_path, monkeypatch
+):
+    """A scope's activity bigger than one part is written in parts an import
+    reads whole, every part the same entry type, and comes back as one file
+    would: a reply finds the comment it answers in an earlier part, and a
+    reaction read before its comment is written waits for the end of the job.
+    """
+    from app.services.export import backup_extras as export_extras
+    from app.services.platform import rules
+
+    # The fixture exported this community a moment ago.
+    await rules.put(session, "community_export_cooldown_hours", 0)
+    await session.commit()
+    monkeypatch.setattr(export_extras, "PART_BUDGET_BYTES", 300)
+    bundle = await _export(client, kitchen["acting"], tmp_path)
+    with zipfile.ZipFile(bundle) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        parts = [
+            entry["path"]
+            for entry in manifest["entries"]
+            if entry["type"] == "initiative-activity"
+            and entry.get("initiative_id") is not None
+        ]
+        bodies = {path: archive.read(path).decode() for path in parts}
+    assert len(parts) > 2
+    assert len(set(parts)) == len(parts)
+    # The thread is cut between the comment and its reply, and the reaction
+    # to the comment is read apart from it.
+    holding = {
+        text: next(path for path, body in bodies.items() if text in body)
+        for text in ('"Finally"', '"Agreed"', "\N{THUMBS UP SIGN}")
+    }
+    assert holding['"Finally"'] != holding['"Agreed"']
+    assert holding['"Finally"'] != holding["\N{THUMBS UP SIGN}"]
+
+    a, planner, cook = kitchen["a"], kitchen["planner"], kitchen["cook"]
+    initiative, result = await _restore(
+        session,
+        kitchen["guild"],
+        a,
+        bundle,
+        people_map={kitchen["cook_handle"]: cook},
+    )
+    assert not [e for e in result["entries"] if e["status"] == "failed"]
+    post = await _one(
+        session, Post, Post.initiative_id == initiative.id, Post.name == "Oven is fixed"
+    )
+    assert post.created_by == cook
+    assert post.published_at == kitchen["published"]
+    thread = list(
+        await session.exec(
+            select(Comment)
+            .where(Comment.subject_type == "post", Comment.subject_id == post.id)
+            .order_by(col(Comment.created_at))
+        )
+    )
+    assert [(c.content, c.created_by) for c in thread] == [
+        ("Finally", planner),
+        ("Agreed", a),
+    ]
+    assert thread[1].parent_comment_id == thread[0].id
+    reactions = {
+        (r.target_type, r.target_id, r.created_by, r.emoji)
+        for r in await session.exec(
+            select(Reaction).where(col(Reaction.target_id).in_([post.id, thread[0].id]))
+        )
+    }
+    assert reactions == {
+        ("post", post.id, planner, "\N{FIRE}"),
+        ("comment", thread[0].id, cook, "\N{THUMBS UP SIGN}"),
+    }

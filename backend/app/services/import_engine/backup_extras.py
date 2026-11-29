@@ -75,6 +75,10 @@ def _kind(endpoint: Any) -> str:
     return str(getattr(endpoint.kind, "value", endpoint.kind))
 
 
+#: The kinds a reaction may be on (``app.core.reactions``).
+_REACTABLE = ("post", "comment")
+
+
 def _when(raw: Any, shift_days: int) -> datetime | None:
     """A date an archive wrote, moved by ``shift_days`` whole days."""
     if not isinstance(raw, str):
@@ -377,16 +381,19 @@ async def restore_activity(
             kind, endpoint.id, _when(entry.get("archived_at"), shift_days)
         )
 
-    # Reactions after every comment of the scope is in: one may be to a
-    # comment written just now.
+    # Reactions after every comment of this part is in: one may be to a
+    # comment written just now. One to a ref not written yet (a comment a
+    # later part brings) waits for the end of the job (``finish``).
     from app.schemas.tenant.reaction import ReactionToggle
 
     for ref, entry in items.items():
         given = entry.get("reactions") if isinstance(entry, dict) else None
-        endpoint = context.links.lookup(ref) if isinstance(given, list) else None
-        if endpoint is None or _kind(endpoint) not in ("post", "comment"):
+        if not isinstance(given, list):
             continue
-        for raw in given or []:
+        endpoint = context.links.lookup(ref)
+        if endpoint is not None and _kind(endpoint) not in _REACTABLE:
+            continue
+        for raw in given:
             if not isinstance(raw, dict) or not isinstance(raw.get("handle"), str):
                 continue
             user_id = context.people.user_id(raw["handle"]) or roster.get(
@@ -398,14 +405,12 @@ async def restore_activity(
                 continue
             if user_id is None:
                 continue
+            when = _when(raw.get("created_at"), shift_days)
+            if endpoint is None:
+                context.reaction_refs.append((ref, user_id, emoji, when))
+                continue
             context.reactions.append(
-                (
-                    _kind(endpoint),
-                    endpoint.id,
-                    user_id,
-                    emoji,
-                    _when(raw.get("created_at"), shift_days),
-                )
+                (_kind(endpoint), endpoint.id, user_id, emoji, when)
             )
             counts["reactions"] += 1
 
@@ -506,6 +511,15 @@ async def finish(guild_id: int, context: ImportContext) -> None:
     who wrote each and when, and the reactions to them. On the system engine,
     since an author and somebody's reaction are theirs alone to write through
     the app, and only on the rows the job's own ref map named."""
+    # The reactions read before the comment they are to was written: placed
+    # now, where the job wrote it after all.
+    for ref, user_id, emoji, when in context.reaction_refs:
+        endpoint = context.links.lookup(ref)
+        if endpoint is not None and _kind(endpoint) in _REACTABLE:
+            context.reactions.append(
+                (_kind(endpoint), endpoint.id, user_id, emoji, when)
+            )
+    context.reaction_refs.clear()
     if not context.history and not context.reactions:
         return
     from app.db import cohorts

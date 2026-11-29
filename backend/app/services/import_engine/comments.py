@@ -76,6 +76,17 @@ def comment_author(
     return importer_id, source_name[:_MAX_AUTHOR_NAME] or None
 
 
+def _written_before(context: ImportContext | None, ref: str | None) -> int | None:
+    """The comment this job wrote under ``ref`` before the thread it is
+    writing now, if it did."""
+    if context is None or ref is None:
+        return None
+    endpoint = context.links.lookup(ref)
+    if endpoint is None or endpoint.kind != SearchEntityType.comment:
+        return None
+    return endpoint.id
+
+
 async def write_comments(
     session: AsyncSession,
     *,
@@ -89,12 +100,14 @@ async def write_comments(
     """Write ``comments``, oldest first, as the thread of the
     ``subject_type`` row ``subject_id``, and return how many were written.
 
-    A reply hangs under the comment it answers where that came too, and
-    stands on its own where it did not. Each comment joins the job's ref map
-    under the ref it came with, so what was said about it — a reaction —
-    finds it. Its mentions are linked as its author is placed, and what its
-    body names by an exported ref is placed once the job has written
-    everything."""
+    A reply hangs under the comment it answers where the job wrote that too,
+    in this thread or before it (a long thread goes on across the parts of a
+    scope's activity, ``export.backup_extras.bounded_parts``), and stands on
+    its own where it did not. Each comment joins the job's ref map under the
+    ref it came with, so what was said about it — a reaction, a reply in a
+    later part — finds it. Its mentions are linked as its author is placed,
+    and what its body names by an exported ref is placed once the job has
+    written everything."""
     thread = list(comments)
     answered = {c.reply_to_ref for c in thread if c.reply_to_ref is not None}
     written: dict[str, int] = {}
@@ -123,7 +136,8 @@ async def write_comments(
             created_by=author_id,
             created_by_kind=ActorKind.member,
             imported_author_name=source_name,
-            parent_comment_id=written.get(imported.reply_to_ref or ""),
+            parent_comment_id=written.get(imported.reply_to_ref or "")
+            or _written_before(context, imported.reply_to_ref),
             created_at=imported.created_at or datetime.now(UTC),
         )
         session.add(comment)

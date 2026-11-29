@@ -69,6 +69,12 @@ class ImportContext:
     reactions: list[tuple[str, int, int, str, datetime | None]] = field(
         default_factory=list
     )
+    #: Reactions to a ref the job had not written yet when they were read, as
+    #: ``(ref, user id, emoji, when)``: a comment in a later part of the
+    #: scope's activity. ``backup_extras.finish`` places those it wrote by then.
+    reaction_refs: list[tuple[str, int, str, datetime | None]] = field(
+        default_factory=list
+    )
 
     def archive_later(self, kind: str, entity_id: int | None, when: Any) -> None:
         """Say that the row ``entity_id`` of ``kind`` was archived at

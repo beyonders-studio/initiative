@@ -1605,28 +1605,38 @@ class _ScopeBuilder:
                 self._note_person(reaction.get("handle"))
 
         if sharing:
-            await self._append_extras(
-                folder,
-                "sharing",
-                {"grants": sharing},
-                tool=tool,
-                initiative_id=initiative_id,
-                title=title,
-            )
+            # In parts an import reads whole (``backup_extras.bounded_parts``);
+            # one item's grants are never split.
+            for part, (grants, _) in enumerate(
+                backup_extras.bounded_parts(sharing, splittable=()), start=1
+            ):
+                await self._append_extras(
+                    folder,
+                    "sharing",
+                    {"grants": grants},
+                    tool=tool,
+                    initiative_id=initiative_id,
+                    title=title,
+                    part=part,
+                )
         items: dict[str, dict] = {ref: dict(entry) for ref, entry in history.items()}
         for ref, thread in comments.items():
             items.setdefault(ref, {})["comments"] = thread
         for ref, given in reactions.items():
             items.setdefault(ref, {})["reactions"] = given
         if items or relationships:
-            await self._append_extras(
-                folder,
-                "activity",
-                {"items": items, "relationships": relationships},
-                tool=tool,
-                initiative_id=initiative_id,
-                title=title,
-            )
+            for part, (held, edges) in enumerate(
+                backup_extras.bounded_parts(items, relationships), start=1
+            ):
+                await self._append_extras(
+                    folder,
+                    "activity",
+                    {"items": held, "relationships": edges},
+                    tool=tool,
+                    initiative_id=initiative_id,
+                    title=title,
+                    part=part,
+                )
 
     async def _append_extras(
         self,
@@ -1637,11 +1647,13 @@ class _ScopeBuilder:
         tool: str,
         initiative_id: int | None,
         title: str,
+        part: int = 1,
     ) -> None:
         """Write one of a scope's extras files as ``<folder>/<name>.json``,
-        typed ``initiative-<name>``."""
+        or ``<name>-<part>.json`` after its first part, typed
+        ``initiative-<name>`` whichever part it is."""
         kind = f"initiative-{name}"
-        path = f"{folder}/{name}.json"
+        path = f"{folder}/{name}.json" if part == 1 else f"{folder}/{name}-{part}.json"
         payload = {
             "type": kind,
             "schema_version": 1,

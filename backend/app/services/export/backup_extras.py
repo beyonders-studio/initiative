@@ -21,10 +21,20 @@ ref became:
 
 People are named by handle, as everywhere in an archive, and their handles are
 handed back so the manifest's people list asks about them.
+
+A scope's sharing and activity can outgrow what an import reads from one JSON
+member (``import_limits.IMPORT_MAX_ENVELOPE_BYTES``): an initiative with years
+of comments says more than any one of its envelopes. So each is written in
+parts (``bounded_parts``), each well under that, ``activity.json`` then
+``activity-2.json`` and on, every part the same entry type. An import applies
+them in turn, and nothing in one part needs another: a reply whose comment
+came in an earlier part finds it through the job's ref map, and a reaction
+whose comment comes later waits for the end of the job.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -38,9 +48,88 @@ from app.core.relationships import node_of
 from app.core.user_display import handle_of
 from app.db.query import ids_in
 from app.db.session import routed_tools
+from app.services.import_engine.limits import IMPORT_MAX_ENVELOPE_BYTES
 
 #: The columns an item's history is read from, where its table has them.
 HISTORY_COLUMNS = ("created_at", "updated_at", "published_at", "archived_at")
+
+#: The most one part of a scope's sharing or activity is written to hold:
+#: half what an import reads from one JSON member, which leaves room for the
+#: indentation the part is written with at its depth and for its own keys.
+PART_BUDGET_BYTES = IMPORT_MAX_ENVELOPE_BYTES // 2
+
+#: The lists of one item's activity that may go on in the next part when the
+#: item alone outgrows one: its comments, oldest first, then its reactions.
+SPLITTABLE = ("comments", "reactions")
+
+
+def _size(value: Any) -> int:
+    """``value``'s bytes as the export writes JSON (``local_backend``)."""
+    return len(
+        json.dumps(value, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+    )
+
+
+def bounded_parts(
+    items: Mapping[str, Any],
+    edges: Iterable[Any] = (),
+    *,
+    budget: int | None = None,
+    splittable: Iterable[str] = SPLITTABLE,
+) -> list[tuple[dict[str, Any], list[Any]]]:
+    """``items`` (by ref) and then ``edges``, packed in order into parts of
+    at most ``budget`` bytes each. An item that outgrows a part alone goes on
+    across the next ones by its ``splittable`` lists, its other keys in its
+    first part; only a single list element bigger than ``budget`` makes a
+    part bigger than it. Always at least one part where there is anything."""
+    limit = PART_BUDGET_BYTES if budget is None else budget
+    lists = tuple(splittable)
+    parts: list[tuple[dict[str, Any], list[Any]]] = []
+    held: dict[str, Any] = {}
+    held_edges: list[Any] = []
+    used = 0
+
+    def close() -> None:
+        nonlocal held, held_edges, used
+        if held or held_edges:
+            parts.append((held, held_edges))
+        held, held_edges, used = {}, [], 0
+
+    for ref, entry in items.items():
+        size = _size({ref: entry})
+        if size <= limit or not isinstance(entry, dict):
+            if used + size > limit:
+                close()
+            held[ref] = entry
+            used += size
+            continue
+        # Too big for a part of its own: its lists go on across parts, in
+        # order, each part starting afresh.
+        close()
+        piece = {key: value for key, value in entry.items() if key not in lists}
+        piece_size = _size({ref: piece})
+        for key in lists:
+            for element in entry.get(key) or []:
+                element_size = _size(element)
+                if piece_size + element_size > limit and any(
+                    piece.get(name) for name in lists
+                ):
+                    held[ref] = piece
+                    close()
+                    piece, piece_size = {}, _size({ref: {}})
+                piece.setdefault(key, []).append(element)
+                piece_size += element_size
+        held[ref] = piece
+        used = piece_size
+    for edge in edges:
+        size = _size(edge)
+        if used + size > limit:
+            close()
+        held_edges.append(edge)
+        used += size
+    close()
+    return parts
+
 
 #: The kinds a reaction may be on (``app.core.reactions``), by their refs'.
 _REACTION_KINDS = ("post", "comment")
