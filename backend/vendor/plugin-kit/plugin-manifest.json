@@ -319,20 +319,8 @@
       "description": "What the community decides who may do with this plug-in, at most 16. Every page, field, part, action and endpoint answers to one: the one it names, or 'use' at its level. Absent: 'use' alone, at each level, which inside an initiative members start without."
     },
     "help": {
-      "type": "object",
-      "minProperties": 1,
-      "maxProperties": 40,
-      "propertyNames": {
-        "type": "string",
-        "maxLength": 12,
-        "pattern": "^[\\-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]+$"
-      },
-      "additionalProperties": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 2000
-      },
-      "description": "Help with the plug-in, keyed by language tag: markdown of at most 2000 characters in each language. Initiative shows it behind a '?' on the headers of the plug-in's parts and on its settings, in the reader's language, or failing that in any."
+      "$ref": "#/$defs/help",
+      "description": "Help with the plug-in. Initiative shows it behind a '?' on the headers of the plug-in's parts and on its settings."
     }
   },
   "$defs": {
@@ -353,6 +341,22 @@
       "type": "object",
       "description": "Localized text, keyed by language tag. At least one usable entry; the platform falls back to the reader's language, then to any entry. Values should be strings: text longer than 120 characters is truncated, and an entry that is not a string, is not a language tag, or falls past the first 40 is ignored rather than refused.",
       "minProperties": 1
+    },
+    "help": {
+      "type": "object",
+      "description": "Markdown, keyed by language tag: at most 2000 characters in each language. Initiative shows it in the reader's language, or failing that in any.",
+      "minProperties": 1,
+      "maxProperties": 40,
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 12,
+        "pattern": "^[\\-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
     },
     "requires": {
       "type": "object",
@@ -434,6 +438,10 @@
         },
         "label": {
           "$ref": "#/$defs/localizedText"
+        },
+        "description": {
+          "$ref": "#/$defs/localizedText",
+          "description": "A line under the label."
         },
         "options": {
           "type": "array",
@@ -924,6 +932,10 @@
         },
         "label": {
           "$ref": "#/$defs/localizedText"
+        },
+        "help": {
+          "$ref": "#/$defs/help",
+          "description": "How to get what the connection asks for, such as where to create the credential, what to grant it and where each value is found. Initiative shows it on the connection, above its form, to whoever sets it up."
         },
         "fields": {
           "type": "array",
