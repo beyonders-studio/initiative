@@ -379,6 +379,16 @@ export const CommunityOperatorSettingsSheet = ({
               />
             </SettingsRow>
             <SettingsRow
+              label={t("communities.sheet.platformAILabel")}
+              description={t("communities.sheet.platformAIHelp")}
+            >
+              <Switch
+                checked={community.platform_ai_open}
+                onCheckedChange={(checked) => patch({ platform_ai_open: Boolean(checked) })}
+                disabled={update.isPending || planLocked}
+              />
+            </SettingsRow>
+            <SettingsRow
               label={t("communities.sheet.pluginsLabel")}
               description={t("communities.sheet.pluginsHelp")}
             >

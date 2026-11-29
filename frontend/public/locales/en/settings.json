@@ -212,25 +212,22 @@
   "communityAI": {
     "title": "Community AI",
     "adminOnly": "Only community admins can manage AI connections.",
-    "disabledDescription": "AI features are turned off for the platform.",
-    "managedByPlatform": "AI connections are managed at the platform level.",
-    "managedByServer": "Whoever runs this server manages AI for this community."
+    "notOffered": "Whoever runs this server hasn't offered AI to this community.",
+    "platformLabel": "Use the platform's AI",
+    "platformHelp": "Sends AI requests to the connections whoever runs this server set up.",
+    "platformHelpWithOwn": "Sends AI requests to the server's connections while none of the community's own can answer.",
+    "platformSaved": "AI setting saved",
+    "platformError": "Unable to save this AI setting"
   },
   "platformAI": {
     "title": "Platform AI",
-    "description": "Choose how AI is configured across the platform. Like sign-in, AI is managed either by the platform or by each community — never both.",
+    "description": "AI help for drafting, summaries and catching up. Each community's Manage settings say whether it gets your connections and whether it may set up its own.",
     "platformOnly": "Only platform owners can manage platform AI settings.",
-    "modeLabel": "AI configuration mode",
-    "mode_disabled": "Disabled",
-    "mode_disabled_description": "AI features are turned off for everyone.",
-    "mode_platform": "Platform-managed",
-    "mode_platform_description": "You define the AI connections every community uses.",
-    "mode_community": "Community-managed",
-    "mode_community_description": "Each community admin defines their own AI connections.",
-    "saveMode": "Save",
-    "savingMode": "Saving…",
-    "modeSaved": "AI settings updated",
-    "modeSaveError": "Unable to update AI settings"
+    "toggleLabel": "AI features",
+    "toggleHelp": "Turns on AI features for this server. Off, nothing goes to any provider. Every connection is kept.",
+    "enabledToast": "AI features are on.",
+    "disabledToast": "AI features are off.",
+    "saveError": "Unable to update AI settings"
   },
   "marketplaceRegistry": {
     "title": "Plug-in registry",
@@ -1351,7 +1348,9 @@
       "supportHelp": "Let their members send a help request. Off, the Ask for help control opens the FAQ instead.",
       "supportNeedsIntake": "Nowhere to send a help request yet. Bind the support stream to a project under Platform settings › Intake, and this can be switched on.",
       "aiConnectionsLabel": "Its own AI connections",
-      "aiConnectionsHelp": "Lets the community set up AI providers of its own. Off, the ones it has are kept and not used.",
+      "aiConnectionsHelp": "Lets the community set up AI providers of its own. They serve it ahead of yours. Off, the ones it has are kept and not used.",
+      "platformAILabel": "Platform AI",
+      "platformAIHelp": "Offers this community the AI connections in Platform Settings › Integrations. Its superadmin can turn them off.",
       "pluginsLabel": "Its own plug-ins",
       "pluginsHelp": "Lets the community install and configure plug-ins. Off, the ones it has keep running as they are.",
       "customRolesLabel": "Custom roles",
