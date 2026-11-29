@@ -79,6 +79,10 @@
       "skipped_one": "{{count}} Element wurde vom Exporteur aus diesem Backup ausgelassen",
       "skipped_other": "{{count}} Elemente wurden vom Exporteur aus diesem Backup ausgelassen",
       "unknownTypes": "Unbekannte Inhaltstypen werden übersprungen: {{types}}",
+      "pluginsTitle": "Verwendete Plug-ins",
+      "pluginsHint": "Angehakte Plug-ins werden zuerst hier installiert, wie aus dem Marktplatz. Was ein nicht angehaktes enthielt, wird ausgelassen.",
+      "pluginInstalled": "Bereits installiert",
+      "pluginUnavailable": "Kann hier nicht installiert werden",
       "note": "Jede Initiative im Backup wird neu erstellt — Bestehendes wird nicht verändert. Der Import läuft im Hintergrund."
     },
     "people": {
@@ -305,6 +309,7 @@
       "initiative-wiki": "Wiki",
       "initiative-contact": "Kontakt",
       "initiative-dashboard": "Dashboard",
+      "initiative-plugin": "Plug-in",
       "contacts-csv": "Kontakte aus einer Tabelle"
     },
     "cancel": "Abbrechen",
