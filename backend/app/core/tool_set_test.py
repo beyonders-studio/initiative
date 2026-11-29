@@ -44,10 +44,15 @@ def test_a_tool_with_no_model_is_ruled_as_a_builtin_is():
         Column("id", Integer, primary_key=True),
         Column("initiative_id", ForeignKey("initiatives.id")),
     )
+    # Rows of its initiatives only: a tool with rows of the community's own
+    # has an admin surface of its own (``guild.community_surface``), which a
+    # tool made up here has not.
+    dashboard = BUILTIN_TOOLS.by_kind[Tool.dashboard.value]
     widget = replace(
-        BUILTIN_TOOLS.by_kind[Tool.dashboard.value],
+        dashboard,
         kind="widget",
         plural="widgets",
+        spec=replace(dashboard.spec, community_rows=None),
         table=widgets,
         view_permission="widgets_enabled",
         create_permission="create_widgets",
