@@ -332,7 +332,7 @@
         "minLength": 1,
         "maxLength": 2000
       },
-      "description": "Help with the plug-in, keyed by language tag: markdown of at most 2000 characters in each language. Initiative shows it behind a '?' on the headers of the plug-in's parts and on its settings, in the reader's language, or failing that in any."
+      "description": "Help with the plug-in, keyed by language tag: markdown of at most 2000 characters in each language. Initiative shows it behind a '?' where the plug-in's connections are set up, on the last step of adding it and in its settings, in the reader's language, or failing that in any."
     }
   },
   "$defs": {
@@ -434,6 +434,10 @@
         },
         "label": {
           "$ref": "#/$defs/localizedText"
+        },
+        "description": {
+          "$ref": "#/$defs/localizedText",
+          "description": "A line under the label."
         },
         "options": {
           "type": "array",

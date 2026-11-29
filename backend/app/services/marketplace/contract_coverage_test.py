@@ -144,6 +144,7 @@ def maximal_manifest() -> dict:
                         "key": "choice",
                         "type": "select",
                         "label": {"en": "Choice"},
+                        "description": {"en": "The installation to use"},
                         "required": True,
                         "options": ["a", "b"],
                         "managed": True,

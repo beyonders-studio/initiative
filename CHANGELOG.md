@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Plug-ins say how to set them up.** When you add a plug-in or open its settings, the **?** beside its name opens its own help. Each connection lists the permissions to grant, with a line under each field. When it turns down what you saved, its reason stays under the form, such as a permission the service didn't grant.
+
 ## [0.80.2] - 2026-11-28
 
 ### Fixed

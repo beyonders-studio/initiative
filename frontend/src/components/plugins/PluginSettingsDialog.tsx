@@ -9,6 +9,7 @@
  * - **The seat** also sets the community's own credential here, and the gear in
  *   the title bar opens the plug-in's row in community settings, where its
  *   settings, placement, access and updates are.
+ * - The "?" beside it opens the plug-in's own help: how to set it up.
  */
 
 import { Link } from "@tanstack/react-router";
@@ -17,6 +18,7 @@ import { useTranslation } from "react-i18next";
 
 import { PluginConnectionsPanel } from "@/components/plugins/PluginConnectionsPanel";
 import { PluginConsentRequests } from "@/components/plugins/PluginConsentRequests";
+import { PluginHelp } from "@/components/plugins/PluginHelp";
 import { PluginPlanEnded } from "@/components/plugins/PluginOffer";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useCommunityPluginDetail } from "@/hooks/useCommunityPluginDetail";
@@ -46,24 +48,27 @@ export function PluginSettingsDialog({ pluginId, open, onOpenChange }: PluginSet
         <DialogHeader>
           <div className="flex items-center gap-2 pr-6">
             <DialogTitle>{plugin?.name ?? t("plugins:title")}</DialogTitle>
-            {holdsTheSeat && (
-              <Button
-                size="icon"
-                variant="ghost"
-                className="ml-auto h-7 w-7"
-                asChild
-                aria-label={t("plugins:settings.communitySettings")}
-                title={t("plugins:settings.communitySettings")}
-              >
-                <Link
-                  to={gp("/settings/integrations")}
-                  search={{ plugin: pluginId }}
-                  onClick={() => onOpenChange(false)}
+            <div className="ml-auto flex items-center gap-1">
+              {plugin && <PluginHelp definition={plugin.definition} name={plugin.name} />}
+              {holdsTheSeat && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7"
+                  asChild
+                  aria-label={t("plugins:settings.communitySettings")}
+                  title={t("plugins:settings.communitySettings")}
                 >
-                  <Settings2 className="h-4 w-4" aria-hidden />
-                </Link>
-              </Button>
-            )}
+                  <Link
+                    to={gp("/settings/integrations")}
+                    search={{ plugin: pluginId }}
+                    onClick={() => onOpenChange(false)}
+                  >
+                    <Settings2 className="h-4 w-4" aria-hidden />
+                  </Link>
+                </Button>
+              )}
+            </div>
           </div>
           <DialogDescription>{t("plugins:settings.description")}</DialogDescription>
         </DialogHeader>

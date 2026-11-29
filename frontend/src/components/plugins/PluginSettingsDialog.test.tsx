@@ -23,7 +23,7 @@ const detail = {
   id: 3,
   name: "Shop",
   listing_uid: "SHOP0000000001",
-  definition: {},
+  definition: { help: { en: "Make an app for your store under **Apps**, then copy its key." } },
   requested_scopes: [],
   consents: [],
   connections: [
@@ -96,6 +96,15 @@ describe("PluginSettingsDialog", () => {
     expect(
       screen.getByRole("link", { name: "Community settings for this plug-in" })
     ).toHaveAttribute("href", expect.stringContaining("/settings/integrations?plugin=3"));
+  });
+
+  it("opens the plug-in's help on how to set it up from the '?' beside its name", async () => {
+    const user = userEvent.setup();
+    renderAs("admin");
+    expect(screen.queryByText(/Make an app for your store/)).toBeNull();
+
+    await user.click(await screen.findByRole("button", { name: "Help with Shop" }));
+    expect(await screen.findByText(/Make an app for your store/)).toBeInTheDocument();
   });
 
   it("tells an admin below the seat whether it is set", async () => {
