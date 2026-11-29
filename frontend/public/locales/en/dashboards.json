@@ -258,7 +258,11 @@
     "buildNew": "Build a new query",
     "refused": "That combination can't be run. Try a different column.",
     "field": "Column",
-    "fn": "Show as"
+    "fn": "Show as",
+    "aiLabel": "Describe what this widget should show",
+    "aiPlaceholder": "Open tasks for each person, by week",
+    "aiWrite": "Write query",
+    "aiFailed": "AI couldn't write a query. Try again."
   },
   "aggregate": {
     "count": "Count",

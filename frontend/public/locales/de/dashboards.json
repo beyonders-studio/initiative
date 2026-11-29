@@ -258,7 +258,11 @@
     "buildNew": "Neue Abfrage erstellen",
     "refused": "Diese Kombination lässt sich nicht ausführen. Versuche eine andere Spalte.",
     "field": "Spalte",
-    "fn": "Anzeigen als"
+    "fn": "Anzeigen als",
+    "aiLabel": "Beschreibe, was dieses Widget zeigen soll",
+    "aiPlaceholder": "Offene Aufgaben pro Person, nach Woche",
+    "aiWrite": "Abfrage schreiben",
+    "aiFailed": "Die KI konnte keine Abfrage schreiben. Versuche es noch einmal."
   },
   "aggregate": {
     "count": "Anzahl",

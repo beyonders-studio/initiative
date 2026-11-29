@@ -97,6 +97,31 @@ export interface AIModelsResponse {
 }
 
 /**
+ * A dashboard widget's statement to write from what it should show. This
+ * text is sent with the shape of the community's datasets, their names and
+ * fields; no row is read.
+ */
+export interface AIQueryRequest {
+  /**
+   * @minLength 1
+   * @maxLength 2000
+   */
+  request: string;
+  /** @maxLength 20000 */
+  sql?: string;
+  widget_type?: string | null;
+  initiative_id?: number | null;
+}
+
+/**
+ * The statement for the widget: one the query surface accepts, or the
+ * last one written when none was, for the editor to say what to change.
+ */
+export interface AIQueryResponse {
+  sql: string;
+}
+
+/**
  * How much of what was asked about was read: ``percent`` of it, from its
  * start (a document) or from the top of its order (a catch-up).
  */
