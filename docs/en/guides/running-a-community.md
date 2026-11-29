@@ -314,6 +314,8 @@ Superadmins can download everything in the community at once.
 5. Select **Next**.
 6. Select **Start export**.
 
+An importable backup of the whole community carries every plug-in it has installed, whoever made it, along with what each one keeps here: where it's placed, what each initiative role can do with it, and the values it put on tasks and other items. A backup of one initiative carries just the values on that initiative's things. Passwords and keys never go in a backup, so a restored plug-in gets connected again.
+
 The export runs in the background, and you get a notification when it's ready. Finished exports stay in the table on the **Data** tab, which says who took the last one and when, so you can download them again until they expire. A community can export everything once every couple of days; whoever runs your server sets the exact wait. A very large export is written to the server's export folder instead, and whoever runs the server can give you the file.
 
 To put a backup back, or to bring in work from another app, see [Bringing work in from another tool](importing.md).
