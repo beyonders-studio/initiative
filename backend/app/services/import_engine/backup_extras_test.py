@@ -29,6 +29,7 @@ from app.models.tenant.calendar_event import (
 )
 from app.models.tenant.comment import Comment
 from app.models.tenant.contact import Contact
+from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.data_job import DataJob, DataJobStatus
 from app.models.tenant.file import File
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -52,6 +53,7 @@ from app.services.export import worker as export_worker
 from app.services.import_engine import worker as import_worker
 from app.services.import_engine.backup import stage_backup_job
 from app.services.tenant import named_people
+from app.services.tenant.dashboard_definition import normalize_dashboard_definition
 from app.testing import route_session_to_guild, route_system, switch_tools
 from app.testing.factories import (
     assign_tag,
@@ -91,6 +93,11 @@ _COMMUNITY_TOOLS = {
         "tool": "contact",
         "default_name": "Community contacts",
     },
+    "dashboard": {
+        "plugin_kind": "tool_instance",
+        "tool": "dashboard",
+        "default_name": "Community dashboards",
+    },
 }
 
 
@@ -100,7 +107,8 @@ def _tmp_uploads(monkeypatch, tmp_path):
 
 
 async def _install_community_tools(session, guild, creator) -> dict[str, int]:
-    """The plug-ins that hold a community's own calendars and contacts."""
+    """The plug-ins that hold a community's own calendars, contacts and
+    dashboards."""
     return {
         tool: cast(
             int,
@@ -379,6 +387,50 @@ async def kitchen(client, acting_user, session, tmp_path):
             ResourceGrant(
                 resource_type="contact",
                 resource_id=supplier.id,
+                all_initiative_members=True,
+                level=ResourceAccessLevel.read,
+            ),
+        ]
+    )
+    await session.commit()
+    # And a dashboard of its own, read across every initiative its viewer
+    # reaches: held by its plug-in, read by everyone in it.
+    await route_session_to_guild(session, guild.id)
+    overview = Dashboard(
+        initiative_id=None,
+        name="Across the kitchen",
+        created_by=a.user.id,
+        created_by_kind=ActorKind.member,
+        definition=normalize_dashboard_definition(
+            {
+                "widgets": [
+                    {
+                        "id": "w1",
+                        "type": "stat",
+                        "binding": {
+                            "source": "query",
+                            "sql": "SELECT count(*) AS n FROM tasks",
+                        },
+                    }
+                ]
+            }
+        ),
+        config={"widgets": {}},
+    )
+    session.add(overview)
+    await session.commit()
+    await session.refresh(overview)
+    session.add_all(
+        [
+            ResourceGrant(
+                resource_type="dashboard",
+                resource_id=overview.id,
+                plugin_install_id=plugins["dashboard"],
+                level=ResourceAccessLevel.owner,
+            ),
+            ResourceGrant(
+                resource_type="dashboard",
+                resource_id=overview.id,
                 all_initiative_members=True,
                 level=ResourceAccessLevel.read,
             ),
@@ -902,9 +954,9 @@ async def test_community_settings_apply_only_when_asked(kitchen, session):
 
 
 async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, session):
-    """A calendar and a contact of the community's own, outside every
-    initiative, come back into the plug-ins that hold them here, shared as
-    they were."""
+    """A calendar, a contact and a dashboard of the community's own, outside
+    every initiative, come back as what they were, into the plug-ins that hold
+    them here, shared as they were."""
     a = kitchen["a"]
     guild = await _second_community(session, kitchen)
     plugins = await _install_community_tools(
@@ -939,6 +991,31 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
         ("owner", None, None, False),
         ("read", None, None, True),
     }
+    overview = await _one(
+        session,
+        Dashboard,
+        col(Dashboard.initiative_id).is_(None),
+        Dashboard.name == "Across the kitchen",
+    )
+    assert overview.view_mode == "individual"
+    assert [w["id"] for w in overview.definition["widgets"]] == ["w1"]
+    dashboard_owner = await _one(
+        session,
+        ResourceGrant,
+        ResourceGrant.resource_type == "dashboard",
+        ResourceGrant.resource_id == overview.id,
+        ResourceGrant.level == ResourceAccessLevel.owner,
+    )
+    assert dashboard_owner.plugin_install_id == plugins["dashboard"]
+    assert ("read", None, None, True) in await _grants(
+        session, "dashboard", overview.id
+    )
+    # Never written as another tool's row.
+    assert not (
+        await session.exec(
+            select(Calendar).where(Calendar.name == "Across the kitchen")
+        )
+    ).first()
 
 
 async def test_archived_work_comes_back_archived_with_what_is_in_it(

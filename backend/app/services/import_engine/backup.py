@@ -919,14 +919,21 @@ async def _write_community_row(
     install_id: int,
     context: ImportContext,
 ) -> Any:
-    """Write a contact or a calendar of the community's own, with its tags
-    and, for a calendar, its events, and give it to ``install_id``. Who may
-    read it is its sharing's to say, which comes after it
-    (``backup_extras.restore_sharing``)."""
+    """Write a contact, a calendar or a dashboard of the community's own,
+    with its tags and, for a calendar, its events, and give it to
+    ``install_id``. Who may read it is its sharing's to say, which comes
+    after it (``backup_extras.restore_sharing``). A tool with community rows
+    and no writer here is refused, never written as another tool's row."""
     from app.models.tenant.calendar import DEFAULT_CALENDAR_COLOR, Calendar
     from app.models.tenant.contact import DETAILS, Contact
+    from app.models.tenant.dashboard import Dashboard
     from app.services.import_engine.importers._base import TagRestore
     from app.services.import_engine.importers.calendar import CalendarImporter
+    from app.services.import_engine.importers.dashboard import (
+        _normalized_canvas,
+        _resolved_listing,
+    )
+    from app.services.import_engine.references import note_or_settle
     from app.services.tenant.ownership import give_to_install
 
     if tool is Tool.contact:
@@ -936,7 +943,7 @@ async def _write_community_row(
             created_by_kind=ActorKind.member,
             **envelope.model_dump(include={"name", "is_organization", *DETAILS}),
         )
-    else:
+    elif tool is Tool.calendar:
         row = Calendar(
             initiative_id=None,
             name=envelope.name,
@@ -945,8 +952,36 @@ async def _write_community_row(
             created_by=user.id,
             created_by_kind=ActorKind.member,
         )
+    elif tool is Tool.dashboard:
+        # Through the same checks an initiative's dashboard takes. It keeps
+        # the shipped view mode: a community dashboard always answers as its
+        # viewer (``ck_dashboards_view_mode``).
+        definition, config = _normalized_canvas(
+            envelope.definition, envelope.config, routed_tools(session)
+        )
+        listing_uid, listing_version = await _resolved_listing(
+            session, envelope.listing_uid, envelope.listing_version
+        )
+        row = Dashboard(
+            initiative_id=None,
+            name=envelope.name,
+            description=envelope.description,
+            created_by=user.id,
+            created_by_kind=ActorKind.member,
+            definition=definition,
+            config=config,
+            listing_uid=listing_uid,
+            listing_version=listing_version,
+        )
+    else:
+        raise ImportEngineError(ImportEngineMessages.IMPORT_UNKNOWN_TYPE)
     session.add(row)
     await session.flush()
+    if tool is Tool.dashboard:
+        # Its statements name rows as they were numbered where it was exported.
+        row.definition = note_or_settle(
+            context, SearchEntityType.dashboard, row.id, row.definition
+        )
     await give_to_install(
         session, tool, row, install_id=install_id, guild_id=guild_id, grants=[]
     )

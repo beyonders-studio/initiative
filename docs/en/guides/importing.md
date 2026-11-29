@@ -93,7 +93,7 @@ What comes back with each item:
 - **Who can open it.** Each item is shared as it was: with the same people, the same initiative roles, or everyone in the initiative. A person who isn't in this community, or a role the initiative doesn't have, is left off. Nobody gets access they didn't have. Sharing with plug-ins isn't restored; share with a plug-in here again if it needs the item.
 - **Who wrote it and when**, what was said on it and the reactions to it, the links between items, and whether it was archived. A person you matched in the people step gets their own posts, comments and reactions back. Anyone else's comments show their name from the backup.
 - **The initiative's members and roles**, with when each person joined, for everyone who is in this community.
-- **The community's own calendars and contacts**, if this community has the plug-ins that hold them.
+- **The community's own calendars, contacts and dashboards**, if this community has the plug-ins that hold them.
 - **The community's tags**, in their colours, used or not. A tag this community already has keeps its own colour.
 
 Your community's own settings stay as they are: its name, description, pictures, who may join and its sign-in rules. Its members, roles and plug-ins aren't changed either.
