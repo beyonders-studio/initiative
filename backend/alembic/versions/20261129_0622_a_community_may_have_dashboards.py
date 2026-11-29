@@ -36,7 +36,6 @@ _MODE_NEEDS_INITIATIVE = (
 )
 
 _SURFACE = "community_dashboards"
-_COMMUNITY_DASHBOARDS = "SELECT id FROM dashboards WHERE initiative_id IS NULL"
 
 #: Every table naming a row by ``(kind, id)``, as each spells the pair.
 _NAMED_BY_KIND = (
@@ -98,13 +97,30 @@ def _held(table: str, *statements: str) -> None:
         bind.exec_driver_sql(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
 
 
+def _community_dashboards() -> list[int]:
+    """The ids of the dashboards that belong to no initiative, read with the
+    table's row security unforced: the policies key on a request this
+    migration has none of."""
+    bind = op.get_bind()
+    bind.exec_driver_sql("ALTER TABLE dashboards NO FORCE ROW LEVEL SECURITY")
+    ids = list(
+        bind.execute(
+            sa.text("SELECT id FROM dashboards WHERE initiative_id IS NULL")
+        ).scalars()
+    )
+    bind.exec_driver_sql("ALTER TABLE dashboards FORCE ROW LEVEL SECURITY")
+    return ids
+
+
 def _apply_downgrade() -> None:
-    for table, kind, ident in _NAMED_BY_KIND:
-        _held(
-            table,
-            f"DELETE FROM {table} WHERE {kind} = 'dashboard'"
-            f" AND {ident} IN ({_COMMUNITY_DASHBOARDS})",
-        )
+    ids = ", ".join(str(int(one)) for one in _community_dashboards())
+    if ids:
+        for table, kind, ident in _NAMED_BY_KIND:
+            _held(
+                table,
+                f"DELETE FROM {table} WHERE {kind} = 'dashboard'"
+                f" AND {ident} IN ({ids})",
+            )
     _held(
         "custom_roles",
         f"UPDATE custom_roles SET surfaces = array_remove(surfaces, '{_SURFACE}')"
