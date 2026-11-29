@@ -33,10 +33,10 @@ beforeEach(() => {
     communityHttp.get("/fields/:dataset", ({ params }) =>
       HttpResponse.json({
         dataset: params.dataset,
-        fields: ["title", "priority"].map((name) => ({
+        fields: ["title", "priority", "due_date"].map((name) => ({
           name,
-          type: name === "priority" ? "enum" : "text",
-          kind: "text",
+          type: name === "priority" ? "enum" : name === "due_date" ? "date" : "text",
+          kind: name === "due_date" ? "date" : "text",
           ops: ["eq"],
           multiple: false,
           sortable: true,
@@ -52,7 +52,15 @@ beforeEach(() => {
 /** The description as it last stood. */
 let held: QueryBuildRequest;
 
-function Harness({ initial }: { initial: QueryBuildRequest }) {
+/** The server's names for these columns, as it would answer: a column with no
+ *  alias of its own goes by its field, or by its field and its aggregate. */
+const answered = (spec: QueryBuildRequest) =>
+  spec.columns.map(
+    (column) =>
+      column.alias || (column.aggregate ? `${column.field}_${column.aggregate}` : column.field)
+  );
+
+function Harness({ initial, pending }: { initial: QueryBuildRequest; pending: boolean }) {
   const [spec, setSpec] = useState(initial);
   held = spec;
   return (
@@ -62,13 +70,15 @@ function Harness({ initial }: { initial: QueryBuildRequest }) {
       initiativeId={7}
       spreadsheets={[]}
       plugins={[]}
-      names={spec.columns.map((column) => column.alias || column.field)}
+      names={pending ? undefined : answered(spec)}
     />
   );
 }
 
-const mount = (initial: QueryBuildRequest) => {
-  renderWithProviders(<Harness initial={initial} />);
+/** The builder over *initial*; *pending* is a server that has not answered for
+ *  it yet. */
+const mount = (initial: QueryBuildRequest, pending = false) => {
+  renderWithProviders(<Harness initial={initial} pending={pending} />);
   return userEvent.setup();
 };
 
@@ -97,6 +107,15 @@ describe("the order and how many rows", () => {
     expect(held.order_by).toBeNull();
     expect(held.having).toEqual([]);
   });
+
+  it("waits for the server to name the columns before it sorts by one", () => {
+    // An earlier answer's names belong to other columns, and sorting by one
+    // of them would name a column the statement does not have.
+    mount({ ...BY_PRIORITY, order_by: { field: "count", descending: true } }, true);
+    const sortBy = screen.getByRole("combobox", { name: "Sort by" });
+    expect(sortBy).toBeDisabled();
+    expect(sortBy).toHaveTextContent("Loading");
+  });
 });
 
 describe("counting different values", () => {
@@ -119,10 +138,37 @@ describe("a condition on each group", () => {
     const user = mount(BY_PRIORITY);
     const section = screen.getByText("Only groups where").closest("section") as HTMLElement;
 
-    await user.click(within(section).getByRole("button", { name: /add filter/i }));
+    await user.click(await within(section).findByRole("button", { name: /add filter/i }));
     await user.type(within(section).getByRole("spinbutton"), "3");
 
     await waitFor(() => expect(held.having).toEqual([{ field: "count", op: "gt", value: "3" }]));
+  });
+
+  it("goes with the grouping, rather than narrowing the answer out of sight", async () => {
+    const user = mount({ ...BY_PRIORITY, having: [{ field: "count", op: "gt", value: "5" }] });
+
+    await user.click(screen.getAllByRole("button", { name: "Remove this column" })[0]);
+
+    await waitFor(() => expect(held.columns).toEqual([COUNT_ALL]));
+    expect(held.having).toEqual([]);
+    expect(screen.queryByText("Only groups where")).not.toBeInTheDocument();
+  });
+
+  it("compares the latest of a date as a date", async () => {
+    const user = mount({
+      ...BY_PRIORITY,
+      columns: [{ field: "priority" }, { field: "due_date", aggregate: "max" }],
+    });
+    const section = screen.getByText("Only groups where").closest("section") as HTMLElement;
+
+    await user.click(await within(section).findByRole("button", { name: /add filter/i }));
+
+    expect(
+      within(section).getByRole("spinbutton", { name: "Days from today" })
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(held.having).toEqual([{ field: "due_date_max", op: "gt", value: { relative: 0 } }])
+    );
   });
 
   it.each([

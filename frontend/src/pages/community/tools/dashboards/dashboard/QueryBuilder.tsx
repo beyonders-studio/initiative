@@ -124,7 +124,7 @@ export interface QueryBuilderProps {
    *  description. */
   plugin?: QueryPluginDescription;
   /** What the server calls each column, in order: the name a sort and a group
-   *  condition name it by. Absent until it has answered. */
+   *  condition name it by. Absent until it has answered for this description. */
   names?: readonly string[];
 }
 
@@ -209,7 +209,10 @@ export function QueryBuilder({
 
   const patch = (next: Partial<QueryBuildRequest>) => {
     const merged = { ...spec, ...next };
-    onChange({ ...merged, group_by: groupingFor(merged.columns) });
+    const group_by = groupingFor(merged.columns);
+    // With no groups there is nothing for a group condition to ask about, and
+    // one kept would narrow the answer from a section no longer shown.
+    onChange({ ...merged, group_by, ...(group_by.length ? {} : { having: [] }) });
   };
   // What the statement is grouped by now. A saved widget keeps the grouping it
   // was built with until it is edited, because opening one must not rewrite
@@ -287,10 +290,9 @@ export function QueryBuilder({
     onChange({ ...spec, plugin: { ...calling, params: params as QueryPluginSpecParams } });
   };
 
-  /** What a column is called: the server's name for it, or its field until
-   *  the server has answered. */
-  const nameOf = (index: number) =>
-    names?.[index] ?? spec.columns[index]?.alias ?? spec.columns[index]?.field ?? "";
+  /** What the server calls a column. Nothing until it has answered for this
+   *  description: an earlier answer's names belong to other columns. */
+  const nameOf = (index: number): string | undefined => names?.[index];
   /** What a column reads as: its field, or its count or total of one. */
   const columnLabel = (column: QueryColumnSpec) => {
     if (!column.aggregate) return labelOf(column.field);
@@ -307,6 +309,9 @@ export function QueryBuilder({
    *  removed goes with it, rather than naming a column that is not there. */
   const forget = (index: number): Partial<QueryBuildRequest> => {
     const name = nameOf(index);
+    // Before the server has named the columns, which one is meant is unknown,
+    // so both go rather than one being kept on a guess.
+    if (name === undefined) return { order_by: null, having: [] };
     return {
       order_by: spec.order_by?.field === name ? null : spec.order_by,
       having: withoutField(
@@ -326,13 +331,20 @@ export function QueryBuilder({
   // positions, so no column's name can be mistaken for "default order".
   const sorted = spec.columns.findIndex((_column, index) => nameOf(index) === spec.order_by?.field);
 
-  // The counts and totals a group condition may ask about. A running column
-  // is a window over the groups, which no condition on a group can read.
-  const totals: FilterFieldSpec[] = spec.columns.flatMap((column, index) =>
-    column.aggregate && !column.running
-      ? [{ field: nameOf(index), kind: "number", ops: GROUP_OPS, label: columnLabel(column) }]
-      : []
-  );
+  // The counts and totals a group condition may ask about, each compared as
+  // what it holds: a count or a total is a number, and the lowest or highest
+  // of a date is a date. A running column is a window over the groups, which
+  // no condition on a group can read.
+  const totals: FilterFieldSpec[] = names
+    ? spec.columns.flatMap((column, index) => {
+        if (!column.aggregate || column.running) return [];
+        const kind = ["min", "max"].includes(column.aggregate)
+          ? byName.get(column.field)?.kind
+          : "number";
+        if (kind !== "number" && kind !== "date") return [];
+        return [{ field: names[index], kind, ops: GROUP_OPS, label: columnLabel(column) }];
+      })
+    : [];
 
   const isDate = (field?: { kind?: string }) => field?.kind === "date";
   /** Whether another column is shown as it is, for this one to add up along. */
@@ -670,14 +682,17 @@ export function QueryBuilder({
 
       {/* A condition on a group, once there are groups and something in
           them is counted. */}
-      {grouping.length > 0 && totals.length > 0 && (
+      {((grouping.length > 0 && spec.columns.some((column) => column.aggregate)) ||
+        Boolean(spec.having?.length)) && (
         <section className="space-y-2">
           <Label>{t("dashboards:builder.having")}</Label>
           <p className="text-muted-foreground text-xs">{t("dashboards:builder.havingHelp")}</p>
           <FilterBuilder
             fields={totals}
             defaults={[]}
-            loading={false}
+            // The names say which column each condition is about, and the
+            // fields what a lowest or highest of one is.
+            loading={!names || (ownColumns ? !described : catalog.isLoading)}
             emptyText={t("dashboards:builder.havingEmpty")}
             initiativeId={initiativeId}
             value={(spec.having ?? []) as FilterNode[]}
@@ -689,21 +704,26 @@ export function QueryBuilder({
       <section className="grid grid-cols-pair gap-2">
         <Field label={t("dashboards:builder.sortBy")} className="space-y-1">
           <Select
-            value={sorted >= 0 ? String(sorted) : "none"}
+            // Empty, which shows the placeholder, while a sort waits for the
+            // names that say which column it is.
+            value={sorted >= 0 ? String(sorted) : spec.order_by && !names ? "" : "none"}
+            // The choices name columns by the server's names, which an edit
+            // waits for.
+            disabled={!names}
             onValueChange={(choice) =>
               patch({
                 order_by:
                   choice === "none"
                     ? null
                     : {
-                        field: nameOf(Number(choice)),
+                        field: nameOf(Number(choice)) ?? "",
                         descending: spec.order_by?.descending ?? true,
                       },
               })
             }
           >
             <SelectTrigger aria-label={t("dashboards:builder.sortBy")}>
-              <SelectValue />
+              <SelectValue placeholder={t("common:loading")} />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="none">{t("dashboards:builder.defaultOrder")}</SelectItem>
