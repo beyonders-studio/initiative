@@ -150,6 +150,9 @@ export const canvasIsStale = (
     (change) =>
       change.resource !== undefined &&
       read.has(change.resource.type) &&
-      (change.initiative_id == null || change.initiative_id === data.initiative_id)
+      // A community dashboard reads every initiative its viewer reaches.
+      (change.initiative_id == null ||
+        data.initiative_id === null ||
+        change.initiative_id === data.initiative_id)
   );
 };

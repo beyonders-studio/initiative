@@ -229,9 +229,10 @@ export type ToolIndexEntry = {
   /** A create dialog of the tool's own, for a tool made from more than a name. */
   CreateDialog?: ComponentType<ToolIndexCreateDialogProps>;
   /**
-   * The tool has rows of the community's own, which a community plug-in holds:
-   * listed with no initiative (`fixedInitiativeId` null), and made by this
-   * dialog, which is handed none.
+   * The dialog that makes the community's own rows, which a community plug-in
+   * holds and which are listed with no initiative (`fixedInitiativeId` null),
+   * for a tool made from more than a name. It is handed no initiative. Without
+   * one the community's rows are named like any other.
    */
   community?: { CreateDialog: ComponentType<Omit<ToolIndexCreateDialogProps, "initiativeId">> };
   /** Files dropped anywhere on the list open the create dialog holding the
@@ -1196,7 +1197,16 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
             onSuccess={openCreated}
             initialFile={droppedFile}
           />
-        ) : null
+        ) : (
+          <CreateToolDialog
+            open={createOpen}
+            onOpenChange={handleCreateOpenChange}
+            tool={builtIn}
+            text={{ ...entry.text, ns }}
+            communityScope
+            onSuccess={openCreated}
+          />
+        )
       ) : entry.CreateDialog ? (
         <entry.CreateDialog
           open={createOpen}

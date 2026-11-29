@@ -16,6 +16,7 @@ import {
   type CustomRoleRead,
   type CustomRoleUpdate,
 } from "@/api/generated/initiativeAPI.schemas";
+import records from "@/api/generated/tools.json";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -25,16 +26,9 @@ import { toast } from "@/lib/mascotToast";
 /** Every part of running a community, in the order the editor lists them. */
 export const ADMIN_SURFACES: readonly AdminSurface[] = Object.values(AdminSurface);
 
-/** The parts a role on the member rung may hold (the backend's
- *  `MEMBER_ROLE_SURFACES`). */
-export const MEMBER_ROLE_SURFACES: readonly AdminSurface[] = [
-  AdminSurface.profile,
-  AdminSurface.invites,
-  AdminSurface.members,
-  AdminSurface.community_calendars,
-  AdminSurface.community_contacts,
-  AdminSurface.usage,
-];
+/** The parts a role on the member rung may hold, as the backend's
+ *  `MEMBER_ROLE_SURFACES` derives them from the tool records. */
+export const MEMBER_ROLE_SURFACES = records.member_role_surfaces as readonly AdminSurface[];
 
 /** The parts a live settings grant answers for, at the rung it lends: the
  *  community's own configuration routes. */

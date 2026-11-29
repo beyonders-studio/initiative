@@ -38,7 +38,8 @@
       "type_report_formats": {},
       "feed": true,
       "community_rows": {
-        "granted_writes_row": false
+        "granted_writes_row": false,
+        "made_on_install": true
       },
       "layouts": {
         "per_instance": false,
@@ -60,7 +61,10 @@
       "report_formats": [],
       "type_report_formats": {},
       "feed": false,
-      "community_rows": null,
+      "community_rows": {
+        "granted_writes_row": true,
+        "made_on_install": false
+      },
       "layouts": null,
       "item_tables": []
     },
@@ -99,7 +103,8 @@
       "type_report_formats": {},
       "feed": false,
       "community_rows": {
-        "granted_writes_row": true
+        "granted_writes_row": true,
+        "made_on_install": false
       },
       "layouts": null,
       "item_tables": []
@@ -481,5 +486,19 @@
     "#7E8579"
   ],
   "trigger_word": "[\\w-]+(?:\\.[a-z0-9]+)?",
-  "moved_kinds": ["counter_group.tsjvtcm0s7gv2x", "counter.tsjvtcm0s7gv2x"]
+  "moved_kinds": ["counter_group.tsjvtcm0s7gv2x", "counter.tsjvtcm0s7gv2x"],
+  "community_surfaces": {
+    "calendar": "community_calendars",
+    "dashboard": "community_dashboards",
+    "contact": "community_contacts"
+  },
+  "member_role_surfaces": [
+    "profile",
+    "invites",
+    "members",
+    "community_calendars",
+    "community_contacts",
+    "community_dashboards",
+    "usage"
+  ]
 }

@@ -54,6 +54,7 @@
     "title": "Ajouter {{name}}",
     "description": "Choisissez sa destination. Vous pourrez le renommer maintenant ou plus tard.",
     "initiative": "Initiative",
+    "wholeCommunity": "Toute la communauté",
     "name": "Nom",
     "action": "Ajouter",
     "done": "{{name}} ajouté.",
