@@ -262,7 +262,8 @@
     "aiLabel": "Beschreibe, was dieses Widget zeigen soll",
     "aiPlaceholder": "Offene Aufgaben pro Person, nach Woche",
     "aiWrite": "Abfrage schreiben",
-    "aiFailed": "Die KI konnte keine Abfrage schreiben. Versuche es noch einmal."
+    "aiFailed": "Die KI konnte keine Abfrage schreiben. Versuche es noch einmal.",
+    "aiOvertaken": "Die Abfrage hat sich geändert, während die KI geschrieben hat, deshalb wurde ihre Antwort nicht übernommen. Frag noch einmal, damit sie von der neuen ausgeht."
   },
   "aggregate": {
     "count": "Anzahl",

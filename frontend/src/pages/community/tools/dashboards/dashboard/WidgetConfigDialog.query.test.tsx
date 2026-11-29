@@ -285,6 +285,39 @@ describe("asking AI for the statement", () => {
       initiative_id: 7,
     });
   });
+
+  it("leaves a query edited while AI was writing as it is", async () => {
+    let requested = false;
+    let answer = () => {};
+    server.use(
+      communityHttp.get("/settings/ai/resolved", () =>
+        HttpResponse.json({ enabled: true, source: "platform" })
+      ),
+      communityHttp.post("/ai/query", async () => {
+        requested = true;
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return HttpResponse.json({ sql: WRITTEN });
+      })
+    );
+    const user = userEvent.setup();
+    mount(widget({ source: "query", sql: SHIPPED_SQL }));
+
+    await waitFor(() => expect(sqlBox()).toHaveValue(SHIPPED_SQL));
+    await user.type(
+      await screen.findByRole("textbox", { name: /what this widget should show/i }),
+      "Open tasks"
+    );
+    await user.click(screen.getByRole("button", { name: /write query/i }));
+    await waitFor(() => expect(requested).toBe(true));
+    await user.click(sqlBox());
+    await user.type(sqlBox(), " LIMIT 5");
+    answer();
+
+    expect(await screen.findByText(/changed while AI was writing/i)).toBeInTheDocument();
+    expect(sqlBox()).toHaveValue(`${SHIPPED_SQL} LIMIT 5`);
+  });
 });
 
 describe("completion", () => {

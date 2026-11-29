@@ -22,7 +22,7 @@
  */
 
 import { Sparkles } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useWriteQueryWithAi } from "@/api/generated/ai/ai";
@@ -691,7 +691,8 @@ function QueryParam({
  * and checks it before handing it over. It lands in the SQL tab as a statement
  * written by hand, where the usual check says what it returns, or what to
  * change when no attempt passed. The statement already in the box goes with
- * the request, so a second ask changes it rather than starting over.
+ * the request, so a second ask changes it rather than starting over, and an
+ * answer to a statement somebody has edited since is not used.
  */
 function QueryAssistant({
   statement,
@@ -707,16 +708,32 @@ function QueryAssistant({
   const { t } = useTranslation("dashboards");
   const communityId = useActiveCommunityId();
   const [request, setRequest] = useState("");
+  const [overtaken, setOvertaken] = useState(false);
   const ask = useWriteQueryWithAi();
+  // The statement as it is now, for an answer that arrives after an edit.
+  const current = useRef(statement);
+  useEffect(() => {
+    current.current = statement;
+  }, [statement]);
 
   const submit = () => {
     if (!request.trim() || ask.isPending) return;
+    const sent = statement;
+    setOvertaken(false);
     ask.mutate(
       {
         communityId,
-        data: { request, sql: statement, widget_type: widgetType, initiative_id: initiativeId },
+        data: { request, sql: sent, widget_type: widgetType, initiative_id: initiativeId },
       },
-      { onSuccess: (answer) => onWritten(answer.sql) }
+      {
+        onSuccess: (answer) => {
+          if (current.current !== sent) {
+            setOvertaken(true);
+            return;
+          }
+          onWritten(answer.sql);
+        },
+      }
     );
   };
 
@@ -751,6 +768,7 @@ function QueryAssistant({
           {getErrorMessage(ask.error, "dashboards:builder.aiFailed")}
         </p>
       )}
+      {overtaken && <p className="text-muted-foreground text-xs">{t("builder.aiOvertaken")}</p>}
     </div>
   );
 }
