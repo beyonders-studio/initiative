@@ -13,7 +13,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import DashboardMessages, GuildMessages, KindMessages
 from app.core.tools import Tool
-from app.models.platform.guild import CommunityRole
+from app.models.platform.guild import AdminSurface, CommunityRole
+from app.models.tenant.custom_role import CustomRole, CustomRoleMember
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.testing import (
@@ -473,7 +474,7 @@ async def _community_dashboard(client: AsyncClient, actor, name: str = "All") ->
     return response.json()["id"]
 
 
-async def test_a_community_dashboard_is_the_admin_s_and_the_install_owns_it(
+async def test_a_community_dashboard_is_made_by_whoever_holds_the_job(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """With no initiative a dashboard belongs to the community: making one
@@ -496,7 +497,20 @@ async def test_a_community_dashboard_is_the_admin_s_and_the_install_owns_it(
     assert no_job.status_code == 403
     assert no_job.json()["detail"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
 
-    made = await client.post(admin.g("/dashboards/"), headers=admin.headers, json=body)
+    await route_session_to_guild(session, admin.guild.id)
+    role = CustomRole(
+        name="Dashboards",
+        base_rung=CommunityRole.member.value,
+        surfaces=[AdminSurface.community_dashboards.value],
+    )
+    session.add(role)
+    await session.flush()
+    session.add(CustomRoleMember(user_id=member.user.id, role_id=role.id))
+    await session.commit()
+
+    made = await client.post(
+        member.g("/dashboards/"), headers=member.headers, json=body
+    )
     assert made.status_code == 201, made.text
     assert made.json()["initiative_id"] is None
     listed = await client.get(admin.g(f"/plugins/{plugin.id}"), headers=admin.headers)
