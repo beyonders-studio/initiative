@@ -6,14 +6,22 @@ dashboard shares the canvas, never the data it displays, and no endpoint
 accepts anything that would let a definition write.
 """
 
+import pytest
 from httpx2 import AsyncClient
+from sqlalchemy.exc import IntegrityError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.messages import DashboardMessages, GuildMessages, KindMessages
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.dashboard import Dashboard
+from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.testing import (
     create_dashboard,
+    create_guild_plugin,
     create_project,
+    create_resource_grant,
+    route_session_to_guild,
     strip_non_owner_grants,
     switch_tools,
 )
@@ -436,3 +444,125 @@ async def test_widget_catalog_requires_guild_membership(
         f"/api/v1/c/{other.id}/dashboards/widget-catalog", headers=a.headers
     )
     assert response.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Community dashboards
+# ---------------------------------------------------------------------------
+
+
+async def install_dashboards_plugin(session: AsyncSession, guild, creator):
+    """The community dashboards plug-in, which holds a community's dashboards."""
+    return await create_guild_plugin(
+        session,
+        guild,
+        creator,
+        definition={"plugin_kind": "tool_instance", "tool": "dashboard"},
+        name="Community dashboards",
+        plugin_kind="tool_instance",
+    )
+
+
+async def _community_dashboard(client: AsyncClient, actor, name: str = "All") -> int:
+    response = await client.post(
+        actor.g("/dashboards/"),
+        headers=actor.headers,
+        json={"name": name, "definition": _stat_definition()},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+async def test_a_community_dashboard_is_the_admin_s_and_the_install_owns_it(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """With no initiative a dashboard belongs to the community: making one
+    takes the Community dashboards job and the plug-in, whose install owns
+    it."""
+    admin = await acting_user(guild_role=CommunityRole.admin)
+    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    body = {"name": "Across the community", "definition": _stat_definition()}
+
+    no_plugin = await client.post(
+        admin.g("/dashboards/"), headers=admin.headers, json=body
+    )
+    assert no_plugin.status_code == 403
+    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
+
+    plugin = await install_dashboards_plugin(session, admin.guild, admin.user)
+    no_job = await client.post(
+        member.g("/dashboards/"), headers=member.headers, json=body
+    )
+    assert no_job.status_code == 403
+    assert no_job.json()["detail"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
+
+    made = await client.post(admin.g("/dashboards/"), headers=admin.headers, json=body)
+    assert made.status_code == 201, made.text
+    assert made.json()["initiative_id"] is None
+    listed = await client.get(admin.g(f"/plugins/{plugin.id}"), headers=admin.headers)
+    assert listed.json()["artifacts"] == [
+        {"type": "dashboard", "id": made.json()["id"]}
+    ]
+
+
+async def test_a_community_dashboard_always_answers_as_its_viewer(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """It has no initiative to run as: the API refuses the mode, and so does
+    the table."""
+    admin = await acting_user(guild_role=CommunityRole.admin)
+    await install_dashboards_plugin(session, admin.guild, admin.user)
+    dashboard_id = await _community_dashboard(client, admin)
+
+    read = await client.get(
+        admin.g(f"/dashboards/{dashboard_id}"), headers=admin.headers
+    )
+    assert read.json()["can_run_as_initiative"] is False
+    refused = await client.put(
+        admin.g(f"/dashboards/{dashboard_id}/view-mode"),
+        headers=admin.headers,
+        json={"mode": "initiative"},
+    )
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == DashboardMessages.VIEW_MODE_NOT_ALLOWED
+
+    await route_session_to_guild(session, admin.guild.id)
+    row = await session.get(Dashboard, dashboard_id)
+    assert row is not None
+    row.view_mode = "initiative"
+    session.add(row)
+    with pytest.raises(IntegrityError):
+        await session.commit()
+    await session.rollback()
+
+
+async def test_a_write_grant_changes_that_community_dashboard_alone(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A dashboard holds nothing but its canvas, so a write grant on one
+    changes it, and only it."""
+    admin = await acting_user(guild_role=CommunityRole.admin)
+    await install_dashboards_plugin(session, admin.guild, admin.user)
+    granted_id = await _community_dashboard(client, admin, "Granted")
+    other_id = await _community_dashboard(client, admin, "Other")
+    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+
+    await route_session_to_guild(session, admin.guild.id)
+    granted = await session.get(Dashboard, granted_id)
+    await create_resource_grant(
+        session, granted, level=ResourceAccessLevel.write, user=member.user
+    )
+
+    changed = await client.patch(
+        member.g(f"/dashboards/{granted_id}"),
+        headers=member.headers,
+        json={"name": "Renamed"},
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["name"] == "Renamed"
+    unchanged = await client.patch(
+        member.g(f"/dashboards/{other_id}"),
+        headers=member.headers,
+        json={"name": "Renamed"},
+    )
+    assert unchanged.status_code == 403

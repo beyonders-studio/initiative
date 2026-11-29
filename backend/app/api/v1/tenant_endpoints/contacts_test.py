@@ -16,7 +16,12 @@ from httpx2 import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.messages import ContactMessages, GuildMessages, InitiativeMessages
+from app.core.messages import (
+    ContactMessages,
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
+)
 from app.core.tools import Tool
 from app.models.platform.guild import AdminSurface, CommunityRole
 from app.models.tenant._mixins import ActorKind
@@ -235,7 +240,7 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
         admin.g("/contacts/"), headers=admin.headers, json={"name": "Bloom & Co"}
     )
     assert no_plugin.status_code == 403
-    assert no_plugin.json()["detail"] == ContactMessages.PLUGIN_REQUIRED
+    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
 
     plugin = await _install(session, admin)
     not_theirs = await client.post(
@@ -314,7 +319,7 @@ async def test_an_installed_plugin_makes_a_community_contact(
 
     no_plugin = await client.post(url, headers=headers, json={"name": "Bloom & Co"})
     assert no_plugin.status_code == 403
-    assert no_plugin.json()["detail"] == ContactMessages.PLUGIN_REQUIRED
+    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
 
     holder = await _install(session, installed.seat)
     narrowed = await client.post(

@@ -14,7 +14,8 @@ role can hold) and every tool's view permission. Everything else still holds:
 * the statement runs on the query role, which holds ``SELECT`` and nothing
   more, in a read-only transaction;
 * it is narrowed to the dashboard's initiative, and a tool the initiative has
-  switched off stays off;
+  switched off stays off. A dashboard of the whole community has no
+  initiative to run as, so it always answers as its reader;
 * what runs is the statement stored on the widget, never one a reader sends.
 
 Who may turn it on, and who may change the widgets while it is on, is an
@@ -40,11 +41,12 @@ def runs_as_initiative(dashboard: Dashboard) -> bool:
     return dashboard.view_mode == DashboardViewMode.initiative.value
 
 
-def may_run_as_initiative(context: GuildContext, initiative_id: int) -> bool:
+def may_run_as_initiative(context: GuildContext, initiative_id: int | None) -> bool:
     """Whether this reader may set a dashboard in *initiative_id* to run as
     the initiative, or change one that does. A community admin and the
-    initiative's managers always may; anyone else needs the role permission."""
-    return bool(
+    initiative's managers always may; anyone else needs the role permission.
+    Nobody may for a dashboard of the whole community (no initiative)."""
+    return initiative_id is not None and bool(
         context.is_admin
         or initiative_id in context.manager_initiatives
         or f"{initiative_id}:{PERMISSION_KEY}" in context.role_grants
@@ -62,9 +64,9 @@ def initiative_context(dashboard: Dashboard, routed: Any) -> Any | None:
     if not isinstance(routed, QUERYABLE):
         return None
     standing = routed.standing
-    if standing is None:
-        return None
     initiative_id = dashboard.initiative_id
+    if standing is None or initiative_id is None:
+        return None
     widened = replace(
         standing,
         override_initiatives=tuple(

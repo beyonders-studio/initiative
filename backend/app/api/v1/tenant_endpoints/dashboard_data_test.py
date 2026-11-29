@@ -11,11 +11,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from app.api.v1.tenant_endpoints.dashboards_test import install_dashboards_plugin
 from app.api.v1.tenant_endpoints.query_test import WORKBOOK
 from app.core.file_types import FileType
 from app.core.messages import QueryMessages
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.metadata import MetadataType
+from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import TaskStatusCategory
 from app.services.query import executor
 from app.services.tenant.view_as_test import dashboard_body, dashboards_on
@@ -25,6 +27,7 @@ from app.testing import (
     create_project,
     create_property_definition,
     create_property_value,
+    create_resource_grant,
     create_task,
     create_wiki,
 )
@@ -275,3 +278,39 @@ async def test_a_guild_with_no_free_slot_refuses_the_canvas(
     )
     assert response.status_code == 429
     assert response.json()["detail"] == QueryMessages.BUSY
+
+
+async def test_a_community_dashboard_counts_what_each_viewer_reaches(
+    client, session, acting_user
+):
+    """A dashboard of the whole community reads across its initiatives, each
+    viewer what they reach: an admin every initiative, a member theirs."""
+    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    other = await create_initiative(session, admin.guild, admin.user)
+    for initiative, count in ((admin.initiative, 2), (other, 3)):
+        project = await create_project(session, initiative, admin.user)
+        await create_resource_grant(
+            session,
+            project,
+            level=ResourceAccessLevel.read,
+            all_initiative_members=True,
+        )
+        for index in range(count):
+            await create_task(session, project, title=f"Task {index}")
+    member = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=admin.guild,
+        initiative=admin.initiative,
+        initiative_role="member",
+    )
+    await install_dashboards_plugin(session, admin.guild, admin.user)
+    response = await client.post(
+        admin.g("/dashboards/"),
+        json={"name": "Everyone", "definition": dashboard_body()},
+        headers=admin.headers,
+    )
+    assert response.status_code == 201, response.text
+    dashboard_id = response.json()["id"]
+
+    assert (await _data(client, admin, dashboard_id))["w1"]["result"]["rows"] == [[5]]
+    assert (await _data(client, member, dashboard_id))["w1"]["result"]["rows"] == [[2]]

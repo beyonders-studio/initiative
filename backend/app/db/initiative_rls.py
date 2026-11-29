@@ -53,14 +53,13 @@ from app.db.authorization import (
     IN_POLICY,
     POLICY_SETTINGS_ADMIN,
     STANDING,
-    community_surface,
     in_body,
     plugin_narrowed,
     plugin_scope,
     sql_values,
 )
 from app.db.presence import present, present_to_member
-from app.models.platform.guild import AdminSurface
+from app.models.platform.guild import AdminSurface, community_surface
 from app.models.tenant.batched_notice import BatchedNoticeKind
 
 #: The legs a policy reads, off this statement's standing.

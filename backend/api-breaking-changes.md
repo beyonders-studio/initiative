@@ -7,6 +7,37 @@ message the check printed, under a `## After <release>` heading naming the
 release it breaks from. Once the next release ships, its entries no longer
 matter and can be deleted.
 
+## After 0.80.2
+
+### A community may have dashboards
+
+A dashboard may belong to the whole community, held by the Community
+dashboards plug-in, so a dashboard's `initiative_id` may be null; its data
+answer's too. A community dashboard always answers as its viewer.
+
+- GET /api/v1/c/{community_id}/dashboards/ response property `items/items/initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/dashboards/ response property `initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- GET /api/v1/c/{community_id}/dashboards/{dashboard_id} response property `initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/dashboards/{dashboard_id} response property `initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/dashboards/{dashboard_id}/data response property `initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/duplicate response property `initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/grants response property `initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/upgrade response property `initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/view-mode response property `initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/dashboards response property `items/items/initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+
+The community's job for them is a new admin surface, `community_dashboards`.
+
+- GET /api/v1/c/{community_id}/custom-roles/ added the new `community_dashboards` enum value to the `items/surfaces/items/` response property for the response status `200`
+- POST /api/v1/c/{community_id}/custom-roles/ added the new `community_dashboards` enum value to the `surfaces/items/` response property for the response status `201`
+- GET /api/v1/c/{community_id}/custom-roles/held added the new `community_dashboards` enum value to the `surfaces/items/` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/custom-roles/{role_id} added the new `community_dashboards` enum value to the `surfaces/items/` response property for the response status `200`
+
+Making a calendar, contact or dashboard of the community without its
+community plug-in is refused with one code for every tool,
+`COMMUNITY_PLUGIN_REQUIRED` (with the kind), in place of
+`CALENDAR_COMMUNITY_PLUGIN_REQUIRED` and `CONTACT_COMMUNITY_PLUGIN_REQUIRED`.
+
 ## After 0.79.2
 
 ### A universal route takes any kind its community has

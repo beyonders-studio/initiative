@@ -33,11 +33,10 @@ from app.api.deps import (
     plugin_scope,
     raise_for_guild_access,
 )
-from app.core.messages import CalendarMessages, GuildMessages
+from app.core.messages import CalendarMessages
 from app.core.rate_limit import limiter
 from app.core.tools import Tool
 from app.core.user_input_validators import resolve_zone
-from app.models.platform.guild import AdminSurface
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -191,19 +190,9 @@ async def create_calendar(
             detail=CalendarMessages.PLUGIN_INITIATIVE_REQUIRED,
         )
     if initiative_id is None:
-        if not guild_context.holds_surface(AdminSurface.community_calendars):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=GuildMessages.COMMUNITY_ADMIN_REQUIRED,
-            )
-        plugin = await guild_plugins_service.find_mounting_plugin(
-            session, tool=Tool.calendar.value
+        plugin = await guild_plugins_service.community_holder(
+            session, guild_context, Tool.calendar
         )
-        if plugin is None:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=CalendarMessages.GUILD_PLUGIN_REQUIRED,
-            )
     else:
         await resource_access.prepare_create(
             session, Tool.calendar, initiative_id, current_user, guild_context

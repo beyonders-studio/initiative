@@ -285,9 +285,7 @@ async def guild_calendar_event_conditions(
         # Every calendar whose tool is on, guild calendars among them. Narrowed
         # to one initiative they are excluded: a guild calendar belongs to no
         # initiative, so its events never appear in an initiative's view.
-        calendars = initiative_switch_clause(
-            Tool.calendar, Calendar, guild_level_rows=True
-        )
+        calendars = initiative_switch_clause(Tool.calendar, Calendar)
         if initiative_id is not None:
             calendars = and_(calendars, Calendar.initiative_id == initiative_id)
     conditions: list = [
@@ -377,9 +375,7 @@ async def query_my_calendar_events(
             select(CalendarEvent)
             .join(Calendar, Calendar.id == CalendarEvent.calendar_id)
             .where(
-                initiative_switch_clause(
-                    Tool.calendar, Calendar, guild_level_rows=True
-                ),
+                initiative_switch_clause(Tool.calendar, Calendar),
                 *starts_in_window(start_after, start_before, tz),
                 permissions_service.granted_scope_clause(
                     Tool.calendar,

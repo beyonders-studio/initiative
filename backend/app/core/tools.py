@@ -79,6 +79,11 @@ class ToolRefusals:
         """This initiative has <tool>s switched off."""
         return kind_refusal(self.value, KindMessages.TOOL_NOT_ENABLED, 403)
 
+    def community_plugin_required(self) -> CodedError:
+        """The community has not installed the plug-in that holds its own
+        <tool>s, so there is nowhere to put one."""
+        return kind_refusal(self.value, KindMessages.COMMUNITY_PLUGIN_REQUIRED, 403)
+
     def grant_cannot_manage_members(self) -> CodedError:
         """A temporary grant reaches this <tool>'s content, not who may see it."""
         return kind_refusal(self.value, KindMessages.GRANT_CANNOT_MANAGE_MEMBERS, 403)
@@ -161,12 +166,16 @@ class CommunityRows:
     """A tool whose rows may belong to the whole community (``initiative_id``
     NULL), each held by the community plug-in that mounts it. Such a row is
     made and changed by the holders of the tool's ``community_<plural>`` admin
-    surface (``authorization.community_surface``)."""
+    surface (``guild.community_surface``)."""
 
-    #: Whether a write grant on such a row changes it too. A contact holds
-    #: nothing but itself, so writing one is changing it; a write grant on a
-    #: calendar writes its events, and the calendar is the surface's.
+    #: Whether a write grant on such a row changes it too. A contact or a
+    #: dashboard holds nothing but itself, so writing one is changing it; a
+    #: write grant on a calendar writes its events, and the calendar is the
+    #: surface's.
     granted_writes_row: bool = False
+    #: Whether installing the plug-in makes the first row, named after the
+    #: install. A calendar is of use empty; a contact or a dashboard is not.
+    made_on_install: bool = False
 
 
 @dataclass(frozen=True)
@@ -247,7 +256,7 @@ TOOL_SPECS: dict[Tool, ToolSpec] = {
         export_formats=("ics", "json"),
         report_formats=("ics", "json"),
         feed=True,
-        community_rows=CommunityRows(),
+        community_rows=CommunityRows(made_on_install=True),
         layouts=Layouts(
             per_instance=False, lists=("calendar",), detail="calendar_event"
         ),
@@ -258,7 +267,12 @@ TOOL_SPECS: dict[Tool, ToolSpec] = {
             "event_reminder_dispatches",
         ),
     ),
-    Tool.dashboard: ToolSpec(code=5),
+    Tool.dashboard: ToolSpec(
+        code=5,
+        # A dashboard holds no data of its own: one that belongs to the whole
+        # community reads across its initiatives, each viewer what they reach.
+        community_rows=CommunityRows(granted_writes_row=True),
+    ),
     Tool.post: ToolSpec(
         code=9,
         layouts=Layouts(per_instance=False, detail="post"),
