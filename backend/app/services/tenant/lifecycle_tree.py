@@ -31,13 +31,16 @@ from sqlalchemy.sql import FromClause
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import audit_context
+from app.core.audit_events import AuditEventType
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.core.tools import TRASHABLE_EXTRAS, plural_of
 from app.db.base import MODELS_BY_TABLE
 from app.db.query import ids_in
-from app.db.session import routed_tools
+from app.db.session import routed_guild_id, routed_tools
 from app.db.soft_delete_filter import SOFT_DELETE_TABLES
 from app.db.tool_rows import table_of
+from app.services import audit as audit_service
 
 
 @dataclass(frozen=True)
@@ -97,6 +100,27 @@ def trash_kinds(tools: ToolSet) -> dict[str, Table]:
         for kind, name in named.items()
         if "deleted_at" in tools.tables[name].c
     }
+
+
+async def record_lifecycle(
+    session: AsyncSession, event_type: AuditEventType, entities: Sequence[Any]
+) -> None:
+    """Stage one audit line for each row an archive or the trash was asked to
+    move, by whoever the request is served as. Every archivable table has the
+    trash too, so :func:`trash_kinds` names them all."""
+    kinds = {
+        table.name: kind for kind, table in trash_kinds(routed_tools(session)).items()
+    }
+    request = audit_context.current()
+    for entity in entities:
+        await audit_service.record(
+            session,
+            event_type=event_type,
+            actor_user_id=None if request is None else request.actor_user_id,
+            guild_id=routed_guild_id(session),
+            target_type=kinds[table_of(entity).name],
+            target_id=entity.id,
+        )
 
 
 @lru_cache(KEPT_TOOL_SETS)

@@ -32,6 +32,7 @@ from typing import Any
 from sqlalchemy import Table
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.audit_events import AuditEventType
 from app.core.tool_set import KEPT_TOOL_SETS, ToolSet
 from app.db.session import routed_tools
 from app.models.tenant._mixins import ArchiveMixin
@@ -39,6 +40,7 @@ from app.services.tenant.lifecycle_tree import (
     Edge,
     Level,
     cascade_children,
+    record_lifecycle,
     set_columns,
     subtree_levels,
 )
@@ -111,6 +113,7 @@ async def archive_entities(session: AsyncSession, entities: Sequence[Any]) -> da
     if live:
         await session.flush()
         await _write(session, await _levels(session, live, matching=None), archived_at)
+        await record_lifecycle(session, AuditEventType.CONTENT_ARCHIVED, live)
     return archived_at
 
 
@@ -124,6 +127,7 @@ async def unarchive_entity(session: AsyncSession, entity: Any) -> None:
     # timestamp being cleared.
     levels = await _levels(session, [entity], matching=entity.archived_at)
     await _write(session, levels, None)
+    await record_lifecycle(session, AuditEventType.CONTENT_UNARCHIVED, [entity])
 
 
 #: What the ``archived`` query parameter says, written once for every tool's
