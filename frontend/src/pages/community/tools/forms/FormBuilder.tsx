@@ -22,12 +22,20 @@ import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { FormRead, FormVersionRead } from "@/api/generated/initiativeAPI.schemas";
-import { useDiscardFormDraft, useFormVersion, usePublishForm } from "@/hooks/useForms";
+import { type DraftSave, useDraftSave } from "@/hooks/useDraftSave";
+import {
+  useDiscardFormDraft,
+  useFormVersion,
+  usePublishForm,
+  useSaveFormDraft,
+} from "@/hooks/useForms";
 import {
   choicesBefore,
   type DraftQuestion,
   type DraftSection,
   draftOf,
+  draftPayload,
+  draftProblem,
   duplicateQuestion,
   newOptionValue,
   newQuestion,
@@ -63,8 +71,6 @@ import { StatusMessage } from "@/ui/status-message";
 import { Switch } from "@/ui/switch";
 import { Textarea } from "@/ui/textarea";
 
-import { useFormDraftEditor } from "./useFormDraftEditor";
-
 type BuilderProps = { form: FormRead };
 
 /** The draft, or the current version until the first edit makes one. */
@@ -87,8 +93,14 @@ const moved = <T,>(items: T[], keyOf: (item: T) => string, { active, over }: Dra
 const Builder = ({ form, version }: BuilderProps & { version: FormVersionRead | null }) => {
   const { t } = useTranslation(["forms", "common"]);
   const stored = useMemo(() => draftOf(version?.sections ?? []), [version]);
-  const editor = useFormDraftEditor(form.id, stored);
-  const { sections, change } = editor;
+  const save = useSaveFormDraft(form.id);
+  // Saved whole on a pause, and held here rather than put back from what the
+  // server answers: a save trims what it is sent.
+  const editor = useDraftSave(stored, (next) => save.mutateAsync(draftPayload(next)), {
+    blocked: (next) => draftProblem(next) !== null,
+  });
+  const { value: sections, change } = editor;
+  const problem = useMemo(() => draftProblem(sections), [sections]);
   const sensors = useDragSensors({ keyboard: true });
   const [publishing, setPublishing] = useState(false);
   const [discarding, setDiscarding] = useState(false);
@@ -107,7 +119,7 @@ const Builder = ({ form, version }: BuilderProps & { version: FormVersionRead | 
     form.draft_version_id !== null || editor.status === "unsaved" || editor.status === "saving";
   const canDiscard = form.current_version_id !== null && hasChanges;
   const canPublish =
-    hasChanges && questionCount > 0 && editor.problem === null && editor.status !== "failed";
+    hasChanges && questionCount > 0 && problem === null && editor.status !== "failed";
 
   const setSection = (index: number, next: DraftSection) =>
     change(sections.map((section, i) => (i === index ? next : section)));
@@ -115,7 +127,7 @@ const Builder = ({ form, version }: BuilderProps & { version: FormVersionRead | 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <DraftState editor={editor} />
+        <DraftState editor={editor} problem={problem} />
         <div className="flex flex-wrap gap-2">
           {canDiscard ? (
             <Button type="button" variant="outline" onClick={() => setDiscarding(true)}>
@@ -211,10 +223,16 @@ const Builder = ({ form, version }: BuilderProps & { version: FormVersionRead | 
 };
 
 /** Whether what is on screen is saved, quietly: a line, not a banner. */
-const DraftState = ({ editor }: { editor: ReturnType<typeof useFormDraftEditor> }) => {
+const DraftState = ({
+  editor,
+  problem,
+}: {
+  editor: DraftSave<DraftSection[]>;
+  problem: ReturnType<typeof draftProblem>;
+}) => {
   const { t } = useTranslation("forms");
-  const text = editor.problem
-    ? t(`builder.problem.${editor.problem}`)
+  const text = problem
+    ? t(`builder.problem.${problem}`)
     : editor.status === "saving"
       ? t("builder.saving")
       : editor.status === "failed"
