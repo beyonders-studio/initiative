@@ -363,31 +363,75 @@ def _landing(location: str) -> dict:
     }
 
 
+SETUP_ROUTE = "/api/v1/plugin-connections/setup"
+CHOICES_ROUTE = "/api/v1/plugin-connections/choices"
+CHOOSE_ROUTE = "/api/v1/plugin-connections/choose"
+
+
 async def _connect_installation(
-    client: AsyncClient,
-    actor,
-    plugin: GuildPlugin,
-    vendor: FakeVendor,
-    installation: int = 42,
+    client: AsyncClient, actor, plugin: GuildPlugin, vendor: FakeVendor
 ) -> dict:
-    """The install page, then one authorization, returning ``installation``."""
+    """The person signs in, and the installation the plug-in answers is
+    connected."""
     start = await _start(client, actor, plugin, "workspace")
+    code = vendor.authorize(start["code_challenge"])
+    return await _callback(client, actor, state=start["state"], code=code)
+
+
+async def _install_page(
+    client: AsyncClient, actor, plugin: GuildPlugin, vendor: FakeVendor
+) -> dict:
+    """The person signs in and controls no installation yet, so is sent on to
+    the vendor's install page: its query, and its address as ``_url``."""
+    start = await _start(client, actor, plugin, "workspace")
+    code = vendor.authorize(start["code_challenge"])
+    response = await client.get(
+        "/api/v1/plugin-connections/callback",
+        params={"state": start["state"], "code": code},
+        headers=_cookie(actor),
+    )
+    assert response.status_code == 303, response.text
+    url = urlparse(response.headers["location"])
+    return {key: values[0] for key, values in parse_qs(url.query).items()} | {
+        "_url": url
+    }
+
+
+async def _back_from_install_page(
+    client: AsyncClient, actor, vendor: FakeVendor, install: dict
+) -> dict:
+    """The vendor's return from its install page with installation 42, then
+    one more authorization."""
     setup = await client.get(
-        "/api/v1/plugin-connections/setup",
+        SETUP_ROUTE,
         headers=_cookie(actor),
         params={
-            "state": start["state"],
-            "installation_id": str(installation),
+            "state": install["state"],
+            "installation_id": "42",
             "setup_action": "install",
         },
     )
     assert setup.status_code == 303, setup.text
-    query = {
-        key: values[0]
-        for key, values in parse_qs(urlparse(setup.headers["location"]).query).items()
-    }
+    authorize = urlparse(setup.headers["location"])
+    assert authorize.path == "/login/oauth/authorize"
+    query = {key: values[0] for key, values in parse_qs(authorize.query).items()}
     code = vendor.authorize(query["code_challenge"])
     return await _callback(client, actor, state=query["state"], code=code)
+
+
+def _org(installation: str, owner: str = "acme") -> dict:
+    """One installation, as the plug-in answers it."""
+    return {
+        "values": {"owner": owner, "installation_id": installation},
+        "account_label": owner,
+    }
+
+
+def _installed(body: dict) -> dict:
+    """The plug-in's answer: no installation to connect until the install
+    page returns one, and then that one."""
+    claimed = body["params"].get("installation_id")
+    return _org(claimed) if claimed else {"choices": []}
 
 
 def _install_headers(guild, plugin) -> dict[str, str]:
@@ -598,10 +642,13 @@ class TestMemberFlow:
 
         assert landing["outcome"] == "refused"
 
+    @pytest.mark.parametrize("answer", [{"refuse": True}, {"choices": []}])
     async def test_the_plugin_may_refuse_the_account(
-        self, client: AsyncClient, acting_user, session, vendor, registration
+        self, client: AsyncClient, acting_user, session, vendor, registration, answer
     ):
-        vendor.after_connect_answer = {"refuse": True}
+        """A refusal, or no account to connect where there is no install page
+        to send the person to."""
+        vendor.after_connect_answer = answer
         a = await acting_user(guild_role=CommunityRole.member)
         plugin = await _install(session, a)
         start = await _start(client, a, plugin, "account")
@@ -612,10 +659,36 @@ class TestMemberFlow:
         assert landing["outcome"] == "refused"
         assert await _member_row(session, a.guild.id, plugin.id) is None
 
+    @pytest.mark.parametrize(
+        ("status", "answer"),
+        [
+            (500, None),
+            (200, {"choices": [{"values": {"login": "alice"}}]}),
+            (
+                200,
+                {
+                    "choices": [
+                        {"values": {"login": "a"}, "account_label": f"{n:0200d}"}
+                        for n in range(200)
+                    ]
+                },
+            ),
+        ],
+    )
     async def test_a_hook_that_fails_is_not_recorded(
-        self, client: AsyncClient, acting_user, session, vendor, registration
+        self,
+        client: AsyncClient,
+        acting_user,
+        session,
+        vendor,
+        registration,
+        status,
+        answer,
     ):
-        vendor.hook_status = 500
+        """A hook that fails, answers an account nobody could pick by its
+        label, or answers more accounts than a pick can send back."""
+        vendor.hook_status = status
+        vendor.after_connect_answer = answer
         a = await acting_user(guild_role=CommunityRole.member)
         plugin = await _install(session, a)
         start = await _start(client, a, plugin, "account")
@@ -625,6 +698,43 @@ class TestMemberFlow:
 
         assert landing["outcome"] == "not_recorded"
         assert await _member_row(session, a.guild.id, plugin.id) is None
+
+    async def test_the_member_picks_one_of_their_accounts(
+        self, client: AsyncClient, acting_user, session, vendor, registration
+    ):
+        """A sign-in that reaches several accounts (a site per company, say):
+        the member picks one, and it is kept, its managed values only, with
+        the tokens the code was exchanged for."""
+        vendor.after_connect_answer = {
+            "choices": [
+                {"values": {"login": "alice"}, "account_label": "@alice"},
+                {"values": {"login": "work", "other": "x"}, "account_label": "@work"},
+            ]
+        }
+        a = await acting_user(guild_role=CommunityRole.member)
+        plugin = await _install(session, a)
+        start = await _start(client, a, plugin, "account")
+        code = vendor.authorize(start["code_challenge"])
+
+        landing = await _callback(client, a, state=start["state"], code=code)
+        assert landing["outcome"] == "choose"
+        assert await _member_row(session, a.guild.id, plugin.id) is None
+        picked = await client.post(
+            CHOOSE_ROUTE,
+            json={"choice": landing["choice"], "position": 1},
+            headers=a.headers,
+        )
+
+        assert picked.json()["outcome"] == "connected"
+        row = await _member_row(session, a.guild.id, plugin.id)
+        assert row is not None
+        assert (row.status, row.account_label) == ("connected", "@work")
+        assert row.config["login"] == "work"
+        assert "other" not in row.config
+        sealed = await load_connection_secrets(session, row)
+        assert decrypt_field(sealed["access_token"], SALT_PLUGIN_CONFIG).startswith(
+            "gho_access_"
+        )
 
     async def test_another_signed_in_person_cannot_finish_it(
         self, client: AsyncClient, acting_user, session, vendor, registration
@@ -731,13 +841,13 @@ class TestAppFlow:
         answer = {"code": _handback_code(location), "code_verifier": verifier}
         finished = await client.post(FINISH_ROUTE, json=answer, headers=a.headers)
         assert finished.status_code == 200, finished.text
-        assert finished.json() == {"outcome": "connected"}
+        assert finished.json()["outcome"] == "connected"
         row = await _member_row(session, a.guild.id, plugin.id)
         assert row is not None
         assert row.status == "connected"
 
         again = await client.post(FINISH_ROUTE, json=answer, headers=a.headers)
-        assert again.json() == {"outcome": "expired"}
+        assert again.json()["outcome"] == "expired"
         assert len(vendor.token_requests) == 1
 
     @pytest.mark.parametrize(
@@ -803,7 +913,7 @@ class TestAppFlow:
         )
 
         for response in (by_other, then_starter, wrong, then_right):
-            assert response.json() == {"outcome": "expired"}
+            assert response.json()["outcome"] == "expired"
         assert vendor.token_requests == []
         assert await _member_row(session, a.guild.id, plugin.id) is None
 
@@ -831,7 +941,7 @@ class TestAppFlow:
             json={"code": code, "code_verifier": verifier},
             headers=a.headers,
         )
-        assert finished.json() == {"outcome": "expired"}
+        assert finished.json()["outcome"] == "expired"
         assert vendor.token_requests == []
 
     async def test_a_browser_signed_in_as_somebody_else_stops_it(
@@ -893,28 +1003,60 @@ class TestAppFlow:
         assert response.status_code == 400
         assert response.json()["detail"] == NativeMessages.APP_CHALLENGE_INVALID
 
-    async def test_an_install_page_flow_goes_on_without_a_browser_session(
+    async def test_an_app_is_told_where_the_flow_goes_on(
         self, client: AsyncClient, acting_user, session, vendor, registration
     ):
-        """The setup address forwards an app's flow to the authorization
-        without a session in the browser, and an install waiting on an owner
-        is handed back to the app."""
+        """Finishing an app's flow says which accounts to pick from, or that
+        the flow goes on at the vendor's install page, whose setup address
+        forwards it to the authorization without a session in the browser. An
+        install waiting on an owner is handed back to the app."""
         a = await acting_user(guild_role=CommunityRole.superadmin)
         plugin = await _install(session, a)
-        _, params = _app()
 
-        start = await _start(client, a, plugin, "workspace", **params)
+        async def finished(answer: dict) -> tuple[dict, dict]:
+            vendor.after_connect_answer = answer
+            verifier, params = _app()
+            start = await _start(client, a, plugin, "workspace", **params)
+            code = vendor.authorize(start["code_challenge"])
+            back = await client.get(
+                "/api/v1/plugin-connections/callback",
+                params={"state": start["state"], "code": code},
+            )
+            response = await client.post(
+                FINISH_ROUTE,
+                json={
+                    "code": _handback_code(back.headers["location"]),
+                    "code_verifier": verifier,
+                },
+                headers=a.headers,
+            )
+            return params, response.json()
+
+        _, choose = await finished({"choices": [_org("7", "other"), _org("42")]})
+        assert (choose["outcome"], choose["labels"]) == ("choose", ["other", "acme"])
+        assert choose["choice"]
+
+        _, install = await finished({"choices": []})
+        assert install["outcome"] == "install"
+        connect = urlparse(install["connect_url"])
+        assert connect.path == "/apps/initiative-test/installations/new"
         onward = await client.get(
-            "/api/v1/plugin-connections/setup",
-            params={"state": start["state"], "installation_id": "42"},
+            SETUP_ROUTE,
+            params={
+                "state": parse_qs(connect.query)["state"][0],
+                "installation_id": "42",
+            },
         )
-        start = await _start(client, a, plugin, "workspace", **params)
-        waiting = await client.get(
-            "/api/v1/plugin-connections/setup",
-            params={"state": start["state"], "setup_action": "request"},
-        )
-
         assert urlparse(onward.headers["location"]).path == "/login/oauth/authorize"
+
+        params, install = await finished({"choices": []})
+        waiting = await client.get(
+            SETUP_ROUTE,
+            params={
+                "state": parse_qs(urlparse(install["connect_url"]).query)["state"][0],
+                "setup_action": "request",
+            },
+        )
         handback = _landing(waiting.headers["location"])
         assert handback["outcome"] == "awaiting_approval"
         assert handback["_path"] == plugin_connection_flows.HANDBACK_PATH
@@ -922,49 +1064,29 @@ class TestAppFlow:
 
 
 class TestInstallationStyleFlow:
-    async def test_install_page_setup_then_one_authorization(
+    async def test_the_persons_installation_connects_at_once(
         self, client: AsyncClient, acting_user, session, vendor, registration
     ):
-        """The seat installs on the vendor's page, the vendor returns the
-        installation's id to the setup address, and one authorization trip lets
-        the plug-in check who installed it. The managed values land on the
+        """An organization that already has the app: the seat signs in, the
+        plug-in answers the one installation they control, and it connects
+        without the vendor's install page. The managed values land on the
         community's connection and the person's token is not kept."""
-        vendor.after_connect_answer = {
-            "values": {"owner": "acme", "installation_id": "42"},
-            "account_label": "acme",
-        }
+        vendor.after_connect_answer = {"choices": [_org("42")]}
         a = await acting_user(guild_role=CommunityRole.superadmin)
         plugin = await _install(session, a)
 
         start = await _start(client, a, plugin, "workspace")
-        assert start["_url"].path == "/apps/initiative-test/installations/new"
+        assert start["_url"].path == "/login/oauth/authorize"
+        code = vendor.authorize(start["code_challenge"])
+        landing = await _callback(client, a, state=start["state"], code=code)
 
-        setup = await client.get(
-            "/api/v1/plugin-connections/setup",
-            headers=_cookie(a),
-            params={
-                "state": start["state"],
-                "installation_id": "42",
-                "setup_action": "install",
-            },
-        )
-        assert setup.status_code == 303, setup.text
-        authorize = urlparse(setup.headers["location"])
-        assert authorize.netloc == "github.test"
-        assert authorize.path == "/login/oauth/authorize"
-        query = {k: v[0] for k, v in parse_qs(authorize.query).items()}
-        # A fresh state for the second leg.
-        assert query["state"] != start["state"]
-
-        code = vendor.authorize(query["code_challenge"])
-        landing = await _callback(client, a, state=query["state"], code=code)
         assert landing["outcome"] == "connected"
-
-        name, body, _ = vendor.hooks[0]
-        assert name == "after_connect"
-        assert body["actor"] == "installation"
-        assert body["params"] == {"installation_id": "42"}
-
+        [(name, body, _)] = vendor.hooks
+        assert (name, body["actor"], body["params"]) == (
+            "after_connect",
+            "installation",
+            {},
+        )
         stored = await _reload(session, a.guild.id, plugin.id)
         assert stored.config["workspace"] == {"owner": "acme", "installation_id": "42"}
         assert "workspace" not in (stored.secret_fields or {})
@@ -973,14 +1095,100 @@ class TestInstallationStyleFlow:
         # The vendor's webhooks for installation 42 now route here.
         assert (await _indexed(session, a.guild.id, plugin.id)).hook_route == "42"
 
+    async def test_the_seat_picks_among_several(
+        self, client: AsyncClient, acting_user, session, vendor, registration
+    ):
+        """Several installations: the landing page lists them for the person
+        who started the flow, and their pick connects. Nobody else picks, and a
+        pick names a place in the sealed list and nothing else."""
+        vendor.after_connect_answer = {"choices": [_org("7", "other"), _org("42")]}
+        a = await acting_user(guild_role=CommunityRole.superadmin)
+        other = await acting_user(guild_role=CommunityRole.superadmin, guild=a.guild)
+        plugin = await _install(session, a)
+        start = await _start(client, a, plugin, "workspace")
+        code = vendor.authorize(start["code_challenge"])
+
+        landing = await _callback(client, a, state=start["state"], code=code)
+        assert landing["outcome"] == "choose"
+        choice = landing["choice"]
+        listed = await client.get(
+            CHOICES_ROUTE, params={"choice": choice}, headers=a.headers
+        )
+        listed_to_other = await client.get(
+            CHOICES_ROUTE, params={"choice": choice}, headers=other.headers
+        )
+        by_other = await client.post(
+            CHOOSE_ROUTE, json={"choice": choice, "position": 1}, headers=other.headers
+        )
+        beyond = await client.post(
+            CHOOSE_ROUTE, json={"choice": choice, "position": 2}, headers=a.headers
+        )
+
+        assert listed.json() == {
+            "outcome": "choose",
+            "choice": choice,
+            "labels": ["other", "acme"],
+            "connect_url": None,
+        }
+        assert listed_to_other.json()["outcome"] == "sign_in_required"
+        assert by_other.json()["outcome"] == "sign_in_required"
+        assert beyond.json()["outcome"] == "expired"
+        assert "workspace" not in (
+            (await _reload(session, a.guild.id, plugin.id)).config or {}
+        )
+
+        picked = await client.post(
+            CHOOSE_ROUTE, json={"choice": choice, "position": 1}, headers=a.headers
+        )
+        # A pick is made once: the same list picked again changes nothing.
+        again = await client.post(
+            CHOOSE_ROUTE, json={"choice": choice, "position": 0}, headers=a.headers
+        )
+
+        assert picked.json()["outcome"] == "connected"
+        assert again.json()["outcome"] == "expired"
+        stored = await _reload(session, a.guild.id, plugin.id)
+        assert stored.config["workspace"] == {"owner": "acme", "installation_id": "42"}
+        assert (await _indexed(session, a.guild.id, plugin.id)).hook_route == "42"
+        assert len(vendor.token_requests) == 1
+
+    async def test_no_installation_yet_goes_on_to_the_install_page(
+        self, client: AsyncClient, acting_user, session, vendor, registration
+    ):
+        """A seat that controls no installation is sent on to the vendor's
+        install page. The vendor returns the installation's id to the setup
+        address, and one more authorization, under a verifier of its own, lets
+        the plug-in check who installed it."""
+        vendor.after_connect_answer = _installed
+        a = await acting_user(guild_role=CommunityRole.superadmin)
+        plugin = await _install(session, a)
+
+        install = await _install_page(client, a, plugin, vendor)
+        assert install["_url"].path == "/apps/initiative-test/installations/new"
+        landing = await _back_from_install_page(client, a, vendor, install)
+
+        assert landing["outcome"] == "connected"
+        assert [body["params"] for _, body, _ in vendor.hooks] == [
+            {},
+            {"installation_id": "42"},
+        ]
+        verifiers = {request["code_verifier"] for request in vendor.token_requests}
+        assert len(verifiers) == 2
+        stored = await _reload(session, a.guild.id, plugin.id)
+        assert stored.config["workspace"] == {"owner": "acme", "installation_id": "42"}
+
     async def test_losing_the_seat_mid_flow_refuses_it(
         self, client: AsyncClient, acting_user, session, vendor, registration
     ):
-        """A community connection is finished only while its starter still
-        holds the seat."""
+        """A community connection is finished, and picked, only while its
+        starter still holds the seat."""
+        vendor.after_connect_answer = {"choices": [_org("7", "other"), _org("42")]}
         a = await acting_user(guild_role=CommunityRole.superadmin)
         plugin = await _install(session, a)
+        cut = await _start(client, a, plugin, "workspace")
         start = await _start(client, a, plugin, "workspace")
+        code = vendor.authorize(start["code_challenge"])
+        listed = await _callback(client, a, state=start["state"], code=code)
 
         membership = (
             await session.exec(
@@ -994,14 +1202,21 @@ class TestInstallationStyleFlow:
         session.add(membership)
         await session.commit()
 
-        setup = await client.get(
-            "/api/v1/plugin-connections/setup",
-            headers=_cookie(a),
-            params={"state": start["state"], "installation_id": "42"},
+        at_callback = await _callback(
+            client,
+            a,
+            state=cut["state"],
+            code=vendor.authorize(cut["code_challenge"]),
+        )
+        at_pick = await client.post(
+            CHOOSE_ROUTE,
+            json={"choice": listed["choice"], "position": 1},
+            headers=a.headers,
         )
 
-        assert _landing(setup.headers["location"])["outcome"] == "refused"
-        assert vendor.token_requests == []
+        assert at_callback["outcome"] == "refused"
+        assert at_pick.json()["outcome"] == "refused"
+        assert len(vendor.token_requests) == 1
         stored = await _reload(session, a.guild.id, plugin.id)
         assert "workspace" not in (stored.config or {})
 
@@ -1056,31 +1271,33 @@ class TestInstallationStyleFlow:
         )
         await session.commit()
 
-        setup = await client.get(
-            "/api/v1/plugin-connections/setup",
-            headers=_cookie(support),
-            params={"state": start["state"], "installation_id": "42"},
+        landing = await _callback(
+            client,
+            support,
+            state=start["state"],
+            code=vendor.authorize(start["code_challenge"]),
         )
 
-        assert _landing(setup.headers["location"])["outcome"] == "refused"
+        assert landing["outcome"] == "refused"
         assert vendor.token_requests == []
 
     async def test_an_install_awaiting_approval_says_so(
         self, client: AsyncClient, acting_user, session, vendor, registration
     ):
+        vendor.after_connect_answer = {"choices": []}
         a = await acting_user(guild_role=CommunityRole.superadmin)
         plugin = await _install(session, a)
-        start = await _start(client, a, plugin, "workspace")
+        install = await _install_page(client, a, plugin, vendor)
 
         setup = await client.get(
-            "/api/v1/plugin-connections/setup",
+            SETUP_ROUTE,
             headers=_cookie(a),
-            params={"state": start["state"], "setup_action": "request"},
+            params={"state": install["state"], "setup_action": "request"},
         )
 
         assert setup.status_code == 303
         assert _landing(setup.headers["location"])["outcome"] == "awaiting_approval"
-        assert vendor.token_requests == []
+        assert len(vendor.token_requests) == 1
 
     async def test_an_authorize_state_is_not_a_setup_state(
         self, client: AsyncClient, acting_user, session, vendor, registration
@@ -1090,7 +1307,7 @@ class TestInstallationStyleFlow:
         start = await _start(client, a, plugin, "account")
 
         setup = await client.get(
-            "/api/v1/plugin-connections/setup",
+            SETUP_ROUTE,
             headers=_cookie(a),
             params={"state": start["state"], "installation_id": "42"},
         )
@@ -2656,11 +2873,11 @@ def _issue(**issue) -> dict:
 
 
 class TestDeclarativePlugins:
-    async def test_after_connect_finds_the_installation_among_the_persons(
+    async def test_after_connect_answers_the_persons_installations(
         self, client: AsyncClient, acting_user, session, vendor, declarative
     ):
         """Initiative lists the person's installations, every page, with the
-        token it just obtained, and keeps the one the install page returned."""
+        token it just obtained, and keeps the one they pick."""
         vendor.api_answers = [
             _installations((7, "other"), (8, "else")),
             _installations((42, "acme")),
@@ -2669,8 +2886,14 @@ class TestDeclarativePlugins:
         plugin = await _declarative_install(session, a)
 
         landing = await _connect_installation(client, a, plugin, vendor)
+        assert landing["outcome"] == "choose"
+        picked = await client.post(
+            CHOOSE_ROUTE,
+            json={"choice": landing["choice"], "position": 2},
+            headers=a.headers,
+        )
 
-        assert landing["outcome"] == "connected"
+        assert picked.json()["outcome"] == "connected"
         assert vendor.hooks == []
         assert [request["url"] for request in vendor.api_requests] == [
             "https://api.github.test/user/installations?page=1&per_page=2",
@@ -2686,11 +2909,14 @@ class TestDeclarativePlugins:
     async def test_after_connect_refuses_an_installation_not_the_persons(
         self, client: AsyncClient, acting_user, session, vendor, declarative
     ):
-        vendor.api_answers = [_installations((7, "other"))]
+        """The install page returned an installation the person's own do not
+        hold."""
+        vendor.api_answers = [_installations(), _installations((7, "other"))]
         a = await acting_user(guild_role=CommunityRole.superadmin)
         plugin = await _declarative_install(session, a)
 
-        landing = await _connect_installation(client, a, plugin, vendor)
+        install = await _install_page(client, a, plugin, vendor)
+        landing = await _back_from_install_page(client, a, vendor, install)
 
         assert landing["outcome"] == "refused"
         stored = await _reload(session, a.guild.id, plugin.id)
@@ -2910,7 +3136,7 @@ class TestDeclarativePlugins:
         queued = await client.post(DECLARATIVE_HOOKS, content=body, headers=headers)
         assert queued.status_code == 202, queued.text
         vendor.api_answers = [_installations((43, "acme"))]
-        landing = await _connect_installation(client, seat, plugin, vendor, 43)
+        landing = await _connect_installation(client, seat, plugin, vendor)
         assert landing["outcome"] == "connected"
 
         await _delivered(session, seat.guild.id)
@@ -3147,9 +3373,7 @@ class TestDeclarativePlugins:
 
             async def run(*args, **kwargs):
                 vendor.api_answers = [_installations((installation, "acme"))]
-                landing = await _connect_installation(
-                    client, seat, plugin, vendor, installation
-                )
+                landing = await _connect_installation(client, seat, plugin, vendor)
                 assert landing["outcome"] == "connected"
                 return await then(*args, **kwargs)
 
@@ -3442,30 +3666,16 @@ SYNC = {
 async def _connect_for_every_community(
     client: AsyncClient, owner, registration_id: int, vendor: FakeVendor
 ) -> dict:
-    """The operator's install page, then one authorization, for installation
-    42, from the plug-in services page."""
+    """The operator signs in from the plug-in services page, and the one
+    installation the plug-in answers is connected for every community."""
     response = await client.post(
         f"/api/v1/plugin-services/{registration_id}/connections/workspace/connect",
         headers=owner.headers,
     )
     assert response.status_code == 200, response.text
     start = parse_qs(urlparse(response.json()["connect_url"]).query)
-    setup = await client.get(
-        "/api/v1/plugin-connections/setup",
-        headers=_cookie(owner),
-        params={
-            "state": start["state"][0],
-            "installation_id": "42",
-            "setup_action": "install",
-        },
-    )
-    assert setup.status_code == 303, setup.text
-    query = {
-        key: values[0]
-        for key, values in parse_qs(urlparse(setup.headers["location"]).query).items()
-    }
-    code = vendor.authorize(query["code_challenge"])
-    return await _callback(client, owner, state=query["state"], code=code)
+    code = vendor.authorize(start["code_challenge"][0])
+    return await _callback(client, owner, state=start["state"][0], code=code)
 
 
 class TestPlatformConnection:

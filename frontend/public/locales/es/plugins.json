@@ -110,7 +110,7 @@
     "memberSet": "Un administrador de la comunidad ya la ha configurado.",
     "memberNotSet": "Un administrador de la comunidad todavía tiene que configurarla.",
     "platformExplainer": "El operador de este servidor conectó esto para todas las comunidades, así que está listo para usarse aquí. Solo él puede cambiarlo o desconectarlo.",
-    "communityFlowExplainer": "Esta se concede en el proveedor en lugar de escribirse. Al conectar se abre su página de instalación, donde eliges la cuenta y qué puede ver este complemento.",
+    "communityFlowExplainer": "Esta se concede en el proveedor en lugar de escribirse. Al conectar inicias sesión allí para conectar una cuenta que controlas. Si ninguna tiene la app todavía, se abre su página de instalación para configurar una.",
     "personalExplainer": "Esta te identifica a ti, así que cada miembro conecta su propia cuenta. Nadie más ve la tuya.",
     "connect": "Conectar",
     "reconnect": "Volver a conectar",
@@ -257,6 +257,14 @@
     "app_only": {
       "title": "Termina en la app",
       "body": "Esta conexión se empezó en la app de Initiative, así que solo la app puede terminarla. Vuelve a conectar desde la app."
+    },
+    "choose": {
+      "title": "Elige una cuenta",
+      "body": "Aquí puedes conectar más de una cuenta. Elige la que debe usar esta conexión."
+    },
+    "install": {
+      "title": "Instálala primero",
+      "body": "Ninguna de tus cuentas tiene la app todavía. Instálala en la página del otro servicio para terminar de conectar."
     },
     "closeTab": "Puedes cerrar esta pestaña."
   },

@@ -5,7 +5,7 @@
     "version": "11.2.0",
     "x-initiative-source": {
       "version": "0.80.2",
-      "commit": "806853875eb8b4c7400f9b3eab9b386455bdbd2b"
+      "commit": "558d91a5a41a87f6dcaf5b5c8ac5b5df78d6c306"
     }
   },
   "servers": [
@@ -14589,7 +14589,6 @@
                 "calendar",
                 "masonry",
                 "grid",
-                "rows",
                 "timeline"
               ]
             },
@@ -19157,17 +19156,6 @@
               }
             ],
             "title": "Confirm"
-          },
-          "icon": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Icon"
           }
         },
         "type": "object",
@@ -19832,13 +19820,6 @@
             "type": "array",
             "title": "Tags"
           },
-          "properties": {
-            "items": {
-              "$ref": "#/components/schemas/PropertySummary"
-            },
-            "type": "array",
-            "title": "Properties"
-          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -19886,7 +19867,6 @@
           "comments_enabled",
           "grants",
           "tags",
-          "properties",
           "created_at",
           "updated_at",
           "preview"

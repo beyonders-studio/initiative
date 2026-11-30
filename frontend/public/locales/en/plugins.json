@@ -110,7 +110,7 @@
     "memberSet": "A community admin has set this up.",
     "memberNotSet": "A community admin still has to set this up.",
     "platformExplainer": "This server's operator connected this for every community, so it's ready to use here. Only they can change or disconnect it.",
-    "communityFlowExplainer": "This one is granted at the vendor rather than typed. Connecting opens their install page, where you choose the account and what this plug-in may see.",
+    "communityFlowExplainer": "This one is granted at the vendor rather than typed. Connecting signs you in there to connect an account you control. If none has the app yet, their install page opens to set one up.",
     "personalExplainer": "This one signs you in as yourself, so each member connects their own account. Nobody else sees yours.",
     "connect": "Connect",
     "reconnect": "Reconnect",
@@ -257,6 +257,14 @@
     "app_only": {
       "title": "Finish in the app",
       "body": "This connection was started in the Initiative app, so only the app can finish it. Connect again from the app."
+    },
+    "choose": {
+      "title": "Choose an account",
+      "body": "You can connect more than one account here. Pick the one this connection should use."
+    },
+    "install": {
+      "title": "Install it first",
+      "body": "None of your accounts has the app yet. Install it on the other service's page to finish connecting."
     },
     "closeTab": "You can close this tab."
   },

@@ -116,6 +116,10 @@ class ChallengePurpose(str, Enum):
     #: that app. The row names who started it; the value is the sealed code the
     #: app is handed, and the answer is the app's S256 challenge.
     plugin_connection_handback = "plugin_connection_handback"
+    #: A plug-in connection is back from the vendor with several accounts,
+    #: waiting for its starter to pick one. The row names who started it; the
+    #: value is the sealed flow holding the accounts, spent by the pick.
+    plugin_connection_choice = "plugin_connection_choice"
 
 
 @dataclass(frozen=True)

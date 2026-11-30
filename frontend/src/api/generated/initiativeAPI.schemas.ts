@@ -10259,6 +10259,16 @@ export interface PluginBetaCommunityRead {
 }
 
 /**
+ * The account a person picked from a flow's accounts, by its position.
+ */
+export interface PluginConnectionChoose {
+  /** @maxLength 32768 */
+  choice: string;
+  /** @minimum 0 */
+  position: number;
+}
+
+/**
  * A connection an app began, handed back to it: the handback it was
  * given, and the PKCE verifier behind the challenge it began with.
  */
@@ -10286,13 +10296,19 @@ export const PluginConnectionOutcome = {
   awaiting_approval: "awaiting_approval",
   sign_in_required: "sign_in_required",
   app_only: "app_only",
+  choose: "choose",
+  install: "install",
 } as const;
 
 /**
- * How a connection an app began ended.
+ * How a connection's flow ended, or where it goes on: the accounts to
+ * pick from (``choose``), or the vendor's install page (``install``).
  */
 export interface PluginConnectionFinished {
   outcome: PluginConnectionOutcome;
+  choice: string | null;
+  labels: string[];
+  connect_url: string | null;
 }
 
 /**
@@ -14348,6 +14364,11 @@ export type ReadSignInPlacesParams = {
   nonce?: string | null;
   code_challenge?: string | null;
   code_challenge_method?: string | null;
+};
+
+export type ReadPluginConnectionChoicesParams = {
+  /** @maxLength 32768 */
+  choice: string;
 };
 
 export type ListPlacementCommunitiesParams = {

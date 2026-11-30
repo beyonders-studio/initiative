@@ -110,7 +110,7 @@
     "memberSet": "Eine Community-Administration hat das eingerichtet.",
     "memberNotSet": "Eine Community-Administration muss das noch einrichten.",
     "platformExplainer": "Der Betreiber dieses Servers hat dies für jede Community verbunden, es ist hier also einsatzbereit. Nur er kann es ändern oder trennen.",
-    "communityFlowExplainer": "Diese wird beim Anbieter erteilt statt eingetippt. Beim Verbinden öffnet sich dessen Installationsseite, wo du das Konto wählst und was dieses Plug-in sehen darf.",
+    "communityFlowExplainer": "Diese wird beim Anbieter erteilt statt eingetippt. Beim Verbinden meldest du dich dort an, um ein Konto zu verbinden, das du verwaltest. Hat noch keines die App, öffnet sich dessen Installationsseite, um eines einzurichten.",
     "personalExplainer": "Hier meldest du dich als du selbst an, deshalb verbindet jedes Mitglied sein eigenes Konto. Deins sieht sonst niemand.",
     "connect": "Verbinden",
     "reconnect": "Neu verbinden",
@@ -257,6 +257,14 @@
     "app_only": {
       "title": "In der App abschließen",
       "body": "Diese Verbindung wurde in der Initiative-App begonnen, deshalb kann nur die App sie abschließen. Verbinde erneut aus der App."
+    },
+    "choose": {
+      "title": "Konto wählen",
+      "body": "Du kannst hier mehr als ein Konto verbinden. Wähle das, das diese Verbindung nutzen soll."
+    },
+    "install": {
+      "title": "Zuerst installieren",
+      "body": "Keines deiner Konten hat die App bisher. Installiere sie auf der Seite des anderen Dienstes, um die Verbindung abzuschließen."
     },
     "closeTab": "Du kannst diesen Tab schließen."
   },

@@ -17,11 +17,15 @@ Three things happen here and nowhere else:
 * **The flow.** :func:`start_url` builds where the person is sent, with the
   state (:mod:`app.services.tenant.connection_flow_state`) carrying everything
   the callback needs. :func:`complete_setup` and :func:`complete_callback` are
-  the two returns. An installation-style flow (``install_url``) sends the
-  person to the vendor's install page first; the vendor returns to the setup
-  address with the installation's id, and one authorization trip follows so
-  ``after_connect`` (the plug-in's hook, or a declarative plug-in's request) can check
-  who installed it.
+  the two returns. ``after_connect`` (the plug-in's hook, or a declarative
+  plug-in's request) answers the account the person reaches, or several as
+  ``choices``: one connects, and the person picks among more
+  (:func:`pending_choice`, :func:`choose`), the accounts sealed in the state.
+  An installation-style flow (``install_url``) signs the person in first too,
+  and its ``after_connect`` answers the installations they control; when
+  there are none, the person goes on to the vendor's install page, the vendor
+  returns to the setup address with the installation's id, and one more
+  authorization trip follows so ``after_connect`` can check who installed it.
 * **A flow an app began.** The app has no session in the browser the vendor
   returns to, so the callback hands the flow back to the app instead of
   finishing it (:func:`app_handback`): the code sealed into a one-time
@@ -58,7 +62,7 @@ import json
 import logging
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
@@ -133,7 +137,9 @@ from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import plugin_config as plugin_config_service
 from app.services.tenant import plugin_connections as connections_service
 from app.services.tenant.connection_flow_state import (
+    MAX_CHOICE_LENGTH,
     MAX_INSTALLATION_ID_LENGTH,
+    STATE_MAX_AGE_SECONDS,
     ConnectingApp,
     ConnectionFlowState,
     FlowStateError,
@@ -168,12 +174,14 @@ __all__ = [
     "REFRESH_WINDOW_SECONDS",
     "SETUP_PATH",
     "ConnectionFlowError",
+    "Finished",
     "HookAnswer",
     "HookError",
     "TokenSet",
     "app_handback",
     "call_hook",
     "callback_url",
+    "choose",
     "clear_token_cache",
     "complete_callback",
     "complete_setup",
@@ -182,6 +190,7 @@ __all__ = [
     "forget_minted",
     "landing_url",
     "mint_jwt_bearer",
+    "pending_choice",
     "platform_token",
     "refresh_tokens",
     "seal_tokens",
@@ -327,11 +336,15 @@ def return_path(public_id: str, connection_id: str) -> str:
     return f"/plugins/connected?{urlencode([('plugin', public_id), ('connection', connection_id)])}"
 
 
-def landing_url(path: str | None, outcome: str) -> str:
-    """Where a person is sent when a flow ends, with how it ended."""
+def landing_url(path: str | None, outcome: str, *, choice: str | None = None) -> str:
+    """Where a person is sent when a flow ends, with how it ended, and for
+    ``choose`` the flow whose accounts they pick from."""
     base = path if path and path.startswith("/") else "/plugins/connected"
     joiner = "&" if "?" in base else "?"
-    return f"{_app_url()}{base}{joiner}{urlencode([('outcome', outcome)])}"
+    params = [("outcome", outcome)]
+    if choice:
+        params.append(("choice", choice))
+    return f"{_app_url()}{base}{joiner}{urlencode(params)}"
 
 
 def app_handback(app: str | None, challenge: str | None) -> tuple[str, str]:
@@ -505,19 +518,17 @@ async def start_url(
     app: str | None = None,
     app_challenge: str | None = None,
 ) -> str:
-    """Where to send the person starting this connection's flow.
-
-    The vendor's install page for an installation-style flow, its
-    authorization endpoint otherwise. Nothing is stored: the state carries it,
-    and for a flow an app begins, how it goes back to the app
-    (:func:`app_handback`).
+    """Where to send the person starting this connection's flow: the vendor's
+    authorization endpoint, installation-style or not (an install page opens
+    only once ``after_connect`` finds no installation to connect). Nothing is
+    stored: the state carries it, and for a flow an app begins, how it goes
+    back to the app (:func:`app_handback`).
     """
     challenge, handback = app_handback(app, app_challenge)
     flow = flow_of(connection)
     if flow is None:
         raise ConnectionFlowError(GuildPluginMessages.CONNECTION_NOT_INTERACTIVE)
     vendor = await load_vendor_values(public_id)
-    install = flow.get("install_url")
     state = new_state(
         guild_id=guild_id,
         install_id=plugin.id,
@@ -526,13 +537,10 @@ async def start_url(
         started_by=started_by,
         return_path=return_path(public_id, str(connection.get("id"))),
         pkce=flow.get("pkce") is not False,
-        phase="install" if install else "authorize",
+        phase="authorize",
         app_challenge=challenge,
         handback=handback,
     )
-    if install:
-        url = _render_url(install, vendor=vendor, fields=fields)
-        return _with_query(url, [("state", encode_state(state))])
     return authorize_url(flow, vendor=vendor, fields=fields, state=state)
 
 
@@ -546,8 +554,7 @@ async def start_platform_url(
 ) -> str:
     """Where to send the operator connecting a community connection for every
     community (:mod:`app.services.marketplace.platform_connections`): the
-    vendor's install page for an installation-style flow, its authorization
-    endpoint otherwise."""
+    vendor's authorization endpoint, as :func:`start_url`."""
     challenge, handback = app_handback(app, app_challenge)
     held = await platform_connections.load(public_id, connection_id)
     if held is None:
@@ -555,7 +562,6 @@ async def start_platform_url(
             PluginServiceMessages.CONNECTION_NOT_FOR_PLATFORM, status_code=409
         )
     vendor = await load_vendor_values(public_id)
-    install = held.flow.get("install_url")
     state = new_state(
         guild_id=None,
         install_id=None,
@@ -564,72 +570,12 @@ async def start_platform_url(
         started_by=started_by,
         return_path=return_path(public_id, connection_id),
         pkce=held.flow.get("pkce") is not False,
-        phase="install" if install else "authorize",
+        phase="authorize",
         public_id=public_id,
         app_challenge=challenge,
         handback=handback,
     )
-    if install:
-        url = _render_url(install, vendor=vendor, fields=held.fields)
-        return _with_query(url, [("state", encode_state(state))])
     return authorize_url(held.flow, vendor=vendor, fields=held.fields, state=state)
-
-
-async def _complete_platform(state: ConnectionFlowState, code: str) -> str:
-    """The platform's connection: the code exchanged, the flow's declarative
-    ``after_connect`` asked, and what it answered kept for every community.
-    Answers the landing outcome."""
-    from app.services.marketplace import declarative
-
-    held = await platform_connections.load(state.public_id, state.connection_id)
-    if held is None:
-        return "not_recorded"
-    try:
-        vendor = await load_vendor_values(held.public_id)
-        tokens = await exchange_code(
-            held.flow,
-            vendor=vendor,
-            fields=held.fields,
-            code=code,
-            verifier=state.verifier,
-        )
-    except VendorRefusedError as exc:
-        logger.info("platform connection: the vendor refused the code (%s)", exc)
-        return "refused"
-    except (ConnectionFlowError, OidcHttpError) as exc:
-        logger.warning("platform connection: the code exchange failed (%s)", exc)
-        return "not_recorded"
-    values: dict[str, Any] = {}
-    label: str | None = None
-    declared = held.flow.get("after_connect")
-    if isinstance(declared, dict):
-        params = (
-            {"installation_id": state.installation_id}
-            if state.installation_id is not None
-            else {}
-        )
-        try:
-            answer = await declarative.after_connect(
-                held.definition,
-                declared,
-                params=params,
-                access_token=tokens.access_token,
-                installed={"settings": {}, "aliases": {}},
-            )
-        except HookError as exc:
-            logger.warning("platform connection: after_connect failed (%s)", exc)
-            return "not_recorded"
-        if answer.refused:
-            logger.info("platform connection: after_connect refused (%s)", answer.code)
-            return "refused"
-        values, label = answer.values, answer.account_label
-    return await platform_connections.store(
-        held.public_id,
-        state.connection_id,
-        values=values,
-        account_label=label,
-        actor_user_id=state.started_by,
-    )
 
 
 # --- tokens -----------------------------------------------------------------
@@ -1065,10 +1011,34 @@ class AfterConnect:
     code: str | None = None
     #: What a refusal says to fix, by language.
     message: dict[str, str] | None = None
+    #: The accounts a flow's person picks from, each ``{"values": {...},
+    #: "account_label": "..."}``, when the plug-in answered ``choices``.
+    choices: tuple[dict[str, Any], ...] | None = None
 
 
 def connected(answer: Mapping[str, Any]) -> AfterConnect:
-    """An ``after_connect`` answer's managed values and account label."""
+    """An ``after_connect`` answer's managed values and account label, or the
+    accounts it answered as ``choices``, each of which must have a label."""
+    if "choices" in answer:
+        listed = answer.get("choices")
+        if not isinstance(listed, list):
+            raise HookError("after_connect choices is not a list")
+        choices = []
+        for choice in listed:
+            if not isinstance(choice, Mapping):
+                raise HookError("an after_connect choice is not an object")
+            one = connected(
+                {
+                    "values": choice.get("values"),
+                    "account_label": choice.get("account_label"),
+                }
+            )
+            if one.account_label is None:
+                raise HookError("an after_connect choice has no account_label")
+            choices.append({"values": one.values, "account_label": one.account_label})
+        return AfterConnect(
+            refused=False, values={}, account_label=None, choices=tuple(choices)
+        )
     values = answer.get("values") or {}
     if not isinstance(values, dict):
         raise HookError("after_connect values is not an object")
@@ -1193,6 +1163,70 @@ async def _load_for_flow(
     )
 
 
+@dataclass(frozen=True)
+class Finished:
+    """How a flow's return from the vendor ended, and where it goes on."""
+
+    outcome: str
+    #: For ``choose``: the flow's sealed state with the accounts, and their
+    #: labels in the order a pick names them.
+    choice: str | None = None
+    labels: tuple[str, ...] = ()
+    #: For ``install``: the vendor's install page, where the flow goes on.
+    connect_url: str | None = None
+
+
+@dataclass(frozen=True)
+class _Target:
+    """The connection a flow's state names, as its vendor's return reads it:
+    a community's install, or the platform's."""
+
+    connection: dict[str, Any]
+    flow: dict[str, Any]
+    public_id: str
+    definition: dict[str, Any]
+    #: The connection's stored values, its tokens left out.
+    fields: dict[str, Any]
+    #: The install's settings and aliases, as ``after_connect`` reads them.
+    installed: dict[str, Any]
+    #: The install and the plug-in's address, for a container plug-in's
+    #: ``after_connect`` hook; the platform's connections are declarative.
+    install_id: int | None = None
+    base_url: str | None = None
+
+
+async def _target(state: ConnectionFlowState) -> _Target | None:
+    """What ``state`` names, or ``None`` when the flow can no longer finish."""
+    if state.guild_id is None:
+        held = await platform_connections.load(state.public_id, state.connection_id)
+        if held is None:
+            return None
+        return _Target(
+            connection=held.connection,
+            flow=held.flow,
+            public_id=held.public_id,
+            definition=held.definition,
+            fields=held.fields,
+            installed={"settings": {}, "aliases": {}},
+        )
+    async with cohorts.system_session(state.guild_id) as session:
+        loaded = await _load_for_flow(session, state)
+        if loaded is None:
+            return None
+        return _Target(
+            connection=loaded.connection,
+            flow=loaded.flow,
+            public_id=loaded.public_id,
+            definition=loaded.plugin.definition,
+            fields=without_tokens(
+                (loaded.plugin.config or {}).get(state.connection_id)
+            ),
+            installed=install_settings(loaded.plugin),
+            install_id=loaded.plugin.id,
+            base_url=loaded.base_url,
+        )
+
+
 def _clean_installation_id(value: str | None) -> str | None:
     """An installation id as a vendor's setup address returns it: letters,
     digits, ``-`` and ``_``, and short."""
@@ -1283,27 +1317,15 @@ async def complete_setup(
     claimed = _clean_installation_id(installation_id)
     if claimed is None:
         return _ending(state, "not_recorded")
-
-    if state.guild_id is None:
-        held = await platform_connections.load(state.public_id, state.connection_id)
-        if held is None:
-            return _ending(state, "not_recorded")
-        flow, public_id, fields = held.flow, held.public_id, held.fields
-    else:
-        async with cohorts.system_session(state.guild_id) as session:
-            loaded = await _load_for_flow(session, state)
-            if loaded is None:
-                return _ending(state, "not_recorded")
-            fields = without_tokens(
-                (loaded.plugin.config or {}).get(state.connection_id)
-            )
-        flow, public_id = loaded.flow, loaded.public_id
+    target = await _target(state)
+    if target is None:
+        return _ending(state, "not_recorded")
     try:
-        vendor = await load_vendor_values(public_id)
+        vendor = await load_vendor_values(target.public_id)
         return authorize_url(
-            flow,
+            target.flow,
             vendor=vendor,
-            fields=fields,
+            fields=target.fields,
             state=state.authorizing(claimed),
         )
     except ConnectionFlowError:
@@ -1318,8 +1340,9 @@ async def complete_callback(
     signed_in: int | None,
 ) -> str:
     """The vendor's return with an authorization code. A browser's flow is
-    finished here (:func:`_finish`) and the person lands on how it ended; an
-    app's is handed back to the app (:func:`_hand_back`)."""
+    finished here (:func:`_finish`): the person lands on how it ended, on the
+    accounts to pick from, or goes on to the vendor's install page. An app's
+    is handed back to the app (:func:`_hand_back`)."""
     try:
         state = decode_state(state_token)
     except FlowStateError:
@@ -1330,8 +1353,10 @@ async def complete_callback(
         return await _hand_back(
             state, state_token or "", code=code, error=error, signed_in=signed_in
         )
-    outcome = await _finish(state, code=code, error=error, signed_in=signed_in)
-    return landing_url(state.return_path, outcome)
+    finished = await _finish(state, code=code, error=error, signed_in=signed_in)
+    return finished.connect_url or landing_url(
+        state.return_path, finished.outcome, choice=finished.choice
+    )
 
 
 def _finisher(state: ConnectionFlowState, signed_in: int | None) -> int | None:
@@ -1387,11 +1412,11 @@ async def _claim_handback(session: AsyncSession, code: str) -> AuthChallenge | N
     )
 
 
-async def finish_in_app(*, code: str, code_verifier: str, user_id: int) -> str:
+async def finish_in_app(*, code: str, code_verifier: str, user_id: int) -> Finished:
     """Finish a flow an app began, from the handback the app was given, and
-    answer how it ended. It goes on only when ``code_verifier`` answers the
-    challenge the app began with and ``user_id`` started the flow; any answer
-    spends the handback."""
+    answer how it ended or where it goes on. It goes on only when
+    ``code_verifier`` answers the challenge the app began with and ``user_id``
+    started the flow; any answer spends the handback."""
     async with cohorts.system_session(None) as session:
         handback = await _claim_handback(session, code)
         answered = (
@@ -1406,7 +1431,7 @@ async def finish_in_app(*, code: str, code_verifier: str, user_id: int) -> str:
         )
         await session.commit()
     if not (answered and spent):
-        return "expired"
+        return Finished("expired")
     try:
         sealed = json.loads(decrypt_field(code, SALT_PLUGIN_CONNECTION_HANDBACK))
         state = decode_state(sealed["state"])
@@ -1419,7 +1444,7 @@ async def finish_in_app(*, code: str, code_verifier: str, user_id: int) -> str:
         UnicodeDecodeError,
         ValueError,
     ):
-        return "expired"
+        return Finished("expired")
     return await _finish(state, code=vendor_code, error=None, signed_in=user_id)
 
 
@@ -1444,87 +1469,159 @@ async def _finish(
     code: str | None,
     error: str | None,
     signed_in: int | None,
-) -> str:
+) -> Finished:
     """Finish a flow as ``signed_in``: exchange the code, ask the plug-in's
-    ``after_connect`` hook when the flow says so, store the result, and answer
-    how it ended."""
+    ``after_connect`` when the flow says so, and store what it answered. When
+    it answered several accounts, the person picks one (:func:`choose`); when
+    an installation-style flow's answered none, the flow goes on at the
+    vendor's install page."""
     outcome = await _person_outcome(state, signed_in)
     if outcome is not None:
-        return outcome
+        return Finished(outcome)
     if error or not code:
-        return "refused"
-    if state.guild_id is None:
-        return await _complete_platform(state, code)
-
-    async with cohorts.system_session(state.guild_id) as session:
-        loaded = await _load_for_flow(session, state)
-        if loaded is None:
-            return "not_recorded"
-        fields = without_tokens((loaded.plugin.config or {}).get(state.connection_id))
-        install_id = loaded.plugin.id
-        definition = loaded.plugin.definition
-        installed = install_settings(loaded.plugin)
+        return Finished("refused")
+    target = await _target(state)
+    if target is None:
+        return Finished("not_recorded")
 
     # The vendor and the plug-in are asked with no transaction open. What they
     # answer is stored against the install as it stands once they have.
     try:
-        vendor = await load_vendor_values(loaded.public_id)
+        vendor = await load_vendor_values(target.public_id)
         tokens = await exchange_code(
-            loaded.flow,
+            target.flow,
             vendor=vendor,
-            fields=fields,
+            fields=target.fields,
             code=code,
             verifier=state.verifier,
         )
     except VendorRefusedError as exc:
         logger.info("plug-in connection: the vendor refused the code (%s)", exc)
-        return "refused"
+        return Finished("refused")
     except (ConnectionFlowError, OidcHttpError) as exc:
         logger.warning("plug-in connection: the code exchange failed (%s)", exc)
-        return "not_recorded"
+        return Finished("not_recorded")
+    try:
+        answer = await _ask(state, target, tokens)
+    except HookError as exc:
+        logger.warning("plug-in connection: after_connect failed (%s)", exc)
+        return Finished("not_recorded")
+    if answer.refused:
+        if answer.code is not None:
+            logger.info("plug-in connection: after_connect refused (%s)", answer.code)
+        return Finished("refused")
 
-    values: dict[str, Any] = {}
-    label: str | None = None
-    declared = loaded.flow.get("after_connect")
-    if declared is True or isinstance(declared, dict):
-        params: dict[str, str] = {}
-        if state.installation_id is not None:
-            params["installation_id"] = state.installation_id
-        try:
-            if isinstance(declared, dict):
-                # Initiative makes a declarative plug-in's request itself.
-                from app.services.marketplace import declarative
+    kept = tokens if _keeps_tokens(state, target.flow) else None
+    if answer.choices is None:
+        return Finished(
+            await _store(
+                state, tokens=kept, values=answer.values, label=answer.account_label
+            )
+        )
+    choices = [
+        {
+            "values": _managed_only(target.connection, choice["values"]),
+            "account_label": choice["account_label"],
+        }
+        for choice in answer.choices
+    ]
+    if len(choices) == 1:
+        return Finished(
+            await _store(
+                state,
+                tokens=kept,
+                values=choices[0]["values"],
+                label=choices[0]["account_label"],
+            )
+        )
+    if choices:
+        issued = await _issue_choice(
+            state.choosing(choices, asdict(kept) if kept is not None else None)
+        )
+        if issued is None:
+            return Finished("not_recorded")
+        return Finished(
+            "choose",
+            choice=issued,
+            labels=tuple(choice["account_label"] for choice in choices),
+        )
+    install = target.flow.get("install_url")
+    if not install or state.installation_id is not None:
+        return Finished("refused")
+    url = _render_url(install, vendor=vendor, fields=target.fields)
+    return Finished(
+        "install",
+        connect_url=_with_query(url, [("state", encode_state(state.installing()))]),
+    )
 
-                answer = await declarative.after_connect(
-                    definition,
-                    declared,
-                    params=params,
-                    access_token=tokens.access_token,
-                    installed=installed,
-                )
-            else:
-                answer = await after_connect(
-                    public_id=loaded.public_id,
-                    base_url=loaded.base_url,
-                    guild_id=state.guild_id,
-                    install_id=install_id,
-                    connection_id=state.connection_id,
-                    actor="member" if state.user_id is not None else "installation",
-                    access_token=tokens.access_token,
-                    params=params,
-                )
-        except HookError as exc:
-            logger.warning("plug-in connection: after_connect failed (%s)", exc)
-            return "not_recorded"
-        if answer.refused:
-            if answer.code is not None:
-                logger.info(
-                    "plug-in connection: after_connect refused (%s)", answer.code
-                )
-            return "refused"
-        values = answer.values
-        label = answer.account_label
 
+async def _ask(
+    state: ConnectionFlowState, target: _Target, tokens: TokenSet
+) -> AfterConnect:
+    """What the plug-in's ``after_connect`` answers about the account
+    ``tokens`` reach, with the installation the flow claimed; no values when
+    the flow declares none."""
+    declared = target.flow.get("after_connect")
+    params: dict[str, str] = {}
+    if state.installation_id is not None:
+        params["installation_id"] = state.installation_id
+    if isinstance(declared, dict):
+        # Initiative makes a declarative plug-in's request itself.
+        from app.services.marketplace import declarative
+
+        return await declarative.after_connect(
+            target.definition,
+            declared,
+            params=params,
+            access_token=tokens.access_token,
+            installed=target.installed,
+        )
+    if (
+        declared is True
+        and state.guild_id is not None
+        and target.install_id is not None
+        and target.base_url is not None
+    ):
+        return await after_connect(
+            public_id=target.public_id,
+            base_url=target.base_url,
+            guild_id=state.guild_id,
+            install_id=target.install_id,
+            connection_id=state.connection_id,
+            actor="member" if state.user_id is not None else "installation",
+            access_token=tokens.access_token,
+            params=params,
+        )
+    return AfterConnect(refused=False, values={}, account_label=None)
+
+
+def _keeps_tokens(state: ConnectionFlowState, flow: Mapping[str, Any]) -> bool:
+    """Whether a flow's connection keeps the token set its code was exchanged
+    for: a member's does, a community's unless it is installation-style, and
+    the platform's never."""
+    if state.guild_id is None:
+        return False
+    return state.user_id is not None or not flow.get("install_url")
+
+
+async def _store(
+    state: ConnectionFlowState,
+    *,
+    tokens: TokenSet | None,
+    values: Mapping[str, Any],
+    label: str | None,
+) -> str:
+    """Store what a flow answered against the connection its state names, as
+    it stands now, with the token set it keeps (:func:`_keeps_tokens`), and
+    answer the landing outcome."""
+    if state.guild_id is None:
+        return await platform_connections.store(
+            state.public_id or "",
+            state.connection_id,
+            values=values,
+            account_label=label,
+            actor_user_id=state.started_by,
+        )
     async with cohorts.system_session(state.guild_id) as session:
         loaded = await _load_for_flow(session, state)
         if loaded is None:
@@ -1532,6 +1629,8 @@ async def _finish(
         plugin = loaded.plugin
         try:
             if state.user_id is not None:
+                if tokens is None:
+                    return "not_recorded"
                 outcome = await _store_member(
                     session,
                     plugin=plugin,
@@ -1554,7 +1653,7 @@ async def _finish(
                     guild_id=state.guild_id,
                     plugin_id=plugin.id,
                     connection=loaded.connection,
-                    tokens=None if loaded.flow.get("install_url") else tokens,
+                    tokens=tokens,
                     values=values,
                 )
         except plugin_config_service.PluginConfigError as exc:
@@ -1563,6 +1662,92 @@ async def _finish(
             )
             return "not_recorded"
     return outcome
+
+
+async def _issue_choice(state: ConnectionFlowState) -> str | None:
+    """``state`` sealed for the person to pick from, with a record its pick
+    spends, so the pick is made once; ``None`` when the accounts make it
+    wider than a pick may send back. Only the record's digest is kept."""
+    choice = encode_state(state)
+    if len(choice) > MAX_CHOICE_LENGTH:
+        logger.warning(
+            "plug-in connection: %d accounts do not fit a pick", len(state.choices)
+        )
+        return None
+    async with cohorts.system_session(None) as session:
+        await challenge_service.create(
+            session,
+            user_id=state.started_by,
+            purpose=challenge_service.ChallengePurpose.plugin_connection_choice,
+            value=choice,
+            ttl=timedelta(seconds=STATE_MAX_AGE_SECONDS),
+        )
+        await session.commit()
+    return choice
+
+
+async def _spend_choice(choice: str) -> bool:
+    """Spend the record ``choice`` was issued with; ``False`` when it was
+    already spent or has run out."""
+    async with cohorts.system_session(None) as session:
+        issued = await challenge_service.claim_attempt(
+            session,
+            value=choice,
+            purposes=[challenge_service.ChallengePurpose.plugin_connection_choice],
+        )
+        spent = issued is not None and await challenge_service.consume(session, issued)
+        await session.commit()
+    return spent
+
+
+def _choosing(choice: str | None) -> ConnectionFlowState | None:
+    """The flow a ``choice`` names, while its person may still pick."""
+    try:
+        state = decode_state(choice)
+    except FlowStateError:
+        return None
+    return state if state.phase == "choose" else None
+
+
+async def pending_choice(*, choice: str | None, signed_in: int | None) -> Finished:
+    """The accounts a flow is waiting for its person to pick from: their
+    labels, for the person who started it."""
+    state = _choosing(choice)
+    if state is None:
+        return Finished("expired")
+    if signed_in is None or signed_in != state.started_by:
+        return Finished("sign_in_required")
+    return Finished(
+        "choose",
+        choice=choice,
+        labels=tuple(one["account_label"] for one in state.choices),
+    )
+
+
+async def choose(
+    *, choice: str | None, position: int, signed_in: int | None
+) -> Finished:
+    """Store the account the person picked, by its position among the flow's
+    choices, as the flow stores a single answer, and answer how it ended. Only
+    the person who started the flow picks, once, and a community's connection
+    only while they still hold its seat."""
+    state = _choosing(choice)
+    if state is None or not 0 <= position < len(state.choices):
+        return Finished("expired")
+    outcome = await _person_outcome(state, signed_in)
+    if outcome is not None:
+        return Finished(outcome)
+    if not await _spend_choice(choice or ""):
+        return Finished("expired")
+    picked = state.choices[position]
+    return Finished(
+        await _store(
+            state,
+            tokens=TokenSet(**state.tokens) if state.tokens is not None else None,
+            values=picked["values"],
+            label=picked["account_label"],
+        )
+    )
 
 
 def _managed_only(connection: Mapping[str, Any], values: Mapping[str, Any]) -> dict:
@@ -1886,6 +2071,9 @@ async def check_typed(
             params={},
             values=typed_values,
         )
+        if answer.choices is not None:
+            # What was typed names one account; there is nobody to pick.
+            raise HookError("a typed connection's after_connect answered choices")
     except HookError as exc:
         logger.warning("plug-in connection: after_connect failed (%s)", exc)
         await _not_kept(session, typed, typed.config, typed.secrets)

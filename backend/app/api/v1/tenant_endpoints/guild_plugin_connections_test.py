@@ -99,8 +99,9 @@ GITHUB_CONNECTION = {
 #:
 #: The case this exists for is the one no text box can express: a vendor whose
 #: organization-wide install is a page of its own, where somebody who owns the
-#: account chooses what the plug-in may see. What comes back is an installation, and
-#: the plug-in's after_connect hook says what it is — so every field is ``managed``.
+#: account chooses what the plug-in may see. The person signs in, and the plug-in's
+#: after_connect hook says which installation they control (or that the install
+#: page comes next) — so every field is ``managed``.
 WORKSPACE_CONNECTION = {
     "id": "workspace",
     "scope": "static",
@@ -936,8 +937,8 @@ class TestConnect:
     async def test_an_admin_starts_the_guild_s_own_vendor_flow(
         self, client: AsyncClient, acting_user, session: AsyncSession
     ):
-        """One credential for everybody, obtained rather than typed: the seat is
-        sent to the vendor's install page first."""
+        """One credential for everybody, obtained rather than typed: the seat
+        signs in at the vendor first, installation-style or not."""
         a = await acting_user(guild_role=CommunityRole.superadmin)
         plugin = await _install(session, a, definition=WORKSPACE_DEFINITION)
 
@@ -951,7 +952,7 @@ class TestConnect:
 
         connect = urlparse(body["connect_url"])
         assert f"{connect.scheme}://{connect.netloc}{connect.path}" == (
-            "https://github.test/apps/initiative-test/installations/new"
+            "https://github.test/login/oauth/authorize"
         )
         assert parse_qs(connect.query)["state"][0]
 

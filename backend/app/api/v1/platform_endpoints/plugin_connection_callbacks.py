@@ -18,6 +18,13 @@ rather than finishing in a browser the app holds no session in:
   catches it before any browser loads it, so a browser that does load it spends
   the handback.
 
+And two take the person's pick when the plug-in answered several accounts:
+
+* ``GET /plugin-connections/choices`` — the accounts' labels, for the landing
+  page a browser was sent to with the sealed flow (an app is given them by
+  ``finish``).
+* ``POST /plugin-connections/choose`` — the account picked, by its position.
+
 What they act on is named by ``state``, which Initiative sealed when the flow
 started (:mod:`app.services.tenant.connection_flow_state`). Each also reads the
 person from Initiative's own session cookie, checked as every signed-in request
@@ -27,8 +34,8 @@ hold its seat. The work runs on the system engine routed into the community the
 state names. Each answers with a redirect: onward to the vendor, or to the
 landing page with how the flow ended.
 
-Only ``finish`` is part of the OpenAPI document: a vendor or a browser sends
-the rest.
+``finish``, ``choices`` and ``choose`` are part of the OpenAPI document: a
+vendor or a browser sends the rest.
 """
 
 from __future__ import annotations
@@ -49,10 +56,15 @@ from app.api.deps import (
 from app.core.identify import presented_credential
 from app.core.rate_limit import limiter
 from app.schemas.platform.plugin_service import (
+    PluginConnectionChoose,
     PluginConnectionFinish,
     PluginConnectionFinished,
 )
 from app.services.tenant import plugin_connection_flows as flows_service
+from app.services.tenant.connection_flow_state import (
+    MAX_CHOICE_LENGTH,
+    PluginConnectionOutcome,
+)
 
 router = APIRouter(include_in_schema=False)
 #: The app's own call, which is part of the API.
@@ -151,13 +163,62 @@ async def finish_plugin_connection(
     _first_party: Annotated[str, Depends(require_first_party_session)],
 ) -> PluginConnectionFinished:
     """Finish a connection the app began, from the handback the vendor's return
-    was turned into. Only the person who started it, in their own session,
-    with the verifier behind the app's challenge, finishes it; any answer spends
-    the handback."""
-    return PluginConnectionFinished(
-        outcome=await flows_service.finish_in_app(
+    was turned into, or say where it goes on. Only the person who started it,
+    in their own session, with the verifier behind the app's challenge,
+    finishes it; any answer spends the handback."""
+    return _finished(
+        await flows_service.finish_in_app(
             code=payload.code,
             code_verifier=payload.code_verifier,
             user_id=current_user.id,
         )
+    )
+
+
+@app_router.get(
+    "/choices",
+    response_model=PluginConnectionFinished,
+)
+@limiter.limit("30/minute")
+async def read_plugin_connection_choices(
+    request: Request,
+    current_user: CurrentUser,
+    _first_party: Annotated[str, Depends(require_first_party_session)],
+    choice: str = Query(max_length=MAX_CHOICE_LENGTH),
+) -> PluginConnectionFinished:
+    """The accounts a flow is waiting for its person to pick from, for the
+    person who started it."""
+    return _finished(
+        await flows_service.pending_choice(choice=choice, signed_in=current_user.id)
+    )
+
+
+@app_router.post(
+    "/choose",
+    response_model=PluginConnectionFinished,
+)
+@limiter.limit("30/minute")
+async def choose_plugin_connection(
+    request: Request,
+    payload: PluginConnectionChoose,
+    current_user: CurrentUser,
+    _first_party: Annotated[str, Depends(require_first_party_session)],
+) -> PluginConnectionFinished:
+    """Connect the account the person picked, as the flow connects a single
+    one, and say how it ended."""
+    return _finished(
+        await flows_service.choose(
+            choice=payload.choice,
+            position=payload.position,
+            signed_in=current_user.id,
+        )
+    )
+
+
+def _finished(finished: flows_service.Finished) -> PluginConnectionFinished:
+    return PluginConnectionFinished(
+        outcome=PluginConnectionOutcome(finished.outcome),
+        choice=finished.choice,
+        labels=list(finished.labels),
+        connect_url=finished.connect_url,
     )
