@@ -23,6 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 
+from app.core.rules import SURFACE_AI_CONNECTIONS, SetBy
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
@@ -32,6 +33,7 @@ from app.models.tenant.ai_connection import GuildAIConnection, GuildAIConnection
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.webhook_subscription import WebhookSubscription
+from app.services.platform import rules
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import webhook_refs
 from app.testing import (
@@ -50,6 +52,18 @@ async def _as(role_session, *, user_id: int, guild_id: int, settings=False):
     s = await role_session("app_user")
     await route_as(s, user_id=user_id, guild_id=guild_id, settings=settings)
     return s
+
+
+async def _open_ai_connections(session, guild_id: int) -> None:
+    """The deployment lets the community have its own AI connections."""
+    await rules.put(
+        session,
+        SURFACE_AI_CONNECTIONS,
+        True,
+        guild_id=guild_id,
+        set_by=SetBy.deployment,
+    )
+    await session.commit()
 
 
 async def _seed_connection(session, guild_id: int, user_id: int) -> None:
@@ -81,6 +95,7 @@ async def test_a_member_reads_a_connection_and_does_not_write_one(
     session, acting_user, role_session
 ):
     seat = await acting_user(guild_role=CommunityRole.superadmin)
+    await _open_ai_connections(session, seat.guild.id)
     await _seed_connection(session, seat.guild.id, seat.user.id)
     member = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
     s = await _as(role_session, user_id=member.user.id, guild_id=seat.guild.id)
@@ -96,6 +111,7 @@ async def test_an_admin_below_the_seat_does_not_write_a_connection(
     session, acting_user, role_session
 ):
     a = await acting_user(guild_role=CommunityRole.admin)
+    await _open_ai_connections(session, a.guild.id)
     s = await _as(role_session, user_id=a.user.id, guild_id=a.guild.id)
     s.add(GuildAIConnection(label="By an admin", provider="openai"))
     with pytest.raises(DBAPIError, match="row-level security"):
@@ -106,6 +122,7 @@ async def test_an_admin_below_the_seat_does_not_write_a_connection(
 
 async def test_the_seat_writes_a_connection(session, acting_user, role_session):
     seat = await acting_user(guild_role=CommunityRole.superadmin)
+    await _open_ai_connections(session, seat.guild.id)
     s = await _as(
         role_session, user_id=seat.user.id, guild_id=seat.guild.id, settings=True
     )
@@ -122,6 +139,7 @@ async def test_a_lent_seat_writes_only_beside_read_write(
     """A superadmin settings grant reads; the read_write content grant beside
     it is what lets it change a connection."""
     seat = await acting_user(guild_role=CommunityRole.superadmin)
+    await _open_ai_connections(session, seat.guild.id)
     await _seed_connection(session, seat.guild.id, seat.user.id)
     support = await create_user(session, role=UserRole.support)
     await create_access_grant(
