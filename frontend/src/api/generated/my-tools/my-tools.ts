@@ -22,12 +22,14 @@ import type {
   ContactListResponse,
   DashboardListResponse,
   FileListResponse,
+  FormListResponse,
   GetMyToolCountsParams,
   HTTPValidationError,
   ListMyCalendarsParams,
   ListMyContactsParams,
   ListMyDashboardsParams,
   ListMyFilesParams,
+  ListMyFormsParams,
   ListMyPostsParams,
   ListMyProjectsParams,
   ListMyWikisParams,
@@ -1025,6 +1027,125 @@ export function useListMyContacts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getListMyContactsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Forms that reach the caller across every guild they belong to.
+ * @summary List My Forms
+ */
+export const listMyForms = (
+  params?: ListMyFormsParams,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<FormListResponse>(
+    { url: `/api/v1/me/forms`, method: "GET", params, signal },
+    options
+  );
+};
+
+export const getListMyFormsQueryKey = (params?: ListMyFormsParams) => {
+  return [`/api/v1/me/forms`, ...(params ? [params] : [])] as const;
+};
+
+export const getListMyFormsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMyForms>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  params?: ListMyFormsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyForms>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListMyFormsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyForms>>> = ({ signal }) =>
+    listMyForms(params, requestOptions, signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMyForms>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListMyFormsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyForms>>>;
+export type ListMyFormsQueryError = ErrorType<HTTPValidationError>;
+
+export function useListMyForms<
+  TData = Awaited<ReturnType<typeof listMyForms>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  params: undefined | ListMyFormsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyForms>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyForms>>,
+          TError,
+          Awaited<ReturnType<typeof listMyForms>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListMyForms<
+  TData = Awaited<ReturnType<typeof listMyForms>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  params?: ListMyFormsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyForms>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyForms>>,
+          TError,
+          Awaited<ReturnType<typeof listMyForms>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListMyForms<
+  TData = Awaited<ReturnType<typeof listMyForms>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  params?: ListMyFormsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyForms>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary List My Forms
+ */
+
+export function useListMyForms<
+  TData = Awaited<ReturnType<typeof listMyForms>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  params?: ListMyFormsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyForms>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListMyFormsQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

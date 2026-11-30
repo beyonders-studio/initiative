@@ -308,6 +308,10 @@
         "read": "Kontakte lesen",
         "write": "Kontakte lesen und ändern"
       },
+      "forms": {
+        "read": "Formulare und ihre Antworten lesen",
+        "write": "Formulare und ihre Antworten lesen und ändern"
+      },
       "comments": {
         "read": "Kommentare lesen",
         "write": "Kommentare lesen und schreiben"

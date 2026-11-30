@@ -320,6 +320,7 @@ async def _get_definition_or_404(
     stmt = select(MetadataDefinition).where(
         MetadataDefinition.id == definition_id,
         col(MetadataDefinition.install_id).is_(None),
+        col(MetadataDefinition.form_version_id).is_(None),
     )
     result = await session.exec(stmt)
     defn = result.one_or_none()
@@ -425,6 +426,7 @@ async def list_property_definitions(
         col(MetadataDefinition.project_id).is_not_distinct_from(project_id),
         col(MetadataDefinition.collection_id).is_not_distinct_from(collection_id),
         col(MetadataDefinition.install_id).is_(None),
+        col(MetadataDefinition.form_version_id).is_(None),
     )
     if initiative_id is not None:
         stmt = stmt.where(MetadataDefinition.initiative_id == initiative_id)

@@ -106,6 +106,9 @@ class LockNamespace(IntEnum):
     #: Writing one property value, keyed by guild, item and property, so a
     #: change of a multi-select's options reads the value in its turn.
     PROPERTY_VALUE = _tag(b"PVAL")
+    #: One person's response to one version of a form about one thing, keyed
+    #: by guild, version, person and subject, so two at once count each other.
+    FORM_RESPONSE = _tag(b"FRSP")
     #: Creating one person's resumable uploads, keyed by guild and person, so
     #: two at once count each other.
     PENDING_UPLOADS = _tag(b"RESU")

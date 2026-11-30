@@ -2399,6 +2399,10 @@
         "label": "Community-Dashboards",
         "description": "Die eigenen Dashboards der Community hinzufügen und ändern, die über ihre Initiativen hinweg zählen."
       },
+      "community_forms": {
+        "label": "Community-Formulare",
+        "description": "Die eigenen Formulare der Community hinzufügen und ändern und alle Antworten darauf lesen."
+      },
       "webhooks": {
         "label": "Webhooks",
         "description": "Die Webhooks der Community einrichten."

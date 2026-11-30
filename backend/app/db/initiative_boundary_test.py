@@ -156,6 +156,8 @@ _DISTINCT = object()
 _SHAPES: dict[str, dict[str, Any]] = {
     # A grant names exactly one grantee.
     "resource_grants": {"user_id": _PERSON},
+    # A response is filed by the person it names.
+    "form_responses": {"respondent_id": _PERSON},
     # Evidence belongs to exactly one report or case.
     "evidence": {"report_id": _Parent("moderation_reports")},
     # A layout of a project names the project.
@@ -373,11 +375,12 @@ class _Seeder:
         ) in self.catalog.required and column.default is None
 
     def sets_person(self, table: sa.Table, column: sa.Column) -> bool:
-        """Whether a row's person is written into ``column``."""
+        """Whether a row's person is written into ``column``: one naming a
+        person that it needs or that its shape says is the row's person."""
+        if _SHAPES.get(table.name, {}).get(column.name) is _PERSON:
+            return True
         return _names_a_person(column) and (
-            self.required(table, column)
-            or column.name == "created_by"
-            or _SHAPES.get(table.name, {}).get(column.name) is _PERSON
+            self.required(table, column) or column.name == "created_by"
         )
 
     def personal(self, table: sa.Table) -> bool:

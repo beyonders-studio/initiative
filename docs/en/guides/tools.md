@@ -56,6 +56,12 @@ Everything that lives inside an initiative is a **tool**: a project, a file, a c
 
     [:octicons-arrow-right-24: Contacts](contacts.md)
 
+-   :material-clipboard-list-outline: __Forms__
+
+    Questions people answer, and every answer kept with the form.
+
+    [:octicons-arrow-right-24: Forms](forms.md)
+
 </div>
 
 Most groups run on projects and files for a good long while, and there's nothing wrong with that. The others each have a fairly specific moment when you'll suddenly want them:
@@ -66,6 +72,7 @@ Most groups run on projects and files for a good long while, and there's nothing
 - **Posts**, the third time something important was announced in a chat and missed by four people.
 - A **wiki**, when every answer to "how does the float work?" is "ask Margaret".
 - **Contacts**, when the florist's number lives in three people's phones and all three of them are at the wedding.
+- **Forms**, when the requests for a table at game night arrive as eleven texts, two voicemails and a napkin.
 
 Every tool works the same way in the places this page covers: making one, finding it, sharing it, copying it and putting it away. Learn it once and it's true of the next one.
 

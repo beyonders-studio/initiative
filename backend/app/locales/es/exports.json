@@ -111,5 +111,17 @@
     "websitesLabel": "Etiqueta de sitio web {{n}}",
     "partOf": "Organización",
     "metadata": "Metadatos: {{name}}"
+  },
+  "forms": {
+    "respondent": "Persona que responde",
+    "version": "Versión",
+    "submittedAt": "Enviada",
+    "state": "Estado",
+    "states": {
+      "draft": "Borrador",
+      "submitted": "Enviada",
+      "superseded": "Ya no cuenta",
+      "archived": "Archivada"
+    }
   }
 }

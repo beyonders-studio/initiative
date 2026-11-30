@@ -32,6 +32,7 @@ from app.models.tenant.contact import Contact
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.data_job import DataJob, DataJobStatus
 from app.models.tenant.file import File
+from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.initiative import (
     Initiative,
@@ -52,6 +53,7 @@ from app.models.tenant.wiki import Wiki, WikiPage
 from app.services.export import worker as export_worker
 from app.services.import_engine import worker as import_worker
 from app.services.import_engine.backup import stage_backup_job
+from app.services.tenant import metadata as metadata_service
 from app.services.tenant import named_people
 from app.services.tenant.dashboard_definition import normalize_dashboard_definition
 from app.testing import route_session_to_guild, route_system, switch_tools
@@ -62,6 +64,8 @@ from app.testing.factories import (
     create_comment,
     create_contact,
     create_file,
+    create_form_response,
+    create_form_version,
     create_guild,
     create_guild_calendar,
     create_guild_membership,
@@ -98,6 +102,11 @@ _COMMUNITY_TOOLS = {
         "tool": "dashboard",
         "default_name": "Community dashboards",
     },
+    "form": {
+        "plugin_kind": "tool_instance",
+        "tool": "form",
+        "default_name": "Community forms",
+    },
 }
 
 
@@ -107,8 +116,8 @@ def _tmp_uploads(monkeypatch, tmp_path):
 
 
 async def _install_community_tools(session, guild, creator) -> dict[str, int]:
-    """The plug-ins that hold a community's own calendars, contacts and
-    dashboards."""
+    """The plug-ins that hold a community's own calendars, contacts,
+    dashboards and forms."""
     return {
         tool: cast(
             int,
@@ -437,6 +446,31 @@ async def kitchen(client, acting_user, session, tmp_path):
         ]
     )
     await session.commit()
+    # And a form of its own, which the cook has answered.
+    await route_session_to_guild(session, guild.id)
+    intake = Form(
+        initiative_id=None,
+        name="Supplier intake",
+        created_by=a.user.id,
+        created_by_kind=ActorKind.member,
+    )
+    session.add(intake)
+    await session.commit()
+    await session.refresh(intake)
+    session.add(
+        ResourceGrant(
+            resource_type="form",
+            resource_id=intake.id,
+            plugin_install_id=plugins["form"],
+            level=ResourceAccessLevel.owner,
+        )
+    )
+    await session.commit()
+    asked = await create_form_version(session, intake, a.user)
+    (question,) = asked.questions[0]["questions"]
+    await create_form_response(
+        session, intake, cook, version=asked, answers={question["property_id"]: "Rye"}
+    )
     await route_session_to_guild(session, guild.id)
     source = await session.get(Guild, guild.id)
     source.description = "We bake"
@@ -955,9 +989,10 @@ async def test_community_settings_apply_only_when_asked(kitchen, session):
 
 
 async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, session):
-    """A calendar, a contact and a dashboard of the community's own, outside
-    every initiative, come back as what they were, into the plug-ins that hold
-    them here, shared as they were."""
+    """A calendar, a contact, a dashboard and a form of the community's own,
+    outside every initiative, come back as what they were, into the plug-ins
+    that hold them here, shared as they were; the form with its version and
+    the cook's answers."""
     a = kitchen["a"]
     guild = await _second_community(session, kitchen)
     plugins = await _install_community_tools(
@@ -1011,6 +1046,22 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
     assert ("read", None, None, True) in await _grants(
         session, "dashboard", overview.id
     )
+    intake = await _one(
+        session, Form, col(Form.initiative_id).is_(None), Form.name == "Supplier intake"
+    )
+    assert await _grants(session, "form", intake.id) == {("owner", None, None, False)}
+    asked = await _one(session, FormVersion, FormVersion.form_id == intake.id)
+    assert asked.version_number == 1 and asked.published_at is not None
+    answered = await _one(session, FormResponse, FormResponse.form_id == intake.id)
+    assert answered.respondent_id == kitchen["cook"]
+    assert [
+        (summary.name, summary.value)
+        for summary in (
+            await metadata_service.summaries_by_id(
+                session, "form_response", [answered.id], answers=True
+            )
+        )[answered.id]
+    ] == [("Your answer", "Rye")]
     # Never written as another tool's row.
     assert not (
         await session.exec(

@@ -1266,6 +1266,45 @@ class ContactMessages:
     WEBSITE_INVALID = "CONTACT_WEBSITE_INVALID"
 
 
+class FormMessages:
+    # A form has nothing published to fill in yet.
+    NOT_PUBLISHED = "FORM_NOT_PUBLISHED"
+    # Publish with no draft, or a draft with no questions.
+    NO_DRAFT = "FORM_NO_DRAFT"
+    EMPTY_DRAFT = "FORM_EMPTY_DRAFT"
+    # No such version of the form, or the draft for a reader who may not
+    # write the form.
+    VERSION_NOT_FOUND = "FORM_VERSION_NOT_FOUND"
+    # Editing from a version that is not one of the form's published ones.
+    VERSION_NOT_PUBLISHED = "FORM_VERSION_NOT_PUBLISHED"
+    # The draft's questions, beyond what one version holds.
+    TOO_MANY_QUESTIONS = "FORM_TOO_MANY_QUESTIONS"
+    # Two questions, or two sections, share a key.
+    DUPLICATE_KEY = "FORM_DUPLICATE_KEY"
+    # A section shown on an answer names a question that is not a choice
+    # question in a section before it, or options that question lacks.
+    SHOW_WHEN_INVALID = "FORM_SHOW_WHEN_INVALID"
+    # A question asks for a kind of answer a form cannot hold.
+    QUESTION_TYPE_INVALID = "FORM_QUESTION_TYPE_INVALID"
+    # The person has answered this version already, and the form takes one
+    # response from each.
+    ALREADY_ANSWERED = "FORM_ALREADY_ANSWERED"
+    # Submit, while a required question is empty.
+    REQUIRED_UNANSWERED = "FORM_REQUIRED_UNANSWERED"
+    # Only its respondent changes a response.
+    RESPONDENT_ONLY = "FORM_RESPONDENT_ONLY"
+    # Sending back a response that is still a draft.
+    NOT_SUBMITTED = "FORM_RESPONSE_NOT_SUBMITTED"
+    # Changing a submitted response, on a form that doesn't let people edit
+    # after submitting: a writer sends it back first.
+    SUBMITTED = "FORM_RESPONSE_SUBMITTED"
+    # A response about something its respondent can't read.
+    SUBJECT_INVALID = "FORM_SUBJECT_INVALID"
+    # A plug-in on a token narrowed to one initiative creates a form in an
+    # initiative; a community one takes a token that is not narrowed.
+    PLUGIN_INITIATIVE_REQUIRED = "FORM_PLUGIN_INITIATIVE_REQUIRED"
+
+
 class CalendarEventMessages:
     ICAL_PARSE_FAILED = "ICAL_PARSE_FAILED"
     ICAL_NO_EVENTS = "ICAL_NO_EVENTS_FOUND"

@@ -17,6 +17,7 @@ import type {
   ListContactsParams,
   ListDashboardsParams,
   ListFilesParams,
+  ListFormsParams,
   ListPostsParams,
   ListProjectsParams,
   ListWikisParams,
@@ -45,6 +46,7 @@ type ToolListParams = {
   [Tool.post]: ListPostsParams;
   [Tool.wiki]: ListWikisParams;
   [Tool.contact]: ListContactsParams;
+  [Tool.form]: ListFormsParams;
 };
 
 /** The params the list's caller decides rather than the person filtering:
@@ -297,6 +299,7 @@ const TOOL_FILTER_FIELDS: { [T in Tool]: ComponentType<ToolFilterFieldsProps<T>>
   [Tool.post]: searchAndTags(Tool.post, "filters.searchPosts"),
   [Tool.wiki]: searchAndTags(Tool.wiki, "filters.searchWikis"),
   [Tool.contact]: ContactFilterFields,
+  [Tool.form]: searchAndTags(Tool.form, "filters.searchForms"),
 };
 
 /** A tool's filter fields, by tool. */

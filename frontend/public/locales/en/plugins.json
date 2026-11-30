@@ -308,6 +308,10 @@
         "read": "Read contacts",
         "write": "Read and change contacts"
       },
+      "forms": {
+        "read": "Read forms and their responses",
+        "write": "Read and change forms and their responses"
+      },
       "comments": {
         "read": "Read comments",
         "write": "Read and write comments"

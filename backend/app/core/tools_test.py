@@ -75,6 +75,8 @@ _ASSIGNED_CODES = {
     "collection": 17,
     "user": 18,
     "contact": 19,
+    "form": 20,
+    "form_response": 21,
 }
 
 #: Codes whose kinds were removed: 7 and 8 the libraries', 11 and 12 the queues',

@@ -17,6 +17,7 @@ import type editor from "../../public/locales/en/editor.json";
 import type errors from "../../public/locales/en/errors.json";
 import type exports_ from "../../public/locales/en/exports.json";
 import type files from "../../public/locales/en/files.json";
+import type forms from "../../public/locales/en/forms.json";
 import type history from "../../public/locales/en/history.json";
 import type home from "../../public/locales/en/home.json";
 import type importsNs from "../../public/locales/en/imports.json";
@@ -69,6 +70,7 @@ declare module "i18next" {
       connections: typeof connections;
       contacts: typeof contacts;
       files: typeof files;
+      forms: typeof forms;
       history: typeof history;
       editor: typeof editor;
       errors: typeof errors;

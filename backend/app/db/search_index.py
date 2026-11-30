@@ -62,7 +62,8 @@ MENTION_LEXEME = "@"
 
 @dataclass(frozen=True)
 class SearchDependency:
-    """A column on ANOTHER table that a source's stored gate is derived from.
+    """A column on ANOTHER table that a source's stored entry is derived from:
+    its gate, or its title.
 
     Almost every source names its parent in a column of its own, so its own
     trigger fires when that parent changes. A comment does not: it names a task,
@@ -558,6 +559,18 @@ TEXT_OVERRIDES: dict[str, dict[str, object]] = {
     # Lexical state, the same shape a lexical file's is, so it is read by the
     # same extractor rather than a second one.
     "wiki_page": {"title": "title", "body": ("content",), "body_sql": _wiki_page_text},
+    # A response has no name of its own: it is found by its form's, and only
+    # when responses are asked for, since a busy form has many of them. Its
+    # answers are values, which search does not read.
+    "form_response": {
+        "title": "form_id",
+        "title_sql": lambda row: (
+            f"(SELECT f.name FROM forms f WHERE f.id = {row}.form_id)"
+        ),
+        "body": (),
+        "in_default_scope": False,
+        "depends_on": (SearchDependency("forms", "name", "form_id"),),
+    },
 }
 
 
@@ -659,6 +672,7 @@ NOT_SEARCHABLE: dict[str, str] = {
     "post_polls": "the question a notice asks, reached from the notice",
     "post_poll_options": "a poll's choices, reached from the notice",
     "calendar_event_answers": "one invitee's answer, reached from the event",
+    "form_versions": "a form's questions, reached from the form",
     "initiatives": "structural; discovery is the join surface, not search",
     "event_reminder_dispatches": "scheduler bookkeeping",
     "batched_notices": "scheduler bookkeeping",

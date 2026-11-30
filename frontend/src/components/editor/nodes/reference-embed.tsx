@@ -6,6 +6,7 @@ import { Link2 } from "lucide-react";
 import { createContext, lazy, Suspense, useContext } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { AskWhereUnavailable } from "@/components/access/RequestAccess";
 import { EmbedCallout, useEmbedFold } from "@/components/editor/nodes/embed-callout";
 import { $isReferenceEmbedNode, $showAsLink } from "@/components/editor/nodes/reference-embed-node";
@@ -28,6 +29,12 @@ import { Skeleton } from "@/ui/skeleton";
 // this component: importing it here would make the two modules each other's.
 const Editor = lazy(() =>
   import("@/components/editor/editor").then((m) => ({ default: m.Editor }))
+);
+
+// Lazy for the same reason: a form's file questions draw files, which the
+// editor draws.
+const FormFillIn = lazy(() =>
+  import("@/components/tools/forms/FormFillIn").then((m) => ({ default: m.FormFillIn }))
 );
 
 /**
@@ -102,6 +109,9 @@ export function ReferenceEmbed(props: ReferenceEmbedProps) {
  *
  * Shown as `fields`, it holds a smart chip for each fact chosen for this page —
  * its status, who has it, when it is due — under its name.
+ *
+ * A form, read rather than edited, is the form itself to fill in, and once
+ * answered the reader's own answers.
  */
 function ItemEmbed({
   entityType,
@@ -126,9 +136,12 @@ function ItemEmbed({
 
   const card = display.mode === "card";
   const facts = card ? [] : (display.fields ?? []);
-  const showBody = card && Boolean(embed?.body && hasBody(embed.body) && depth < MAX_BODY_DEPTH);
+  const showForm =
+    card && entityType === Tool.form && reachable && !editable && depth < MAX_BODY_DEPTH;
+  const showBody =
+    card && !showForm && Boolean(embed?.body && hasBody(embed.body) && depth < MAX_BODY_DEPTH);
   const showDescription = card && Boolean(embed?.description);
-  const foldable = facts.length > 0 || showBody || showDescription;
+  const foldable = facts.length > 0 || showForm || showBody || showDescription;
 
   const unavailable = (
     <p className="text-muted-foreground text-sm">{t("references.unavailable")}</p>
@@ -185,6 +198,14 @@ function ItemEmbed({
             <SmartChip key={kind} chipKind={kind} entityId={entityId} fallback="" />
           ))}
         </div>
+      ) : showForm ? (
+        <EmbedDepth.Provider value={depth + 1}>
+          <div className="rounded-md border bg-background/60 p-3">
+            <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+              <FormFillIn communityId={communityId} formId={entityId} />
+            </Suspense>
+          </div>
+        </EmbedDepth.Provider>
       ) : showBody && embed?.body ? (
         <EmbeddedBody body={embed.body} />
       ) : showDescription && embed?.description ? (

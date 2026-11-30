@@ -1,0 +1,203 @@
+{
+  "title": "Formulare",
+  "newForm": "Neues Formular",
+  "createDescription": "Fragen, die Leute beantworten: eine Anfrage, eine Anmeldung, eine Freigabe.",
+  "creating": "Wird erstellt...",
+  "initiative": "Initiative",
+  "selectInitiative": "Initiative auswählen",
+  "name": "Name",
+  "namePlaceholder": "Anfrage für den Saal, Anmeldung für Helfer...",
+  "description": "Einleitung",
+  "descriptionPlaceholder": "Wofür dieses Formular ist und wer es ausfüllen soll.",
+  "noForms": "Noch keine Formulare",
+  "noFormsDescription": "Frag nach dem, was die Arbeit braucht: eine Anfrage von jemandem außerhalb des Teams, eine Anmeldung für einen Termin, eine Freigabe, bevor etwas rausgeht. Jede Antwort bleibt beim Formular.",
+  "createFirst": "Das erste Formular hinzufügen",
+  "error": "Etwas ist schiefgelaufen",
+  "notFound": "Formular nicht gefunden",
+  "notFoundDescription": "Das gesuchte Formular existiert nicht oder wurde entfernt.",
+  "noAccess": "Zugriff verweigert",
+  "noAccessDescription": "Du hast keine Berechtigung, dieses Formular anzusehen.",
+  "backToForms": "Zurück zu den Formularen",
+  "filters": {
+    "searchLabel": "Name",
+    "searchForms": "Formulare suchen...",
+    "noMatchingForms": "Keine Formulare passen zu deinen Filtern."
+  },
+  "card": {
+    "unpublished": "Nicht veröffentlicht",
+    "responses_one": "{{count}} Antwort",
+    "responses_other": "{{count}} Antworten",
+    "answered": "Beantwortet",
+    "toAnswer": "Zu beantworten"
+  },
+  "chest": {
+    "version": "Version",
+    "responses": "Antworten"
+  },
+  "details": {
+    "saved": "Formular gespeichert"
+  },
+  "tabs": {
+    "fill": "Ausfüllen",
+    "responses": "Antworten",
+    "summary": "Übersicht",
+    "edit": "Bearbeiten",
+    "versions": "Versionen"
+  },
+  "states": {
+    "draft": "Entwurf",
+    "submitted": "Abgeschickt",
+    "stale": "Zählt nicht mehr",
+    "archived": "Archiviert"
+  },
+  "fill": {
+    "title": "Ausfüllen",
+    "unpublished": "Dieses Formular hat noch nichts zum Ausfüllen.",
+    "unpublishedWriter": "Dieses Formular hat noch nichts zum Ausfüllen. Schreib seine Fragen unter Bearbeiten und veröffentliche sie dann.",
+    "toBuilder": "Die Fragen schreiben",
+    "archived": "Dieses Formular ist archiviert und nimmt keine neuen Antworten an.",
+    "required": "Pflichtfeld",
+    "missing_one": "Noch {{count}} Pflichtfrage zu beantworten",
+    "missing_other": "Noch {{count}} Pflichtfragen zu beantworten",
+    "saveDraft": "Entwurf speichern",
+    "submit": "Abschicken",
+    "save": "Änderungen speichern",
+    "edit": "Bearbeiten",
+    "answerAgain": "Erneut beantworten",
+    "submittedOn": "Du hast am {{date}} geantwortet.",
+    "draftSaved": "Entwurf gespeichert",
+    "submitted": "Antworten abgeschickt",
+    "saved": "Antworten gespeichert",
+    "error": "Deine Antworten wurden nicht gespeichert",
+    "earlier": "Deine anderen Antworten",
+    "earlierLine": "Version {{version}}, {{date}}"
+  },
+  "answers": {
+    "none": "Keine Antwort"
+  },
+  "responses": {
+    "respondent": "Antwortende Person",
+    "version": "Version",
+    "state": "Stand",
+    "submitted": "Abgeschickt",
+    "notSubmitted": "Nicht abgeschickt",
+    "count_one": "{{count}} Antwort",
+    "count_other": "{{count}} Antworten",
+    "empty": "Auf diese Version hat noch niemand geantwortet.",
+    "unpublished": "Antworten kommen herein, sobald das Formular veröffentlicht ist."
+  },
+  "summary": {
+    "total_one": "Gezählt aus {{count}} abgeschickten Antwort",
+    "total_other": "Gezählt aus {{count}} abgeschickten Antworten",
+    "answered_one": "{{count}} von {{total}} beantwortet",
+    "answered_other": "{{count}} von {{total}} beantwortet",
+    "optionCount": "{{count}} · {{percent}}",
+    "checked": "Angekreuzt",
+    "unchecked": "Nicht angekreuzt"
+  },
+  "builder": {
+    "addQuestion": "Frage hinzufügen",
+    "addSection": "Abschnitt hinzufügen",
+    "emptyTitle": "Noch keine Fragen",
+    "emptyBody": "Füge die erste Frage hinzu. Jede fragt nach einer Art von Antwort: Text, ein Datum, eine Auswahl, eine Person, eine Datei, eine Unterschrift.",
+    "sectionNumber": "Abschnitt {{number}}",
+    "sectionTitle": "Titel des Abschnitts",
+    "sectionTitlePlaceholder": "Titel des Abschnitts",
+    "sectionDescription": "Beschreibung des Abschnitts",
+    "sectionDescriptionPlaceholder": "Worum es in diesem Abschnitt geht (optional)",
+    "deleteSection": "Abschnitt löschen",
+    "moveSection": "{{name}} verschieben",
+    "moveQuestion": "{{name}} verschieben",
+    "question": "Frage",
+    "questionPlaceholder": "Was möchtest du wissen?",
+    "type": "Antwort",
+    "help": "Hilfetext",
+    "helpPlaceholder": "Unter der Frage angezeigt (optional)",
+    "required": "Pflichtfeld",
+    "duplicate": "Duplizieren",
+    "delete": "Löschen",
+    "untitled": "Frage ohne Titel",
+    "showWhen": {
+      "label": "Diesen Abschnitt zeigen, wenn",
+      "always": "Immer angezeigt",
+      "options": "beantwortet wird mit"
+    },
+    "saving": "Wird gespeichert...",
+    "saved": "Änderungen gespeichert",
+    "unsaved": "Änderungen noch nicht gespeichert",
+    "notSaved": "Änderungen nicht gespeichert. Sie werden mit deiner nächsten Änderung erneut gesendet.",
+    "problem": {
+      "unwritten": "Schreib jede Frage aus, um deine Änderungen zu speichern.",
+      "noOptions": "Gib jeder Auswahl eine Option, um deine Änderungen zu speichern."
+    },
+    "saveError": "Deine Änderungen wurden nicht gespeichert",
+    "discard": "Änderungen verwerfen",
+    "discardTitle": "Deine Änderungen verwerfen?",
+    "discardDescription": "Das Formular kehrt zu Version {{number}} zurück, wie sie veröffentlicht wurde.",
+    "discarded": "Änderungen verworfen",
+    "discardError": "Deine Änderungen wurden nicht verworfen"
+  },
+  "settings": {
+    "title": "Wie es Antworten annimmt",
+    "introduction": "Einleitung",
+    "introductionHint": "Über den Fragen angezeigt.",
+    "onePerPerson": {
+      "label": "Eine Antwort pro Person",
+      "help": "Jede Person beantwortet jede Version einmal."
+    },
+    "editAfterSubmit": {
+      "label": "Nach dem Abschicken bearbeitbar",
+      "help": "Leute können ihre Antworten ändern, nachdem sie sie abgeschickt haben."
+    }
+  },
+  "publish": {
+    "action": "Veröffentlichen",
+    "title": "Version {{number}} veröffentlichen",
+    "description": "Ausgefüllt wird die neueste Version. Bereits gegebene Antworten behalten den Wortlaut, auf den sie geantwortet haben.",
+    "askAgain": "Leute, die frühere Versionen beantwortet haben, erneut fragen",
+    "askAgainHelp": "Ihre früheren Antworten zählen dann nirgends mehr, wo dieses Formular gebraucht wird.",
+    "confirm": "Veröffentlichen",
+    "publishing": "Wird veröffentlicht...",
+    "done": "Version {{number}} veröffentlicht",
+    "error": "Das Formular wurde nicht veröffentlicht"
+  },
+  "versions": {
+    "name": "Version {{number}}",
+    "currentName": "Version {{number}} (aktuell)",
+    "current": "Aktuell",
+    "pick": "Version",
+    "responses_one": "{{count}} Antwort",
+    "responses_other": "{{count}} Antworten",
+    "open": "Öffnen",
+    "editFrom": "Ab dieser Version bearbeiten",
+    "editFromDone": "Du bearbeitest ab dieser Version",
+    "editFromError": "Der Entwurf wurde nicht begonnen",
+    "replaceTitle": "Ab Version {{number}} bearbeiten?",
+    "replaceDescription": "Deine noch nicht veröffentlichten Änderungen werden durch die Fragen dieser Version ersetzt.",
+    "draft": "Es gibt Änderungen, die noch nicht veröffentlicht sind.",
+    "openDraft": "In Bearbeiten öffnen",
+    "empty": "Noch nichts veröffentlicht. Schreib die Fragen unter Bearbeiten und veröffentliche sie dann.",
+    "shownWhen": "Angezeigt bei bestimmten Antworten auf {{question}}"
+  },
+  "response": {
+    "title": "Antwort auf {{name}}",
+    "submittedOn": "Abgeschickt am {{date}}",
+    "reopen": "Zum Korrigieren zurückschicken",
+    "reopened": "Als Entwurf zurückgeschickt",
+    "reopenError": "Die Antwort wurde nicht zurückgeschickt",
+    "archive": "Archivieren",
+    "unarchive": "Aus dem Archiv holen",
+    "archived": "Antwort archiviert",
+    "unarchived": "Antwort aus dem Archiv geholt",
+    "backToForm": "Zurück zum Formular",
+    "notFound": "Antwort nicht gefunden",
+    "notFoundDescription": "Die gesuchte Antwort existiert nicht oder wurde entfernt.",
+    "noAccess": "Zugriff verweigert",
+    "noAccessDescription": "Du hast keine Berechtigung, diese Antwort anzusehen.",
+    "tags": "Tags"
+  },
+  "community": {
+    "title": "Community-Formulare",
+    "description": "Die eigenen Formulare der Community: was Leute auf dem Weg hinein beantworten oder um ein Team, in dem sie nicht sind, um etwas zu bitten."
+  }
+}

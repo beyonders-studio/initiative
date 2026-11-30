@@ -74,7 +74,8 @@
     "dashboards": "Dashboards",
     "posts": "Beiträge",
     "wikis": "Wikis",
-    "contacts": "Kontakte"
+    "contacts": "Kontakte",
+    "forms": "Formulare"
   },
   "settings": {
     "title": "Initiative-Einstellungen",
@@ -202,7 +203,8 @@
       "dashboards": "Dashboards",
       "posts": "Beiträge",
       "wikis": "Wikis",
-      "contacts": "Kontakte"
+      "contacts": "Kontakte",
+      "forms": "Formulare"
     },
     "permissions": {
       "viewFiles": "Dateien anzeigen",
@@ -221,6 +223,8 @@
       "createWikis": "Wikis erstellen",
       "viewContacts": "Kontakte ansehen",
       "createContacts": "Kontakte erstellen",
+      "viewForms": "Formulare ansehen",
+      "createForms": "Formulare erstellen",
       "viewTool": "{{tool}} anzeigen",
       "createTool": "In {{tool}} erstellen",
       "dashboards_run_as_initiative": "Dashboards als Initiative ausführen"
@@ -299,6 +303,8 @@
   "wikisFeatureDescription": "Seiten, die aufeinander verweisen. Handbücher, Nachschlagewerke, das eine Thema, nach dem alle immer fragen.",
   "contactsFeature": "Kontakte",
   "contactsFeatureDescription": "Die Menschen und Firmen, für die oder mit denen ihr arbeitet: die Kundin, der Veranstaltungsort, der Lieferant, einen Tipp vom Anruf entfernt.",
+  "formsFeature": "Formulare",
+  "formsFeatureDescription": "Fragen, die Leute beantworten: eine Anfrage von außerhalb des Teams, eine Anmeldung, eine Freigabe, aufbewahrt beim Formular.",
   "communityDefaults": {
     "title": "Regeln für jede Initiative",
     "description": "Jede Initiative entscheidet selbst über ihre Tools und darüber, was ihre Mitglieder tun können. Eine Regel hier entscheidet es für alle, und deren Manager sehen sie als festgelegt. Manager und Moderatoren können immer alles.",
@@ -309,6 +315,7 @@
     "items": {
       "calendars": "Termine",
       "contacts": "Kontakte",
+      "forms": "Formulare",
       "dashboards": "Dashboards",
       "files": "Dateien",
       "posts": "Beiträge",

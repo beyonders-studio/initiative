@@ -1,0 +1,203 @@
+{
+  "title": "Formulaires",
+  "newForm": "Nouveau formulaire",
+  "createDescription": "Des questions auxquelles on répond : une demande, une inscription, une validation.",
+  "creating": "Création...",
+  "initiative": "Initiative",
+  "selectInitiative": "Sélectionner une initiative",
+  "name": "Nom",
+  "namePlaceholder": "Demande de salle, Inscription des bénévoles...",
+  "description": "Introduction",
+  "descriptionPlaceholder": "À quoi sert ce formulaire, et qui doit le remplir.",
+  "noForms": "Aucun formulaire pour l’instant",
+  "noFormsDescription": "Demandez ce dont le travail a besoin : une demande venue de l’extérieur de l’équipe, une inscription à un événement, une validation avant qu’une chose parte. Chaque réponse est gardée avec le formulaire.",
+  "createFirst": "Ajouter le premier formulaire",
+  "error": "Une erreur s’est produite",
+  "notFound": "Formulaire introuvable",
+  "notFoundDescription": "Le formulaire que vous cherchez n’existe pas ou a été supprimé.",
+  "noAccess": "Accès refusé",
+  "noAccessDescription": "Vous n’avez pas la permission de voir ce formulaire.",
+  "backToForms": "Retour aux formulaires",
+  "filters": {
+    "searchLabel": "Nom",
+    "searchForms": "Rechercher des formulaires...",
+    "noMatchingForms": "Aucun formulaire ne correspond à vos filtres."
+  },
+  "card": {
+    "unpublished": "Non publié",
+    "responses_one": "{{count}} réponse",
+    "responses_other": "{{count}} réponses",
+    "answered": "Répondu",
+    "toAnswer": "À remplir"
+  },
+  "chest": {
+    "version": "Version",
+    "responses": "Réponses"
+  },
+  "details": {
+    "saved": "Formulaire enregistré"
+  },
+  "tabs": {
+    "fill": "Remplir",
+    "responses": "Réponses",
+    "summary": "Synthèse",
+    "edit": "Modifier",
+    "versions": "Versions"
+  },
+  "states": {
+    "draft": "Brouillon",
+    "submitted": "Envoyée",
+    "stale": "Ne compte plus",
+    "archived": "Archivée"
+  },
+  "fill": {
+    "title": "Remplir",
+    "unpublished": "Ce formulaire n’a encore rien à remplir.",
+    "unpublishedWriter": "Ce formulaire n’a encore rien à remplir. Écrivez ses questions sous Modifier, puis publiez-les.",
+    "toBuilder": "Écrire les questions",
+    "archived": "Ce formulaire est archivé et ne prend plus de nouvelles réponses.",
+    "required": "Obligatoire",
+    "missing_one": "{{count}} question obligatoire à remplir",
+    "missing_other": "{{count}} questions obligatoires à remplir",
+    "saveDraft": "Enregistrer le brouillon",
+    "submit": "Envoyer",
+    "save": "Enregistrer les modifications",
+    "edit": "Modifier",
+    "answerAgain": "Répondre à nouveau",
+    "submittedOn": "Vous avez répondu le {{date}}.",
+    "draftSaved": "Brouillon enregistré",
+    "submitted": "Réponses envoyées",
+    "saved": "Réponses enregistrées",
+    "error": "Vos réponses n’ont pas été enregistrées",
+    "earlier": "Vos autres réponses",
+    "earlierLine": "Version {{version}}, {{date}}"
+  },
+  "answers": {
+    "none": "Pas de réponse"
+  },
+  "responses": {
+    "respondent": "Personne qui répond",
+    "version": "Version",
+    "state": "État",
+    "submitted": "Envoyée",
+    "notSubmitted": "Non envoyée",
+    "count_one": "{{count}} réponse",
+    "count_other": "{{count}} réponses",
+    "empty": "Personne n’a encore répondu à cette version.",
+    "unpublished": "Les réponses arrivent dès que le formulaire est publié."
+  },
+  "summary": {
+    "total_one": "Compté sur {{count}} réponse envoyée",
+    "total_other": "Compté sur {{count}} réponses envoyées",
+    "answered_one": "{{count}} sur {{total}} a répondu",
+    "answered_other": "{{count}} sur {{total}} ont répondu",
+    "optionCount": "{{count}} · {{percent}}",
+    "checked": "Cochée",
+    "unchecked": "Non cochée"
+  },
+  "builder": {
+    "addQuestion": "Ajouter une question",
+    "addSection": "Ajouter une section",
+    "emptyTitle": "Aucune question pour l’instant",
+    "emptyBody": "Ajoutez la première question. Chacune demande un type de réponse : du texte, une date, un choix, une personne, un fichier, une signature.",
+    "sectionNumber": "Section {{number}}",
+    "sectionTitle": "Titre de la section",
+    "sectionTitlePlaceholder": "Titre de la section",
+    "sectionDescription": "Description de la section",
+    "sectionDescriptionPlaceholder": "De quoi parle cette section (facultatif)",
+    "deleteSection": "Supprimer la section",
+    "moveSection": "Déplacer {{name}}",
+    "moveQuestion": "Déplacer {{name}}",
+    "question": "Question",
+    "questionPlaceholder": "Que voulez-vous savoir ?",
+    "type": "Réponse",
+    "help": "Texte d’aide",
+    "helpPlaceholder": "Affiché sous la question (facultatif)",
+    "required": "Obligatoire",
+    "duplicate": "Dupliquer",
+    "delete": "Supprimer",
+    "untitled": "Question sans titre",
+    "showWhen": {
+      "label": "Afficher cette section quand",
+      "always": "Toujours affichée",
+      "options": "a pour réponse"
+    },
+    "saving": "Enregistrement...",
+    "saved": "Modifications enregistrées",
+    "unsaved": "Modifications pas encore enregistrées",
+    "notSaved": "Modifications non enregistrées. Elles sont renvoyées avec votre prochaine modification.",
+    "problem": {
+      "unwritten": "Écrivez chaque question pour enregistrer vos modifications.",
+      "noOptions": "Donnez une option à chaque choix pour enregistrer vos modifications."
+    },
+    "saveError": "Vos modifications n’ont pas été enregistrées",
+    "discard": "Annuler les modifications",
+    "discardTitle": "Annuler vos modifications ?",
+    "discardDescription": "Le formulaire revient à la version {{number}} telle qu’elle a été publiée.",
+    "discarded": "Modifications annulées",
+    "discardError": "Vos modifications n’ont pas été annulées"
+  },
+  "settings": {
+    "title": "Comment il reçoit les réponses",
+    "introduction": "Introduction",
+    "introductionHint": "Affichée au-dessus des questions.",
+    "onePerPerson": {
+      "label": "Une réponse par personne",
+      "help": "Chacun répond une fois à chaque version."
+    },
+    "editAfterSubmit": {
+      "label": "Modifiable après l’envoi",
+      "help": "Les gens peuvent changer leurs réponses après les avoir envoyées."
+    }
+  },
+  "publish": {
+    "action": "Publier",
+    "title": "Publier la version {{number}}",
+    "description": "On remplit la version la plus récente. Les réponses déjà données gardent le texte auquel elles ont répondu.",
+    "askAgain": "Demander à ceux qui ont répondu aux versions précédentes de répondre à nouveau",
+    "askAgainHelp": "Leurs réponses précédentes cessent de compter partout où ce formulaire est demandé.",
+    "confirm": "Publier",
+    "publishing": "Publication...",
+    "done": "Version {{number}} publiée",
+    "error": "Le formulaire n’a pas été publié"
+  },
+  "versions": {
+    "name": "Version {{number}}",
+    "currentName": "Version {{number}} (actuelle)",
+    "current": "Actuelle",
+    "pick": "Version",
+    "responses_one": "{{count}} réponse",
+    "responses_other": "{{count}} réponses",
+    "open": "Ouvrir",
+    "editFrom": "Modifier à partir de cette version",
+    "editFromDone": "Modification à partir de cette version",
+    "editFromError": "Le brouillon n’a pas été commencé",
+    "replaceTitle": "Modifier à partir de la version {{number}} ?",
+    "replaceDescription": "Vos modifications pas encore publiées sont remplacées par les questions de cette version.",
+    "draft": "Des modifications ne sont pas encore publiées.",
+    "openDraft": "Ouvrir dans Modifier",
+    "empty": "Rien n’est encore publié. Écrivez les questions sous Modifier, puis publiez-les.",
+    "shownWhen": "Affichée pour certaines réponses à {{question}}"
+  },
+  "response": {
+    "title": "Réponse à {{name}}",
+    "submittedOn": "Envoyée le {{date}}",
+    "reopen": "Renvoyer pour correction",
+    "reopened": "Renvoyée comme brouillon",
+    "reopenError": "La réponse n’a pas été renvoyée",
+    "archive": "Archiver",
+    "unarchive": "Désarchiver",
+    "archived": "Réponse archivée",
+    "unarchived": "Réponse désarchivée",
+    "backToForm": "Retour au formulaire",
+    "notFound": "Réponse introuvable",
+    "notFoundDescription": "La réponse que vous cherchez n’existe pas ou a été supprimée.",
+    "noAccess": "Accès refusé",
+    "noAccessDescription": "Vous n’avez pas la permission de voir cette réponse.",
+    "tags": "Étiquettes"
+  },
+  "community": {
+    "title": "Formulaires de la communauté",
+    "description": "Les formulaires propres à la communauté : ce que l’on remplit en arrivant, ou pour demander quelque chose à une équipe dont on ne fait pas partie."
+  }
+}

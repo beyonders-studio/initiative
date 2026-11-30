@@ -2399,6 +2399,10 @@
         "label": "Paneles de la comunidad",
         "description": "Añadir y cambiar los paneles propios de la comunidad, que cuentan en todas sus iniciativas."
       },
+      "community_forms": {
+        "label": "Formularios de la comunidad",
+        "description": "Añadir y cambiar los formularios propios de la comunidad y leer todas sus respuestas."
+      },
       "webhooks": {
         "label": "Webhooks",
         "description": "Configurar los webhooks de la comunidad."

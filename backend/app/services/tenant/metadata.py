@@ -261,18 +261,24 @@ def _of(target: str, entity_ids: Iterable[int]) -> Any:
     )
 
 
-def _carried(row: Any, collection_id: int | None) -> Any:
+def _carried(
+    row: Any, collection_id: int | None, form_version_id: int | None = None
+) -> Any:
     """The definitions people write on ``row`` together: the initiative's
-    properties and, on a task, its project's metadata; or with
-    ``collection_id`` that collection's metadata, on a file in it."""
+    properties and, on a task, its project's metadata; with
+    ``collection_id`` that collection's metadata, on a file in it; or with
+    ``form_version_id`` that version's questions, on a response to it."""
     if collection_id is not None:
         return MetadataDefinition.collection_id == collection_id
+    if form_version_id is not None:
+        return MetadataDefinition.form_version_id == form_version_id
     project = col(MetadataDefinition.project_id).is_(None)
     if (project_id := _project_of(row)) is not None:
         project = project | (MetadataDefinition.project_id == project_id)
     return and_(
         col(MetadataDefinition.collection_id).is_(None),
         col(MetadataDefinition.install_id).is_(None),
+        col(MetadataDefinition.form_version_id).is_(None),
         project,
     )
 
@@ -549,6 +555,7 @@ async def write_values(
     options: Sequence[PropertyOptionsChange] = (),
     steps: Sequence[PropertyStep] = (),
     collection_id: int | None = None,
+    form_version_id: int | None = None,
 ) -> bool:
     """Replace every property value on ``row`` with ``values``, but the
     signatures ``values`` doesn't name. Given ``removed``, write only the
@@ -565,15 +572,19 @@ async def write_values(
     signer types: the writer signs it, now, and only a person writing as
     themselves may, which a plug-in, an import or a sweep is not. The values
     are the initiative's properties and, on a task, its project's metadata;
-    or with ``collection_id`` that collection's metadata on ``row``, a file in
-    it. Neither write touches the other's, nor a plug-in's values. The caller
-    has authorized the write and owns the commit.
+    with ``collection_id`` that collection's metadata on ``row``, a file in
+    it; or with ``form_version_id`` that version's questions on ``row``, a
+    response to it, whose form may belong to no initiative. No write touches
+    another's, nor a plug-in's values. The caller has authorized the write
+    and owns the commit.
 
     Answers whether the write changes ``row`` beyond its signatures, which a
     replace of every value always does.
     """
     spec = link_for(row, routed_tools(session))
-    held = _of(spec.target, [row.id]) & _values_of(_carried(row, collection_id))
+    held = _of(spec.target, [row.id]) & _values_of(
+        _carried(row, collection_id, form_version_id)
+    )
     named_ids = [
         *(removed or ()),
         *(entry.property_id for entry in values),
@@ -626,10 +637,13 @@ async def write_values(
         defn = definitions.get(property_id)
         if (
             defn is None
-            or initiative_id is None
-            or defn.initiative_id != initiative_id
             or defn.collection_id != collection_id
+            or defn.form_version_id != form_version_id
             or defn.project_id not in (None, _project_of(row))
+            or (
+                form_version_id is None
+                and (initiative_id is None or defn.initiative_id != initiative_id)
+            )
         ):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -1003,12 +1017,13 @@ async def copy_definitions(
 
 
 def _properties() -> Any:
-    """The initiative's properties, which no project, collection or plug-in
-    owns."""
+    """The initiative's properties, which no project, collection, plug-in or
+    form version owns."""
     return and_(
         col(MetadataDefinition.project_id).is_(None),
         col(MetadataDefinition.collection_id).is_(None),
         col(MetadataDefinition.install_id).is_(None),
+        col(MetadataDefinition.form_version_id).is_(None),
     )
 
 
@@ -1385,20 +1400,26 @@ async def summaries_by_id(
     entity_ids: Iterable[int],
     *,
     collection_id: int | None = None,
+    answers: bool = False,
 ) -> dict[int, list[PropertySummary]]:
     """Every value the reader reads on these ``target`` rows, as summaries, by
     row id: the initiative's properties, a task's project metadata, a file's
     metadata of each collection it is in, and the values plug-ins show on an
     item (:func:`_plugin_summaries`). With ``collection_id``, only that
-    collection's metadata."""
+    collection's metadata; with ``answers``, only the answers on a response,
+    the values of its version's questions."""
     ids = list(dict.fromkeys(entity_ids))
     if not ids:
         return {}
-    owned = (
-        MetadataDefinition.collection_id == collection_id
-        if collection_id is not None
-        else col(MetadataDefinition.install_id).is_(None)
-    )
+    if collection_id is not None:
+        owned = MetadataDefinition.collection_id == collection_id
+    elif answers:
+        owned = col(MetadataDefinition.form_version_id).is_not(None)
+    else:
+        owned = and_(
+            col(MetadataDefinition.install_id).is_(None),
+            col(MetadataDefinition.form_version_id).is_(None),
+        )
     rows = (
         await session.exec(
             select(MetadataValue)
@@ -1416,7 +1437,7 @@ async def summaries_by_id(
     found = {
         entity_id: summaries_from_rows(values) for entity_id, values in grouped.items()
     }
-    if collection_id is None:
+    if collection_id is None and not answers:
         for entity_id, shown in (await _plugin_summaries(session, target, ids)).items():
             found[entity_id] = sorted(
                 [*found.get(entity_id, []), *shown], key=lambda s: s.name.lower()

@@ -284,6 +284,7 @@ async def _tool_with_a_row(session, a, tool):
         "wiki",
         "dashboard",
         "post",
+        "form",
     ],
 )
 async def test_a_tools_tags_and_properties_survive_export_and_import(

@@ -363,6 +363,11 @@
       "this": "ce contact",
       "plural": "contacts"
     },
+    "form": {
+      "name": "Formulaire",
+      "this": "ce formulaire",
+      "plural": "formulaires"
+    },
     "task": {
       "name": "Tâche",
       "this": "cette tâche",
@@ -387,6 +392,11 @@
       "name": "Collection",
       "this": "cette collection",
       "plural": "collections"
+    },
+    "form_response": {
+      "name": "Réponse",
+      "this": "cette réponse",
+      "plural": "réponses"
     }
   },
   "joinRequests": {

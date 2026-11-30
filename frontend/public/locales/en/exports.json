@@ -168,7 +168,8 @@
       "contact": "Contact",
       "initiative": "Initiative",
       "community": "Community",
-      "dashboard": "Dashboard"
+      "dashboard": "Dashboard",
+      "form": "Form"
     },
     "download": "Download",
     "empty": "No exports yet."

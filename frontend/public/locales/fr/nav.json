@@ -73,7 +73,9 @@
   "wikis": "Wikis",
   "createWiki": "Nouveau wiki",
   "contacts": "Contacts",
+  "forms": "Formulaires",
   "createContact": "Nouveau contact",
+  "createForm": "Nouveau formulaire",
   "sidebar": {
     "resize": "Faites glisser pour redimensionner la barre latérale"
   },

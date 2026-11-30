@@ -74,7 +74,8 @@
     "dashboards": "Paneles",
     "posts": "Publicaciones",
     "wikis": "Wikis",
-    "contacts": "Contactos"
+    "contacts": "Contactos",
+    "forms": "Formularios"
   },
   "settings": {
     "title": "Configuración de la iniciativa",
@@ -202,7 +203,8 @@
       "dashboards": "Paneles",
       "posts": "Publicaciones",
       "wikis": "Wikis",
-      "contacts": "Contactos"
+      "contacts": "Contactos",
+      "forms": "Formularios"
     },
     "permissions": {
       "viewFiles": "Ver archivos",
@@ -221,6 +223,8 @@
       "createWikis": "Crear wikis",
       "viewContacts": "Ver contactos",
       "createContacts": "Crear contactos",
+      "viewForms": "Ver formularios",
+      "createForms": "Crear formularios",
       "viewTool": "Ver {{tool}}",
       "createTool": "Crear en {{tool}}",
       "dashboards_run_as_initiative": "Ejecutar paneles como Iniciativa"
@@ -299,6 +303,8 @@
   "wikisFeatureDescription": "Páginas que se enlazan entre sí. Manuales, referencias, eso que todo el mundo pregunta una y otra vez.",
   "contactsFeature": "Contactos",
   "contactsFeatureDescription": "Las personas y empresas para las que o con las que trabajáis: el cliente, el local, el proveedor, a un toque de una llamada.",
+  "formsFeature": "Formularios",
+  "formsFeatureDescription": "Preguntas que la gente responde: una solicitud de alguien de fuera del equipo, una inscripción, una aprobación, guardadas con el formulario.",
   "communityDefaults": {
     "title": "Reglas para todas las iniciativas",
     "description": "Cada iniciativa decide sus herramientas y lo que pueden hacer sus miembros. Una regla aquí lo decide para todas, y sus responsables la ven como definida. Los responsables y moderadores siempre pueden hacerlo todo.",
@@ -309,6 +315,7 @@
     "items": {
       "calendars": "eventos",
       "contacts": "contactos",
+      "forms": "formularios",
       "dashboards": "paneles",
       "files": "archivos",
       "posts": "publicaciones",

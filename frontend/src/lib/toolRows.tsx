@@ -18,6 +18,7 @@ import type {
   ContactListResponse,
   DashboardListResponse,
   FileListResponse,
+  FormListResponse,
   PostListResponse,
   ProjectListResponse,
   TagSummary,
@@ -61,6 +62,7 @@ export const TOOL_HAS_DETAIL: Record<Tool, boolean> = {
   [Tool.post]: true,
   [Tool.wiki]: false,
   [Tool.contact]: true,
+  [Tool.form]: true,
 };
 
 /**
@@ -82,6 +84,7 @@ export type ToolResponses = {
   [Tool.post]: PostListResponse | undefined;
   [Tool.wiki]: WikiListResponse | undefined;
   [Tool.contact]: ContactListResponse | undefined;
+  [Tool.form]: FormListResponse | undefined;
 };
 
 /**
@@ -232,6 +235,22 @@ export function buildToolRows(
         updatedAt: contact.updated_at,
         // The first way to reach them, which is what a table of contacts is for.
         detail: contact.phones[0]?.value ?? contact.emails[0]?.value ?? null,
+      }));
+    case Tool.form:
+      return (data[Tool.form]?.items ?? []).map((form) => ({
+        id: form.id,
+        communityId: form.community_id ?? fallbackCommunityId,
+        name: form.name,
+        href: href(form.id, form.initiative_id),
+        glyph: null,
+        initiativeId: form.initiative_id,
+        tags: form.tags,
+        updatedAt: form.updated_at,
+        // How far it has got: answered, or not yet put out to answer.
+        detail:
+          form.current_version_id === null
+            ? t("detail.formUnpublished")
+            : t("detail.formResponses", { count: form.response_count }),
       }));
   }
 }

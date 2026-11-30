@@ -14,6 +14,8 @@ type AccessKeys =
   | "dashboards:"
   | "files:collections."
   | "files:detail."
+  | "forms:"
+  | "forms:response."
   | "posts:"
   | "projects:detail."
   | "tasks:edit."

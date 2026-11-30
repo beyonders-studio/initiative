@@ -8,7 +8,7 @@ import { TagPicker } from "./TagPicker";
  *  Undo. A reader who cannot change them sees the tags alone, and nothing
  *  where there are none. */
 export const TagsField = <
-  I extends { tags: TagSummary[] },
+  I extends { tags?: TagSummary[] },
   P extends { tag_ids?: number[] | null },
 >({
   label,

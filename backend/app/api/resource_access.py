@@ -62,6 +62,7 @@ from app.services.tenant import collections as collections_service
 from app.services.tenant import contacts as contacts_service
 from app.services.tenant import dashboards as dashboards_service
 from app.services.tenant import files as files_service
+from app.services.tenant import forms as forms_service
 from app.services.tenant import initiatives as initiatives_service
 from app.services.tenant import (
     named_people,
@@ -137,6 +138,11 @@ RESOURCE_ACCESS: dict[Tool, ResourceAccessConfig] = {
         Tool.contact,
         contacts_service.get_contact,
         hydrated_loader=contacts_service.get_contact_hydrated,
+    ),
+    Tool.form: ResourceAccessConfig(
+        Tool.form,
+        forms_service.get_form,
+        hydrated_loader=forms_service.get_form_hydrated,
     ),
 }
 

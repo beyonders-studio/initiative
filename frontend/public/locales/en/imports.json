@@ -321,7 +321,8 @@
       "initiative-contact": "Contact",
       "initiative-dashboard": "Dashboard",
       "initiative-plugin": "Plug-in",
-      "contacts-csv": "Contacts from a spreadsheet"
+      "contacts-csv": "Contacts from a spreadsheet",
+      "initiative-form": "Form"
     },
     "cancel": "Cancel",
     "viewReport": "View report",

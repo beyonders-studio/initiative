@@ -108,6 +108,20 @@
       },
       "layouts": null,
       "item_tables": []
+    },
+    "form": {
+      "code": 20,
+      "on_by_default": false,
+      "export_formats": ["json", "csv", "xlsx"],
+      "report_formats": ["csv", "xlsx"],
+      "type_report_formats": {},
+      "feed": false,
+      "community_rows": {
+        "granted_writes_row": true,
+        "made_on_install": false
+      },
+      "layouts": null,
+      "item_tables": ["form_versions", "form_responses"]
     }
   },
   "child_kinds": {
@@ -138,6 +152,13 @@
       "standalone": true,
       "commentable": true,
       "archivable": true
+    },
+    "form_response": {
+      "code": 21,
+      "parent": "form",
+      "standalone": false,
+      "commentable": false,
+      "archivable": true
     }
   },
   "permission_keys": [
@@ -155,6 +176,8 @@
     "create_wikis",
     "contacts_enabled",
     "create_contacts",
+    "forms_enabled",
+    "create_forms",
     "dashboards_run_as_initiative"
   ],
   "file_types": {
@@ -490,7 +513,8 @@
   "community_surfaces": {
     "calendar": "community_calendars",
     "dashboard": "community_dashboards",
-    "contact": "community_contacts"
+    "contact": "community_contacts",
+    "form": "community_forms"
   },
   "member_role_surfaces": [
     "profile",
@@ -499,6 +523,7 @@
     "community_calendars",
     "community_contacts",
     "community_dashboards",
+    "community_forms",
     "usage"
   ]
 }

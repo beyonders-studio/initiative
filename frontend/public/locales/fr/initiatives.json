@@ -74,7 +74,8 @@
     "dashboards": "Tableaux de bord",
     "posts": "Publications",
     "wikis": "Wikis",
-    "contacts": "Contacts"
+    "contacts": "Contacts",
+    "forms": "Formulaires"
   },
   "settings": {
     "title": "Paramètres de l'initiative",
@@ -202,7 +203,8 @@
       "dashboards": "Tableaux de bord",
       "posts": "Publications",
       "wikis": "Wikis",
-      "contacts": "Contacts"
+      "contacts": "Contacts",
+      "forms": "Formulaires"
     },
     "permissions": {
       "viewFiles": "Voir les fichiers",
@@ -221,6 +223,8 @@
       "createWikis": "Créer des wikis",
       "viewContacts": "Voir les contacts",
       "createContacts": "Créer des contacts",
+      "viewForms": "Voir les formulaires",
+      "createForms": "Créer des formulaires",
       "viewTool": "Voir {{tool}}",
       "createTool": "Créer dans {{tool}}",
       "dashboards_run_as_initiative": "Exécuter les tableaux de bord en tant qu'Initiative"
@@ -299,6 +303,8 @@
   "wikisFeatureDescription": "Des pages qui se renvoient les unes aux autres. Manuels, références, la question que tout le monde repose.",
   "contactsFeature": "Contacts",
   "contactsFeatureDescription": "Les personnes et entreprises pour qui ou avec qui vous travaillez : le client, le lieu, le fournisseur, à un geste d’un appel.",
+  "formsFeature": "Formulaires",
+  "formsFeatureDescription": "Des questions auxquelles on répond : une demande venue de l’extérieur de l’équipe, une inscription, une validation, gardées avec le formulaire.",
   "communityDefaults": {
     "title": "Règles pour toutes les initiatives",
     "description": "Chaque initiative décide de ses outils et de ce que ses membres peuvent faire. Une règle définie ici en décide pour toutes, et leurs responsables la voient comme définie. Les responsables et les modérateurs peuvent toujours tout faire.",
@@ -309,6 +315,7 @@
     "items": {
       "calendars": "événements",
       "contacts": "contacts",
+      "forms": "formulaires",
       "dashboards": "tableaux de bord",
       "files": "fichiers",
       "posts": "publications",

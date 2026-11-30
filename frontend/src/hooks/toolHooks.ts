@@ -72,6 +72,15 @@ import {
   setFileGrants,
   updateFile,
 } from "@/api/generated/files/files";
+import {
+  createForm,
+  deleteForm,
+  duplicateForm,
+  getListFormsQueryOptions,
+  getReadFormQueryOptions,
+  setFormGrants,
+  updateForm,
+} from "@/api/generated/forms/forms";
 import type {
   ListFilesParams,
   ResourceGrantSchema,
@@ -83,6 +92,7 @@ import {
   getListMyContactsQueryOptions,
   getListMyDashboardsQueryOptions,
   getListMyFilesQueryOptions,
+  getListMyFormsQueryOptions,
   getListMyPostsQueryOptions,
   getListMyProjectsQueryOptions,
   getListMyWikisQueryOptions,
@@ -488,6 +498,18 @@ const fileHooks = {
   useSetGrants: grantsHook(fileEndpoints, "files:settings.updateAccessError"),
 };
 
+const formEndpoints = {
+  listQuery: getListFormsQueryOptions,
+  myListQuery: getListMyFormsQueryOptions,
+  detailQuery: getReadFormQueryOptions,
+  create: createForm,
+  update: updateForm,
+  remove: deleteForm,
+  setGrants: setFormGrants,
+  duplicate: duplicateForm,
+  tool: Tool.form,
+};
+
 const postEndpoints = {
   listQuery: getListPostsQueryOptions,
   myListQuery: getListMyPostsQueryOptions,
@@ -568,6 +590,7 @@ export const TOOL_HOOKS = {
   }),
   [Tool.wiki]: makeToolHooks(wikiEndpoints),
   [Tool.contact]: makeToolHooks(contactEndpoints, { seedsDetailOnUpdate: true }),
+  [Tool.form]: makeToolHooks(formEndpoints, { seedsDetailOnUpdate: true }),
 } satisfies Record<Tool, ToolQueries>;
 
 /**

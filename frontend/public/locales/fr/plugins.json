@@ -308,6 +308,10 @@
         "read": "Lire les contacts",
         "write": "Lire et modifier les contacts"
       },
+      "forms": {
+        "read": "Lire les formulaires et leurs réponses",
+        "write": "Lire et modifier les formulaires et leurs réponses"
+      },
       "comments": {
         "read": "Lire les commentaires",
         "write": "Lire et écrire des commentaires"
