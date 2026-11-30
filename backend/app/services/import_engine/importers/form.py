@@ -2,10 +2,11 @@
 responses to them, with the tags and properties on the form and on each
 response.
 
-Each version is written as the builder writes one: a definition for each
-question, owned by the version, and its sections naming them, then published
-with the number and the date it carries. ``counts_from_version`` is kept as
-it was, so the responses that no longer counted still do not.
+Each version is saved as the builder saves a draft (``forms.save_draft``),
+held to the rules it holds one to, then published with the number and the
+date it carries; a version the builder would refuse fails the form, as a
+malformed envelope does. ``counts_from_version`` is kept as it was, so the
+responses that no longer counted still do not.
 
 A response is placed on its respondent by handle, through the people step's
 answer, else a member of the target initiative with that handle; one whose
@@ -31,9 +32,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.messages import ImportEngineMessages
 from app.core.references import REF_SEPARATOR
 from app.core.tools import Tool, tool_envelope_type
 from app.models.platform.user import User
@@ -41,7 +44,6 @@ from app.models.tenant._mixins import ActorKind
 from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.initiative import Initiative, PermissionKey
 from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
-from app.schemas.tenant.form import FormQuestion, FormSection
 from app.schemas.tenant.import_envelopes import (
     EnvelopePropertyValue,
     FormEnvelope,
@@ -55,7 +57,7 @@ from app.services.import_engine.common import (
     parse_datetime,
 )
 from app.services.import_engine.context import ImportContext
-from app.services.import_engine.contract import EnvelopeImportResult
+from app.services.import_engine.contract import EnvelopeImportResult, ImportEngineError
 from app.services.import_engine.importers._base import (
     NamesPeopleInPassing,
     PropertyRestore,
@@ -64,6 +66,7 @@ from app.services.import_engine.importers._base import (
     parse_envelope,
 )
 from app.services.import_engine.people import PeopleMap, bring_in_named, quoted_account
+from app.services.tenant import forms as forms_service
 from app.services.tenant.named_people import Governing
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -234,59 +237,47 @@ async def write_form_contents(
     hold properties, so its responses carry none (``props`` is ``None``)."""
     people = context.people if context is not None else PeopleMap()
     written = Written()
-    asked_by_number: dict[int, tuple[FormVersion, dict[str, MetadataDefinition]]] = {}
+    versions: dict[int, FormVersion] = {}
     for version_env in env.versions:
-        # Written as the draft first and published after, as the builder
-        # publishes one: a published version takes no new questions.
-        version = FormVersion(
-            form_id=form.id,
-            questions=[],
-            created_by=importer.id,
-            created_by_kind=ActorKind.member,
-        )
-        session.add(version)
-        await session.flush()
-        asked: dict[str, MetadataDefinition] = {}
-        questions = [q for section in version_env.sections for q in section.questions]
-        for position, question in enumerate(questions):
-            definition = MetadataDefinition(
-                form_version_id=version.id,
-                initiative_id=None,
-                position=position,
-                type=question.definition.type,
-                **question.definition.model_dump(
-                    exclude={"position", "type"}, mode="json"
-                ),
+        # Saved as the builder saves the draft, then published as it was: a
+        # published version takes no new questions.
+        session.add(
+            FormVersion(
+                form_id=form.id,
+                questions=[],
+                created_by=importer.id,
+                created_by_kind=ActorKind.member,
             )
-            session.add(definition)
-            asked[question.key] = definition
+        )
         await session.flush()
-        version.questions = [
-            FormSection(
-                key=section.key,
-                title=section.title,
-                description=section.description,
-                show_when=section.show_when,
-                questions=[
-                    FormQuestion(
-                        key=q.key,
-                        property_id=asked[q.key].id,
-                        required=q.required,
-                        help=q.help,
-                    )
-                    for q in section.questions
-                ],
-            ).model_dump(mode="json")
-            for section in version_env.sections
-        ]
+        try:
+            version = await forms_service.save_draft(session, form, version_env)
+        except HTTPException as refused:
+            raise ImportEngineError(
+                ImportEngineMessages.IMPORT_INVALID_ENVELOPE
+            ) from refused
         published = parse_datetime(version_env.published_at)
         version.version_number = version_env.version_number
         version.published_at = published or datetime.now(UTC)
         version.published_by = importer.id
         session.add(version)
         await session.flush()
-        asked_by_number[version_env.version_number] = (version, asked)
-        written.versions += 1
+        versions[version_env.version_number] = version
+    written.versions = len(versions)
+    definitions = await forms_service._definitions(
+        session, [version.id for version in versions.values() if version.id]
+    )
+    asked_by_number = {
+        number: (
+            version,
+            {
+                question.key: definitions[question.property_id]
+                for section in forms_service.sections_of(version)
+                for question in section.questions
+            },
+        )
+        for number, version in versions.items()
+    }
 
     for response_env in env.responses:
         version, asked = asked_by_number[response_env.version_number]
