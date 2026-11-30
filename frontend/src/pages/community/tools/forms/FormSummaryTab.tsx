@@ -53,11 +53,11 @@ const optionLines = (
  * answered each question. A count per option for a choice, a box or a
  * scale, and how many answered the rest.
  */
-export const FormSummaryTab = ({ communityId, form }: { communityId: number; form: FormRead }) => {
+export const FormSummaryTab = ({ form }: { form: FormRead }) => {
   const { t, i18n } = useTranslation("forms");
   const [versionId, setVersionId] = useState(form.current_version_id);
-  const version = useFormVersion(communityId, form.id, versionId);
-  const summary = useFormSummary(communityId, form.id, versionId, versionId !== null);
+  const version = useFormVersion(form.id, versionId);
+  const summary = useFormSummary(form.id, versionId);
 
   if (versionId === null) {
     return <p className="text-muted-foreground text-sm">{t("responses.unpublished")}</p>;
@@ -77,12 +77,7 @@ export const FormSummaryTab = ({ communityId, form }: { communityId: number; for
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground text-sm">{t("summary.total", { count: total })}</p>
-        <VersionPicker
-          communityId={communityId}
-          form={form}
-          value={versionId}
-          onChange={setVersionId}
-        />
+        <VersionPicker form={form} value={versionId} onChange={setVersionId} />
       </div>
       <div className="grid grid-cols-fill-80/2 items-start gap-4">
         {questions.map((question) => {

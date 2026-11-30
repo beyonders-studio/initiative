@@ -25,7 +25,6 @@ import {
   PollEditor,
   pollDraftToWrite,
 } from "@/components/tools/posts/PollEditor";
-import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useSendFormDrafts } from "@/hooks/useForms";
 import { useCreatePost } from "@/hooks/usePosts";
 import { useProperties } from "@/hooks/useProperties";
@@ -104,7 +103,7 @@ export const CreatePostDialog = ({
     }
   }
 
-  const sendForms = useSendFormDrafts(useActiveCommunityId());
+  const sendForms = useSendFormDrafts();
   const create = useCreatePost({
     // The forms its page requires are answered about it once it is made. One
     // that fails is said, and the notice shows it as missing.

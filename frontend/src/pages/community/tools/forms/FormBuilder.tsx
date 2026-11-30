@@ -81,15 +81,15 @@ import { Textarea } from "@/ui/textarea";
 
 import { useFormDraftEditor } from "./useFormDraftEditor";
 
-type BuilderProps = { communityId: number; form: FormRead };
+type BuilderProps = { form: FormRead };
 
 /** The draft, or the current version until the first edit makes one. */
-export const FormBuilder = ({ communityId, form }: BuilderProps) => {
+export const FormBuilder = ({ form }: BuilderProps) => {
   const versionId = form.draft_version_id ?? form.current_version_id;
-  const versionQuery = useFormVersion(communityId, form.id, versionId);
+  const versionQuery = useFormVersion(form.id, versionId);
   if (versionQuery.isLoading) return <Skeleton className="h-64 w-full" />;
   if (versionQuery.isError) return <StatusMessage onRetry={() => void versionQuery.refetch()} />;
-  return <Builder communityId={communityId} form={form} version={versionQuery.data ?? null} />;
+  return <Builder form={form} version={versionQuery.data ?? null} />;
 };
 
 /** A list reordered by a drag that ended over another of its items. */
@@ -100,19 +100,15 @@ const moved = <T,>(items: T[], keyOf: (item: T) => string, { active, over }: Dra
   return from === -1 || to === -1 ? null : arrayMove(items, from, to);
 };
 
-const Builder = ({
-  communityId,
-  form,
-  version,
-}: BuilderProps & { version: FormVersionRead | null }) => {
+const Builder = ({ form, version }: BuilderProps & { version: FormVersionRead | null }) => {
   const { t } = useTranslation(["forms", "common"]);
   const stored = useMemo(() => draftOf(version?.sections ?? []), [version]);
-  const editor = useFormDraftEditor(communityId, form.id, stored);
+  const editor = useFormDraftEditor(form.id, stored);
   const { sections, change } = editor;
   const sensors = useDragSensors({ keyboard: true });
   const [publishing, setPublishing] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  const discard = useDiscardFormDraft(communityId, form.id, {
+  const discard = useDiscardFormDraft(form.id, {
     onSuccess: () => {
       editor.reset();
       setDiscarding(false);
@@ -208,7 +204,6 @@ const Builder = ({
       <PublishDialog
         open={publishing}
         onOpenChange={setPublishing}
-        communityId={communityId}
         form={form}
         flush={editor.flush}
       />
@@ -765,13 +760,11 @@ const OptionsEditor = ({
 const PublishDialog = ({
   open,
   onOpenChange,
-  communityId,
   form,
   flush,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  communityId: number;
   form: FormRead;
   flush: () => Promise<boolean>;
 }) => {
@@ -780,7 +773,7 @@ const PublishDialog = ({
   const [askAgain, setAskAgain] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const number = (form.current_version_number ?? 0) + 1;
-  const publish = usePublishForm(communityId, form.id, {
+  const publish = usePublishForm(form.id, {
     onSuccess: (published) => {
       toast.success(t("publish.done", { number: published.version_number ?? number }));
       setAskAgain(false);

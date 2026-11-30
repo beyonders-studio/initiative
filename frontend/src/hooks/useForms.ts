@@ -1,13 +1,10 @@
 /**
  * The forms tool's reads and writes beyond the standard ones: its versions,
- * the draft the builder saves, Publish, and the responses people give.
- *
- * Each takes the community it reads in rather than the route's, because the
- * fill-in is drawn wherever a form is asked for (an embed, a join, an RSVP)
- * and is handed the form's community.
+ * the draft the builder saves, Publish, and the responses people give. Each
+ * reads the route's community, as every tool's hooks do.
  */
 
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -19,7 +16,6 @@ import {
   getReadEntryFormQueryKey,
   getReadEntryFormQueryOptions,
   getReadFormQueryKey,
-  getReadFormQueryOptions,
   getReadFormResponseQueryKey,
   getReadFormResponseQueryOptions,
   getReadFormVersionQueryKey,
@@ -47,7 +43,8 @@ import {
 } from "@/api/generated/initiativeAPI.schemas";
 import { compose, invalidate, q } from "@/api/query-keys";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
-import { useApiMutation } from "@/hooks/useApiMutation";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useApiMutation, useCommunityMutation } from "@/hooks/useApiMutation";
 import type { FieldSaveKind } from "@/hooks/useFieldSave";
 import { ASKS_NOTHING, draftResponse, type FormDraft } from "@/lib/forms";
 import { queryClient } from "@/lib/queryClient";
@@ -60,10 +57,9 @@ import { collator } from "@/ui/lib/intl";
 
 const forms = TOOL_HOOKS[Tool.form];
 
-export const useFormsList = forms.useList;
-export const useCreateForm = forms.useCreate;
+/** One form. `null` holds the read until the id is known. */
+export const useForm = forms.useDetail;
 export const useUpdateForm = forms.useUpdate;
-export const useDeleteForm = forms.useDelete;
 
 /** What a change to one form makes stale: its own reads (its versions, its
  *  responses, its summary) and every list it is in. */
@@ -86,77 +82,57 @@ const responseChanged = (formId: number) =>
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 
-/** One form. `null` holds the read until the id is known. */
-export const useFormRead = (communityId: number, formId: number | null) =>
-  useQuery({
-    ...getReadFormQueryOptions(communityId, formId ?? 0),
-    enabled: formId !== null && formId > 0,
-  });
-
 /** One version's questions, as they were asked; the draft's for a writer. */
-export const useFormVersion = (
-  communityId: number,
-  formId: number,
-  versionId: number | null | undefined
-) =>
+export const useFormVersion = (formId: number, versionId: number | null | undefined) =>
   useQuery({
-    ...getReadFormVersionQueryOptions(communityId, formId, versionId ?? 0),
+    ...getReadFormVersionQueryOptions(useActiveCommunityId(), formId, versionId ?? 0),
     enabled: versionId != null && versionId > 0,
   });
 
 /** Every published version, newest first, and the draft above them for a
  *  writer. */
-export const useFormVersions = (communityId: number, formId: number, enabled = true) =>
-  useQuery({ ...getListFormVersionsQueryOptions(communityId, formId), enabled });
+export const useFormVersions = (formId: number) =>
+  useQuery(getListFormVersionsQueryOptions(useActiveCommunityId(), formId));
 
 /** One page of the responses the reader can read: everyone's for a writer,
  *  their own otherwise. */
 export const useFormResponses = (
-  communityId: number,
   formId: number,
   params: ListFormResponsesParams,
-  enabled = true
+  options?: { enabled?: boolean; placeholderData?: typeof keepPreviousData }
 ) =>
   useQuery({
-    ...getListFormResponsesQueryOptions(communityId, formId, params),
-    placeholderData: keepPreviousData,
-    enabled,
+    ...getListFormResponsesQueryOptions(useActiveCommunityId(), formId, params),
+    ...options,
   });
 
 /** One response, with its answers. */
-export const useFormResponse = (communityId: number, responseId: number | null) =>
+export const useFormResponse = (responseId: number | null) =>
   useQuery({
-    ...getReadFormResponseQueryOptions(communityId, responseId ?? 0),
+    ...getReadFormResponseQueryOptions(useActiveCommunityId(), responseId ?? 0),
     enabled: responseId !== null && responseId > 0,
   });
 
-/** How a version was answered across its submitted responses. */
-export const useFormSummary = (
-  communityId: number,
-  formId: number,
-  versionId: number | null,
-  enabled = true
-) =>
+/** How a version was answered across its submitted responses; held while
+ *  there is no version to ask about. */
+export const useFormSummary = (formId: number, versionId: number | null) =>
   useQuery({
-    ...getSummarizeFormQueryOptions(
-      communityId,
-      formId,
-      versionId === null ? undefined : { version_id: versionId }
-    ),
-    enabled,
+    ...getSummarizeFormQueryOptions(useActiveCommunityId(), formId, {
+      version_id: versionId ?? undefined,
+    }),
+    enabled: versionId !== null,
   });
 
 /** The community's own forms, live and by name: what an initiative's join
  *  form and the community's entry form are picked from. As many as the list
  *  sends at once, which is every one a community keeps. */
-export const useCommunityForms = (enabled = true) =>
-  useFormsList({ scope: "community", page_size: 500 }, { enabled });
+export const useCommunityForms = () => forms.useList({ scope: "community", page_size: 500 });
 
 /** The forms a page of `initiativeId`'s items can ask about an item, by name:
  *  the initiative's own and the community's, as many as the reader opens. */
 export const useFormsToAsk = (initiativeId: number | null | undefined): PickerForm[] => {
   const { i18n } = useTranslation();
-  const own = useFormsList(
+  const own = forms.useList(
     { initiative_id: initiativeId, page_size: 500 },
     { enabled: initiativeId != null }
   ).data;
@@ -170,18 +146,15 @@ export const useFormsToAsk = (initiativeId: number | null | undefined): PickerFo
 };
 
 /** The community's entry form, and what the reader owes it. */
-export const useEntryForm = (communityId: number, enabled = true) =>
-  useQuery({ ...getReadEntryFormQueryOptions(communityId), enabled: enabled && communityId > 0 });
+export const useEntryForm = () => useQuery(getReadEntryFormQueryOptions(useActiveCommunityId()));
 
 /** Read the entry form again: once it is answered, nothing more is owed. */
 export const refreshEntryForm = (communityId: number) =>
   queryClient.invalidateQueries({ queryKey: getReadEntryFormQueryKey(communityId) });
 
 /** Set the community's entry form, or clear it, and a newcomer's hours. */
-export const useSetEntryForm = (
-  communityId: number,
-  options?: MutationOpts<EntryFormRead, EntryFormUpdate>
-) => {
+export const useSetEntryForm = (options?: MutationOpts<EntryFormRead, EntryFormUpdate>) => {
+  const communityId = useActiveCommunityId();
   const client = useQueryClient();
   return useApiMutation<EntryFormRead, EntryFormUpdate>(
     {
@@ -219,12 +192,12 @@ export const formResponseSaves = (formId: number) => {
 /** Send the answers given while an item was added, each as a submitted
  *  response about it, or the reader's saved draft finished, once it is made. A form in `sent` is not sent again, so
  *  Add pressed again after one failed finishes the rest. */
-export const useSendFormDrafts = (communityId: number) =>
-  useApiMutation<
+export const useSendFormDrafts = () =>
+  useCommunityMutation<
     void,
     { drafts: ReadonlyMap<number, FormDraft>; subject: FormSubject; sent: Set<number> }
   >({
-    mutationFn: async ({ drafts, subject, sent }) => {
+    mutationFn: async (communityId, { drafts, subject, sent }) => {
       for (const [formId, draft] of drafts) {
         if (draft === ASKS_NOTHING || sent.has(formId)) continue;
         const write = draftResponse(draft, subject);
@@ -240,13 +213,12 @@ export const useSendFormDrafts = (communityId: number) =>
 
 /** Answer the form's current version, as a draft or submitted. */
 export const useCreateFormResponse = (
-  communityId: number,
   formId: number,
   options?: MutationOpts<FormResponseRead, FormResponseWrite>
 ) =>
-  useApiMutation<FormResponseRead, FormResponseWrite>(
+  useCommunityMutation<FormResponseRead, FormResponseWrite>(
     {
-      mutationFn: (data) => createFormResponse(communityId, formId, data),
+      mutationFn: (communityId, data) => createFormResponse(communityId, formId, data),
       invalidate: () => invalidate(responseChanged(formId)),
       errorKey: "forms:fill.error",
     },
@@ -255,13 +227,13 @@ export const useCreateFormResponse = (
 
 /** Change one's own answers, or submit a draft. */
 export const useUpdateFormResponse = (
-  communityId: number,
   formId: number,
   options?: MutationOpts<FormResponseRead, { responseId: number; data: FormResponseWrite }>
 ) =>
-  useApiMutation<FormResponseRead, { responseId: number; data: FormResponseWrite }>(
+  useCommunityMutation<FormResponseRead, { responseId: number; data: FormResponseWrite }>(
     {
-      mutationFn: ({ responseId, data }) => updateFormResponse(communityId, responseId, data),
+      mutationFn: (communityId, { responseId, data }) =>
+        updateFormResponse(communityId, responseId, data),
       invalidate: () => invalidate(responseChanged(formId)),
       errorKey: "forms:fill.error",
     },
@@ -270,13 +242,12 @@ export const useUpdateFormResponse = (
 
 /** Send a submitted response back to its respondent as a draft. */
 export const useReopenFormResponse = (
-  communityId: number,
   formId: number,
   options?: MutationOpts<FormResponseRead, number>
 ) =>
-  useApiMutation<FormResponseRead, number>(
+  useCommunityMutation<FormResponseRead, number>(
     {
-      mutationFn: (responseId) => reopenFormResponse(communityId, responseId),
+      mutationFn: (communityId, responseId) => reopenFormResponse(communityId, responseId),
       invalidate: () => invalidate(responseChanged(formId)),
       errorKey: "forms:response.reopenError",
     },
@@ -290,7 +261,8 @@ export const useReopenFormResponse = (
  * does not fall back to the version it was copied from while the form is read
  * again: the first save after a Publish starts a draft of its own.
  */
-const useSeedDraft = (communityId: number, formId: number) => {
+const useSeedDraft = (formId: number) => {
+  const communityId = useActiveCommunityId();
   const client = useQueryClient();
   return (draft: FormVersionRead) => {
     client.setQueryData(getReadFormVersionQueryKey(communityId, formId, draft.id), draft);
@@ -303,14 +275,13 @@ const useSeedDraft = (communityId: number, formId: number) => {
 
 /** Save the whole draft, as the builder holds it. */
 export const useSaveFormDraft = (
-  communityId: number,
   formId: number,
   options?: MutationOpts<FormVersionRead, FormDraftUpdate>
 ) => {
-  const seed = useSeedDraft(communityId, formId);
-  return useApiMutation<FormVersionRead, FormDraftUpdate>(
+  const seed = useSeedDraft(formId);
+  return useCommunityMutation<FormVersionRead, FormDraftUpdate>(
     {
-      mutationFn: (data) => saveFormDraft(communityId, formId, data),
+      mutationFn: (communityId, data) => saveFormDraft(communityId, formId, data),
       invalidate: seed,
       errorKey: "forms:builder.saveError",
     },
@@ -320,14 +291,13 @@ export const useSaveFormDraft = (
 
 /** Start the draft from a published version: "Edit from this version". */
 export const useStartFormDraft = (
-  communityId: number,
   formId: number,
   options?: MutationOpts<FormVersionRead, number>
 ) => {
-  const seed = useSeedDraft(communityId, formId);
-  return useApiMutation<FormVersionRead, number>(
+  const seed = useSeedDraft(formId);
+  return useCommunityMutation<FormVersionRead, number>(
     {
-      mutationFn: (fromVersionId) =>
+      mutationFn: (communityId, fromVersionId) =>
         startFormDraft(communityId, formId, { from_version_id: fromVersionId }),
       invalidate: seed,
       errorKey: "forms:versions.editFromError",
@@ -337,11 +307,8 @@ export const useStartFormDraft = (
 };
 
 /** Throw the draft away; the current version is untouched. */
-export const useDiscardFormDraft = (
-  communityId: number,
-  formId: number,
-  options?: MutationOpts<void, void>
-) => {
+export const useDiscardFormDraft = (formId: number, options?: MutationOpts<void, void>) => {
+  const communityId = useActiveCommunityId();
   const client = useQueryClient();
   return useApiMutation<void, void>(
     {
@@ -360,13 +327,12 @@ export const useDiscardFormDraft = (
 
 /** Number the draft and make it the version people fill in. */
 export const usePublishForm = (
-  communityId: number,
   formId: number,
   options?: MutationOpts<FormVersionRead, { ask_again: boolean }>
 ) =>
-  useApiMutation<FormVersionRead, { ask_again: boolean }>(
+  useCommunityMutation<FormVersionRead, { ask_again: boolean }>(
     {
-      mutationFn: (data) => publishForm(communityId, formId, data),
+      mutationFn: (communityId, data) => publishForm(communityId, formId, data),
       invalidate: () => invalidate(responseChanged(formId)),
       errorKey: "forms:publish.error",
     },

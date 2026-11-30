@@ -4,9 +4,7 @@
  * the reader has answered, their answers, and Edit where the form allows it.
  *
  * Drawn wherever a form is asked for: its own page, an embed in a page, and
- * the dialog (`FormFillInDialog`) a join, an entry form or an RSVP opens. It
- * is handed the form's community rather than reading the route's, so it reads
- * the same wherever it is.
+ * the dialog (`FormFillInDialog`) a join, an entry form or an RSVP opens.
  */
 
 import { Link } from "@tanstack/react-router";
@@ -27,14 +25,14 @@ import {
 import { useFileFieldFiles } from "@/components/tools/files/useFileFieldFiles";
 import {
   useCreateFormResponse,
-  useFormRead,
+  useForm,
   useFormResponse,
   useFormResponses,
   useFormVersion,
   useUpdateFormResponse,
 } from "@/hooks/useForms";
 import { useSearchMembers } from "@/hooks/useUsers";
-import { communityPath } from "@/lib/communityUrl";
+import { useCommunityPath } from "@/lib/communityUrl";
 import { getErrorMessage } from "@/lib/errorMessage";
 import {
   type Answers,
@@ -56,8 +54,6 @@ import { Skeleton } from "@/ui/skeleton";
 import { FormAnswers } from "./FormAnswers";
 
 export interface FormFillInProps {
-  /** The community the form is in. */
-  communityId: number;
   formId: number;
   /** What the response is about, for a form answered for each item: the item
    *  it is filled in from, or the initiative it joins. */
@@ -78,24 +74,23 @@ const isAbout = (
     ? response.subject == null
     : response.subject?.kind === subject.kind && response.subject?.id === subject.id);
 
-export const FormFillIn = ({ communityId, formId, subject, onSubmitted }: FormFillInProps) => {
+export const FormFillIn = ({ formId, subject, onSubmitted }: FormFillInProps) => {
   const { t } = useTranslation("forms");
-  const formQuery = useFormRead(communityId, formId);
+  const formQuery = useForm(formId);
   const form = formQuery.data;
-  const versionQuery = useFormVersion(communityId, formId, form?.current_version_id);
+  const versionQuery = useFormVersion(formId, form?.current_version_id);
   const version = versionQuery.data;
   // The reader's own, about the subject where the form is answered for each
   // item; one filled in on its own has no subject to ask for.
   const aboutSubject = subject !== undefined && form?.answers_per !== FormAnswersPer.person;
   const listQuery = useFormResponses(
-    communityId,
     formId,
     {
       mine: true,
       page_size: 50,
       ...(aboutSubject ? { subject_kind: subject.kind, subject_id: subject.id } : {}),
     },
-    Boolean(form)
+    { enabled: Boolean(form) }
   );
   const mine = useMemo(
     () =>
@@ -108,7 +103,7 @@ export const FormFillIn = ({ communityId, formId, subject, onSubmitted }: FormFi
   const latestId =
     mine.find((response) => response.form_version_id === form?.current_version_id)?.id ??
     (form?.my_response && isAbout(form, form.my_response, subject) ? form.my_response.id : null);
-  const latestQuery = useFormResponse(communityId, latestId);
+  const latestQuery = useFormResponse(latestId);
   const latest = latestId === null ? null : (latestQuery.data ?? null);
   const [mode, setMode] = useState<"view" | "edit" | "again">("view");
 
@@ -146,7 +141,6 @@ export const FormFillIn = ({ communityId, formId, subject, onSubmitted }: FormFi
       ) : asking ? (
         <FormResponseEditor
           key={mode === "again" ? "again" : (latest?.id ?? "new")}
-          communityId={communityId}
           form={form}
           version={version}
           response={mode === "again" ? null : latest}
@@ -160,7 +154,6 @@ export const FormFillIn = ({ communityId, formId, subject, onSubmitted }: FormFi
       ) : editing && latest ? (
         <FormResponseEditor
           key={`edit-${latest.id}`}
-          communityId={communityId}
           form={form}
           version={version}
           response={latest}
@@ -178,9 +171,7 @@ export const FormFillIn = ({ communityId, formId, subject, onSubmitted }: FormFi
         />
       ) : null}
 
-      {earlier.length > 0 ? (
-        <EarlierResponses communityId={communityId} form={form} responses={earlier} />
-      ) : null}
+      {earlier.length > 0 ? <EarlierResponses form={form} responses={earlier} /> : null}
     </div>
   );
 };
@@ -243,15 +234,14 @@ const Answered = ({
 /** The reader's other responses: to earlier versions, or more than one to
  *  this one, each opening on its own page. */
 const EarlierResponses = ({
-  communityId,
   form,
   responses,
 }: {
-  communityId: number;
   form: FormRead;
   responses: FormResponseRead[];
 }) => {
   const { t, i18n } = useTranslation("forms");
+  const gp = useCommunityPath();
   const when = (date: string) =>
     dateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(date));
   return (
@@ -261,10 +251,7 @@ const EarlierResponses = ({
         {responses.map((response) => (
           <li key={response.id}>
             <Link
-              to={communityPath(
-                communityId,
-                formResponseRoute(form.initiative_id, form.id, response.id)
-              )}
+              to={gp(formResponseRoute(form.initiative_id, form.id, response.id))}
               className="hover:underline"
             >
               {t("fill.earlierLine", {
@@ -377,7 +364,6 @@ export const FormQuestions = ({
  * answered. A response's own page edits it with this too.
  */
 export const FormResponseEditor = ({
-  communityId,
   form,
   version,
   response,
@@ -385,7 +371,6 @@ export const FormResponseEditor = ({
   onCancel,
   onSaved,
 }: {
-  communityId: number;
   form: FormRead;
   version: FormVersionRead;
   /** The response being changed; null for a new one. */
@@ -401,8 +386,8 @@ export const FormResponseEditor = ({
   );
   const [answers, setAnswers] = useState<Answers>(held);
   const [changed, setChanged] = useState<ReadonlySet<string>>(() => new Set());
-  const create = useCreateFormResponse(communityId, form.id);
-  const update = useUpdateFormResponse(communityId, form.id);
+  const create = useCreateFormResponse(form.id);
+  const update = useUpdateFormResponse(form.id);
   const pending = create.isPending || update.isPending;
   const missing = missingRequired(version.sections, answers);
   const submitted = response?.submitted_at != null;

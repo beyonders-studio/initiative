@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { SettingsSection } from "@/components/settings/SettingsSection";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityForms, useEntryForm, useSetEntryForm } from "@/hooks/useForms";
 import { useServerForm } from "@/hooks/useServerForm";
 import { toast } from "@/lib/mascotToast";
@@ -21,9 +22,9 @@ const MAX_HOURS = 720;
  * joining, and the hours each has to answer it. Set beside the members by
  * whoever holds them.
  */
-export const EntryFormSection = ({ communityId }: { communityId: number }) => {
+export const EntryFormSection = () => {
   const { t } = useTranslation(["forms", "common"]);
-  const entry = useEntryForm(communityId).data;
+  const entry = useEntryForm().data;
   const forms = useCommunityForms().data?.items ?? [];
   const form = useServerForm(
     entry,
@@ -31,9 +32,9 @@ export const EntryFormSection = ({ communityId }: { communityId: number }) => {
       formId: loaded?.form_id == null ? NO_FORM : String(loaded.form_id),
       hours: String(loaded?.window_hours ?? 24),
     }),
-    communityId
+    useActiveCommunityId()
   );
-  const save = useSetEntryForm(communityId, {
+  const save = useSetEntryForm({
     onSuccess: () => toast.success(t("entry.saved")),
   });
   const { formId, hours } = form.values;

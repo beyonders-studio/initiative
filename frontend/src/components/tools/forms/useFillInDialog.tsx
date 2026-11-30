@@ -2,7 +2,6 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { FormSubject } from "@/api/generated/initiativeAPI.schemas";
-import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { Button } from "@/ui/button";
 
 import { FormFillInDialog } from "./FormFillInDialog";
@@ -29,7 +28,6 @@ export const useFillInDialog = (): {
   fillIn: (formId: number, subject?: FormSubject, then?: () => void) => void;
   dialog: ReactNode;
 } => {
-  const communityId = useActiveCommunityId();
   const [asked, setAsked] = useState<Asked | null>(null);
   return {
     fillIn: (formId, subject, then) => setAsked({ formId, subject, then }),
@@ -39,7 +37,6 @@ export const useFillInDialog = (): {
         onOpenChange={(open) => {
           if (!open) setAsked(null);
         }}
-        communityId={communityId}
         formId={asked.formId}
         subject={asked.subject}
         onSubmitted={() => asked.then?.()}

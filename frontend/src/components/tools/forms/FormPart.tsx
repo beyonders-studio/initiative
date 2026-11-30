@@ -14,8 +14,7 @@ import {
   type FormSubject,
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
-import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useFormRead, useFormResponses, useFormVersion } from "@/hooks/useForms";
+import { useForm, useFormResponses, useFormVersion } from "@/hooks/useForms";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { ASKS_NOTHING, answersOf, type FormDraft } from "@/lib/forms";
 import { formResponseRoute, toolDetailRoute } from "@/lib/tools";
@@ -50,20 +49,18 @@ export const FormOnItem = ({
   subject: FormSubject;
 }) => {
   const { t, i18n } = useTranslation("forms");
-  const communityId = useActiveCommunityId();
   const gp = useCommunityPath();
   const { fillIn, dialog } = useFillInDialog();
-  const formQuery = useFormRead(communityId, formId);
+  const formQuery = useForm(formId);
   const form = formQuery.data;
   const perPerson = form?.answers_per === FormAnswersPer.person;
   const responses =
     useFormResponses(
-      communityId,
       formId,
       perPerson
         ? { mine: true, page_size: 50 }
         : { subject_kind: subject.kind, subject_id: subject.id, page_size: 50 },
-      Boolean(form)
+      { enabled: Boolean(form) }
     ).data?.items ?? [];
 
   if (formQuery.isError) {
@@ -137,24 +134,18 @@ export const FormToAdd = ({
   onChange: (draft: FormDraft) => void;
 }) => {
   const { t } = useTranslation("forms");
-  const communityId = useActiveCommunityId();
-  const formQuery = useFormRead(communityId, formId);
+  const formQuery = useForm(formId);
   const form = formQuery.data;
   const answerable =
     form !== undefined && form.current_version_id !== null && form.archived_at === null;
   const perPerson = form?.answers_per === FormAnswersPer.person;
-  const versionQuery = useFormVersion(
-    communityId,
-    formId,
-    answerable ? form.current_version_id : null
-  );
+  const versionQuery = useFormVersion(formId, answerable ? form.current_version_id : null);
   const version = versionQuery.data;
   // Answered once, it counts here too.
   const own = useFormResponses(
-    communityId,
     formId,
     { mine: true, page_size: 50 },
-    answerable && perPerson
+    { enabled: answerable && perPerson }
   );
   const current = (own.data?.items ?? []).filter(
     (response) => response.form_version_id === form?.current_version_id

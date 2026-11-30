@@ -46,7 +46,7 @@ const showBuilder = () => {
       return HttpResponse.json({ ...draft, sections: draft.sections });
     })
   );
-  renderPage(() => <FormBuilder communityId={1} form={form} />);
+  renderPage(() => <FormBuilder form={form} />);
   return saved;
 };
 

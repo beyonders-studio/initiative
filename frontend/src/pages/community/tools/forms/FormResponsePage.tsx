@@ -15,14 +15,13 @@ import { FormResponseEditor } from "@/components/tools/forms/FormFillIn";
 import { Person, ResponseState } from "@/components/tools/forms/responseParts";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
-import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
 import { useAuth } from "@/hooks/useAuth";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { itemSaves, useItemFieldSave, useShownWithPending } from "@/hooks/useFieldSave";
 import {
   formResponseSaves,
-  useFormRead,
+  useForm,
   useFormResponse,
   useFormVersion,
   useReopenFormResponse,
@@ -82,18 +81,17 @@ export function FormResponsePage() {
   const { t, i18n } = useTranslation(["forms", "common", "properties"]);
   const formId = useRouteId("formId");
   const responseId = useRouteId("responseId");
-  const communityId = useActiveCommunityId();
   const gp = useCommunityPath();
   const { user } = useAuth();
-  const form = useFormRead(communityId, formId).data;
+  const form = useForm(formId).data;
   // Its tags show as they are picked, before the server answers.
   const responseQuery = useShownWithPending(
     formResponseSaves(formId ?? 0),
     responseId,
-    useFormResponse(communityId, responseId)
+    useFormResponse(responseId)
   );
   const response = responseQuery.data;
-  const version = useFormVersion(communityId, formId ?? 0, response?.form_version_id).data;
+  const version = useFormVersion(formId ?? 0, response?.form_version_id).data;
   const initiativeId = useCanonicalInitiativeId(form?.initiative_id);
   const [editing, setEditing] = useState(false);
   const canWrite = Boolean(form?.can.edit);
@@ -101,7 +99,7 @@ export function FormResponsePage() {
     initiativeId: form?.initiative_id ?? null,
     enabled: canWrite && form?.initiative_id != null,
   });
-  const reopen = useReopenFormResponse(communityId, formId ?? 0, {
+  const reopen = useReopenFormResponse(formId ?? 0, {
     onSuccess: () => toast.success(t("response.reopened")),
   });
   const archive = useArchiveEntity({ onSuccess: () => toast.success(t("response.archived")) });
@@ -210,7 +208,6 @@ export function FormResponsePage() {
             <Skeleton className="h-40 w-full" />
           ) : editing && mayEdit ? (
             <FormResponseEditor
-              communityId={communityId}
               form={form}
               version={version}
               response={response}

@@ -2,7 +2,6 @@ import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } 
 import { useTranslation } from "react-i18next";
 
 import type { GetLayoutsParams } from "@/api/generated/initiativeAPI.schemas";
-import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useSendFormDrafts } from "@/hooks/useForms";
 import { useOwnedDefinitions } from "@/hooks/useProperties";
 import { useSetItemLinks } from "@/hooks/useRelationships";
@@ -147,7 +146,7 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
   const missing = missingOf(item);
   const target = home.links.target;
   const setLinksOn = useSetItemLinks(home.canOpen.tool, home.canOpen.id);
-  const sendForms = useSendFormDrafts(useActiveCommunityId());
+  const sendForms = useSendFormDrafts();
   // The item this sitting made, whose links did not all land: Add again
   // finishes it rather than making a second. And the links last asked for,
   // which a retry writes against, and the forms already answered about it.

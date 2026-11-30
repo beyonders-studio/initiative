@@ -39,12 +39,8 @@ export interface FormDraftEditor {
   reset: () => void;
 }
 
-export function useFormDraftEditor(
-  communityId: number,
-  formId: number,
-  stored: DraftSection[]
-): FormDraftEditor {
-  const save = useSaveFormDraft(communityId, formId);
+export function useFormDraftEditor(formId: number, stored: DraftSection[]): FormDraftEditor {
+  const save = useSaveFormDraft(formId);
   const [draft, setDraft] = useState<DraftSection[] | null>(null);
   const [status, setStatus] = useState<DraftStatus>("saved");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

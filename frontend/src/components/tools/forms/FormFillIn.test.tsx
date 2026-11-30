@@ -82,7 +82,7 @@ const show = ({
       );
     })
   );
-  renderPage(() => <FormFillIn communityId={1} formId={form.id} />, {
+  renderPage(() => <FormFillIn formId={form.id} />, {
     auth: { user: buildUser({ id: 1 }) },
   });
   return sent;
