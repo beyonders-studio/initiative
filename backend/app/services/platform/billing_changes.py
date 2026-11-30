@@ -21,7 +21,7 @@ definer function ``public.billing_change_row`` (migration ``20261021_0532``):
   system engine also calls for every install of a registration suspended or
   lifted;
 * by the trigger on each community's ``credit_spends`` (``app.db.credits``),
-  through ``public.billing_credit_usage`` (migration ``20261130_0631``):
+  through ``public.billing_credit_usage`` (migration ``20261130_0632``):
   ``credit.usage`` with ``spender`` (a listing's uid, or ``platform``),
   ``period`` (``YYYY-MM``, UTC), ``credits`` and ``units`` (by meter), the
   spender's running totals for the month;

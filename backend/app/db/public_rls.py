@@ -1140,7 +1140,7 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             # on SystemSessionDep, and provisioning creates the row with the guild. (The
             # verified billing path writes its columns under its own role, which is
             # granted per column — 0178, 0532 and, for the community's credits,
-            # 20261130_0631 — and so is not listed here.) DELETE
+            # 20261130_0632 — and so is not listed here.) DELETE
             # rides the FK cascade off ``guilds``, but the guild-deletion path removes it
             # explicitly too.
             app_admin=DML,
@@ -2761,7 +2761,7 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
     # The change log billing reads by cursor. Written only by the definer
     # function public.billing_change_row, from the triggers on guilds,
     # guild_memberships, plugin_installs and each community's credit_spends
-    # (20261130_0631), and from the system engine's storage report: no role
+    # (20261130_0632), and from the system engine's storage report: no role
     # holds INSERT, so a row means the fact happened (20261021_0532).
     "billing_changes": SharedTable(
         rls=NO_RLS,

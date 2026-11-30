@@ -19,8 +19,8 @@ listing:
   each community's ``credit_spends`` as the system engine records a spend
   there, routed to the community.
 
-Revision ID: 20261130_0631
-Revises: 20261130_0630
+Revision ID: 20261130_0632
+Revises: 20261130_0631
 Create Date: 2026-11-30
 """
 
@@ -32,8 +32,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.core.config import settings
 
-revision = "20261130_0631"
-down_revision = "20261130_0630"
+revision = "20261130_0632"
+down_revision = "20261130_0631"
 branch_labels = None
 depends_on = None
 

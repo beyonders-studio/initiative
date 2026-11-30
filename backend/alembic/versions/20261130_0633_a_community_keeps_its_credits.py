@@ -10,8 +10,8 @@ In ``guild_template`` and every ``guild_<id>``:
 Their row security, and the trigger on ``credit_spends`` that is the only
 writer of ``credits``, are rendered at start (``app.db.credits``).
 
-Revision ID: 20261130_0632
-Revises: 20261130_0631
+Revision ID: 20261130_0633
+Revises: 20261130_0632
 Create Date: 2026-11-30
 """
 
@@ -21,8 +21,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261130_0632"
-down_revision = "20261130_0631"
+revision = "20261130_0633"
+down_revision = "20261130_0632"
 branch_labels = None
 depends_on = None
 
