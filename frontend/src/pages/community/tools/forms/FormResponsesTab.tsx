@@ -11,12 +11,13 @@ import type {
 import { Person, ResponseState } from "@/components/tools/forms/responseParts";
 import { useFormResponses, useFormVersion } from "@/hooks/useForms";
 import { useCommunityPath } from "@/lib/communityUrl";
+import { questionDefinition } from "@/lib/forms";
 import { formResponseRoute } from "@/lib/tools";
 import { DataTable, type DataTableRowWrapperProps } from "@/ui/data-table";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { TableSkeleton } from "@/ui/page-skeletons";
-import { PropertyValueCell } from "@/ui/properties/PropertyValueCell";
+import { buildPropertyColumns } from "@/ui/properties/propertyColumns";
 import { StatusMessage } from "@/ui/status-message";
 import { TableRow } from "@/ui/table";
 
@@ -33,25 +34,16 @@ const useResponseColumns = (
   const gp = useCommunityPath();
   return useMemo<AppColumnDef<FormResponseRead>[]>(() => {
     const when = dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
-    const questions = (version?.sections ?? []).flatMap((section) => section.questions);
+    const questions = (version?.sections ?? []).flatMap((section) =>
+      section.questions.map((question) => questionDefinition(question.definition))
+    );
     return [
       {
         id: "respondent",
         header: t("responses.respondent"),
         cell: ({ row }) => <Person userId={row.original.respondent_id} />,
       },
-      ...questions.map(
-        (question): AppColumnDef<FormResponseRead> => ({
-          id: `question-${question.key}`,
-          header: question.definition.name,
-          cell: ({ row }) => {
-            const answer = row.original.answers?.find(
-              (each) => each.property_id === question.definition.id
-            );
-            return answer ? <PropertyValueCell summary={answer} variant="cell" /> : null;
-          },
-        })
-      ),
+      ...buildPropertyColumns<FormResponseRead>(questions, (row) => row.answers),
       {
         id: "version",
         header: t("responses.version"),
