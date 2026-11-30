@@ -42,7 +42,7 @@ export const EntryFormGate = ({ community }: { community: CommunityRead }) => {
         }
         onSubmitted={() => {
           setAnswered(owed.form_id);
-          void refreshEntryForm(community.id);
+          void refreshEntryForm();
         }}
       />
       <LeaveCommunityDialog community={community} open={leaving} onOpenChange={setLeaving} />

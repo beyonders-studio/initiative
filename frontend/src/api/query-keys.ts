@@ -522,6 +522,9 @@ const formResponse = (responseId: number): Spec => ({
   communityExact: [`/api/v1/form-responses/${responseId}`],
 });
 
+/** The community's entry form, and what the reader owes it. */
+const entryForm = (): Spec => ({ communityExact: ["/api/v1/entry-form/"] });
+
 /** Every response read by its own id. */
 const formResponses = (): Spec => ({ communityPrefix: ["/api/v1/form-responses"] });
 
@@ -782,6 +785,7 @@ export const q = {
   layouts,
   wiki,
   wikiPage,
+  entryForm,
   formResponse,
   formResponses,
   formBlocks,

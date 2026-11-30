@@ -48,7 +48,6 @@ import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation, useCommunityMutation } from "@/hooks/useApiMutation";
 import type { FieldSaveKind } from "@/hooks/useFieldSave";
 import { ASKS_NOTHING, draftResponse, type FormDraft } from "@/lib/forms";
-import { queryClient } from "@/lib/queryClient";
 import type { MutationOpts } from "@/types/mutation";
 import type { PickerForm } from "@/ui/layouts/LayoutOutline";
 import { collator } from "@/ui/lib/intl";
@@ -142,8 +141,7 @@ export const useFormsToAsk = (initiativeId: number | null | undefined): PickerFo
 export const useEntryForm = () => useQuery(getReadEntryFormQueryOptions(useActiveCommunityId()));
 
 /** Read the entry form again: once it is answered, nothing more is owed. */
-export const refreshEntryForm = (communityId: number) =>
-  queryClient.invalidateQueries({ queryKey: getReadEntryFormQueryKey(communityId) });
+export const refreshEntryForm = () => invalidate(q.entryForm());
 
 /** Set the community's entry form, or clear it, and a newcomer's hours. */
 export const useSetEntryForm = (options?: MutationOpts<EntryFormRead, EntryFormUpdate>) => {
