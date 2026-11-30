@@ -662,6 +662,7 @@ async def _community(session, monkeypatch, *, allowance: int | None) -> int:
         return RATES if model == "m" else None
 
     monkeypatch.setattr(ai_provider.credits, "platform_rates", rates)
+    assert guild.id is not None
     return guild.id
 
 

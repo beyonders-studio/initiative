@@ -1188,7 +1188,8 @@ class TestPackageTerms:
 
         assert result.ok, result
         status = await _status(session)
-        assert status is not None and len(status.platform_meters["ai"]["models"]) == 120
+        assert status is not None and status.platform_meters is not None
+        assert len(status.platform_meters["ai"]["models"]) == 120
 
     async def test_platform_meters_go_under_another_root(
         self, session, repo, trusted, monkeypatch, tmp_path

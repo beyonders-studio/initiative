@@ -44,6 +44,7 @@ async def _totals(session, guild_id: int, *, allowance, extras: int = 0) -> None
 async def _community(session, *, allowance, extras: int = 0) -> int:
     guild = await create_guild(session)
     await _totals(session, guild.id, allowance=allowance, extras=extras)
+    assert guild.id is not None
     return guild.id
 
 
