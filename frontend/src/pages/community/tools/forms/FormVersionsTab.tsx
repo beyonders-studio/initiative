@@ -144,7 +144,7 @@ export const FormVersionsTab = ({
                       {version.id === form.current_version_id ? (
                         <Badge variant="secondary">{t("versions.current")}</Badge>
                       ) : null}
-                      {version.counts === false ? (
+                      {(version.version_number ?? 0) < form.counts_from_version ? (
                         <Badge variant="outline">{t("states.stale")}</Badge>
                       ) : null}
                     </p>
