@@ -34,12 +34,12 @@ the content it watches: initiative write access for an initiative-scoped
 subscription, guild admin for a community-wide one. Authorship is not a gate in
 this app.
 
-An installed plug-in registers and removes subscriptions on its installation token.
-What it may register depends on the
-event types it names — each needs the read scope of its tool — so the two
-routes take :func:`app.api.deps.plugin_scope_checked` and the service asks those
-scopes of the install's standing. An install sees and removes only the
-subscriptions it registered.
+An installed plug-in registers, rewrites and removes subscriptions on its
+installation token. What it may register depends on the event types it names —
+each needs the read scope of its tool — so the three routes take
+:func:`app.api.deps.plugin_scope_checked` and the service asks those scopes of
+the install's standing. An install rewrites and removes only the subscriptions
+it registered.
 """
 
 from __future__ import annotations
@@ -84,9 +84,9 @@ from app.services.webhook_target_url import (
 
 router = APIRouter(route_class=ActorRoute)
 
-#: The routes an installed plug-in may call. Registering asks the read scope of
-#: each event type's tool, which the service checks once it has the body;
-#: removing reaches only the install's own subscriptions.
+#: The routes an installed plug-in may call. Registering and rewriting ask the
+#: read scope of each event type's tool, which the service checks once it has
+#: the body; rewriting and removing reach only the install's own subscriptions.
 SubscriptionsByEventType = Annotated[
     ActorContext,
     Depends(plugin_scope_checked(webhook_events.event_read_scopes(), per="event type")),
@@ -333,31 +333,47 @@ async def list_subscriptions(
 async def update_subscription(
     subscription_id: int,
     payload: WebhookSubscriptionUpdate,
-    session: RLSSessionDep,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    guild_context: GuildContextDep,
+    session: ActorSessionDep,
+    guild_context: SubscriptionsByEventType,
 ) -> WebhookSubscriptionRead:
-    """Partial-update target_url, event_types, or active flag.
+    """Partial-update target_url, event_types, fields, or active flag.
+    ``fields`` sent as ``null`` clears them, so every change is delivered.
 
     Who may is the UPDATE policy — initiative write access, or guild admin for
-    a community-wide subscription. ``target_url`` (when provided) is
+    a community-wide subscription. An installed plug-in reaches only the
+    subscriptions it registered, and any other is a 404; what one ends up as
+    asks the same of its standing as registering it would (403,
+    ``PLUGIN_SCOPE_REQUIRED``). ``target_url`` (when provided) is
     re-validated: it must resolve to a public address.
+
+    An installed plug-in does not read the delivery ledger, so its answer
+    counts no dead letters: it is the receiver, and sees what arrives.
     """
     if payload.target_url is not None:
         await _validate_target_url(str(payload.target_url))
 
+    install = guild_context if isinstance(guild_context, InstallContext) else None
     row = await subscriptions_service.update_subscription(
         session,
         subscription_id=subscription_id,
         guild_id=guild_context.guild_id,
         payload=payload,
-        actor_user_id=current_user.id,
+        actor_user_id=guild_context.user_id,
+        install=install,
     )
-    counts = await subscriptions_service.dead_letter_counts(
-        session, subscription_ids=[row.id]
+    counts = (
+        {}
+        if install is not None
+        else await subscriptions_service.dead_letter_counts(
+            session, subscription_ids=[row.id]
+        )
     )
     return await _named_one(
-        session, row, guild_id=guild_context.guild_id, dead_letter_counts=counts
+        session,
+        row,
+        guild_id=guild_context.guild_id,
+        dead_letter_counts=counts,
+        actor=guild_context,
     )
 
 
