@@ -332,6 +332,7 @@
   "IMPORT_NOT_CANCELLABLE": "Cet import ne peut plus être annulé.",
   "IMPORT_TOOL_DISABLED": "Cet outil n'est pas activé dans l'initiative choisie.",
   "IMPORT_TOOL_NOT_PLACED": "L'outil de ce plug-in n'est pas placé dans cette initiative, son contenu a donc été laissé de côté.",
+  "IMPORT_PLUGIN_NOT_INSTALLED": "Ce plug-in n'est pas installé ici, son contenu a donc été laissé de côté.",
   "IMPORT_SOURCE_UNREACHABLE": "Nous n'avons pas pu joindre ce site. Vérifiez l'adresse et réessayez.",
   "IMPORT_SOURCE_AUTH": "Ce site a refusé les identifiants. Vérifiez l'adresse e-mail et le jeton d'API.",
   "IMPORT_SOURCE_RATE_LIMITED": "Ce site nous a demandé de ralentir. Réessayez dans quelques minutes.",
@@ -872,6 +873,7 @@
     "attendees": "Participants"
   },
   "CUSTOM_ROLE_NOT_FOUND": "Ce rôle n'existe plus.",
+  "REVISION_NOT_FOUND": "Cette version n'est plus dans l'historique de cet élément.",
   "CUSTOM_ROLE_NAME_TAKEN": "Un autre rôle porte déjà ce nom.",
   "CUSTOM_ROLE_BEYOND_YOURS": "Vous ne pouvez créer ou attribuer un rôle qu'avec ce que vous pouvez faire vous-même.",
   "CUSTOM_ROLE_WIDENS_AN_ADMIN": "Retirer ce rôle rend tout à un administrateur : seul un administrateur qui peut tout faire peut le retirer.",

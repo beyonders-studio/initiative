@@ -25,7 +25,7 @@ description of the statement that follows refuses a column they do not have.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -53,9 +53,13 @@ from app.services.query.resolve import (
     SheetCall,
 )
 
+#: Counting the different values of a column rather than the rows: written as
+#: ``count(DISTINCT …)``.
+COUNT_DISTINCT = "count_distinct"
+
 #: What a column may be reduced to. Aggregates only — a window function is a
 #: different question and the validator does not admit one.
-AGGREGATES = frozenset({"count", "sum", "avg", "min", "max"})
+AGGREGATES = frozenset({"count", "sum", "avg", "min", "max", COUNT_DISTINCT})
 
 #: What a column may be added up as it goes: a running count, a running total.
 RUNNING = frozenset({"count", "sum"})
@@ -154,6 +158,9 @@ class QuerySpec:
     where: Sequence[Node] = field(default_factory=tuple)
     #: Columns to group by, named the way the select list names them.
     group_by: Sequence[str] = field(default_factory=tuple)
+    #: What each group's counts and totals must be, each condition naming an
+    #: aggregated column the way the select list names it.
+    having: Sequence[Node] = field(default_factory=tuple)
     order_by: Sort | None = None
     limit: int | None = None
 
@@ -254,8 +261,13 @@ def _expression(
         # that takes no argument.
         if column.aggregate == "count" and column.field == "*":
             return ast.FuncCall(funcname=(ast.String(sval="count"),), agg_star=True)
+        distinct = column.aggregate == COUNT_DISTINCT
+        if distinct and column.field == "*":
+            raise QueryError(QueryMessages.UNSUPPORTED_SYNTAX, COUNT_DISTINCT)
         inner = ast.FuncCall(
-            funcname=(ast.String(sval=column.aggregate),), args=(inner,)
+            funcname=(ast.String(sval="count" if distinct else column.aggregate),),
+            args=(inner,),
+            agg_distinct=distinct,
         )
     return inner
 
@@ -270,6 +282,14 @@ def _alias(column: Column) -> str:
     else:
         return column.field
     return f"running_{name}" if column.running else name
+
+
+def names(spec: QuerySpec) -> list[str]:
+    """What *spec* calls each of its columns, in order: the name a sort, a
+    grouping and a group condition name it by. A column shown as it is goes by
+    its field; anything computed by the alias it is given or one written for
+    it."""
+    return [_alias(column) for column in spec.columns]
 
 
 def _running(reduced: ast.Node, keys: Sequence[ast.Node], name: str) -> ast.FuncCall:
@@ -333,8 +353,17 @@ def _value_node(is_viewer: bool, value: Any) -> ast.Node:
 def _predicate(
     dataset_name: str, condition: Condition, tools: ToolSet, base: str | None = None
 ) -> ast.Node:
-    viewer = _viewer_value(dataset_name, condition, tools)
-    left = _column_ref(condition.field, base, whole=dataset_name in (SHEET, PLUGIN))
+    """One comparison a row is read against."""
+    return _compare(
+        _column_ref(condition.field, base, whole=dataset_name in (SHEET, PLUGIN)),
+        condition,
+        _viewer_value(dataset_name, condition, tools),
+    )
+
+
+def _compare(left: ast.Node, condition: Condition, viewer: bool) -> ast.Node:
+    """*condition*'s comparison with *left* on its left: a field, or a group's
+    count or total."""
     if condition.op is FilterOp.is_null:
         # The DSL's is_null carries whether it means null or not-null.
         return ast.NullTest(arg=left, nulltesttype=0 if condition.value else 1)
@@ -361,14 +390,15 @@ def _predicate(
     )
 
 
+#: How one comparison is written: against a row's field, or a group's total.
+#: ``None`` is a comparison that asks nothing yet.
+Predicate = Callable[[Condition], ast.Node | None]
+
+
 def _where(
-    dataset_name: str,
-    nodes: Sequence[Node],
-    tools: ToolSet,
-    depth: int = 0,
-    base: str | None = None,
+    nodes: Sequence[Node], predicate: Predicate, depth: int = 0
 ) -> ast.Node | None:
-    """Everything the description asks of a row.
+    """Everything the description asks of a row, or of a group.
 
     A list is AND-ed, which is what a reader means by writing two lines. A
     group says its own word instead, over a list of its own.
@@ -376,7 +406,7 @@ def _where(
     predicates = tuple(
         held
         for node in nodes
-        for held in (_node(dataset_name, node, tools, depth, base),)
+        for held in (_node(node, predicate, depth),)
         if held is not None
     )
     if not predicates:
@@ -386,13 +416,7 @@ def _where(
     return ast.BoolExpr(boolop=BoolExprType.AND_EXPR, args=predicates)
 
 
-def _node(
-    dataset_name: str,
-    node: Node,
-    tools: ToolSet,
-    depth: int,
-    base: str | None = None,
-) -> ast.Node | None:
+def _node(node: Node, predicate: Predicate, depth: int) -> ast.Node | None:
     if depth > MAX_GROUP_DEPTH:
         raise QueryError(QueryMessages.UNSUPPORTED_SYNTAX, "group depth")
     if isinstance(node, Group):
@@ -401,7 +425,7 @@ def _node(
         inner = tuple(
             held
             for entry in node.conditions
-            for held in (_node(dataset_name, entry, tools, depth + 1, base),)
+            for held in (_node(entry, predicate, depth + 1),)
             if held is not None
         )
         if not inner:
@@ -411,10 +435,12 @@ def _node(
         if len(inner) == 1:
             return inner[0]
         return ast.BoolExpr(boolop=_LOGIC[node.logic], args=inner)
-    predicate = _predicate(dataset_name, node, tools, base)
+    compared = predicate(node)
+    if compared is None:
+        return None
     if node.negate:
-        return ast.BoolExpr(boolop=BoolExprType.NOT_EXPR, args=(predicate,))
-    return predicate
+        return ast.BoolExpr(boolop=BoolExprType.NOT_EXPR, args=(compared,))
+    return compared
 
 
 def _check_field(name: str, field_name: str, tools: ToolSet) -> None:
@@ -551,6 +577,36 @@ def _from(spec: QuerySpec, relations: Sequence[str], tools: ToolSet) -> ast.Node
     return node
 
 
+def _asked_of_group(
+    condition: Condition,
+    aliases: Sequence[str],
+    spec: QuerySpec,
+    base: str | None,
+    whole: bool,
+) -> ast.Node | None:
+    """*condition*, asked of each group's count or total.
+
+    One with no value yet asks nothing, as a bracket nobody filled does: a
+    count compared with nothing is no question, and refusing it would refuse
+    the description it is being typed into.
+    """
+    column = _totalled(condition.field, aliases, spec)
+    if condition.op is not FilterOp.is_null and condition.value in (None, ""):
+        return None
+    return _compare(_expression(column, base, whole), condition, viewer=False)
+
+
+def _totalled(name: str, aliases: Sequence[str], spec: QuerySpec) -> Column:
+    """The count or total a group condition names, by the name the select list
+    gives it. Each use writes the expression afresh: ``HAVING`` cannot name an
+    output column, and a node is not shared between two places in a tree. A
+    running column is a window, which no group condition can read."""
+    for alias, column in zip(aliases, spec.columns):
+        if alias == name and column.aggregate and not column.running:
+            return column
+    raise QueryError(QueryMessages.UNKNOWN_FIELD, name)
+
+
 def build(spec: QuerySpec, tools: ToolSet = BUILTIN_TOOLS) -> str:
     """The statement *spec* describes, about a dataset of the community with
     *tools*.
@@ -571,6 +627,7 @@ def build(spec: QuerySpec, tools: ToolSet = BUILTIN_TOOLS) -> str:
         if column.running and column.aggregate not in RUNNING:
             raise QueryError(QueryMessages.UNSUPPORTED_FUNCTION, "running")
     _check_depth(spec.where)
+    _check_depth(spec.having)
     if spec.dataset is not None:
         for condition in _leaves(spec.where):
             _check_field(spec.dataset, condition.field, tools)
@@ -594,18 +651,19 @@ def build(spec: QuerySpec, tools: ToolSet = BUILTIN_TOOLS) -> str:
         )
         for column in spec.columns
     )
-    aliases = [
-        target.name or column.field for target, column in zip(targets, spec.columns)
-    ]
+    aliases = names(spec)
 
+    read = spec.dataset or (SHEET if spec.sheet else PLUGIN)
     select = ast.SelectStmt(
         targetList=targets,
         fromClause=(_from(spec, _relations_named(spec), tools),),
         whereClause=_where(
-            spec.dataset or (SHEET if spec.sheet else PLUGIN),
             spec.where,
-            tools,
-            base=base,
+            lambda condition: _predicate(read, condition, tools, base),
+        ),
+        havingClause=_where(
+            spec.having,
+            lambda condition: _asked_of_group(condition, aliases, spec, base, whole),
         ),
         op=0,
     )

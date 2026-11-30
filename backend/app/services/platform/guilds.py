@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import logging
 import secrets
 from collections.abc import Callable, Mapping, Sequence
@@ -1342,6 +1343,8 @@ async def update_guild(
     max_users_provided: bool = False,
     max_guests: int | None = None,
     max_guests_provided: bool = False,
+    history_days: int | None = None,
+    history_days_provided: bool = False,
     auth_options: list[CommunityAuthOption] | None = None,
     banner_image_enabled: bool | None = None,
     support_enabled: bool | None = None,
@@ -1425,6 +1428,7 @@ async def update_guild(
         max_storage_bytes_provided
         or max_users_provided
         or max_guests_provided
+        or history_days_provided
         or auth_options is not None
         or banner_image_enabled is not None
         or support_enabled is not None
@@ -1441,6 +1445,8 @@ async def update_guild(
             changes["max_users"] = max_users
         if max_guests_provided:
             changes["max_guests"] = max_guests
+        if history_days_provided:
+            changes["history_days"] = history_days
         # An explicit ``null`` is meaningless for an entitlement (unlike the
         # caps, where null resets to unlimited), so guard on ``is not None`` and
         # treat null/omitted alike as a no-op — mirroring how the operator
@@ -1485,6 +1491,15 @@ async def update_guild(
         for key, value in changes.items():
             await rules.put(
                 session, key, value, guild_id=guild_id, set_by=SetBy.deployment
+            )
+        if history_days_provided:
+            # Its expiry visit answers when its oldest history passes the
+            # window, so a moved window is answered once it is committed.
+            from app.db.post_commit import after_commit
+            from app.services import sweep_timers
+
+            after_commit(
+                session, functools.partial(sweep_timers.arm_in, "expiry", [guild_id])
             )
         await session.flush()
         # The plan is on every member's community list: each one reads it again.

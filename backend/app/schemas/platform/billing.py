@@ -33,7 +33,13 @@ from pydantic import (
 )
 
 from app.core.messages import BillingMessages
-from app.core.rules import COMMUNITY_RULES, SYNCED_RULES, Slot
+from app.core.rules import (
+    COMMUNITY_RULES,
+    MAX_GUILD_RETENTION_DAYS,
+    MIN_GUILD_RETENTION_DAYS,
+    SYNCED_RULES,
+    Slot,
+)
 from app.core.security import PUBLIC_KEY_JWT_ALGORITHM
 from app.models.platform.guild import (
     BILLING_SETTABLE_STATUSES,
@@ -152,6 +158,12 @@ class CommunityFields(SanitizedBaseModel):
     max_storage_bytes: int | None = Field(ge=0)
     max_users: int | None = Field(ge=1)
     max_guests: int | None = Field(ge=0)
+    #: How long the community keeps an item's history, in days. ``None``
+    #: leaves the deployment's figure; a sender that predates the field sets
+    #: none.
+    history_days: int | None = Field(
+        default=None, ge=MIN_GUILD_RETENTION_DAYS, le=MAX_GUILD_RETENTION_DAYS
+    )
     feature_keys: list[str] = Field(max_length=64)
     status: CommunityStatus
     #: The deployment's other rules for the community, whole: a rule left out

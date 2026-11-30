@@ -5,6 +5,7 @@ import {
   History,
   Loader2,
   Pencil,
+  RotateCcw,
   Trash2,
   Upload,
   ZoomIn,
@@ -22,6 +23,7 @@ import {
   useDeleteFileVersion,
   useFileVersions,
   usePutVideoThumbnail,
+  useRestoreFileVersion,
   useUploadFileVersion,
 } from "@/hooks/useFiles";
 import { resolveFileDownloadUrl, resolveFileVersionDownloadUrl } from "@/lib/uploadUrl";
@@ -114,7 +116,7 @@ export const UploadedFileViewer = ({
   fileType,
   convertsTo = null,
 }: UploadedFileViewerProps) => {
-  const { t, i18n } = useTranslation(["files", "common"]);
+  const { t, i18n } = useTranslation(["files", "common", "history"]);
   const percent = numberFormat(i18n.resolvedLanguage ?? i18n.language, {
     style: "percent",
     maximumFractionDigits: 0,
@@ -124,6 +126,8 @@ export const UploadedFileViewer = ({
   const { data: versions } = useFileVersions(fileId);
   const uploadVersion = useUploadFileVersion();
   const deleteVersion = useDeleteFileVersion();
+  const restoreVersion = useRestoreFileVersion(fileId);
+  const [versionToRestore, setVersionToRestore] = useState<FileVersionRead | null>(null);
   const { mutate: putVideoThumbnail } = usePutVideoThumbnail();
   const convert = useConvertFile({ onSuccess: () => setConvertOpen(false) });
   const [convertOpen, setConvertOpen] = useState(false);
@@ -440,6 +444,19 @@ export const UploadedFileViewer = ({
                             </Badge>
                           )}
                         </button>
+                        {canEdit && !v.is_current && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 shrink-0 text-muted-foreground"
+                            onClick={() => setVersionToRestore(v)}
+                            disabled={restoreVersion.isPending}
+                            aria-label={t("history:restore.action")}
+                            title={t("history:restore.action")}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                         {canDeleteVersions && (
                           <Button
                             variant="ghost"
@@ -497,6 +514,36 @@ export const UploadedFileViewer = ({
         type="file"
         className="hidden"
         onChange={handleVersionFileSelected}
+      />
+      <ConfirmDialog
+        open={versionToRestore !== null}
+        onOpenChange={(open) => {
+          if (!open) setVersionToRestore(null);
+        }}
+        title={t("history:restore.title")}
+        description={
+          versionToRestore
+            ? t("history:restore.upload", { number: versionToRestore.version_number })
+            : undefined
+        }
+        confirmLabel={t("history:restore.confirm")}
+        loadingLabel={t("history:restore.restoring")}
+        isLoading={restoreVersion.isPending}
+        onConfirm={(event) => {
+          event.preventDefault();
+          if (!versionToRestore) return;
+          restoreVersion.mutate(
+            { current_version_id: versionToRestore.id },
+            {
+              onSuccess: () => {
+                // The restored version is the current one now.
+                setSelectedVersionId(null);
+                setVersionToRestore(null);
+                setVersionsOpen(false);
+              },
+            }
+          );
+        }}
       />
       <ConfirmDialog
         open={versionPendingDelete !== null}

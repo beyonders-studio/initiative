@@ -387,6 +387,7 @@ async def _execute(session: AsyncSession, job: DataJob, *, guild_id: int) -> dic
                     join=(job.params or {}).get("join"),
                     restore_community=(job.params or {}).get("restore_community")
                     is True,
+                    install_plugins=(job.params or {}).get("install_plugins"),
                 )
         return backup_result.model_dump(mode="json")
 

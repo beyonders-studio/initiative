@@ -15,6 +15,13 @@ What lands in ``event_outbox`` is identifiers, an action, and the **names** of
 the columns that changed. Never a value: a consumer reads current state back
 through the REST API, where the six gates apply to the read.
 
+The same call writes the change's history to ``revisions``
+(``app.models.tenant.revision``): the values before and after, filed on the
+item the change counts for, read only by whoever can edit that item. Its
+readers are not the log's, which is why it is a table of its own; one trigger
+writing both keeps what they cover the same. ``initiative_rls.history_rule``
+says which tables keep history, and :func:`history_excluded` which columns.
+
 Every event names its parents
 -----------------------------
 A row is rarely interesting on its own: a comment moves a thread AND the count
@@ -50,11 +57,12 @@ id in the outbox resolvable without owing new API surface per table.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import Column, Table
+from sqlalchemy import Column, LargeBinary, Table
 
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.db import gucs
@@ -64,6 +72,7 @@ from app.db.initiative_rls import (
     NO_PARENTS,
     InitiativePath,
     event_source,
+    history_rule,
     initiative_locator,
     parent_types,
     paths_for,
@@ -444,6 +453,10 @@ def build_specs(tools: ToolSet = BUILTIN_TOOLS) -> list[CaptureSpec]:
 #:       it reads the row as ``$1`` and the operation (``TG_OP``) as ``$2``
 #:  11 — the tools among the types the event can name, as a JSON object of
 #:       each one's table to its kind, rendered from the community's tool set
+#:  12 — array literal of the columns history leaves out, or '' when this
+#:       table writes no revisions
+#:  13 — expression that is true for a row whose changes are history, or ''
+#:       for every row
 CAPTURE_FUNCTION_SQL = f"""
 CREATE OR REPLACE FUNCTION {CAPTURE_FUNCTION}() RETURNS trigger
     LANGUAGE plpgsql AS $capture$
@@ -464,6 +477,14 @@ DECLARE
     v_is_quiet   boolean := false;
     v_dac_tool   text;
     v_dac_id     integer;
+    v_row_action text;
+    v_history    boolean := TG_ARGV[12] <> '';
+    v_item_kind  text;
+    v_item_id    integer;
+    v_values     jsonb;
+    v_source_id  bigint;
+    v_filed      jsonb;
+    v_unheard    boolean := false;
 BEGIN
     IF TG_OP = 'DELETE' THEN
         v_row := OLD;
@@ -472,9 +493,11 @@ BEGIN
     END IF;
 
     -- Some content exists before it is anybody else's business. While a row is
-    -- quiet it says nothing at all, and crossing out of that is what gets
-    -- reported — as a create, so a consumer never has to know the convention.
-    -- Asked first, so a row nobody is to hear about pays for no lookup either.
+    -- quiet the change log says nothing at all, and crossing out of that is
+    -- what gets reported — as a create, so a consumer never has to know the
+    -- convention. Asked first, so a row nobody is to hear about pays for no
+    -- lookup either, unless its table keeps history: a draft's editors still
+    -- read its versions, under the row's own read rule.
     IF TG_ARGV[8] <> '' THEN
         IF TG_OP <> 'INSERT' THEN
             EXECUTE 'SELECT ' || TG_ARGV[8] INTO v_was_quiet USING OLD;
@@ -485,7 +508,10 @@ BEGIN
         IF (TG_OP = 'INSERT' AND v_is_quiet)
            OR (TG_OP = 'DELETE' AND v_was_quiet)
            OR (TG_OP = 'UPDATE' AND v_was_quiet AND v_is_quiet) THEN
-            RETURN NULL;
+            IF NOT v_history THEN
+                RETURN NULL;
+            END IF;
+            v_unheard := true;
         END IF;
     END IF;
 
@@ -576,6 +602,10 @@ BEGIN
         v_facet := COALESCE(v_facet, '');
     END IF;
 
+    -- What happened to the changed row itself, which history keeps where the
+    -- log reports a facet as its owner being updated.
+    v_row_action := v_action;
+
     -- A facet has no columns of its own worth naming; report the change as the
     -- owning resource being updated in one respect.
     IF v_facet <> '' THEN
@@ -614,6 +644,87 @@ BEGIN
     IF TG_ARGV[9] <> 'anonymous' THEN
         v_actor := {gucs.USER_ID};
         v_install := {gucs.INSTALL_ID};
+    END IF;
+
+    -- History: the same change, with what it held before and after, filed on
+    -- the item it counts for. A table may keep only some rows' changes.
+    IF v_history AND TG_ARGV[13] <> '' THEN
+        EXECUTE 'SELECT ' || TG_ARGV[13] INTO v_history USING v_row;
+        v_history := COALESCE(v_history, false);
+    END IF;
+    IF v_history THEN
+        EXECUTE format(
+            'SELECT kind, id FROM %I.content_item_of($1, $2, $3)', TG_TABLE_SCHEMA
+        ) INTO v_item_kind, v_item_id USING v_type, v_resource, v_parents;
+        v_history := v_item_kind IS NOT NULL;
+    END IF;
+    -- History holds a draft from its start, so an item coming out of quiet,
+    -- or going back, is its publishing rather than the row arriving; a row
+    -- filed on it doing so is a change like any other.
+    IF v_history AND TG_OP = 'UPDATE' AND v_was_quiet <> v_is_quiet THEN
+        v_row_action := CASE WHEN v_facet <> '' THEN 'updated'
+                             WHEN v_was_quiet THEN 'published'
+                             ELSE 'unpublished' END;
+    END IF;
+    -- The item going into the trash or the archive, and coming back, is what
+    -- it is rather than columns that moved, which history leaves out.
+    IF v_history AND v_facet = '' AND TG_OP = 'UPDATE' THEN
+        IF v_old ->> 'deleted_at' IS NULL AND v_new ->> 'deleted_at' IS NOT NULL THEN
+            v_row_action := 'trashed';
+        ELSIF v_old ->> 'deleted_at' IS NOT NULL AND v_new ->> 'deleted_at' IS NULL THEN
+            v_row_action := 'restored';
+        ELSIF v_old ->> 'archived_at' IS NULL AND v_new ->> 'archived_at' IS NOT NULL THEN
+            v_row_action := 'archived';
+        ELSIF v_old ->> 'archived_at' IS NOT NULL AND v_new ->> 'archived_at' IS NULL THEN
+            v_row_action := 'unarchived';
+        END IF;
+    END IF;
+    IF v_history THEN
+        IF v_facet = '' AND TG_OP <> 'UPDATE' THEN
+            -- The item itself arriving, or going for good: its current state,
+            -- with every later change undone, is what it was, so nothing more
+            -- is kept, and an item gone for good has no history to read.
+            v_history := TG_OP = 'INSERT';
+        ELSIF TG_OP = 'UPDATE' THEN
+            SELECT jsonb_object_agg(key, jsonb_build_array(v_old -> key, value))
+              INTO v_values
+              FROM jsonb_each(v_new) AS e(key, value)
+             WHERE value IS DISTINCT FROM (v_old -> e.key)
+               AND NOT (key = ANY (TG_ARGV[12]::text[]));
+            -- Nothing history keeps changed (a card dragged, a body saved).
+            v_history := v_values IS NOT NULL OR v_row_action IN (
+                'trashed', 'restored', 'archived', 'unarchived',
+                'published', 'unpublished'
+            );
+        END IF;
+    END IF;
+    IF v_history THEN
+        v_source_id := (to_jsonb(v_row) ->> 'id')::bigint;
+        -- A row filed on the item, as it stood: which one it was, and what its
+        -- revision is read against (whoever could read that row).
+        IF v_facet <> '' THEN
+            SELECT jsonb_object_agg(key, value) INTO v_filed
+              FROM jsonb_each(to_jsonb(v_row)) AS e(key, value)
+             WHERE NOT (key = ANY (TG_ARGV[12]::text[]));
+        END IF;
+        EXECUTE format(
+            'INSERT INTO %I.revisions ('
+            '  txn_id, occurred_at, editors, install_id, item_kind, item_id,'
+            '  source, source_id, action, changes, source_row,'
+            '  initiative_id, dac_tool, dac_id'
+            ') VALUES (txid_current(), now(), $1, $2, $3, $4, $5, $6, $7, $8,'
+            '  $9, $10, $11, $12)',
+            TG_TABLE_SCHEMA
+        ) USING CASE WHEN v_actor IS NULL THEN '{{}}'::integer[]
+                     ELSE ARRAY[v_actor] END,
+                v_install, v_item_kind, v_item_id, TG_TABLE_NAME, v_source_id,
+                v_row_action, v_values, v_filed,
+                v_initiative, v_dac_tool, v_dac_id;
+    END IF;
+
+    -- A row still quiet is history's alone: the change log hears nothing.
+    IF v_unheard THEN
+        RETURN NULL;
     END IF;
 
     -- Write to the outbox of the schema the CHANGED ROW lives in, named from
@@ -657,6 +768,74 @@ def _quoted(expr: str) -> str:
     return "'" + expr.replace("'", "''") + "'"
 
 
+#: Columns that say where a thing sits in a list rather than what it says:
+#: dragging a card moves them, and writes no version.
+ORDER_COLUMNS: frozenset[str] = frozenset({"position"})
+
+
+def history_excluded(table: Table) -> frozenset[str]:
+    """The columns of ``table`` a revision leaves out: what the log leaves
+    out, anything binary, where a row sits in a list, the archive's and the
+    trash's (``frozen.LIFECYCLE_COLUMNS``), whose moves a revision records as
+    what they are, and a collaborative body's columns, which its room's saves
+    record as body revisions."""
+    from app.db.frozen import LIFECYCLE_COLUMNS
+    from app.services.tenant.collaborative_resources import (
+        YJS_STATE_COLUMN,
+        YJS_UPDATED_COLUMN,
+        registered_types,
+        resource_for,
+    )
+
+    bodies = {
+        resource.model.__table__.name: {
+            resource.content_column,
+            YJS_STATE_COLUMN,
+            YJS_UPDATED_COLUMN,
+        }
+        for resource in map(resource_for, registered_types())
+    }
+    return frozenset(
+        c.name
+        for c in table.columns
+        if c.name in HOUSEKEEPING_COLUMNS
+        or c.name.endswith(HOUSEKEEPING_SUFFIXES)
+        or c.name in ORDER_COLUMNS
+        or c.name in LIFECYCLE_COLUMNS
+        or c.name in bodies.get(table.name, ())
+        or isinstance(c.type, LargeBinary)
+    )
+
+
+def quiet_columns(table: Table) -> frozenset[str]:
+    """The columns ``table``'s quiet rule reads: for an item, whether it is
+    still a draft, whose moves a revision records as its publishing."""
+    quiet = event_source(table.name).quiet_when
+    if quiet is None:
+        return frozenset()
+    read = set(re.findall(r"\bdraft\.(\w+)", quiet("draft")))
+    return frozenset(c.name for c in table.columns if c.name in read)
+
+
+def _history_args(spec: CaptureSpec, tools: ToolSet) -> list[str]:
+    """Trigger arguments 12 and 13: whether and how the table writes
+    revisions."""
+    rule = history_rule(spec.table)
+    # A change counts for an item only where it names one or sits under one:
+    # an initiative's roster or a tag is no tool's, and asks nothing per write.
+    named = spec.resource_types | parent_types(spec.parents_expr)
+    if rule is False or not named & set(tools.kind_tables.values()):
+        return ["''", "''"]
+    table = tools.tables[spec.table]
+    left_out = history_excluded(table)
+    # An item's publishing is recorded as what it is. A filed row's quiet rule
+    # says whether its item shows it, which leaves none of its columns out.
+    if spec.table in tools.kind_tables.values():
+        left_out |= quiet_columns(table)
+    excluded = ",".join(f'"{c}"' for c in sorted(left_out))
+    return [f"'{{{excluded}}}'", _quoted(rule(ROW) if callable(rule) else "")]
+
+
 def _tools_named(spec: CaptureSpec, tools: ToolSet) -> str:
     """The tools among the types an event from ``spec`` can name, each
     table to its kind: what the capture function reads the governing tool
@@ -687,7 +866,8 @@ def _trigger_block(spec: CaptureSpec, tools: ToolSet) -> str:
             f"    {_quoted(spec.quiet_expr)},",
             f"    '{'anonymous' if source.anonymous else ''}',",
             f"    {_quoted(spec.facet_expr or '')},",
-            f"    {_tools_named(spec, tools)}",
+            f"    {_tools_named(spec, tools)},",
+            "    " + ",\n    ".join(_history_args(spec, tools)),
             "  );",
         ]
     )
@@ -731,6 +911,9 @@ _HEADER = """\
 -- The outbox carries identifiers, a parent chain and changed column NAMES only.
 -- Values are read back through the REST API, where the six gates apply to the
 -- read.
+--
+-- The same call writes the change's values to revisions, the item's history,
+-- which its own policies admit only whoever can edit the item.
 -- ============================================================================"""
 
 

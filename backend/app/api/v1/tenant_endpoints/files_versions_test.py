@@ -513,6 +513,56 @@ async def test_delete_current_version_promotes_previous(
     assert versions[0]["is_current"] is True
 
 
+async def test_showing_an_earlier_version_keeps_the_later_ones(
+    client: AsyncClient, session: AsyncSession, acting_user
+) -> None:
+    """Restoring an earlier version points the file back at it through the
+    file's own update; the version after it stays, and the change is in the
+    file's history."""
+    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    editor = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=owner.guild,
+        initiative=owner.initiative,
+        initiative_role="member",
+    )
+    doc = await _upload_initial_file_doc(client, owner, initiative=owner.initiative)
+    await _share(session, doc, editor, ResourceAccessLevel.write)
+    v2 = await client.post(
+        owner.g(f"/files/{doc['id']}/versions"),
+        headers=owner.headers,
+        files={"file": ("v2.pdf", PDF_BYTES_V2, "application/pdf")},
+    )
+    assert v2.status_code == 201, v2.text
+    versions_url = owner.g(f"/files/{doc['id']}/versions")
+    history_url = owner.g(f"/history/file/{doc['id']}")
+    file_url = owner.g(f"/files/{doc['id']}")
+    versions = (await client.get(versions_url, headers=owner.headers)).json()
+    v1_id = next(v["id"] for v in versions if v["version_number"] == 1)
+
+    shown = await client.patch(
+        file_url, headers=editor.headers, json={"current_version_id": v1_id}
+    )
+    assert shown.status_code == 200, shown.text
+    assert shown.json()["original_filename"] == "v1.pdf"
+    versions = (await client.get(versions_url, headers=owner.headers)).json()
+    assert [(v["version_number"], v["is_current"]) for v in versions] == [
+        (2, False),
+        (1, True),
+    ]
+
+    history = await client.get(history_url, headers=owner.headers)
+    assert history.status_code == 200, history.text
+    newest = history.json()["items"][0]
+    assert newest["editors"] == [editor.user.id]
+    assert newest["changes"]["current_version_id"] == [v2.json()["id"], v1_id]
+
+    elsewhere = await client.patch(
+        file_url, headers=editor.headers, json={"current_version_id": v1_id + 10_000}
+    )
+    assert elsewhere.status_code == 404, elsewhere.text
+
+
 async def test_delete_last_version_blocked(client: AsyncClient, acting_user) -> None:
     """The only remaining version can't be deleted."""
     owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)

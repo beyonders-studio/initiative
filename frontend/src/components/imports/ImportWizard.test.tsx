@@ -147,6 +147,60 @@ describe("ImportWizard", () => {
     expect(screen.getByText(/1 initiative created/i)).toBeInTheDocument();
   });
 
+  it("ticks the plug-ins a backup used that can be installed, and sends the ticked ones", async () => {
+    let confirmBody: Record<string, unknown> | null = null;
+    const plugin = (listing_uid: string, name: string, more: Record<string, unknown> = {}) => ({
+      listing_uid,
+      name,
+      plugin_kind: "tool",
+      listing_version: "1.0.0",
+      installed: false,
+      unavailable: null,
+      ...more,
+    });
+    const staged = {
+      ...STAGED_JOB,
+      plan: {
+        ...STAGED_JOB.plan,
+        plugins: [
+          plugin("COUNTERS000001", "Counters"),
+          plugin("CALENDAR000001", "Community calendar"),
+          plugin("GITHUB00000001", "GitHub", { unavailable: "MARKETPLACE_LISTING_NOT_FOUND" }),
+          plugin("CONTACTS000001", "Community contacts", { installed: true }),
+        ],
+      },
+    };
+    server.use(
+      communityHttp.post("/imports/backup", () => HttpResponse.json(staged, { status: 201 })),
+      communityHttp.post("/imports/jobs/:jobId/confirm", async ({ request }) => {
+        confirmBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...staged, status: "queued" });
+      })
+    );
+    renderWithProviders(<ImportWizard open onOpenChange={() => {}} />);
+    await chooseBackup();
+    pickFile();
+    await userEvent.click(await screen.findByRole("button", { name: /upload backup/i }));
+
+    const counters = await screen.findByRole("checkbox", { name: /counters/i });
+    const calendar = screen.getByRole("checkbox", { name: /community calendar/i });
+    const github = screen.getByRole("checkbox", { name: /github/i });
+    const contacts = screen.getByRole("checkbox", { name: /community contacts/i });
+    expect(counters).toBeChecked();
+    expect(calendar).toBeChecked();
+    expect(github).not.toBeChecked();
+    expect(github).toBeDisabled();
+    expect(screen.getByText(/that marketplace listing no longer exists/i)).toBeInTheDocument();
+    expect(contacts).toBeChecked();
+    expect(contacts).toBeDisabled();
+
+    await userEvent.click(calendar);
+    await userEvent.click(screen.getByRole("button", { name: /start import/i }));
+
+    await waitFor(() => expect(confirmBody).not.toBeNull());
+    expect(confirmBody).toEqual({ install_plugins: ["COUNTERS000001"] });
+  });
+
   it("rejects a non-backup file at the peek step without uploading", async () => {
     const { BackupPeekError } = await import("@/lib/backupPeek");
     (peekBackupManifest as ReturnType<typeof vi.fn>).mockRejectedValue(

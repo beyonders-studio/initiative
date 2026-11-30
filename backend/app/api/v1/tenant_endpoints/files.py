@@ -848,6 +848,17 @@ async def update_file(
         file.is_template = bool(update_data["is_template"])
         updated = True
 
+    if "current_version_id" in update_data:
+        if not is_stored(file.file_type):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=FileMessages.NOT_AN_UPLOADED_FILE,
+            )
+        await file_versions.show_version(
+            session, file, update_data["current_version_id"]
+        )
+        updated = True
+
     if updated:
         file.updated_at = datetime.now(UTC)
         session.add(file)
