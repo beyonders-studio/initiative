@@ -59,6 +59,7 @@
   "roomy": "Aéré",
   "wrap": "Passer à la ligne",
   "ownWidth": "Garder la largeur de chaque élément",
+  "centered": "Centrer chaque partie",
   "muted": "Texte atténué",
   "titleHelp": "Chaque tâche affiche son titre, qui l’ouvre.",
   "holdsTitle": "Il contient le titre, que chaque tâche affiche, il reste donc.",
@@ -126,6 +127,7 @@
     "calendar": "Calendrier",
     "masonry": "Mosaïque",
     "grid": "Grille",
+    "rows": "Lignes",
     "timeline": "Chronologie"
   },
   "noEvents": "Cette initiative n'a aucun événement cette année. Ajoutez-en un pour voir son détail ici.",

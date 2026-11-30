@@ -305,6 +305,16 @@ export const toolPluginListRoute = (initiativeId: number, kind: string): string 
 export const toolPluginRowRoute = (initiativeId: number, kind: string, id: number): string =>
   `${toolPluginListRoute(initiativeId, kind)}/${id}`;
 
+/** A tool's own row's settings, or one section of them, as every tool's are:
+ *  "/i/12/t/card.abc123/7/settings", "/i/12/t/card.abc123/7/settings/access". */
+export const toolPluginSettingsRoute = (
+  initiativeId: number,
+  kind: string,
+  id: number,
+  section?: string
+): string =>
+  `${toolPluginRowRoute(initiativeId, kind, id)}/settings${section ? `/${section}` : ""}`;
+
 /** Where a table's layouts are edited: the tool's own rows' in the
  *  initiative ("/i/12/t/board.abc123/layouts"), an item table's under the row
  *  its items sit in ("/i/12/t/card.abc123/layouts/7"). */

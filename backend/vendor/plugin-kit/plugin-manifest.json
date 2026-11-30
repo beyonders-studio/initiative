@@ -2631,7 +2631,7 @@
         "lists": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 3,
+          "maxItems": 4,
           "items": {
             "$ref": "#/$defs/toolListLayout"
           },
@@ -2645,7 +2645,7 @@
     },
     "toolListLayout": {
       "type": "object",
-      "description": "One way a table's rows are listed: as a 'grid' of cards or a 'masonry' wall of them, each drawn as its 'card' says, or as a 'table', a column per field in 'columns'. At most 300 parts and columns together, nested at most 6 deep.",
+      "description": "One way a table's rows are listed: as a 'grid' of cards, a 'masonry' wall of them or 'rows' of them one under another, each as wide as the list, each drawn as its 'card' says, or as a 'table', a column per field in 'columns'. At most 300 parts and columns together, nested at most 6 deep.",
       "required": [
         "kind"
       ],
@@ -2654,12 +2654,13 @@
           "enum": [
             "grid",
             "masonry",
+            "rows",
             "table"
           ]
         },
         "card": {
           "$ref": "#/$defs/layoutCard",
-          "description": "What a grid's or a masonry wall's card shows of a row. Theirs only, and required on one."
+          "description": "What a grid's, a masonry wall's or a rows list's card shows of a row. Theirs only, and required on one."
         },
         "columns": {
           "type": "array",
@@ -2711,7 +2712,8 @@
               "kind": {
                 "enum": [
                   "grid",
-                  "masonry"
+                  "masonry",
+                  "rows"
                 ]
               }
             },
@@ -2952,9 +2954,10 @@
         },
         "align": {
           "enum": [
-            "start"
+            "start",
+            "center"
           ],
-          "description": "Its parts keep their own width rather than filling the column."
+          "description": "Its parts keep their own width rather than filling the column: 'start' along its start, 'center' centered in it, their text centered too."
         },
         "tone": {
           "enum": [
@@ -3010,7 +3013,7 @@
     },
     "layoutItems": {
       "type": "object",
-      "description": "The row's first items of one item table, in their own order, each drawn small with the fields 'fields' names.",
+      "description": "The row's first items of one item table, in their own order, each a small tile with the fields 'fields' names: the first as its caption, the rest large beneath it, each its value alone.",
       "required": [
         "type",
         "props"
@@ -3044,7 +3047,7 @@
           "items": {
             "$ref": "#/$defs/toolKey"
           },
-          "description": "The item's fields each shows, in order, at most 4, each at most once: ones it declares, or ones every row has ('toolLayoutField'). Each is drawn as the item table's first list draws it."
+          "description": "The item's fields each shows, in order, at most 4, each at most once: ones it declares, or ones every row has ('toolLayoutField')."
         },
         "limit": {
           "type": "integer",

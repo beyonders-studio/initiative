@@ -2437,11 +2437,18 @@ export const StackPropsGap = {
   sm: "sm",
 } as const;
 
+export type StackPropsAlign = (typeof StackPropsAlign)[keyof typeof StackPropsAlign] | null;
+
+export const StackPropsAlign = {
+  start: "start",
+  center: "center",
+} as const;
+
 export interface StackProps {
   direction?: StackPropsDirection;
   gap?: StackPropsGap;
   wrap?: boolean | null;
-  align?: "start" | null;
+  align?: StackPropsAlign;
   tone?: "muted" | null;
 }
 
@@ -3060,6 +3067,7 @@ export const CollectionShapeEntryListsItem = {
   calendar: "calendar",
   masonry: "masonry",
   grid: "grid",
+  rows: "rows",
   timeline: "timeline",
 } as const;
 
@@ -8129,6 +8137,7 @@ export const ListLayoutReadKind = {
   calendar: "calendar",
   masonry: "masonry",
   grid: "grid",
+  rows: "rows",
   timeline: "timeline",
 } as const;
 
@@ -8522,6 +8531,7 @@ export const ListLayoutWriteKind = {
   calendar: "calendar",
   masonry: "masonry",
   grid: "grid",
+  rows: "rows",
   timeline: "timeline",
 } as const;
 
@@ -12912,6 +12922,7 @@ export const ToolLayoutDefaultWriteKind = {
   calendar: "calendar",
   masonry: "masonry",
   grid: "grid",
+  rows: "rows",
   timeline: "timeline",
 } as const;
 
@@ -12939,7 +12950,16 @@ export type ToolPluginLayoutWriteDefinition = { [key: string]: unknown };
  * so the table's declaration checks it, where the target is known.
  */
 export interface ToolPluginLayoutWrite {
-  kind: "table" | "board" | "gantt" | "calendar" | "masonry" | "grid" | "timeline" | string;
+  kind:
+    | "table"
+    | "board"
+    | "gantt"
+    | "calendar"
+    | "masonry"
+    | "grid"
+    | "rows"
+    | "timeline"
+    | string;
   definition: ToolPluginLayoutWriteDefinition;
 }
 

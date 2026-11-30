@@ -59,6 +59,7 @@
   "roomy": "Großzügig",
   "wrap": "Auf mehrere Zeilen umbrechen",
   "ownWidth": "Eigene Breite jedes Teils behalten",
+  "centered": "Jeden Teil zentrieren",
   "muted": "Gedämpfter Text",
   "titleHelp": "Jede Aufgabe zeigt ihren Titel, der sie öffnet.",
   "holdsTitle": "Es enthält den Titel, den jede Aufgabe zeigt, und bleibt daher.",
@@ -126,6 +127,7 @@
     "calendar": "Kalender",
     "masonry": "Mauerwerk",
     "grid": "Raster",
+    "rows": "Zeilen",
     "timeline": "Zeitleiste"
   },
   "noEvents": "Diese Initiative hat dieses Jahr keine Termine. Füge einen hinzu, um sein Detail hier zu sehen.",

@@ -128,9 +128,10 @@ type StackProps = {
   direction?: "column" | "row" | null;
   gap?: "xs" | "sm" | null;
   wrap?: boolean | null;
-  /** In a column, items keep their own width rather than filling it; in a
-   *  row, they keep their own height. */
-  align?: "start" | null;
+  /** In a column, items keep their own width rather than filling it, along
+   *  its start or centered with their text; in a row, they keep their own
+   *  height, and centered they sit in the middle of the row. */
+  align?: "start" | "center" | null;
   tone?: "muted" | null;
 };
 
@@ -145,6 +146,7 @@ const stackClassName = ({ direction, gap: given, wrap, align, tone }: StackProps
       "flex w-full min-w-0",
       wrap && "flex-wrap",
       align === "start" && "items-start",
+      align === "center" && "items-center justify-center text-center",
       // A row holding an item's actions wraps them onto a line above the
       // rest, where reversed wrapping turns its top into the cross end.
       "item-actions-row:flex-wrap-reverse item-actions-row:items-end",
@@ -152,8 +154,13 @@ const stackClassName = ({ direction, gap: given, wrap, align, tone }: StackProps
     );
   }
   // A column whose items fill it is a plain block, spaced line by line.
-  return align === "start"
-    ? cn("flex w-full min-w-0 flex-col items-start text-left", GAP[gap], tone && TONE[tone])
+  return align
+    ? cn(
+        "flex w-full min-w-0 flex-col",
+        align === "start" ? "items-start text-left" : "items-center text-center",
+        GAP[gap],
+        tone && TONE[tone]
+      )
     : cn("w-full min-w-0", SPACE[gap], tone && TONE[tone]);
 };
 

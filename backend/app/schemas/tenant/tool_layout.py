@@ -409,8 +409,9 @@ class StackProps(_Strict):
     direction: Literal["column", "row"] | None = None
     gap: Literal["xs", "sm"] | None = None
     wrap: bool | None = None
-    #: Items keep their own width rather than filling the column.
-    align: Literal["start"] | None = None
+    #: Items keep their own width rather than filling the column: along its
+    #: start, or centered in it with their text centered too.
+    align: Literal["start", "center"] | None = None
     tone: Literal["muted"] | None = None
 
 
@@ -624,7 +625,7 @@ def too_large(stored: dict[str, Any], roots: list[Any], loose: int) -> bool:
 #: Every way a layout can list a tool's items; which of them a tool draws is
 #: ``app.core.tools.LIST_LAYOUTS``.
 ListLayoutKind = Literal[
-    "table", "board", "gantt", "calendar", "masonry", "grid", "timeline"
+    "table", "board", "gantt", "calendar", "masonry", "grid", "rows", "timeline"
 ]
 #: Every kind of thing a detail layout shows one of; which a tool holds is
 #: ``app.core.tools.DETAIL_LAYOUTS``.
