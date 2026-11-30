@@ -139,8 +139,6 @@
   },
   "settings": {
     "title": "How it takes answers",
-    "introduction": "Introduction",
-    "introductionHint": "Shown above the questions.",
     "answers": {
       "label": "Answers",
       "item": {

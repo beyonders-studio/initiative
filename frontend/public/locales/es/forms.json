@@ -139,8 +139,6 @@
   },
   "settings": {
     "title": "Cómo acepta respuestas",
-    "introduction": "Introducción",
-    "introductionHint": "Se muestra sobre las preguntas.",
     "answers": {
       "label": "Respuestas",
       "item": {

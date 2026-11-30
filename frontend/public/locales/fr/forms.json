@@ -139,8 +139,6 @@
   },
   "settings": {
     "title": "Comment il reçoit les réponses",
-    "introduction": "Introduction",
-    "introductionHint": "Affichée au-dessus des questions.",
     "answers": {
       "label": "Réponses",
       "item": {

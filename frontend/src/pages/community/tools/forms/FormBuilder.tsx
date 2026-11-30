@@ -1,8 +1,8 @@
 /**
  * The Edit tab: the form's own builder. Its sections and their questions,
  * each written, given a kind of answer and options, marked required, moved,
- * copied or taken away; a section shown only on certain answers to an
- * earlier choice; and the settings for how the form takes its answers.
+ * copied or taken away; and a section shown only on certain answers to an
+ * earlier choice. How the form takes its answers is in its settings.
  *
  * Everything here lands in the draft, which is saved as it is written.
  * Publish numbers it and makes it the version people fill in; Discard
@@ -21,17 +21,8 @@ import { Copy, GripVertical, Plus, Send, Trash2, Undo2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  FormAnswersPer,
-  type FormRead,
-  type FormVersionRead,
-} from "@/api/generated/initiativeAPI.schemas";
-import {
-  useDiscardFormDraft,
-  useFormVersion,
-  usePublishForm,
-  useUpdateForm,
-} from "@/hooks/useForms";
+import type { FormRead, FormVersionRead } from "@/api/generated/initiativeAPI.schemas";
+import { useDiscardFormDraft, useFormVersion, usePublishForm } from "@/hooks/useForms";
 import {
   choicesBefore,
   type DraftQuestion,
@@ -65,7 +56,6 @@ import { Label } from "@/ui/label";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
 import { cn } from "@/ui/lib/utils";
 import { DefinitionFields } from "@/ui/properties/NewPropertyForm";
-import { RadioGroup, RadioGroupItem } from "@/ui/radio-group";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 import { Skeleton } from "@/ui/skeleton";
@@ -139,8 +129,6 @@ const Builder = ({ form, version }: BuilderProps & { version: FormVersionRead | 
           </Button>
         </div>
       </div>
-
-      <FormSettingsCard form={form} />
 
       {sections.length === 0 ? (
         <Card>
@@ -242,97 +230,6 @@ const DraftState = ({ editor }: { editor: ReturnType<typeof useFormDraftEditor> 
     </p>
   );
 };
-
-/** How the form takes its answers, and the introduction above its questions.
- *  Each is saved as it is set; the introduction once it is left. */
-const FormSettingsCard = ({ form }: { form: FormRead }) => {
-  const { t } = useTranslation("forms");
-  const id = useId();
-  const update = useUpdateForm(form.id);
-  const [description, setDescription] = useState(form.description);
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">{t("settings.title")}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <Field label={t("settings.introduction")} hint={t("settings.introductionHint")}>
-          <Textarea
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            onBlur={() => {
-              if (description.trim() !== form.description) {
-                update.mutate({ description: description.trim() });
-              }
-            }}
-            placeholder={t("descriptionPlaceholder")}
-            rows={3}
-            maxLength={10_000}
-          />
-        </Field>
-
-        <fieldset className="space-y-3">
-          <legend className="font-medium text-sm">{t("settings.answers.label")}</legend>
-          <RadioGroup
-            value={form.answers_per}
-            onValueChange={(value) => update.mutate({ answers_per: value as FormAnswersPer })}
-            className="gap-3"
-          >
-            {Object.values(FormAnswersPer).map((choice) => (
-              <div key={choice} className="flex items-start gap-3">
-                <RadioGroupItem id={`${id}-${choice}`} value={choice} className="mt-1" />
-                <div className="space-y-0.5">
-                  <Label htmlFor={`${id}-${choice}`}>{t(`settings.answers.${choice}.label`)}</Label>
-                  <p className="text-muted-foreground text-xs">
-                    {t(`settings.answers.${choice}.help`)}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </RadioGroup>
-        </fieldset>
-
-        <SettingSwitch
-          id={`${id}-one`}
-          label={t("settings.onePerPerson.label")}
-          help={t("settings.onePerPerson.help")}
-          checked={form.one_per_person}
-          onChange={(on) => update.mutate({ one_per_person: on })}
-        />
-        <SettingSwitch
-          id={`${id}-edit`}
-          label={t("settings.editAfterSubmit.label")}
-          help={t("settings.editAfterSubmit.help")}
-          checked={form.edit_after_submit}
-          onChange={(on) => update.mutate({ edit_after_submit: on })}
-        />
-      </CardContent>
-    </Card>
-  );
-};
-
-const SettingSwitch = ({
-  id,
-  label,
-  help,
-  checked,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  help: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) => (
-  <div className="flex items-start justify-between gap-4">
-    <div className="space-y-0.5">
-      <Label htmlFor={id}>{label}</Label>
-      <p className="text-muted-foreground text-xs">{help}</p>
-    </div>
-    <Switch id={id} checked={checked} onCheckedChange={onChange} />
-  </div>
-);
 
 /** The handle a section or a question is dragged by. */
 const DragHandle = ({
