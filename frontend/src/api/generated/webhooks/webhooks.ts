@@ -282,11 +282,18 @@ export function useListSubscriptions<
 }
 
 /**
- * Partial-update target_url, event_types, or active flag.
+ * Partial-update target_url, event_types, fields, or active flag.
+ * ``fields`` sent as ``null`` clears them, so every change is delivered.
  *
  * Who may is the UPDATE policy — initiative write access, or guild admin for
- * a community-wide subscription. ``target_url`` (when provided) is
+ * a community-wide subscription. An installed plug-in reaches only the
+ * subscriptions it registered, and any other is a 404; what one ends up as
+ * asks the same of its standing as registering it would (403,
+ * ``PLUGIN_SCOPE_REQUIRED``). ``target_url`` (when provided) is
  * re-validated: it must resolve to a public address.
+ *
+ * An installed plug-in does not read the delivery ledger, so its answer
+ * counts no dead letters: it is the receiver, and sees what arrives.
  * @summary Update Subscription
  */
 export const updateSubscription = (

@@ -41,8 +41,6 @@ export interface JoinRequestRow {
   created_at: string;
   /** How often this requester was turned down before, where the page knows. */
   prior_denials?: number;
-  /** Their response to the form joining asks, where it asks one. */
-  response_id?: number | null;
 }
 
 export interface JoinRequestQueueProps<R extends JoinRequestRow> {

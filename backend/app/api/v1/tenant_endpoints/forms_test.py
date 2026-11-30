@@ -27,9 +27,11 @@ from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole, GuildMembership
 from app.models.tenant.form import Form
 from app.models.tenant.guild_setting import GuildSetting
+from app.models.tenant.initiative import Initiative
 from app.models.tenant.metadata import MetadataType
 from app.models.tenant.resource_grant import ResourceGrant
 from app.services.tenant import entry_forms
+from app.services.tenant import initiatives as initiatives_service
 from app.testing import (
     create_calendar,
     create_calendar_event,
@@ -167,7 +169,8 @@ async def test_a_published_version_never_changes(
     session: AsyncSession, acting_user, reading_as
 ):
     """The database refuses its own writer a change to a published version,
-    or to a question it owns; the draft is theirs to change."""
+    or to a question it owns, and deleting either; the draft is theirs to
+    change."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     form = await create_form(session, a.initiative, a.user)
     version = await create_form_version(session, form, a.user)
@@ -183,6 +186,11 @@ async def test_a_published_version_never_changes(
         with pytest.raises(DBAPIError, match="a published version"):
             await writer.exec(sa.text(statement))
         await writer.rollback()
+    for statement in (
+        f"DELETE FROM form_versions WHERE id = {version.id}",
+        f"DELETE FROM metadata_definitions WHERE form_version_id = {version.id}",
+    ):
+        assert (await writer.exec(sa.text(statement))).rowcount == 0
     changed = await writer.exec(
         sa.text(
             "UPDATE metadata_definitions SET name = 'Changed'"
@@ -263,6 +271,14 @@ async def test_filling_a_form_in_checks_the_required_questions_it_shows(
     )
     assert shown.status_code == 422
     assert shown.json()["detail"] == FormMessages.REQUIRED_UNANSWERED
+    # An answer in a section the answers then hide is taken away at submit.
+    assert (
+        await client.patch(
+            one,
+            headers=member.headers,
+            json={"answers": [{"property_id": guests, "value": 3}]},
+        )
+    ).status_code == 200
 
     # The refused submit wrote nothing, its answer included.
     hidden = await client.patch(
@@ -510,7 +526,7 @@ async def test_the_summary_counts_answers_per_option(
     by_key = {q["key"]: q for q in body["questions"]}
     assert by_key["q1"]["answered"] == 2
     assert by_key["q1"]["options"] == [{"value": "yes", "count": 2}]
-    assert (by_key["q2"]["answered"], by_key["q2"]["options"]) == (1, [])
+    assert (by_key["q2"]["answered"], by_key["q2"]["options"]) == (1, None)
 
 
 async def test_the_communitys_forms_are_its_surface_holders_to_make(
@@ -629,7 +645,7 @@ async def _community_form(session: AsyncSession, initiative, maker, **overrides)
 
 
 async def test_an_initiative_asks_its_join_form_before_anyone_joins(
-    client: AsyncClient, session: AsyncSession, acting_user
+    client: AsyncClient, session: AsyncSession, acting_user, reading_as
 ):
     admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     joiner = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
@@ -647,7 +663,7 @@ async def test_an_initiative_asks_its_join_form_before_anyone_joins(
         headers=admin.headers,
         json={"join_policy": "open", "join_form_id": unpublished.id},
     )
-    assert nothing_to_answer.json()["detail"] == FormMessages.JOIN_FORM_INVALID
+    assert nothing_to_answer.json()["detail"] == FormMessages.ASKED_FORM_INVALID
 
     with_auto_join = await client.patch(
         admin.g(f"/initiatives/{initiative}"),
@@ -669,6 +685,17 @@ async def test_an_initiative_asks_its_join_form_before_anyone_joins(
     )
     assert refused.status_code == 409
     assert refused.json()["detail"] == FormMessages.JOIN_FORM_UNANSWERED
+    assert refused.json()["params"] == {"form_id": form.id, "subject_id": initiative}
+    # The database holds the membership to it too.
+    joining = await reading_as(joiner.user.id, admin.guild.id)
+    row = (
+        await joining.exec(select(Initiative).where(Initiative.id == initiative))
+    ).one()
+    with pytest.raises(DBAPIError, match="row-level security"):
+        await initiatives_service.self_join(
+            joining, initiative=row, user_id=joiner.user.id
+        )
+    await joining.rollback()
 
     answered = await client.post(
         admin.g(f"/forms/{form.id}/responses"),
@@ -690,7 +717,7 @@ async def test_an_initiative_asks_its_join_form_before_anyone_joins(
 
 
 async def test_a_role_given_join_requests_answers_them_and_reads_their_answers(
-    client: AsyncClient, session: AsyncSession, acting_user
+    client: AsyncClient, session: AsyncSession, acting_user, reading_as
 ):
     """The join request carries its answer; whoever answers the queue reads
     it, a role given the permission among them, and nobody else does."""
@@ -722,8 +749,20 @@ async def test_a_role_given_join_requests_answers_them_and_reads_their_answers(
     response_id = response.json()["id"]
     asked = await client.post(requests, headers=knocker.headers, json={})
     assert asked.status_code == 201, asked.text
-    assert asked.json()["response_id"] == response_id
-    assert asked.json()["response_form_id"] == form.id
+    assert asked.json()["response"]["id"] == response_id
+    assert asked.json()["response"]["form_id"] == form.id
+    # The request keeps who asked and the answer they asked with.
+    elsewhere = await create_form_response(session, form, admin.user)
+    handler = await reading_as(manager.user.id, manager.guild.id)
+    for change in (f"response_id = {elsewhere.id}", f"user_id = {admin.user.id}"):
+        with pytest.raises(DBAPIError, match="keeps who asked"):
+            await handler.exec(
+                sa.text(
+                    f"UPDATE initiative_join_requests SET {change}"
+                    f" WHERE id = {asked.json()['id']}"
+                )
+            )
+        await handler.rollback()
     answer = manager.g(f"/form-responses/{response_id}")
 
     assert (await client.get(requests, headers=reviewer.headers)).status_code == 403
@@ -737,7 +776,7 @@ async def test_a_role_given_join_requests_answers_them_and_reads_their_answers(
     read = await client.get(initiative_url, headers=reviewer.headers)
     assert read.json()["can"]["answer_join_requests"] is True
     queue = await client.get(requests, headers=reviewer.headers)
-    assert [r["response_id"] for r in queue.json()] == [response_id]
+    assert [r["response"]["id"] for r in queue.json()] == [response_id]
     assert (await client.get(answer, headers=reviewer.headers)).status_code == 200
     approved = await client.post(
         f"{requests}/{asked.json()['id']}/approve", headers=reviewer.headers
@@ -747,7 +786,7 @@ async def test_a_role_given_join_requests_answers_them_and_reads_their_answers(
 
 
 async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
-    client: AsyncClient, session: AsyncSession, acting_user
+    client: AsyncClient, session: AsyncSession, acting_user, reading_as
 ):
     """Only people who joined after it was set are asked; one who answered,
     in any version, stays, and the rest are removed once the window ends."""
@@ -762,6 +801,16 @@ async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
             json={"form_id": form.id},
         )
     ).status_code == 403
+    # The database holds the setting to the community's administrators too.
+    as_member = await reading_as(member.user.id, admin.guild.id)
+    with pytest.raises(DBAPIError, match="the community decides this"):
+        await as_member.exec(
+            sa.text(
+                f"UPDATE guild_settings SET entry_form_id = {form.id},"
+                " entry_form_set_at = now()"
+            )
+        )
+    await as_member.rollback()
     # One whose sharing leaves members out asks nobody, so it is never set.
     narrow = await _community_form(session, admin.initiative, admin.user)
     await route_session_to_guild(session, admin.guild.id)
@@ -778,13 +827,17 @@ async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
         headers=admin.headers,
         json={"form_id": narrow.id, "window_hours": 1},
     )
-    assert refused.json()["detail"] == FormMessages.ENTRY_FORM_INVALID
+    assert refused.json()["detail"] == FormMessages.ASKED_FORM_INVALID
     set_form = await client.put(
         admin.g("/entry-form/"),
         headers=admin.headers,
         json={"form_id": form.id, "window_hours": 1},
     )
     assert set_form.status_code == 200, set_form.text
+    # Nor does a member clear it by removing the settings row.
+    with pytest.raises(DBAPIError, match="the community decides this"):
+        await as_member.exec(sa.text("DELETE FROM guild_settings"))
+    await as_member.rollback()
     late = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     answered = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     await create_form_response(session, form, answered.user)
@@ -841,7 +894,7 @@ async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
 async def test_going_to_an_event_that_depends_on_a_form_takes_an_answer_first(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    writer, member, _ = await _team(session, acting_user)
+    writer, member, other = await _team(session, acting_user)
     calendar = await create_calendar(session, writer.initiative, writer.user)
     event = await create_calendar_event(session, calendar, writer.user)
     form = await create_form(session, writer.initiative, writer.user)
@@ -879,6 +932,12 @@ async def test_going_to_an_event_that_depends_on_a_form_takes_an_answer_first(
             rsvp, headers=member.headers, json={"rsvp_status": "accepted"}
         )
     ).status_code == 200
+    # Each attendee answers about the event for themselves.
+    assert (
+        await client.patch(
+            rsvp, headers=other.headers, json={"rsvp_status": "accepted"}
+        )
+    ).json()["detail"] == FormMessages.REQUIRED_TO_RSVP
 
     # A form one occurrence of a series needs is answered about that one.
     begins = datetime.now(UTC) + timedelta(days=1)

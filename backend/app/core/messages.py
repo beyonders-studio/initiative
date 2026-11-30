@@ -1301,19 +1301,17 @@ class FormMessages:
     # A response about something its respondent can't read, or about an
     # initiative this form is not the join form of.
     SUBJECT_INVALID = "FORM_SUBJECT_INVALID"
-    # Joining, or asking to join, before answering the initiative's join form.
+    # Joining, or asking to join, before answering the initiative's join form;
+    # names the form and the initiative.
     JOIN_FORM_UNANSWERED = "FORM_JOIN_FORM_UNANSWERED"
-    # A join form is a community form the person setting it can open, and not
-    # archived.
-    JOIN_FORM_INVALID = "FORM_JOIN_FORM_INVALID"
+    # A form asked on the way in (an initiative's join form, the community's
+    # entry form) is a published community form everyone can open.
+    ASKED_FORM_INVALID = "FORM_ASKED_FORM_INVALID"
     # Auto-join asks nothing, so it is never beside a join form.
     AUTO_JOIN_WITH_FORM = "FORM_AUTO_JOIN_WITH_FORM"
     # Going, or maybe going, to an event that depends on a form the person has
     # not answered; names the form.
     REQUIRED_TO_RSVP = "FORM_REQUIRED_TO_RSVP"
-    # An entry form is a community form the person setting it can open, and
-    # not archived.
-    ENTRY_FORM_INVALID = "FORM_ENTRY_FORM_INVALID"
     # A plug-in on a token narrowed to one initiative creates a form in an
     # initiative; a community one takes a token that is not narrowed.
     PLUGIN_INITIATIVE_REQUIRED = "FORM_PLUGIN_INITIATIVE_REQUIRED"

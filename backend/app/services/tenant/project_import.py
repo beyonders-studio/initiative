@@ -294,6 +294,7 @@ async def import_project(
                 )
                 for layout in envelope.layouts
             ),
+            context=context,
         )
         await guild_plugins_service.show_placed_on(session, target)
     # One pass lets in everyone the project now names, assignees and person

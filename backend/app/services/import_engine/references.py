@@ -16,6 +16,10 @@ each reference as the **ref** of what it named where it was written
 * a dashboard's statements: they cross as written, and each row id one names
   is read as the ref of that row where it was exported (``project_id = 12`` is
   ``project:12``) and placed like any other.
+* a layout's form parts: each names its form by the id it had where it was
+  exported (``{"form": 12}`` is ``form:12``), is placed like any other, and is
+  left out where that is nothing. A layout is not a body: it makes no
+  ``references`` edges.
 
 Every row a restore creates registers itself with the job's link collector
 under the ref it had (``task:41``, ``file:7``), so once the last entry has
@@ -36,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 from sqlalchemy.orm import undefer
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.file_types import FileType
@@ -46,7 +51,6 @@ from app.core.references import (
     TRIGGER_WORD,
     format_ref,
     kind_for_trigger,
-    parse_ref,
     reference_as_text,
     reference_node_kind,
 )
@@ -337,24 +341,15 @@ async def resolve_references(
     like :meth:`LinkCollector.resolve`: a row the importer cannot read is not
     rewritten.
     """
-    from app.services.tenant import content_references
+    from app.models.tenant.form import Form
+    from app.models.tenant.tool_layout import ToolLayout
+    from app.services.tenant import content_references, tool_layouts
     from app.services.tenant.relationships import Endpoint
 
     noted = context.links.take_references()
     if not noted:
         return 0
-
-    def resolve(ref: str) -> int | None:
-        parsed = parse_ref(ref)
-        if parsed is None:
-            return None
-        kind, source_id = parsed
-        endpoint = context.links.lookup(ref)
-        if endpoint is not None and endpoint.kind == kind:
-            return endpoint.id
-        # The export came from this community, so the id still names the
-        # thing it named; it just was not part of what was carried.
-        return source_id if context.same_community else None
+    resolve = context.resolve
 
     changed = 0
     # What each rewritten body is about: a comment's edges belong to the thing
@@ -362,6 +357,41 @@ async def resolve_references(
     owners: dict[int, Endpoint] = {}
     tools = routed_tools(session)
     for kind, entity_id in noted:
+        if kind == tool_layouts.NOTED_AS:
+            layout = await session.get(ToolLayout, entity_id)
+            if layout is None:
+                continue
+            # Each form where it lands, kept only while that form is there to
+            # read: one this job made, or the original, not since removed.
+            resolved = {
+                form_id: resolve(format_ref(Tool.form, form_id))
+                for form_id in tool_layouts.form_ids(layout.definition)
+            }
+            found = {form_id for form_id in resolved.values() if form_id is not None}
+            there = (
+                set(
+                    (
+                        await session.exec(
+                            select(Form.id).where(col(Form.id).in_(found))
+                        )
+                    ).all()
+                )
+                if found
+                else set()
+            )
+            placed = tool_layouts.placed_forms(
+                layout.definition,
+                {
+                    form_id: landed
+                    for form_id, landed in resolved.items()
+                    if landed in there
+                }.get,
+            )
+            if placed != layout.definition:
+                layout.definition = placed
+                session.add(layout)
+                changed += 1
+            continue
         located = locate(tools, kind)
         if located is not None:
             changed += await _settle_tool_row(session, located, entity_id, resolve)

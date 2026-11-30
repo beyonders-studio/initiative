@@ -14,6 +14,7 @@ from app.models.platform.guild import CommunityRole
 from app.models.tenant.form import Form, FormAnswersPer, FormVersion
 from app.models.tenant.metadata import MetadataType, MetadataValue
 from app.models.tenant.task import Task
+from app.services.export import limits as export_limits
 from app.testing import (
     create_form,
     create_form_response,
@@ -165,11 +166,12 @@ async def _export(client: AsyncClient, a, form: Form, fmt: str):
 
 
 async def test_a_form_exports_its_versions_and_the_responses_to_them(
-    client: AsyncClient, acting_user, session: AsyncSession
+    client: AsyncClient, acting_user, session: AsyncSession, monkeypatch
 ):
     """Each published version comes with its sections, and each question
-    with what it asks in full; each response names its version by number,
-    its respondent by handle, and each answer by its question's key."""
+    with what it asks in full; each response names itself by its ref, its
+    version by number, its respondent by handle, and each answer by its
+    question's key. The form is as big as its responses."""
     a, b = await _actors(session, acting_user)
     form, task = await form_with_two_versions(session, a, b)
 
@@ -247,6 +249,16 @@ async def test_a_form_exports_its_versions_and_the_responses_to_them(
     assert bea["answers"]["referrer"]["value_handle"] == handle_of(a.user)
     assert bea["answers"]["start"]["value_text"] == "2026-12-01"
     assert bea["answers"]["sign"]["value_name"] == "Bea Lee"
+    assert all(r["external_ref"].startswith("form_response:") for r in (ada, bea))
+    assert ada["external_ref"] != bea["external_ref"]
+
+    monkeypatch.setattr(export_limits, "EXPORT_MAX_ROWS", 1)
+    resp = await client.get(
+        a.g("/exports/form"),
+        headers=a.headers,
+        params={"ids": [form.id], "format": "json"},
+    )
+    assert (resp.status_code, resp.json()["detail"]) == (400, "EXPORT_TOO_LARGE")
 
 
 async def test_a_forms_spreadsheet_is_a_row_per_response(

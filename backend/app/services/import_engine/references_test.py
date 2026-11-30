@@ -170,3 +170,27 @@ def test_an_envelope_detaches_its_bodies_and_says_where_it_was_taken():
     assert not has_source_references(second["content"])
     assert envelope["source_guild_id"] == 12
     assert envelope["source_instance_url"] == settings.APP_URL
+
+
+def test_a_ref_resolves_to_what_it_became_or_where_it_was_taken():
+    """What the job wrote first; the thing itself when the export came from
+    this community; and otherwise nothing, never whatever holds that id here.
+    A ref naming another kind's row is not taken for it."""
+    from app.core.search import SearchEntityType
+    from app.services.import_engine.context import ImportContext
+
+    elsewhere = ImportContext()
+    elsewhere.links.register("form:4", SearchEntityType.form, 9)
+    elsewhere.links.register("task:5", SearchEntityType.file, 10)
+    here = ImportContext(links=elsewhere.links, same_community=True)
+
+    assert [elsewhere.resolve(ref) for ref in ("form:4", "form:6", "task:5")] == [
+        9,
+        None,
+        None,
+    ]
+    assert [here.resolve(ref) for ref in ("form:4", "form:6", "nonsense")] == [
+        9,
+        6,
+        None,
+    ]

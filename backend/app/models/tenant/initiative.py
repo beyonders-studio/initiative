@@ -452,6 +452,7 @@ class InitiativeJoinRequest(SQLModel, table=True):
             Integer,
             ForeignKey("form_responses.id", ondelete="SET NULL"),
             nullable=True,
+            index=True,
         ),
     )
     created_at: datetime = Field(
