@@ -141,6 +141,17 @@
     "title": "Cómo acepta respuestas",
     "introduction": "Introducción",
     "introductionHint": "Se muestra sobre las preguntas.",
+    "answers": {
+      "label": "Respuestas",
+      "item": {
+        "label": "Para cada elemento",
+        "help": "Cada tarea, evento o iniciativa que necesita este formulario tiene sus propias respuestas."
+      },
+      "person": {
+        "label": "Una vez por persona",
+        "help": "Cada persona responde una vez, y cuenta en todos los sitios donde se necesita este formulario."
+      }
+    },
     "onePerPerson": {
       "label": "Una respuesta por persona",
       "help": "Cada persona responde una vez a cada versión."
@@ -199,5 +210,22 @@
   "community": {
     "title": "Formularios de la comunidad",
     "description": "Los formularios propios de la comunidad: lo que la gente responde al entrar, o para pedir algo a un equipo del que no forma parte."
+  },
+  "entry": {
+    "title": "Formulario de entrada",
+    "description": "Quienes llegan lo responden al unirse. Quien se unió después de fijarlo y no ha respondido cuando se le acaba el tiempo sale de la comunidad, y puede volver a unirse. A quienes ya estaban en la comunidad nunca se les pregunta.",
+    "form": "Formulario",
+    "none": "Ninguno",
+    "unreadable": "Un formulario que no puedes abrir",
+    "hours": "Tiempo para responder",
+    "hoursHint": "En horas, de 1 a 720.",
+    "saved": "Formulario de entrada guardado",
+    "error": "El formulario de entrada no se guardó",
+    "due": "Responde antes del {{date}}. Si para entonces no has respondido, sales de la comunidad, y puedes volver a unirte.",
+    "leave": "Salir de la comunidad"
+  },
+  "part": {
+    "fillIn": "Rellenar",
+    "unreadable": "Un formulario que no puedes abrir"
   }
 }

@@ -43,25 +43,41 @@ export const SettingsLayout = () => {
     initiative,
     isLoading,
     canManageMembers,
+    answersJoinRequests,
     canDeleteInitiative,
   } = useInitiativeSettings();
 
   const settingsRoute = `${initiativeRoute(initiativeId)}/settings`;
+  // Someone who only answers its join requests has the members tab alone,
+  // where the requests are.
+  const configures = canManageMembers || canDeleteInitiative;
 
   const tabs = useMemo(
     () => [
-      { value: "details", label: t("settings.detailsTab"), path: gp(settingsRoute) },
+      {
+        value: "details",
+        label: t("settings.detailsTab"),
+        path: gp(settingsRoute),
+        visible: configures,
+      },
       { value: "members", label: t("settings.membersTab"), path: gp(`${settingsRoute}/members`) },
-      { value: "roles", label: t("settings.rolesTab"), path: gp(`${settingsRoute}/roles`) },
+      {
+        value: "roles",
+        label: t("settings.rolesTab"),
+        path: gp(`${settingsRoute}/roles`),
+        visible: configures,
+      },
       {
         value: "properties",
         label: t("properties:manager.title"),
         path: gp(`${settingsRoute}/properties`),
+        visible: configures,
       },
       {
         value: "layouts",
         label: t("settings.layoutsTab"),
         path: gp(`${settingsRoute}/layouts`),
+        visible: configures,
       },
       // Aggregate export is managers+ (the community-wide variant lives in community
       // settings, admin-gated). The route refuses it too — this only keeps the
@@ -72,9 +88,14 @@ export const SettingsLayout = () => {
         path: gp(`${settingsRoute}/export`),
         visible: canManageMembers,
       },
-      { value: "danger", label: t("settings.dangerTab"), path: gp(`${settingsRoute}/danger`) },
+      {
+        value: "danger",
+        label: t("settings.dangerTab"),
+        path: gp(`${settingsRoute}/danger`),
+        visible: configures,
+      },
     ],
-    [t, gp, settingsRoute, canManageMembers]
+    [t, gp, settingsRoute, canManageMembers, configures]
   );
 
   if (!hasValidInitiativeId) {
@@ -106,7 +127,7 @@ export const SettingsLayout = () => {
     );
   }
 
-  if (!canManageMembers && !canDeleteInitiative) {
+  if (!configures && !answersJoinRequests) {
     return (
       <div className="space-y-6">
         <Button variant="link" size="sm" asChild className="px-0">

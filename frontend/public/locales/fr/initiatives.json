@@ -19,7 +19,9 @@
     "queueDescription": "Les personnes qui ont demandé à rejoindre cette initiative. Approuver les ajoute comme membres.",
     "approved": "{{name}} a rejoint l’initiative.",
     "denied": "La demande de {{name}} a été refusée.",
-    "resolveError": "Impossible de répondre à cette demande pour le moment."
+    "resolveError": "Impossible de répondre à cette demande pour le moment.",
+    "answers": "Ses réponses",
+    "empty": "Personne n’attend pour rejoindre."
   },
   "manage": {
     "description": "Toutes les initiatives de cette communauté et qui les dirige. Désignez quelqu'un comme chef de projet pour lui en confier une ; désignez-vous pour y travailler depuis votre propre barre latérale.",
@@ -117,7 +119,8 @@
       "notRetroactive": "Les personnes déjà dans la communauté ne sont pas ajoutées : elles peuvent rejoindre cette initiative elles-mêmes depuis l’annuaire de la communauté.",
       "requiresOpen": "L’adhésion automatique nécessite la politique « Tout le monde peut rejoindre » ci-dessus. Une initiative que personne ne peut rejoindre seul ne devrait inscrire personne automatiquement : qui la quitterait ne pourrait jamais y revenir.",
       "lockedNote": "Un administrateur de communauté a activé l’adhésion automatique pour cette initiative, elle doit donc rester ouverte à tous. Demandez à un administrateur de la désactiver avant de changer ceci.",
-      "turnedOff": "L’adhésion automatique est désactivée : elle n’est possible que tant que tout le monde peut rejoindre."
+      "turnedOff": "L’adhésion automatique est désactivée : elle n’est possible que tant que tout le monde peut rejoindre.",
+      "withForm": "Rejoindre demande un formulaire, et l’adhésion automatique ne demande rien. Retirez le formulaire d’adhésion pour l’activer."
     },
     "keepContentIn": {
       "title": "Garder le contenu dans cette initiative",
@@ -227,7 +230,8 @@
       "createForms": "Créer des formulaires",
       "viewTool": "Voir {{tool}}",
       "createTool": "Créer dans {{tool}}",
-      "dashboards_run_as_initiative": "Exécuter les tableaux de bord en tant qu'Initiative"
+      "dashboards_run_as_initiative": "Exécuter les tableaux de bord en tant qu'Initiative",
+      "join_requests_resolve": "Répondre aux demandes pour rejoindre"
     },
     "handleColumn": "Identifiant",
     "toolAudience": {
@@ -257,7 +261,14 @@
       "noProjects": "Cette initiative n'a encore aucun projet."
     },
     "fixedOn": "Activé",
-    "fixedOff": "Désactivé"
+    "fixedOff": "Désactivé",
+    "joinForm": {
+      "label": "Formulaire d’adhésion",
+      "help": "Les gens le remplissent avant de rejoindre ou de demander à rejoindre.",
+      "none": "Aucun",
+      "unreadable": "Un formulaire que vous ne pouvez pas ouvrir",
+      "withAutoJoin": "L’adhésion automatique ne demande aucun formulaire. Désactivez-la pour en choisir un."
+    }
   },
   "advancedTools": "Outils",
   "advancedToolsDescription": "Choisissez ce qui compose cette initiative. Les projets et les fichiers sont actifs dès le départ ; le reste, c'est à vous de l'ajouter.",

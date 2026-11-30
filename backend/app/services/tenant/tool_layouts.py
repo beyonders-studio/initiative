@@ -51,6 +51,7 @@ from app.models.tenant.tool_layout import ToolLayout
 from app.schemas.tenant.tool_layout import (
     ASSIGNEE_ME,
     ASSIGNEE_NONE,
+    FORM_PART_PREFIX,
     MAX_PLUGIN_PARTS,
     PLUGIN_FIELD_PREFIX,
     PROPERTY_FIELD_PREFIX,
@@ -99,6 +100,7 @@ DETAIL_PARTS: dict[str, frozenset[str]] = {
     "task": _LAYOUT_PARTS
     | {
         "plugin",
+        "form",
         "status",
         "dates",
         "byline",
@@ -113,6 +115,7 @@ DETAIL_PARTS: dict[str, frozenset[str]] = {
     "post": _LAYOUT_PARTS
     | {
         "plugin",
+        "form",
         "byline",
         "schedule",
         "body",
@@ -123,7 +126,7 @@ DETAIL_PARTS: dict[str, frozenset[str]] = {
     },
     #: A file opened from a collection: its own fields, which it does not
     #: edit, and the collection's fields and the initiative's properties.
-    "file": _LAYOUT_PARTS,
+    "file": _LAYOUT_PARTS | {"form"},
 }
 
 #: The built-in fields each kind of detail edits.
@@ -164,10 +167,13 @@ def required_keys(definition: Mapping[str, Any]) -> list[str]:
                 continue
             props = node.get("props") or {}
             if props.get("required"):
+                kind = node.get("type")
                 found.append(
                     str(props.get("field"))
-                    if node.get("type") == "field"
-                    else str(node.get("type"))
+                    if kind == "field"
+                    else f"{FORM_PART_PREFIX}{props.get('form')}"
+                    if kind == "form"
+                    else str(kind)
                 )
             walk(node.get("children"))
 
@@ -177,6 +183,8 @@ def required_keys(definition: Mapping[str, Any]) -> list[str]:
 
 
 def _requireable(kind: str, key: str) -> bool:
+    if key.startswith(FORM_PART_PREFIX):
+        return "form" in DETAIL_PARTS.get(kind, ())
     return kind in REQUIREABLE and (
         key in REQUIREABLE[kind] or key.startswith(PROPERTY_FIELD_PREFIX)
     )
@@ -825,11 +833,11 @@ class Remap:
     """What a layout's row ids become where it is written. Statuses are the
     instance's own rows and properties the initiative's, so each goes through
     its map, and one with no counterpart is left out; ``properties`` None keeps
-    them as they are, beside the instance. People, tags and plug-in installs
-    are the community's, so a layout leaving it (``community`` False) keeps
-    none of them: their parts, fields, filters and the groups they name, the
-    filters and groups of a person property (``people``, by the ids the layout
-    names) among them — unless they are carried by a map of their own
+    them as they are, beside the instance. People, tags, plug-in installs and
+    forms are the community's, so a layout leaving it (``community`` False)
+    keeps none of them: their parts, fields, filters and the groups they name,
+    the filters and groups of a person property (``people``, by the ids the
+    layout names) among them — unless they are carried by a map of their own
     (``tags``, ``users``, ``installs``), as a backup carries them by name:
     then each goes through its map as a status does, whatever ``community``
     says."""
@@ -987,6 +995,9 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
         kept: list[Any] = []
         for node in parts:
             if not isinstance(node, dict):
+                continue
+            # A form is the community's, and goes nowhere with the layout.
+            if node.get("type") == "form" and not remap.community:
                 continue
             if node.get("type") == "plugin":
                 node = plugin_node(node)

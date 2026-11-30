@@ -495,6 +495,7 @@ async def _build_scope(
                     color=i.color,
                     tools=_initiative_tool_states(params, i, _sections(session)),
                     join_policy=i.join_policy,
+                    join_form_id=i.join_form_id,
                     archived_at=i.archived_at,
                 )
                 for i in initiatives

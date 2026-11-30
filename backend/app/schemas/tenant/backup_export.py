@@ -116,6 +116,9 @@ class ManifestInitiative(SanitizedBaseModel):
     # How members come to join it. Absent from an archive written before it
     # was carried, which restores as a new initiative's default.
     join_policy: InitiativeJoinPolicy | None = None
+    #: The community form it asks before anyone joins, by its id where it was
+    #: exported; a restore points it at that form's copy.
+    join_form_id: int | None = None
     # When it was archived, where it was. Absent from an archive written before
     # it was carried, which restores the initiative live.
     archived_at: datetime | None = None

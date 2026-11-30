@@ -754,6 +754,18 @@ def test_a_copy_keeps_its_presets_filters_where_they_still_mean_something(
     assert copied["limits"] == [{"status_id": 11, "limit": 3}]
 
 
+@pytest.mark.parametrize("community", [True, False])
+def test_a_form_part_stays_only_while_the_layout_stays_in_the_community(
+    community: bool,
+):
+    part = {"type": "form", "props": {"form": 7, "required": True}}
+    copied = tool_layouts_service.remapped_definition(
+        {"main": [part]},
+        tool_layouts_service.Remap(statuses=lambda _id: None, community=community),
+    )
+    assert copied["main"] == ([part] if community else [])
+
+
 async def test_a_layout_at_the_limits_is_kept(client: AsyncClient, acting_user):
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -900,6 +912,8 @@ def _detail(kind: str, *side: dict[str, Any]) -> dict[str, Any]:
         ("project", _detail("task", {"type": "rsvp"})),
         ("project", _detail("task", _field("location"))),
         ("project", _detail("calendar_event")),
+        # An event depends on its form instead: one page serves every event.
+        ("calendar", _detail("calendar_event", {"type": "form", "props": {"form": 1}})),
     ],
     ids=[
         "a task's part on an event",
@@ -907,6 +921,7 @@ def _detail(kind: str, *side: dict[str, Any]) -> dict[str, Any]:
         "an event's part on a task",
         "an event's field on a task",
         "an event's detail on a project",
+        "a form on an event",
     ],
 )
 async def test_a_detail_draws_only_what_its_kind_has(
@@ -949,6 +964,8 @@ async def test_a_shared_tool_lays_out_its_detail(client: AsyncClient, acting_use
         _field("tags"),
         _field("property:12"),
         _plugin_part(3),
+        # A form each notice's readers fill in about it, required.
+        {"type": "form", "props": {"form": 4, "required": True}},
     )
 
     for tool, payload in (("calendar", event), ("post", notice)):

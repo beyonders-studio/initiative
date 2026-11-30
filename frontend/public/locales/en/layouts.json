@@ -300,5 +300,7 @@
     "retypeTitle": "What the {{type}} page asks for",
     "moveTitle": "What {{project}} asks for"
   },
-  "moreOptions": "More options"
+  "moreOptions": "More options",
+  "forms": "Forms",
+  "unreadableForm": "A form you can't open"
 }

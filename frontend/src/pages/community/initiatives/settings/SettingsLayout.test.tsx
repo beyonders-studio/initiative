@@ -12,12 +12,17 @@ import { SettingsLayout } from "./SettingsLayout";
 
 const INITIATIVE_ID = 7;
 
-/** The initiative, saying whether this reader may run it. */
-function stubInitiative(manage: boolean) {
+/** The initiative, saying whether this reader may run it, and whether its
+ *  join requests are theirs to answer (a role given the permission). */
+function stubInitiative(manage: boolean, answers = manage) {
   server.use(
     communityHttp.get("/initiatives/:id", () =>
       HttpResponse.json(
-        buildInitiative({ id: INITIATIVE_ID, name: "Apollo", can: initiativeCan({ manage }) })
+        buildInitiative({
+          id: INITIATIVE_ID,
+          name: "Apollo",
+          can: initiativeCan({ manage, answer_join_requests: answers }),
+        })
       )
     )
   );
@@ -55,6 +60,15 @@ describe("SettingsLayout", () => {
 
     expect(await screen.findByText("Permission required")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Export" })).not.toBeInTheDocument();
+  });
+
+  it("gives someone whose role answers join requests the members tab alone", async () => {
+    stubInitiative(false, true);
+
+    renderLayout({ role: "member" });
+
+    expect(await screen.findByRole("tab", { name: "Members" })).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
   });
 
   it("lets an initiative manager who is no community admin in", async () => {

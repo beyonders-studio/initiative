@@ -265,6 +265,12 @@ export const MAX_TITLE_LENGTH = 100;
 export const holdsPart = (tree: LayoutNode, type: string): boolean =>
   nodesIn(tree).some((node) => node.type === type);
 
+/** The forms a tree's form parts ask, by id. */
+export const placedForms = (tree: LayoutNode): Set<number> =>
+  new Set(
+    nodesIn(tree).flatMap((node) => (node.type === "form" ? [Number(node.props?.form)] : []))
+  );
+
 /** The fields a tree names. */
 export const namedFields = (tree: LayoutNode): Set<string> =>
   new Set(

@@ -236,6 +236,23 @@ const ItemActions = () => {
   ) : null;
 };
 
+/** What a required part says while it is empty: that it is required, while
+ *  the item is being added, and that it is missing on an item that lacks it. */
+export const RequiredNote = ({ adding }: { adding: boolean }) => {
+  const { t } = useTranslation("layouts");
+  return (
+    <p
+      className={cn(
+        "flex items-center gap-1 text-xs",
+        adding ? "text-muted-foreground" : "text-destructive"
+      )}
+    >
+      <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      {t(adding ? "required.label" : "required.missing")}
+    </p>
+  );
+};
+
 /** A part its layout requires, marked while it is empty for whoever can fill
  *  it in: as required while the item is being added, and as missing on an
  *  item that lacks it. */
@@ -248,10 +265,8 @@ const RequiredMark = ({
   item: DetailItem;
   children: ReactNode;
 }) => {
-  const { t } = useTranslation("layouts");
   const { detail, home } = useDrawn();
   const draft = useContext(ItemDraftContext);
-  const adding = draft !== null;
   const key = requiredKey(node);
   if (home.readOnly) return children;
   const missing = !(detail.filled?.(item, key, draft?.sent()) ?? true);
@@ -260,28 +275,19 @@ const RequiredMark = ({
   return (
     <div className="flex min-w-0 flex-col gap-1" data-required-missing={missing ? key : undefined}>
       {children}
-      {missing ? (
-        <p
-          className={cn(
-            "flex items-center gap-1 text-xs",
-            adding ? "text-muted-foreground" : "text-destructive"
-          )}
-        >
-          <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          {t(adding ? "required.label" : "required.missing")}
-        </p>
-      ) : null}
+      {missing ? <RequiredNote adding={draft !== null} /> : null}
     </div>
   );
 };
 
-/** Each part drawn as `parts` draws it, marked where its layout requires it. */
+/** Each part drawn as `parts` draws it, marked where its layout requires it:
+ *  all but a form, which says itself whether it is answered. */
 const markRequired = <I extends DetailItem>(parts: Parts<I>): Parts<I> =>
   Object.fromEntries(
     Object.entries(parts).map(([type, draw]) => [
       type,
       (node: LayoutNode, item: I, view: LayoutContext<I>, all: Parts<I>) =>
-        isRequired(node) ? (
+        isRequired(node) && node.type !== "form" ? (
           <RequiredMark node={node} item={item}>
             {draw(node, item, view, all)}
           </RequiredMark>

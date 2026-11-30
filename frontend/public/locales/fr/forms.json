@@ -141,6 +141,17 @@
     "title": "Comment il reçoit les réponses",
     "introduction": "Introduction",
     "introductionHint": "Affichée au-dessus des questions.",
+    "answers": {
+      "label": "Réponses",
+      "item": {
+        "label": "Pour chaque élément",
+        "help": "Chaque tâche, événement ou initiative qui a besoin de ce formulaire a ses propres réponses."
+      },
+      "person": {
+        "label": "Une fois par personne",
+        "help": "Chacun répond une fois, et cela compte partout où ce formulaire est demandé."
+      }
+    },
     "onePerPerson": {
       "label": "Une réponse par personne",
       "help": "Chacun répond une fois à chaque version."
@@ -199,5 +210,22 @@
   "community": {
     "title": "Formulaires de la communauté",
     "description": "Les formulaires propres à la communauté : ce que l’on remplit en arrivant, ou pour demander quelque chose à une équipe dont on ne fait pas partie."
+  },
+  "entry": {
+    "title": "Formulaire d’entrée",
+    "description": "Les nouveaux venus le remplissent en arrivant. Toute personne arrivée après sa mise en place qui n’a pas répondu à la fin de son délai est retirée, et peut rejoindre à nouveau. Les membres déjà présents ne sont jamais sollicités.",
+    "form": "Formulaire",
+    "none": "Aucun",
+    "unreadable": "Un formulaire que vous ne pouvez pas ouvrir",
+    "hours": "Délai de réponse",
+    "hoursHint": "En heures, de 1 à 720.",
+    "saved": "Formulaire d’entrée enregistré",
+    "error": "Le formulaire d’entrée n’a pas été enregistré",
+    "due": "Répondez avant le {{date}}. Sans réponse d’ici là, vous êtes retiré de la communauté, et vous pouvez la rejoindre à nouveau.",
+    "leave": "Quitter la communauté"
+  },
+  "part": {
+    "fillIn": "Remplir",
+    "unreadable": "Un formulaire que vous ne pouvez pas ouvrir"
   }
 }

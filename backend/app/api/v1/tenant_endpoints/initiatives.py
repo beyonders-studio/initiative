@@ -80,6 +80,7 @@ from app.services.platform import accounts as accounts_service
 from app.services.platform import guilds as guilds_service
 from app.services.platform import presence
 from app.services.platform import users as users_service
+from app.services.tenant import forms as forms_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import initiatives as initiatives_service
 from app.services.tenant.initiative_tools import switches, write_switches
@@ -460,6 +461,8 @@ async def join_initiative(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=InitiativeMessages.NOT_JOINABLE,
         )
+    if not guild_context.is_admin:
+        await forms_service.join_response(session, initiative, current_user.id)
     try:
         await initiatives_service.self_join(
             session, initiative=initiative, user_id=current_user.id
@@ -478,6 +481,18 @@ async def join_initiative(
 # ============================================================================
 # Join requests (join_policy == 'request')
 # ============================================================================
+
+
+def _require_join_handler(initiative: Initiative, guild_context: GuildContext) -> None:
+    """Require that the reader answers this initiative's join requests: its
+    manager, a holder of the community's initiatives, or a role given the
+    permission (``initiatives_service.handles_join_requests``)."""
+    assert initiative.id is not None
+    if not initiatives_service.handles_join_requests(guild_context, initiative.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=InitiativeMessages.MANAGER_REQUIRED,
+        )
 
 
 def _require_no_scoped_grant(guild_context: GuildContext) -> None:
@@ -529,11 +544,9 @@ async def _resolve_join_request(
     boolean apart."""
     _require_no_scoped_grant(guild_context)
     initiative = await _get_initiative_or_404(initiative_id, session)
-    # Answering a request grants access, so it takes exactly the authority that
-    # adding a member by hand takes — no separate rule to keep in step.
-    await _require_manager_access(
-        session, initiative, current_user, guild_context=guild_context
-    )
+    # Answering a request grants an ordinary membership: the authority of
+    # whoever adds a member by hand, or of a role given the permission.
+    _require_join_handler(initiative, guild_context)
     request = await _load_pending_join_request(
         session, request_id=request_id, initiative_id=initiative_id
     )
@@ -637,11 +650,15 @@ async def create_join_request(
             detail=InitiativeMessages.ALREADY_A_MEMBER,
         )
 
+    response_id = await forms_service.join_response(
+        session, initiative, current_user.id
+    )
     request, created = await initiatives_service.create_join_request(
         session,
         initiative=initiative,
         user_id=current_user.id,
         message=payload.message,
+        response_id=response_id,
     )
     if not created:
         raise HTTPException(
@@ -714,13 +731,12 @@ async def list_join_requests(
 ) -> list[InitiativeJoinRequestRead]:
     """The join-request queue for one initiative.
 
-    Manager-only, matching who may answer it; a plain member of the initiative
-    has no more business reading who asked to get in than a non-member does.
+    For whoever answers it, matching who may answer it; a plain member of the
+    initiative has no more business reading who asked to get in than a
+    non-member does.
     """
     initiative = await _get_initiative_or_404(initiative_id, session)
-    await _require_manager_access(
-        session, initiative, current_user, guild_context=guild_context
-    )
+    _require_join_handler(initiative, guild_context)
     return await initiatives_service.list_join_requests(
         session,
         initiative_id=initiative_id,
@@ -953,6 +969,18 @@ async def update_initiative(
             )
         if join_policy is not None:
             update_data["join_policy"] = join_policy
+    join_form_id = update_data.get("join_form_id", initiative.join_form_id)
+    auto_join = update_data.get("auto_join")
+    if join_form_id is not None and (
+        "join_form_id" in update_data or auto_join is not None
+    ):
+        await forms_service.require_join_form(
+            session,
+            join_form_id,
+            auto_join=bool(
+                auto_join if auto_join is not None else initiative.auto_join
+            ),
+        )
     if "name" in update_data:
         await ensure_name_free(
             session,

@@ -184,6 +184,7 @@ def sweeps() -> tuple[Sweep, ...]:
     from app.services.tenant import (
         change_log,
         engagement_levels,
+        entry_forms,
         expiry,
         outbox_poller,
         personal_items,
@@ -247,6 +248,42 @@ def sweeps() -> tuple[Sweep, ...]:
         await post_publication.publish_due_posts(session, now=datetime.now(UTC))
 
     return (
+        # Removing newcomers who left the community's entry form unanswered.
+        # Joining arms it from outside (``guilds.ensure_membership``), and from
+        # inside setting the form, bringing a form back from the archive or the
+        # trash, and sharing one with everyone again; each visit answers the
+        # next deadline.
+        Sweep(
+            kind=entry_forms.KIND,
+            scope=Scope.ACTIVE,
+            every=5 * minute,
+            visit=entry_forms.bounce,
+            answers=True,
+            next_due=entry_forms.next_due,
+            sources=(
+                on_row(
+                    "guild_settings",
+                    "now()",
+                    events=(
+                        "INSERT OR UPDATE OF entry_form_id, entry_form_set_at,"
+                        " entry_form_window_hours"
+                    ),
+                    when="NEW.entry_form_id IS NOT NULL",
+                ),
+                on_row(
+                    "forms",
+                    "now()",
+                    events="UPDATE OF archived_at, deleted_at",
+                    when="NEW.archived_at IS NULL AND NEW.deleted_at IS NULL",
+                ),
+                on_row(
+                    "resource_grants",
+                    "now()",
+                    events="INSERT OR UPDATE OF all_initiative_members",
+                    when="NEW.resource_type = 'form' AND NEW.all_initiative_members",
+                ),
+            ),
+        ),
         Sweep(
             kind="webhooks",
             scope=Scope.ACTIVE,

@@ -188,7 +188,10 @@ export const useDeleteRole = (initiativeId: number) => {
 
 /** Role permissions that are not a tool's view/create pair: capabilities inside
  *  a tool. Off for an ordinary role; managers always hold them. */
-export const EXTRA_PERMISSION_KEYS = ["dashboards_run_as_initiative"] as const;
+export const EXTRA_PERMISSION_KEYS = [
+  "dashboards_run_as_initiative",
+  "join_requests_resolve",
+] as const;
 
 // i18n-based permission label keys (use with t()) — one view/create pair per
 // tool, derived: settings.permissions.view{PascalPlural} / create{PascalPlural},

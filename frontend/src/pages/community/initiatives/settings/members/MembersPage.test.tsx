@@ -11,11 +11,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildCommunity,
+  buildForm,
+  buildFormQuestion,
+  buildFormResponse,
+  buildFormSection,
+  buildFormVersion,
   buildInitiative,
   buildInitiativeJoinRequest,
   buildInitiativeMember,
   buildInitiativeRole,
   buildPage,
+  buildPropertySummary,
   buildUser,
   buildUserSummary,
   initiativeCan,
@@ -23,7 +29,11 @@ import {
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import type { InitiativeMemberRead, InitiativeRead } from "@/api/generated/initiativeAPI.schemas";
+import {
+  type InitiativeMemberRead,
+  type InitiativeRead,
+  MetadataType,
+} from "@/api/generated/initiativeAPI.schemas";
 import { queryClient } from "@/lib/queryClient";
 
 vi.mock("@/lib/mascotToast", () => ({
@@ -190,6 +200,39 @@ describe("MembersPage", () => {
     await waitFor(() => expect(added).toEqual([{ user_id: 55, role_id: 21 }]));
   });
 
+  describe("join form", () => {
+    const communityForms = () =>
+      server.use(
+        communityHttp.get("/forms/", () =>
+          HttpResponse.json(buildPage([buildForm({ id: 3, name: "Crew application" })]))
+        )
+      );
+
+    it("asks one of the community's forms of anyone joining", async () => {
+      const patches = stubInitiative({ join_policy: "request" });
+      communityForms();
+      const user = userEvent.setup();
+
+      renderMembers();
+
+      await user.click(await screen.findByRole("combobox", { name: "Join form" }));
+      await user.click(await screen.findByRole("option", { name: "Crew application" }));
+
+      await waitFor(() => expect(patches).toEqual([{ join_form_id: 3 }]));
+    });
+
+    it("keeps auto-join off while joining asks a form, and says why", async () => {
+      stubInitiative({ join_policy: "open", join_form_id: 3 });
+      communityForms();
+
+      renderMembers();
+
+      await screen.findByRole("combobox", { name: "Join form" });
+      expect(autoJoinSwitch()).toBeDisabled();
+      expect(screen.getByText(/auto-join asks nothing/)).toBeVisible();
+    });
+  });
+
   /**
    * Auto-join enrols every future community member on arrival. It is a community
    * admin's decision, and the server holds it to a single pair — auto-join with
@@ -338,6 +381,66 @@ describe("MembersPage", () => {
       await waitFor(() => expect(answered).toEqual(["approve:11"]));
       expect(toast.success).toHaveBeenCalledWith("Ada Lovelace joined the initiative.");
       await waitFor(() => expect(screen.queryByText("Ada Lovelace")).not.toBeInTheDocument());
+    });
+
+    it("gives a role that answers requests the queue alone, with the answers to the form they asked on", async () => {
+      // A member who manages nothing here, whose role answers its requests.
+      // The request was answered on form 3; joining asks another form now.
+      stubInitiative({
+        can: initiativeCan({ manage: false, answer_join_requests: true }),
+        join_form_id: 9,
+      });
+      const question = buildFormQuestion({
+        definition: { id: 601, name: "Why join?", type: MetadataType.text },
+      });
+      server.use(
+        communityHttp.get("/initiatives/:id/join-requests", () =>
+          HttpResponse.json([
+            buildInitiativeJoinRequest({
+              id: 11,
+              user: ada,
+              response_id: 90,
+              response_form_id: 3,
+            }),
+          ])
+        ),
+        communityHttp.get("/form-responses/:responseId", ({ params }) =>
+          params.responseId !== "90"
+            ? HttpResponse.json({ detail: "FORM_RESPONSE_NOT_FOUND" }, { status: 404 })
+            : HttpResponse.json(
+                buildFormResponse({
+                  id: 90,
+                  form_id: 3,
+                  form_version_id: 30,
+                  answers: [
+                    buildPropertySummary({
+                      property_id: 601,
+                      type: MetadataType.text,
+                      value: "To build things",
+                    }),
+                  ],
+                })
+              )
+        ),
+        communityHttp.get("/forms/:formId/versions/:versionId", () =>
+          HttpResponse.json(
+            buildFormVersion({
+              id: 30,
+              form_id: 3,
+              sections: [buildFormSection({ questions: [question] })],
+            })
+          )
+        )
+      );
+
+      renderMembers("member");
+
+      expect(await screen.findByText("To build things")).toBeInTheDocument();
+      expect(screen.getByText("Why join?")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Approve/ })).toBeEnabled();
+      expect(screen.getByRole("button", { name: /Deny/ })).toBeEnabled();
+      // Nothing else of the initiative's settings is theirs.
+      expect(screen.queryByText("Joining")).not.toBeInTheDocument();
     });
 
     it("denies a request without letting anyone in", async () => {

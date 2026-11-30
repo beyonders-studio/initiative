@@ -261,7 +261,9 @@ def _open_blocker_count_expression(tools: ToolSet):
                 .where(table.c["id"] == edge.target_id, open_when)
             ),
         )
-        for kind, table, open_when in blocking_kinds(tools)
+        for kind, table, open_when in blocking_kinds(
+            tools, near=(edge.source_type, edge.source_id)
+        )
     ]
     return (
         select(func.count())

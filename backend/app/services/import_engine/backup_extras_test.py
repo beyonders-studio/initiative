@@ -471,6 +471,12 @@ async def kitchen(client, acting_user, session, tmp_path):
     await create_form_response(
         session, intake, cook, version=asked, answers={question["property_id"]: "Rye"}
     )
+    # Which the kitchen asks before anyone joins it.
+    await route_session_to_guild(session, guild.id)
+    kitchen_initiative = await session.get(Initiative, a.initiative.id)
+    kitchen_initiative.join_form_id = intake.id
+    session.add(kitchen_initiative)
+    await session.commit()
     await route_session_to_guild(session, guild.id)
     source = await session.get(Guild, guild.id)
     source.description = "We bake"
@@ -998,7 +1004,7 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
     plugins = await _install_community_tools(
         session, await session.get(Guild, guild), await session.get(User, a)
     )
-    await _restore(session, guild, a, kitchen["bundle"])
+    restored, _ = await _restore(session, guild, a, kitchen["bundle"])
 
     await route_session_to_guild(session, guild)
     calendar = await _one(
@@ -1054,6 +1060,7 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
     assert asked.version_number == 1 and asked.published_at is not None
     answered = await _one(session, FormResponse, FormResponse.form_id == intake.id)
     assert answered.respondent_id == kitchen["cook"]
+    assert restored.join_form_id == intake.id
     assert [
         (summary.name, summary.value)
         for summary in (

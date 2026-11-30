@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -53,6 +54,9 @@ interface EntityCardProps {
   /** Take the link back. Omitted when this reader may not. */
   onRemove?: () => void;
   removing?: boolean;
+  /** Something to do with the far end from here (fill in a form), drawn
+   *  under a card and at the end of a row. */
+  action?: ReactNode;
   className?: string;
 }
 
@@ -85,6 +89,7 @@ export const EntityCard = ({
   isOpen,
   onRemove,
   removing,
+  action,
   className,
 }: EntityCardProps) => {
   // Both namespaces: the kind names live with search, which is where they are
@@ -262,8 +267,8 @@ export const EntityCard = ({
     : cardVariants({ variant: "tile" });
   const rowHint = [badge, title, caption].filter(Boolean).join(" · ");
 
-  return (
-    <div className="group/row relative">
+  const card = (
+    <div className={cn("group/row relative", action && compact && "min-w-0 flex-1")}>
       {href ? (
         <Link
           to={href}
@@ -317,5 +322,13 @@ export const EntityCard = ({
         </Button>
       ) : null}
     </div>
+  );
+  return action ? (
+    <div className={compact ? "flex items-center gap-1" : "flex flex-col gap-1"}>
+      {card}
+      {action}
+    </div>
+  ) : (
+    card
   );
 };

@@ -73,7 +73,7 @@ People fill in the version you publish, and nothing you change afterward touches
 
 The first publish is version 1. From then on, changing a question starts a new draft, and the next publish is version 2. Each response stays with the wording it answered, so a question you rewrote in April doesn't make March's answers look strange.
 
-Asking people again puts the form back in front of everyone who answered before. Their earlier responses stay where they are, marked **No longer counts**.
+Asking people again makes earlier answers stop counting wherever the form is needed. Their responses stay where they are, marked **No longer counts**.
 
 Changed your mind about a draft? **Discard changes** puts the form back to its published version.
 
@@ -85,6 +85,9 @@ These sit at the top of the **Edit** tab, under **How it takes answers**.
 |---|---|
 | **One response per person** | Each person answers each version once. Off, people can answer as many times as they like. |
 | **People can edit after submitting** | People can change their own answers after they submit them. Off, a submitted response stays as it is unless someone who can edit the form sends it back. |
+| **Answers** | **For each item**: each task, event or initiative that needs this form gets its own answers. **Once per person**: people answer once, and it counts everywhere this form is needed. |
+
+**Answers** only matters where something needs the form, which the sections further down cover.
 
 ## Fill in a form
 
@@ -136,3 +139,64 @@ Those go in the community's own forms, from the **Community forms** plug-in, whi
 - **Everyone in the community can fill them in.** Each form's sharing can narrow that.
 - **Admins add them**, along with anyone given the **Community forms** job in a [custom role](communities.md).
 - **Whoever is given edit access to a community form reads every response to it**, which is how a team handles requests from people outside it.
+
+## Ask a form before people join an initiative
+
+An initiative's managers can ask a form of everyone who joins it, or asks to join. It has to be one of the [community's own forms](#keep-forms-for-the-whole-community), since the people answering aren't in the initiative yet.
+
+1. Open **Initiative settings**.
+2. Open the **Members** tab.
+3. Under **Joining**, pick the **Join form**.
+
+Joining, or asking to join, then opens the form first, and goes ahead once it's submitted. Somebody who already answered it isn't asked again. **Add every new community member automatically** asks nobody anything, so it can't be on beside a join form.
+
+### Let someone else answer join requests
+
+The initiative's managers answer its join requests. To share the job, give a role the **Answer join requests** permission:
+
+1. Open **Initiative settings**.
+2. Open the **Roles** tab.
+3. On the role, turn on **Answer join requests**.
+
+People in that role see who's waiting under **Members**, with **Their answers** to the join form, and approve or deny them. Approving makes the person an ordinary member and nothing more.
+
+## Ask everyone who joins the community a form
+
+A community can ask an entry form of every newcomer: the club rules to agree to, how they heard about you, which nights they can make. This takes the **Members** job, which admins have. The entry form has to be one of the [community's own forms](#keep-forms-for-the-whole-community), published, and shared with everyone in the community.
+
+1. Open **Community Settings**.
+2. Open **Users**.
+3. Under **Entry form**, pick the **Form**.
+4. Set the **Time to answer**, in hours.
+
+A newcomer sees the form before anything else, with the time they have to answer. Someone who hasn't answered when their time is up is removed from the community, the same way an admin removes someone, and can join again and answer. Members already in the community when you set the form are never asked, so turning it on doesn't put anybody on a clock.
+
+## Ask a form before people RSVP
+
+Most events only need the RSVP, but the sign-up for the pottery class might need a waiver first.
+
+1. Open the event.
+2. In **Connections**, select **Add link**.
+3. Find the form.
+4. Pick **is blocked by** and select **Add link**.
+
+Anyone answering **Accepted** or **Tentative** fills in the form first. **Declined** never asks. The form's **Answers** setting decides whether each event needs its own answers or one answer covers them all, like a waiver signed once for the whole season.
+
+## Hold a task until a form is answered
+
+Link a task to a form the same way: on the task, **Add link**, find the form, and pick **is blocked by**. The task shows as blocked until the form is answered:
+
+- **For each item**: until somebody answers the form about this task. The release checklist gets filled in once per release.
+- **Once per person**: until you've answered it, once, anywhere. The safety briefing counts on every task that needs it.
+
+**Fill in** appears beside the form in the task's connections, and answering from there answers it about that task. A task can also wait on one response, which unblocks it once the response is submitted.
+
+## Put a form on a task, file or notice page
+
+A form can sit on the page of every task of a type, every file in a collection, or every notice, so each one gets its own answers: a sign-off on each design file, a checklist on each bug report.
+
+1. Open the page's layout in the [layout editor](layouts.md).
+2. Select **Add** and pick the form under **Forms**.
+3. Optional: make it **Required**.
+
+The page shows that item's responses, and **Fill in** for anyone who can open the form. A required form is asked in the dialog that adds a task or a notice, and an item without an answer shows it as missing, the way an empty required field does. Files put into a collection aren't asked as they go in: open the file and fill it in there.

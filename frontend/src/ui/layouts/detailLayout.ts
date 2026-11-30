@@ -36,10 +36,22 @@ export const placedProperties = (root: LayoutNode): Set<number> =>
 /** What the detail being drawn places on its own, for All properties. */
 export const PlacedProperties = createContext<ReadonlySet<number>>(new Set());
 
-/** What a part is required by, where it can be: a field by its id, one of
- *  the detail's own parts (a task's dates) by its type. */
+/** How a form part names its form among the keys a layout requires. */
+export const FORM_PART_PREFIX = "form:";
+
+/** The form a required key names, or null for any other key. */
+export const formOfKey = (key: string): number | null =>
+  key.startsWith(FORM_PART_PREFIX) ? Number(key.slice(FORM_PART_PREFIX.length)) : null;
+
+/** What a part is required by, where it can be: a field by its id, a form
+ *  part by its form, one of the detail's own parts (a task's dates) by its
+ *  type. */
 export const requiredKey = (node: LayoutNode): string =>
-  node.type === "field" ? String(node.props?.field) : node.type;
+  node.type === "field"
+    ? String(node.props?.field)
+    : node.type === "form"
+      ? `${FORM_PART_PREFIX}${String(node.props?.form)}`
+      : node.type;
 
 /** Whether the layout requires the part to be filled in. */
 export const isRequired = (node: LayoutNode): boolean => node.props?.required === true;
@@ -77,14 +89,17 @@ export const hasAny = (value: unknown): boolean => Array.isArray(value) && value
 
 /** How an item of one kind reads as filled for a required key, with what is
  *  being sent for it applied: by its own reader for the key, or else by the
- *  value its `properties` hold. */
+ *  value its `properties` hold. A form is answered on its own part, which
+ *  says itself whether it is: nothing changed on the item fills it in. */
 export const filledBy =
   <I, P>(
     readers: Readonly<Record<string, (item: I, sent: Partial<P>) => boolean>>,
     properties: (item: I) => readonly PropertySummary[]
   ) =>
   (item: I, key: string, sent: Partial<P> = {}): boolean =>
-    Object.hasOwn(readers, key) ? readers[key](item, sent) : propertyFilled(properties(item), key);
+    Object.hasOwn(readers, key)
+      ? readers[key](item, sent)
+      : formOfKey(key) !== null || propertyFilled(properties(item), key);
 
 /**
  * What of `keys` an item leaves empty, by `filled`. A property only while

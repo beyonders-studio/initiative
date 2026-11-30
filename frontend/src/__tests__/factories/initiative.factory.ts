@@ -42,11 +42,13 @@ export function buildInitiativeMember(
 
 /** What the reader may do in an initiative. Fail-closed like a member's
  *  defaults: the tools an initiative starts with may be viewed, nothing made,
- *  nothing run, and the roster read as any member reads it. */
+ *  nothing run, and the roster read as any member reads it. Whoever manages
+ *  it answers its join requests, as the server says. */
 export const initiativeCan = (overrides: Partial<InitiativeCan> = {}): InitiativeCan => ({
   manage: false,
   moderate: false,
   roster: true,
+  answer_join_requests: Boolean(overrides.manage),
   view: TOOLS.filter((tool) => DEFAULT_ENABLED_TOOLS.has(tool)),
   create: [],
   ...overrides,
@@ -70,6 +72,7 @@ export function buildInitiative(overrides: Partial<InitiativeRead> = {}): Initia
     // someone opens it.
     join_policy: "private",
     auto_join: false,
+    join_form_id: null,
     keep_content_in: false,
     created_at: "2026-01-15T00:00:00.000Z",
     updated_at: "2026-01-15T00:00:00.000Z",
@@ -132,6 +135,7 @@ export function buildInitiativeDirectoryEntry(
     color: "#3b82f6",
     join_policy: "open",
     auto_join: false,
+    join_form_id: null,
     member_count: 3,
     is_member: false,
     role_display_name: null,
@@ -158,6 +162,8 @@ export function buildInitiativeJoinRequest(
     resolved_at: null,
     resolved_by: null,
     prior_denials: 0,
+    response_id: null,
+    response_form_id: null,
     ...overrides,
   };
 }

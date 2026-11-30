@@ -10,11 +10,18 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 import { TagPicker } from "@/components/tags";
 import { useFileFieldFiles } from "@/components/tools/files/useFileFieldFiles";
+import { FormToAdd } from "@/components/tools/forms/FormPart";
 import { useAppendPropertyOption } from "@/hooks/useProperties";
 import { useToolLayouts } from "@/hooks/useToolLayouts";
 import { useSearchMembers } from "@/hooks/useUsers";
+import { type FormDraft, formDraftDone } from "@/lib/forms";
 import { Label } from "@/ui/label";
-import { missingRequired, requiredKeys, type StoredRegions } from "@/ui/layouts/detailLayout";
+import {
+  formOfKey,
+  missingRequired,
+  requiredKeys,
+  type StoredRegions,
+} from "@/ui/layouts/detailLayout";
 import { PROPERTY_FIELD_PREFIX } from "@/ui/layouts/fields";
 import { detailLayoutOf } from "@/ui/layouts/layoutSet";
 import { PropertyInput } from "@/ui/properties/PropertyInput";
@@ -34,18 +41,20 @@ export const useRequiredKeys = (
   return { keys, isLoading };
 };
 
-/** The values asked for, by property id, and the tags. */
+/** The values asked for, by property id, the tags, and the answers to each
+ *  form required, by form id. */
 export interface RequiredDraft {
   values: ReadonlyMap<number, unknown>;
   tags: TagSummary[];
+  forms: ReadonlyMap<number, FormDraft>;
 }
 
-export const EMPTY_REQUIRED: RequiredDraft = { values: new Map(), tags: [] };
+export const EMPTY_REQUIRED: RequiredDraft = { values: new Map(), tags: [], forms: new Map() };
 
 const propertyId = (key: string) => Number(key.slice(PROPERTY_FIELD_PREFIX.length));
 
 /** What of `keys` a draft leaves empty: a property while `definitions` still
- *  has it. */
+ *  has it, and a form until its required questions are answered. */
 export const missingIn = (
   keys: readonly string[],
   draft: RequiredDraft,
@@ -53,10 +62,13 @@ export const missingIn = (
 ): string[] =>
   missingRequired(
     keys,
-    (key) =>
-      key === "tags"
-        ? draft.tags.length > 0
-        : !isEmptyPropertyValue(draft.values.get(propertyId(key))),
+    (key) => {
+      if (key === "tags") return draft.tags.length > 0;
+      const formId = formOfKey(key);
+      return formId !== null
+        ? formDraftDone(draft.forms.get(formId))
+        : !isEmptyPropertyValue(draft.values.get(propertyId(key)));
+    },
     definitions
   );
 
@@ -83,9 +95,9 @@ const Asked = ({ id, label, children }: { id: string; label: string; children: R
 
 /**
  * What a page requires of something being added, where the form adding it
- * asks for nothing else of the kind: its tags, and each property or metadata
- * by its key, as the layout places them. A key it cannot ask for (a property
- * since deleted) is left out.
+ * asks for nothing else of the kind: its tags, each property or metadata by
+ * its key, and each form's questions, as the layout places them. A key it
+ * cannot ask for (a property since deleted) is left out.
  */
 export const RequiredValues = ({
   keys,
@@ -118,6 +130,19 @@ export const RequiredValues = ({
             onChange={(tags) => onChange({ ...draft, tags })}
           />
         </Asked>
+      );
+    }
+    const formId = formOfKey(key);
+    if (formId !== null) {
+      return (
+        <FormToAdd
+          key={key}
+          formId={formId}
+          value={draft.forms.get(formId)}
+          onChange={(answers) =>
+            onChange({ ...draft, forms: new Map(draft.forms).set(formId, answers) })
+          }
+        />
       );
     }
     const definition = key.startsWith(PROPERTY_FIELD_PREFIX) ? byId.get(propertyId(key)) : null;

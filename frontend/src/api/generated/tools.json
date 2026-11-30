@@ -178,7 +178,8 @@
     "create_contacts",
     "forms_enabled",
     "create_forms",
-    "dashboards_run_as_initiative"
+    "dashboards_run_as_initiative",
+    "join_requests_resolve"
   ],
   "file_types": {
     "lexical": {

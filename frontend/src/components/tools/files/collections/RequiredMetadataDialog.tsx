@@ -17,13 +17,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/dialog";
+import { formOfKey } from "@/ui/layouts/detailLayout";
+
+/** What of a file page's required keys is asked as files go in: its
+ *  metadata. A form is answered about each file on its page, since files go
+ *  in many at once. */
+const metadataKeys = (keys: readonly string[]) => keys.filter((key) => formOfKey(key) === null);
 
 /** Whether files going into the collection need values from whoever puts
  *  them there: its file page requires metadata it still has. */
 export const asksForMetadata = (
   collection: Pick<CollectionRead, "metadata">,
   keys: readonly string[]
-): boolean => missingIn(keys, EMPTY_REQUIRED, collection.metadata).length > 0;
+): boolean => missingIn(metadataKeys(keys), EMPTY_REQUIRED, collection.metadata).length > 0;
 
 /**
  * What a collection's file page requires of the files going in, asked once
@@ -51,7 +57,8 @@ export const RequiredMetadataDialog = ({
     setWasOpen(open);
     if (!open) setDraft(EMPTY_REQUIRED);
   }
-  const missing = missingIn(keys, draft, collection.metadata);
+  const asked = metadataKeys(keys);
+  const missing = missingIn(asked, draft, collection.metadata);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -61,7 +68,7 @@ export const RequiredMetadataDialog = ({
         </DialogHeader>
         <div className="space-y-4">
           <RequiredValues
-            keys={keys}
+            keys={asked}
             definitions={collection.metadata}
             draft={draft}
             onChange={setDraft}

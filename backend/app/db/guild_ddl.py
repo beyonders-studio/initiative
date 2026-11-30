@@ -109,7 +109,7 @@ from app.db.tenancy import (
 from app.models.platform.guild import AdminSurface, CommunityRole
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.batched_notice import BatchedNoticeKind
-from app.models.tenant.initiative import InitiativeJoinPolicy
+from app.models.tenant.initiative import JOIN_REQUESTS_KEY, InitiativeJoinPolicy
 from app.models.tenant.resource_grant import ResourceAccessLevel
 
 # Hard delete = purge, and only a guild admin may purge (the interactive endpoint
@@ -414,15 +414,61 @@ _SELF_JOIN_LEG = (
 )
 
 
+def join_handler(initiative_expr: str) -> str:
+    """Who answers an initiative's join requests: whoever manages it, and a
+    role given the permission (``JOIN_REQUESTS_KEY``)."""
+    return (
+        f"({managed_write(initiative_expr)} OR initiative_role_permits("
+        f"{initiative_expr}, {gucs.USER_ID.once}, '{JOIN_REQUESTS_KEY}', false,"
+        f" {STANDING}))"
+    )
+
+
+#: Whether the request approved ``p_user_id``'s join request to the
+#: initiative, and ``p_role_id`` manages nothing there. A function, run when the
+#: row is checked: the roles it reads have a read policy of their own that
+#: reads the membership table back.
+_APPROVED_JOIN_FN = f"""
+CREATE OR REPLACE FUNCTION join_approved(
+    p_initiative_id integer, p_user_id integer, p_role_id integer
+) RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS $join_approved$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1 FROM initiative_join_requests jr
+         WHERE jr.initiative_id = p_initiative_id AND jr.user_id = p_user_id
+           AND jr.status = 'approved' AND jr.resolved_by = {gucs.USER_ID.once}
+    ) AND EXISTS (
+        SELECT 1 FROM initiative_roles r
+         WHERE r.id = p_role_id AND r.initiative_id = p_initiative_id
+           AND NOT r.is_manager AND NOT r.override_share_restrictions
+    );
+END;
+$join_approved$;
+"""
+
+#: A membership the person approving a join request writes for its requester,
+#: on a role that manages nothing: a holder of the permission approves.
+_APPROVED_JOIN_LEG = (
+    f"(initiative_role_permits(initiative_id, {gucs.USER_ID.once},"
+    f" '{JOIN_REQUESTS_KEY}', false, {STANDING})"
+    " AND join_approved(initiative_id, user_id, role_id))"
+)
+
+
 def _managed_block(table: str, initiative_expr: str) -> str:
     """RLS for a structural initiative table: reading open within the schema,
     writing by the managed-write predicate. ``initiatives`` keeps its admin-only
     purge guard and trash-read policies beside these."""
     pred = managed_write(initiative_expr)
     insert_pred = (
-        f"({pred} OR {_SELF_JOIN_LEG})" if table == "initiative_members" else pred
+        f"({pred} OR {_SELF_JOIN_LEG} OR {_APPROVED_JOIN_LEG})"
+        if table == "initiative_members"
+        else pred
     )
     lines = [
+        *([_APPROVED_JOIN_FN] if table == "initiative_members" else []),
         f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;",
         f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY;",
         f"DROP POLICY IF EXISTS managed_select ON {table};",
@@ -785,7 +831,7 @@ $answer_owner$;
 
 
 def _authored_block(tools: ToolSet) -> str:
-    queue = managed_write("initiative_id")
+    queue = join_handler("initiative_id")
     return "\n".join(
         [
             "ALTER TABLE initiative_join_requests ENABLE ROW LEVEL SECURITY;",
@@ -1802,8 +1848,8 @@ _FORMS_SECTION = """\
 --
 -- answers_*: a response is changed or cleared by the person who gave it and
 --   whoever may write its form, besides the community's admin, a grant and
---   the system engine; it is read by them and by whoever reads the item it
---   is about. It is filed only by the person it names, an
+--   the system engine; it is read by them, by whoever reads the item it is
+--   about and by whoever answers the join request it was sent with. It is filed only by the person it names, an
 --   import or the system engine. RESTRICTIVE, on top of the form's own gate.
 --   Search entries and the change log about a response are reached as the
 --   response is (app.db.initiative_rls.OWN_READ_TABLES).
@@ -1842,12 +1888,17 @@ def answers_writer(row: str) -> str:
 
 def answers_reader(row: str) -> str:
     """Who reads a response, beside its form's own gate: its respondent, the
-    form's writers, and whoever reads the item it is about."""
+    form's writers, whoever reads the item it is about, and whoever answers
+    the join request it was sent with."""
     about = (
         f"({row}.subject_kind IS NOT NULL AND entity_access({row}.subject_kind,"
         f" {row}.subject_id, false, false, {STANDING}))"
     )
-    return f"({answers_writer(row)} OR {about})"
+    joining = (
+        "EXISTS (SELECT 1 FROM initiative_join_requests jr"
+        f" WHERE jr.response_id = {row}.id AND {join_handler('jr.initiative_id')})"
+    )
+    return f"({answers_writer(row)} OR {about} OR {joining})"
 
 
 _ANSWERS_OWNER_GUARD_FN = f"""

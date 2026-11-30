@@ -183,7 +183,7 @@ async def _titles_for(
     found: dict[tuple[str, int], reference_targets.Resolved] = {}
     for kind, ids in wanted.items():
         resolved = await reference_targets.resolve_many(
-            session, kind, ids, user_id=user_id
+            session, kind, ids, user_id=user_id, near=(anchor.kind, anchor.id)
         )
         for entity_id, row in resolved.items():
             found[(kind, entity_id)] = row

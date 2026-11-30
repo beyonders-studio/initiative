@@ -4,6 +4,7 @@ import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
+  ContentKind,
   type PostRead,
   type ResourceGrantSchema,
   Tool,
@@ -24,6 +25,8 @@ import {
   PollEditor,
   pollDraftToWrite,
 } from "@/components/tools/posts/PollEditor";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useSendFormDrafts } from "@/hooks/useForms";
 import { useCreatePost } from "@/hooks/usePosts";
 import { useProperties } from "@/hooks/useProperties";
 import { sharedTarget } from "@/hooks/useToolLayouts";
@@ -101,8 +104,20 @@ export const CreatePostDialog = ({
     }
   }
 
+  const sendForms = useSendFormDrafts(useActiveCommunityId());
   const create = useCreatePost({
-    onSuccess: (post) => {
+    // The forms its page requires are answered about it once it is made. One
+    // that fails is said, and the notice shows it as missing.
+    onSuccess: async (post) => {
+      if (values.forms.size > 0) {
+        await sendForms
+          .mutateAsync({
+            drafts: values.forms,
+            subject: { kind: ContentKind.post, id: post.id },
+            sent: new Set(),
+          })
+          .catch(() => undefined);
+      }
       onOpenChange(false);
       onSuccess?.(post);
     },

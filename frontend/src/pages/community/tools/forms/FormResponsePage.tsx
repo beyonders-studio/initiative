@@ -12,6 +12,7 @@ import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { TagsField } from "@/components/tags/TagsField";
 import { FormAnswers } from "@/components/tools/forms/FormAnswers";
 import { FormResponseEditor } from "@/components/tools/forms/FormFillIn";
+import { Person, ResponseState } from "@/components/tools/forms/responseParts";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -38,8 +39,6 @@ import { PropertiesField } from "@/ui/layouts/fieldEditors";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { DetailHeaderSkeleton } from "@/ui/page-skeletons";
 import { Skeleton } from "@/ui/skeleton";
-
-import { Person, ResponseState } from "./responseParts";
 
 /** A response's tags: its form's writers pick them as any item's are, and a
  *  reader sees those it has. */

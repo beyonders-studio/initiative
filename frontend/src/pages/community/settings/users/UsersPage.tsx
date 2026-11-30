@@ -52,6 +52,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusMessage } from "@/ui/status-message";
 import { Switch } from "@/ui/switch";
 
+import { EntryFormSection } from "./EntryFormSection";
 import { TransferContentOwnershipDialog } from "./TransferContentOwnershipDialog";
 
 interface UnownedContentCardProps {
@@ -593,6 +594,10 @@ export const UsersPage = () => {
         >
           <MemberInvites invites={invites} />
         </SettingsSection>
+      ) : null}
+      {/* What newcomers answer on the way in, beside the ways in. */}
+      {managesMembers && activeCommunityId ? (
+        <EntryFormSection communityId={activeCommunityId} />
       ) : null}
       <SettingsSection
         // Named only beside the invites card; alone, the tab names it.

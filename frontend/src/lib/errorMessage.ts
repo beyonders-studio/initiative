@@ -127,6 +127,19 @@ export function requiredKeysIn(error: unknown): string[] | null {
 }
 
 /**
+ * The form a change was refused for until the person answers it
+ * (`FORM_REQUIRED_TO_RSVP`), and the event the answer is about, for a caller
+ * that opens it and sends the change again; null for any other failure.
+ */
+export function formAskedIn(error: unknown): { formId: number; subjectId: number } | null {
+  if (getErrorCode(error) !== "FORM_REQUIRED_TO_RSVP" || !isAxiosError(error)) return null;
+  const params = (error.response?.data as { params?: ErrorParams } | undefined)?.params;
+  const formId = Number(params?.form_id);
+  const subjectId = Number(params?.subject_id);
+  return formId > 0 && subjectId > 0 ? { formId, subjectId } : null;
+}
+
+/**
  * The backend error code carried in `detail`, if the error has one.
  *
  * For the callers that have to branch on *which* failure it was rather than

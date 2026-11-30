@@ -89,8 +89,9 @@ const RESOURCE_SPECS: Record<string, (id: number, recount: boolean) => Spec[]> =
   calendar_events: (id) => [q.calendarEvent(id), q.allCalendarEvents()],
   // The wiki it is in is named as its parent, which refreshes the tree.
   wiki_pages: (id) => [q.wikiPage(id)],
-  // Its form is named as its parent, which refreshes the form's responses.
-  form_responses: (id) => [q.formResponse(id)],
+  // Its form is named as its parent, which refreshes the form's responses. A
+  // task the form holds back counts its responses.
+  form_responses: (id) => [q.formResponse(id), q.allTasks()],
   // A collection is in no one tool instance, so it names its own reads.
   collections: (id) => [q.collection(id), q.allCollections()],
   // An initiative's roster, its roles, what those roles permit and its

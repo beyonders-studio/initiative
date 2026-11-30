@@ -209,6 +209,7 @@ IDEAS_POLICY_READS: dict[str, tuple[str, ...]] = {
     "metadata_definitions": ("install_id", "shown_on"),
     "initiative_members": ("initiative_id", "user_id"),
     "collection_files": ("collection_id", "file_id"),
+    "initiative_join_requests": ("response_id", "initiative_id"),
     **{
         table: ("id",)
         for table in (
