@@ -691,12 +691,14 @@ async def _file(
     from app.models.tenant.calendar_event import CalendarEvent
     from app.models.tenant.collection import Collection
     from app.models.tenant.comment import Comment
+    from app.models.tenant.form import FormResponse
     from app.models.tenant.wiki import Wiki, WikiPage
     from app.testing.factories import (
         TOOL_FACTORIES,
         create_calendar_event,
         create_collection,
         create_comment,
+        create_form_response,
         create_task,
         create_wiki_page,
     )
@@ -725,6 +727,8 @@ async def _file(
         return await create_wiki_page(
             session, built[Wiki], user, **{edge.column: parent.id}
         )
+    if model is FormResponse:
+        return await create_form_response(session, parent, user)
     if model is Comment and edge.kind is not None:
         return await create_comment(session, user, **{edge.kind: parent})
     raise AssertionError(f"this test has no way to file a {model.__name__}")

@@ -2622,6 +2622,11 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
         reports_as=reports_as("calendar_events", "calendar_event_id", "answers")
     ),
     "file_versions": Emit(reports_as=reports_as("files", "file_id", "versions")),
+    # A form's versions are read with the form, and are its own record of the
+    # questions it asked (the Versions tab), so they are no part of its history.
+    "form_versions": Emit(
+        reports_as=reports_as("forms", "form_id", "versions"), history=False
+    ),
     # A file going into a collection or out of one changes the collection's
     # list, and is news about the file too: which file, which collection, and
     # which way, the collection in the file's chain.

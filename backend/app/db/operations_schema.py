@@ -217,11 +217,13 @@ IDEAS_POLICY_READS: dict[str, tuple[str, ...]] = {
             "contacts",
             "dashboards",
             "files",
+            "form_responses",
+            "form_versions",
             "posts",
             "wiki_pages",
         )
     },
-    **{table: ("id", "initiative_id") for table in ("calendars", "wikis")},
+    **{table: ("id", "initiative_id") for table in ("calendars", "forms", "wikis")},
 }
 
 

@@ -66,6 +66,8 @@ _BUILDERS: dict[str, Callable[[], Dataset]] = {
     "wikis": tool_datasets.build_wikis,
     "wiki_pages": tool_datasets.build_wiki_pages,
     "contacts": tool_datasets.build_contacts,
+    "forms": tool_datasets.build_forms,
+    "form_responses": tool_datasets.build_form_responses,
 }
 
 
