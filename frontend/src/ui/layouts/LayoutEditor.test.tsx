@@ -92,7 +92,7 @@ const useProjectLayouts = () => {
     const project = { ...PROJECT, properties };
     return {
       lists: taskLists(project),
-      details: taskDetails(project),
+      details: taskDetails(project, []),
       presets: taskPresets(project),
     };
   }, [properties]);

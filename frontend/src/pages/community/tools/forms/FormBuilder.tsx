@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   type CurrencyCode,
+  FormAnswersPer,
   type FormRead,
   type FormVersionRead,
   MetadataType,
@@ -70,6 +71,7 @@ import { cn } from "@/ui/lib/utils";
 import { CounterSettingsFields } from "@/ui/properties/CounterSettingsFields";
 import { CurrencySelect, useDefaultCurrency } from "@/ui/properties/CurrencySelect";
 import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
+import { RadioGroup, RadioGroupItem } from "@/ui/radio-group";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 import { Skeleton } from "@/ui/skeleton";
@@ -280,6 +282,27 @@ const FormSettingsCard = ({ form }: { form: FormRead }) => {
             maxLength={10_000}
           />
         </Field>
+
+        <fieldset className="space-y-3">
+          <legend className="font-medium text-sm">{t("settings.answers.label")}</legend>
+          <RadioGroup
+            value={form.answers_per}
+            onValueChange={(value) => update.mutate({ answers_per: value as FormAnswersPer })}
+            className="gap-3"
+          >
+            {Object.values(FormAnswersPer).map((choice) => (
+              <div key={choice} className="flex items-start gap-3">
+                <RadioGroupItem id={`${id}-${choice}`} value={choice} className="mt-1" />
+                <div className="space-y-0.5">
+                  <Label htmlFor={`${id}-${choice}`}>{t(`settings.answers.${choice}.label`)}</Label>
+                  <p className="text-muted-foreground text-xs">
+                    {t(`settings.answers.${choice}.help`)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </RadioGroup>
+        </fieldset>
 
         <SettingSwitch
           id={`${id}-one`}

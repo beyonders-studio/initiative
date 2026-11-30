@@ -10,13 +10,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildCalendarEvent,
+  buildForm,
+  buildFormQuestion,
+  buildFormResponse,
+  buildFormSection,
+  buildFormVersion,
   buildPropertySummary,
   buildToolLayoutSet,
+  buildUser,
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { type CalendarEventRead, MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import {
+  type CalendarEventRead,
+  type FormResponseWrite,
+  MetadataType,
+} from "@/api/generated/initiativeAPI.schemas";
 import { eventSaveOptions } from "@/hooks/useCalendarEvents";
 import { toast } from "@/lib/mascotToast";
 
@@ -393,6 +403,75 @@ describe("an event's page", () => {
     await user.click(await screen.findByRole("button", { name: /^save$/i }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(String(sent[1].recurrence)).toContain("INTERVAL=3");
+  });
+});
+
+describe("answering an event that depends on a form", () => {
+  it("opens the form when going is held back for it, and answers again once it is submitted", async () => {
+    const me = buildUser({ id: 42 });
+    const question = buildFormQuestion({
+      required: true,
+      definition: { id: 301, name: "Dietary needs", type: MetadataType.text },
+    });
+    const form = buildForm({ id: 7, name: "Dinner sign-up", current_version_id: 70 });
+    const version = buildFormVersion({
+      id: 70,
+      form_id: 7,
+      sections: [buildFormSection({ questions: [question] })],
+    });
+    const answered: FormResponseWrite[] = [];
+    const rsvps: unknown[] = [];
+    serve(
+      buildCalendarEvent({
+        id: 9,
+        title: "Dinner",
+        attendees: [{ user_id: me.id, user: null, rsvp_status: "pending", created_at: "" }],
+      })
+    );
+    server.use(
+      communityHttp.patch("/calendar-events/:eventId/rsvp", async ({ request }) => {
+        rsvps.push(await request.json());
+        // Held back until the form is answered; then it goes through.
+        return answered.length === 0
+          ? HttpResponse.json(
+              { detail: "FORM_REQUIRED_TO_RSVP", params: { form_id: "7" } },
+              { status: 409 }
+            )
+          : HttpResponse.json(buildCalendarEvent({ id: 9, title: "Dinner" }));
+      }),
+      communityHttp.get("/forms/:formId", () => HttpResponse.json(form)),
+      communityHttp.get("/forms/:formId/versions/:versionId", () => HttpResponse.json(version)),
+      communityHttp.post("/forms/:formId/responses", async ({ request }) => {
+        answered.push((await request.json()) as FormResponseWrite);
+        return HttpResponse.json(buildFormResponse({ form_id: 7, form_version_id: 70 }), {
+          status: 201,
+        });
+      })
+    );
+    renderPage(EventPage, {
+      initialRoute: EVENT_ROUTE,
+      routeParams: PARAMS,
+      auth: { user: me },
+    });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("combobox", { name: "RSVP" }));
+    await user.click(await screen.findByRole("option", { name: "Accepted" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Dinner sign-up" });
+    await user.type(await within(dialog).findByRole("textbox", { name: "Dietary needs" }), "None");
+    await user.click(within(dialog).getByRole("button", { name: "Submit" }));
+
+    // Answered about the event, and the answer sent again.
+    await waitFor(() => expect(rsvps).toHaveLength(2));
+    expect(answered[0]).toMatchObject({
+      submit: true,
+      subject: { kind: "calendar_event", id: 9 },
+    });
+    expect(rsvps[1]).toEqual(rsvps[0]);
+    expect(rsvps[0]).toMatchObject({ rsvp_status: "accepted" });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("RSVP updated"));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });
 

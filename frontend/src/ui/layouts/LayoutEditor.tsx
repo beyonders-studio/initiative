@@ -80,6 +80,7 @@ import {
   detailChoices,
   ListLayoutOutline,
   listChoices,
+  type PickerForm,
   type PickerPlugin,
   partLabels,
 } from "./LayoutOutline";
@@ -206,6 +207,9 @@ export type EditableDetail<D extends PropertyDefinition = PropertyDefinitionRead
   fields(definitions: D[], plugins: FieldDef[]): Map<string, FieldDef>;
   /** The detail drawn with one of its own, laid out as `tree` says. */
   preview: (tree: LayoutNode) => ReactNode;
+  /** The forms its page can ask people to fill in about the item: those the
+   *  person laying it out can open. A detail without takes no form. */
+  forms?: PickerForm[];
 };
 
 /** The plug-ins that draw on what is laid out: their fields, what an item's
@@ -589,7 +593,14 @@ export const LayoutEditor = <D extends PropertyDefinition>({
   // Where the target has properties of its own, the part showing every
   // property shows the initiative's metadata as well.
   const propertiesPart = owner ? "layouts:allPropertiesAndMetadata" : "layouts:allMetadata";
-  const labels = partLabels(t, fields, plugins.installs, propertiesPart, openDetail?.words.parts);
+  const labels = partLabels(
+    t,
+    fields,
+    plugins.installs,
+    propertiesPart,
+    openDetail?.words.parts,
+    openDetail?.forms
+  );
   const { labelOf, partLabel } = labels;
   const listed = current
     ? listChoices(current, fields, plugins, t, propertiesPart)

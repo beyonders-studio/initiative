@@ -3,17 +3,21 @@
  * the draft the builder saves, Publish, and the responses people give.
  *
  * Each takes the community it reads in rather than the route's, because the
- * fill-in is drawn wherever a form is asked for (its page, or an embed of it
- * in another tool's page) and is handed the form's community.
+ * fill-in is drawn wherever a form is asked for (an embed, a join, an RSVP)
+ * and is handed the form's community.
  */
 
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   createFormResponse,
   discardFormDraft,
   getListFormResponsesQueryOptions,
   getListFormVersionsQueryOptions,
+  getReadEntryFormQueryKey,
+  getReadEntryFormQueryOptions,
   getReadFormQueryKey,
   getReadFormQueryOptions,
   getReadFormResponseQueryKey,
@@ -24,15 +28,19 @@ import {
   publishForm,
   reopenFormResponse,
   saveFormDraft,
+  setEntryForm,
   startFormDraft,
   updateFormResponse,
 } from "@/api/generated/forms/forms";
 import {
   ContentKind,
+  type EntryFormRead,
+  type EntryFormUpdate,
   type FormDraftUpdate,
   type FormRead,
   type FormResponseRead,
   type FormResponseWrite,
+  type FormSubject,
   type FormVersionRead,
   type ListFormResponsesParams,
   Tool,
@@ -41,8 +49,12 @@ import { compose, invalidate, q } from "@/api/query-keys";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import type { FieldSaveKind } from "@/hooks/useFieldSave";
+import { ASKS_NOTHING, draftResponse, type FormDraft } from "@/lib/forms";
+import { queryClient } from "@/lib/queryClient";
 import { toolApiPath } from "@/lib/tools";
 import type { MutationOpts } from "@/types/mutation";
+import type { PickerForm } from "@/ui/layouts/LayoutOutline";
+import { collator } from "@/ui/lib/intl";
 
 // ── The standard seven ──────────────────────────────────────────────────────
 // Built in `toolHooks.ts` from the generated client.
@@ -125,6 +137,53 @@ export const useFormSummary = (
     enabled,
   });
 
+/** The community's own forms, live and by name: what an initiative's join
+ *  form and the community's entry form are picked from. As many as the list
+ *  sends at once, which is every one a community keeps. */
+export const useCommunityForms = (enabled = true) =>
+  useFormsList({ scope: "community", page_size: 500 }, { enabled });
+
+/** The forms a page of `initiativeId`'s items can ask about an item, by name:
+ *  the initiative's own and the community's, as many as the reader opens. */
+export const useFormsToAsk = (initiativeId: number | null | undefined): PickerForm[] => {
+  const { i18n } = useTranslation();
+  const own = useFormsList(
+    { initiative_id: initiativeId, page_size: 500 },
+    { enabled: initiativeId != null }
+  ).data;
+  const community = useCommunityForms().data;
+  return useMemo(() => {
+    const byName = collator(i18n.language).compare;
+    return [...(own?.items ?? []), ...(community?.items ?? [])]
+      .map(({ id, name }) => ({ id, name }))
+      .sort((a, b) => byName(a.name, b.name));
+  }, [own, community, i18n.language]);
+};
+
+/** The community's entry form, and what the reader owes it. */
+export const useEntryForm = (communityId: number, enabled = true) =>
+  useQuery({ ...getReadEntryFormQueryOptions(communityId), enabled: enabled && communityId > 0 });
+
+/** Read the entry form again: once it is answered, nothing more is owed. */
+export const refreshEntryForm = (communityId: number) =>
+  queryClient.invalidateQueries({ queryKey: getReadEntryFormQueryKey(communityId) });
+
+/** Set the community's entry form, or clear it, and a newcomer's hours. */
+export const useSetEntryForm = (
+  communityId: number,
+  options?: MutationOpts<EntryFormRead, EntryFormUpdate>
+) => {
+  const client = useQueryClient();
+  return useApiMutation<EntryFormRead, EntryFormUpdate>(
+    {
+      mutationFn: (data) => setEntryForm(communityId, data),
+      invalidate: (read) => client.setQueryData(getReadEntryFormQueryKey(communityId), read),
+      errorKey: "forms:entry.error",
+    },
+    options
+  );
+};
+
 // ── Responses ────────────────────────────────────────────────────────────────
 
 const responseSaves = new Map<number, FieldSaveKind<FormResponseRead, FormResponseWrite>>();
@@ -149,6 +208,25 @@ export const formResponseSaves = (formId: number) => {
   }
   return kind;
 };
+
+/** Send the answers given while an item was added, each as a submitted
+ *  response about it, once it is made. A form in `sent` is not sent again, so
+ *  Add pressed again after one failed finishes the rest. */
+export const useSendFormDrafts = (communityId: number) =>
+  useApiMutation<
+    void,
+    { drafts: ReadonlyMap<number, FormDraft>; subject: FormSubject; sent: Set<number> }
+  >({
+    mutationFn: async ({ drafts, subject, sent }) => {
+      for (const [formId, draft] of drafts) {
+        if (draft === ASKS_NOTHING || sent.has(formId)) continue;
+        await createFormResponse(communityId, formId, draftResponse(draft, subject));
+        sent.add(formId);
+      }
+    },
+    invalidate: (_done, { drafts }) => invalidate(...[...drafts.keys()].map(responseChanged)),
+    errorKey: "forms:fill.error",
+  });
 
 /** Answer the form's current version, as a draft or submitted. */
 export const useCreateFormResponse = (

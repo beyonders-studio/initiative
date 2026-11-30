@@ -17,6 +17,7 @@ import { InitiativeSettingsPropertiesTab } from "@/components/initiatives/Initia
 import { taskDetails, taskPresets } from "@/components/layouts/details";
 import { taskLists } from "@/components/layouts/taskLists";
 import { SettingsPermissionRequired } from "@/components/settings/SettingsPermissionRequired";
+import { useFormsToAsk } from "@/hooks/useForms";
 import { LAYOUT_NAMESPACES } from "@/hooks/useLayoutEnv";
 import { useProject, useProjectTaskStatuses, useProjectTaskTypes } from "@/hooks/useProjects";
 import { useProperties } from "@/hooks/useProperties";
@@ -58,7 +59,8 @@ export const LayoutEditorPage = () => {
     [project, statuses, types, properties]
   );
   const lists = useMemo(() => (editing ? taskLists(editing) : null), [editing]);
-  const details = useMemo(() => (editing ? taskDetails(editing) : []), [editing]);
+  const forms = useFormsToAsk(project?.initiative_id);
+  const details = useMemo(() => (editing ? taskDetails(editing, forms) : []), [editing, forms]);
   const presets = useMemo(() => (editing ? taskPresets(editing) : null), [editing]);
 
   if (!project || !set || !lists || !presets) return null;

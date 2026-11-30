@@ -10,11 +10,13 @@
  * where the page knows of one.
  *
  * Each page reads its own queue and answers it with its own hooks; this draws
- * the rows. The list itself is managers-only on the server, and each page
- * renders this only where the roster is managed, so the two agree.
+ * the rows. The list itself is for whoever answers it on the server, and each
+ * page renders this only for them, so the two agree. Where joining asks a
+ * form, the page draws each request's answers under it.
  */
 
 import { Check, Clock, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SettingsSection } from "@/components/settings/SettingsSection";
@@ -39,34 +41,41 @@ export interface JoinRequestRow {
   created_at: string;
   /** How often this requester was turned down before, where the page knows. */
   prior_denials?: number;
+  /** Their response to the form joining asks, where it asks one. */
+  response_id?: number | null;
 }
 
-export interface JoinRequestQueueProps {
+export interface JoinRequestQueueProps<R extends JoinRequestRow> {
   description: string;
   /** The page's read of its queue. */
-  queue: { data?: JoinRequestRow[]; isPending: boolean; isError: boolean; refetch: () => unknown };
+  queue: { data?: R[]; isPending: boolean; isError: boolean; refetch: () => unknown };
   /** The request being answered, while one is. */
   answeringId: number | undefined;
-  onAnswer: (request: JoinRequestRow, approved: boolean) => void;
+  onAnswer: (request: R, approved: boolean) => void;
+  /** What a request answered on the form joining asks, drawn under it. */
+  answers?: (request: R) => ReactNode;
+  /** Said where nobody is waiting, on a page with nothing else to show. */
+  empty?: ReactNode;
 }
 
-export const JoinRequestQueue = ({
+export const JoinRequestQueue = <R extends JoinRequestRow>({
   description,
   queue,
   answeringId,
   onAnswer,
-}: JoinRequestQueueProps) => {
+  answers,
+  empty = null,
+}: JoinRequestQueueProps<R>) => {
   const { t } = useTranslation("common");
   const requests = queue.data ?? [];
   const answering = answeringId !== undefined;
 
   // An empty queue is the normal state of a healthy door — it earns a line, not
   // a card of its own, and never appears while the first read is in flight.
-  if (queue.isPending || (requests.length === 0 && !queue.isError)) {
-    return null;
-  }
+  if (queue.isPending) return null;
+  if (requests.length === 0 && !queue.isError) return empty;
 
-  const renderRequest = (request: JoinRequestRow) => {
+  const renderRequest = (request: R) => {
     const displayName = getUserDisplayName(request.user, t("joinRequests.unknownRequester"));
     const avatarSrc = getAvatarSrc(request.user);
 
@@ -107,6 +116,7 @@ export const JoinRequestQueue = ({
             ) : (
               <p className="text-muted-foreground text-sm italic">{t("joinRequests.noMessage")}</p>
             )}
+            {answers?.(request)}
           </div>
         </div>
         <div className="flex flex-wrap justify-end gap-2">

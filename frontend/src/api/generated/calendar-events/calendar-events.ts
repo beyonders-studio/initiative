@@ -1503,7 +1503,8 @@ export const useSetAttendees = <TError = ErrorType<HTTPValidationError>, TContex
  * the event. An occurrence's own row carries its series' setting.
  *
  * An answer is for one event: a repeating event is answered one occurrence
- * at a time, named by ``occurrence``.
+ * at a time, named by ``occurrence``. Going or maybe going to an event that
+ * depends on a form takes the reader's own answer to it first.
  * @summary Update Rsvp
  */
 export const updateRsvp = (

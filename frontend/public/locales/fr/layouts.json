@@ -300,5 +300,7 @@
     "retypeTitle": "Ce que demande la page {{type}}",
     "moveTitle": "Ce que demande {{project}}"
   },
-  "moreOptions": "Plus d’options"
+  "moreOptions": "Plus d’options",
+  "forms": "Formulaires",
+  "unreadableForm": "Un formulaire que vous ne pouvez pas ouvrir"
 }

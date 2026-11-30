@@ -20,6 +20,7 @@ import { InitiativeSettingsPropertiesTab } from "@/components/initiatives/Initia
 import { fileDetail } from "@/components/layouts/details";
 import { SettingsPermissionRequired } from "@/components/settings/SettingsPermissionRequired";
 import { useCollection, useCollectionFilesFeed } from "@/hooks/useCollections";
+import { useFormsToAsk } from "@/hooks/useForms";
 import { LAYOUT_NAMESPACES } from "@/hooks/useLayoutEnv";
 import { usePropertyEnv } from "@/hooks/usePropertyEnv";
 import { useRouteId } from "@/hooks/useRouteId";
@@ -103,9 +104,10 @@ export const LayoutEditorPage = () => {
         : null,
     [collection, files, rows]
   );
+  const forms = useFormsToAsk(collection?.initiative_id);
   const details = useMemo(
-    () => (collection ? [fileDetail(collection, files[0], feed.isSuccess)] : []),
-    [collection, files, feed.isSuccess]
+    () => (collection ? [fileDetail(collection, files[0], feed.isSuccess, forms)] : []),
+    [collection, files, feed.isSuccess, forms]
   );
 
   if (!collection || !set || !lists) return null;

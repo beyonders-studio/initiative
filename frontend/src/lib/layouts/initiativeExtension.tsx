@@ -1,19 +1,25 @@
 /**
  * What Initiative adds to each of its kinds' details: the plug-ins installed
  * in an item's initiative, whose fields and parts are drawn on it, its links,
- * and the community it lives in.
+ * the forms its page asks, and the community it lives in.
  */
 
 import { createContext, Fragment, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { DetailLayoutReadKind, EndpointRef } from "@/api/generated/initiativeAPI.schemas";
+import type {
+  DetailLayoutReadKind,
+  EndpointRef,
+  FormSubject,
+} from "@/api/generated/initiativeAPI.schemas";
 import { EntityLinkField } from "@/components/entities/EntityLinkField";
 import type { RelationsLayout } from "@/components/entities/RelationsSection";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
+import { FormOnItem, FormToAdd } from "@/components/tools/forms/FormPart";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useProjectLayoutEnv } from "@/hooks/useLayoutEnv";
 import { usePropertyEnv } from "@/hooks/usePropertyEnv";
+import type { FormDraft } from "@/lib/forms";
 import type { LinkedRef } from "@/lib/relationships";
 import type { ToolRelationEntity } from "@/lib/tools";
 import {
@@ -23,7 +29,9 @@ import {
   type ItemHome,
   useItemHome,
 } from "@/ui/layouts/DetailLayoutView";
+import { isRequired } from "@/ui/layouts/detailLayout";
 import { ItemDraftContext } from "@/ui/layouts/editing";
+import type { LayoutNode } from "@/ui/layouts/tree";
 
 import {
   FieldsInParts,
@@ -59,11 +67,46 @@ export type InitiativeDetail<I extends DetailItem, C, P> = DetailKind<I, C, P, I
 
 const useLinkedHome = useItemHome<InitiativeHome>;
 
+/** What a response filled in on an item's page is about: the item, as its
+ *  links name it. */
+export const itemSubject = ({
+  canOpen,
+  links,
+}: Pick<InitiativeHome, "canOpen" | "links">): FormSubject =>
+  links.target
+    ? { kind: links.target.type, id: links.target.id }
+    : { kind: canOpen.tool, id: canOpen.id };
+
 /** The links an item being added is to be made with. */
 export const AddingLinks = createContext<{
   value: LinkedRef[];
   onChange: (next: LinkedRef[]) => void;
 } | null>(null);
+
+/** The answers an item being added gives the forms its page requires, by
+ *  form, sent once it is made. */
+export const AddingForms = createContext<{
+  drafts: ReadonlyMap<number, FormDraft>;
+  onChange: (formId: number, draft: FormDraft) => void;
+} | null>(null);
+
+/** A form part: the item's responses on its page, or, while the item is being
+ *  added, the questions of a form its page requires. */
+const ItemForm = ({ node, adding }: { node: LayoutNode; adding: boolean }) => {
+  const home = useLinkedHome();
+  const forms = useContext(AddingForms);
+  const formId = Number(node.props?.form);
+  if (adding) {
+    return forms && isRequired(node) ? (
+      <FormToAdd
+        formId={formId}
+        value={forms.drafts.get(formId)}
+        onChange={(draft) => forms.onChange(formId, draft)}
+      />
+    ) : null;
+  }
+  return <FormOnItem formId={formId} required={isRequired(node)} subject={itemSubject(home)} />;
+};
 
 const ItemRelations = () => {
   const home = useLinkedHome();
@@ -95,8 +138,14 @@ const LinksToMake = () => {
   );
 };
 
-const RELATIONS = { relations: () => <ItemRelations /> };
-const LINKS_TO_MAKE = { relations: () => <LinksToMake /> };
+const RELATIONS = {
+  relations: () => <ItemRelations />,
+  form: (node: LayoutNode) => <ItemForm node={node} adding={false} />,
+};
+const LINKS_TO_MAKE = {
+  relations: () => <LinksToMake />,
+  form: (node: LayoutNode) => <ItemForm node={node} adding />,
+};
 
 // Nothing on a detail opens a task through its fields' links.
 const NO_TASK = () => "";
@@ -104,7 +153,7 @@ const NO_TASK = () => "";
 /**
  * Initiative's extension of an item's detail, which each of its kinds draws
  * with. One being added draws what needs nothing saved: the links to make,
- * and nothing a plug-in draws.
+ * the questions of the forms its page requires, and nothing a plug-in draws.
  */
 export const useInitiativeExtension = <I extends DetailItem>(
   home: Pick<ItemHome<unknown, unknown> & InitiativeHome, "initiativeId" | "owner" | "readOnly">,

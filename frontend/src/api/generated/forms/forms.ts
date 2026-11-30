@@ -21,6 +21,8 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  EntryFormRead,
+  EntryFormUpdate,
   FormAnswerSummary,
   FormCreate,
   FormDraftStart,
@@ -1959,6 +1961,220 @@ export function useSummarizeForm<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+/**
+ * The community's entry form, and what the reader owes it: a newcomer
+ * sees it before anything else until they answer.
+ * @summary Read Entry Form
+ */
+export const readEntryForm = (
+  communityId: number,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<EntryFormRead>(
+    { url: `/api/v1/c/${communityId}/entry-form/`, method: "GET", signal },
+    options
+  );
+};
+
+export const getReadEntryFormQueryKey = (communityId: number) => {
+  return [`/api/v1/c/${communityId}/entry-form/`] as const;
+};
+
+export const getReadEntryFormQueryOptions = <
+  TData = Awaited<ReturnType<typeof readEntryForm>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readEntryForm>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getReadEntryFormQueryKey(communityId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readEntryForm>>> = ({ signal }) =>
+    readEntryForm(communityId, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: communityId !== null && communityId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof readEntryForm>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ReadEntryFormQueryResult = NonNullable<Awaited<ReturnType<typeof readEntryForm>>>;
+export type ReadEntryFormQueryError = ErrorType<HTTPValidationError>;
+
+export function useReadEntryForm<
+  TData = Awaited<ReturnType<typeof readEntryForm>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readEntryForm>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readEntryForm>>,
+          TError,
+          Awaited<ReturnType<typeof readEntryForm>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadEntryForm<
+  TData = Awaited<ReturnType<typeof readEntryForm>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readEntryForm>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readEntryForm>>,
+          TError,
+          Awaited<ReturnType<typeof readEntryForm>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadEntryForm<
+  TData = Awaited<ReturnType<typeof readEntryForm>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readEntryForm>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read Entry Form
+ */
+
+export function useReadEntryForm<
+  TData = Awaited<ReturnType<typeof readEntryForm>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readEntryForm>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadEntryFormQueryOptions(communityId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Set the community's entry form, or clear it, and the hours a newcomer
+ * has to answer it. Only people who join after a form is set are asked.
+ * @summary Set Entry Form
+ */
+export const setEntryForm = (
+  communityId: number,
+  entryFormUpdate: BodyType<EntryFormUpdate>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<EntryFormRead>(
+    {
+      url: `/api/v1/c/${communityId}/entry-form/`,
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      data: entryFormUpdate,
+      signal,
+    },
+    options
+  );
+};
+
+export const getSetEntryFormMutationKey = () => ["setEntryForm"] as const;
+
+export const getSetEntryFormMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setEntryForm>>,
+    TError,
+    SetEntryFormMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setEntryForm>>,
+  TError,
+  SetEntryFormMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetEntryFormMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setEntryForm>>,
+    SetEntryFormMutationVariables
+  > = (props) => {
+    const { communityId, data } = props ?? {};
+
+    return setEntryForm(communityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetEntryFormMutationResult = NonNullable<Awaited<ReturnType<typeof setEntryForm>>>;
+export type SetEntryFormMutationBody = BodyType<EntryFormUpdate>;
+export type SetEntryFormMutationError = ErrorType<HTTPValidationError>;
+export type SetEntryFormMutationVariables = {
+  communityId: number;
+  data: BodyType<EntryFormUpdate>;
+};
+
+/**
+ * @summary Set Entry Form
+ */
+export const useSetEntryForm = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setEntryForm>>,
+      TError,
+      SetEntryFormMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof setEntryForm>>,
+  TError,
+  SetEntryFormMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetEntryFormMutationOptions(options), queryClient);
+};
 /**
  * Replace the form's entire sharing state in one call — the body is the
  * full list of grants (all-initiative-members / per-user / per-role). Every

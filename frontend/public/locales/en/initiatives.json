@@ -19,7 +19,9 @@
     "queueDescription": "People who asked to join this initiative. Approving adds them as a member.",
     "approved": "{{name}} joined the initiative.",
     "denied": "{{name}}'s request was denied.",
-    "resolveError": "Unable to answer this request right now."
+    "resolveError": "Unable to answer this request right now.",
+    "answers": "Their answers",
+    "empty": "Nobody is waiting to join."
   },
   "manage": {
     "description": "Every initiative in this community and who runs it. Make someone a project manager to put them in charge of one; make yourself one to work in it from your own sidebar.",
@@ -117,7 +119,8 @@
       "notRetroactive": "People already in the community are not added — they can join this initiative themselves from the community directory.",
       "requiresOpen": "Auto-join needs the “Anyone can join” policy above. An initiative nobody can enter on their own should not enrol people automatically — anyone who left could never get back in.",
       "lockedNote": "A community admin turned on auto-join for this initiative, so it has to stay open to everyone. Ask an admin to turn auto-join off before changing this.",
-      "turnedOff": "Auto-join is off — it is only available while anyone can join."
+      "turnedOff": "Auto-join is off — it is only available while anyone can join.",
+      "withForm": "Joining asks a form, and auto-join asks nothing. Set the join form to None to turn it on."
     },
     "keepContentIn": {
       "title": "Keep content in this initiative",
@@ -227,7 +230,8 @@
       "createForms": "Create Forms",
       "viewTool": "View {{tool}}",
       "createTool": "Create in {{tool}}",
-      "dashboards_run_as_initiative": "Run dashboards as Initiative"
+      "dashboards_run_as_initiative": "Run dashboards as Initiative",
+      "join_requests_resolve": "Answer join requests"
     },
     "handleColumn": "Handle",
     "toolAudience": {
@@ -257,7 +261,14 @@
       "noProjects": "This initiative has no projects yet."
     },
     "fixedOn": "On",
-    "fixedOff": "Off"
+    "fixedOff": "Off",
+    "joinForm": {
+      "label": "Join form",
+      "help": "People answer it before they join or ask to join.",
+      "none": "None",
+      "unreadable": "A form you can't open",
+      "withAutoJoin": "Auto-join asks no form. Turn it off to choose one."
+    }
   },
   "advancedTools": "Tools",
   "advancedToolsDescription": "Choose what this initiative is made of. Projects and files are on to begin with; the rest are yours to add.",

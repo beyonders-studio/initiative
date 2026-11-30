@@ -12,14 +12,19 @@
  * is also a community admin's decision rather than a manager's, since it shapes what
  * the whole community's onboarding does, so it is offered only when the caller
  * passes a handler for it.
+ *
+ * A join form is what somebody answers to join or to ask to join: one of the
+ * community's forms. Auto-join asks nothing, so the two are never on together.
  */
 
 import { useTranslation } from "react-i18next";
 
 import { InitiativeJoinPolicy } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
+import { useCommunityForms } from "@/hooks/useForms";
 import { Label } from "@/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 
 /** Every policy, from the most closed to the most open. */
@@ -57,7 +62,65 @@ export interface JoinPolicySectionProps {
    * still set the policy but never this.
    */
   onChangeAutoJoin?: (next: boolean) => void;
+  /** The community form joining asks, and how it is changed; omitted where
+   *  the section only picks a policy. */
+  joinForm?: { value: number | null; onChange: (next: number | null) => void };
 }
+
+/** A select's value for no join form. */
+const NO_FORM = "none";
+
+/** The community form somebody answers to join or ask to join, or none. */
+const JoinFormRow = ({
+  value,
+  onChange,
+  disabled,
+  autoJoin,
+}: {
+  value: number | null;
+  onChange: (next: number | null) => void;
+  disabled: boolean;
+  autoJoin: boolean;
+}) => {
+  const { t } = useTranslation("initiatives");
+  const forms = useCommunityForms().data?.items ?? [];
+  // One set by someone who can open a form this reader can't.
+  const unknown = value !== null && !forms.some((form) => form.id === value);
+  return (
+    <div className="border-t pt-4">
+      <SettingsRow
+        label={t("settings.joinForm.label")}
+        description={t("settings.joinForm.help")}
+        below={
+          autoJoin ? (
+            <p className="text-muted-foreground text-sm">{t("settings.joinForm.withAutoJoin")}</p>
+          ) : null
+        }
+      >
+        <Select
+          value={value === null ? NO_FORM : String(value)}
+          onValueChange={(next) => onChange(next === NO_FORM ? null : Number(next))}
+          disabled={disabled || autoJoin}
+        >
+          <SelectTrigger className="w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_FORM}>{t("settings.joinForm.none")}</SelectItem>
+            {unknown ? (
+              <SelectItem value={String(value)}>{t("settings.joinForm.unreadable")}</SelectItem>
+            ) : null}
+            {forms.map((form) => (
+              <SelectItem key={form.id} value={String(form.id)}>
+                {form.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+    </div>
+  );
+};
 
 export const JoinPolicySection = ({
   value,
@@ -68,6 +131,7 @@ export const JoinPolicySection = ({
   idPrefix,
   autoJoin = false,
   onChangeAutoJoin,
+  joinForm,
 }: JoinPolicySectionProps) => {
   const { t } = useTranslation("initiatives");
   const disabled = !canManage || isSaving;
@@ -75,7 +139,8 @@ export const JoinPolicySection = ({
     `${idPrefix ? `${idPrefix}-` : ""}join-policy-${policy}`;
 
   const canSetAutoJoin = Boolean(onChangeAutoJoin);
-  const autoJoinAllowed = value === InitiativeJoinPolicy.open;
+  const asksForm = joinForm?.value != null;
+  const autoJoinAllowed = value === InitiativeJoinPolicy.open && !asksForm;
   // A manager who cannot turn auto-join off is not offered the policies that
   // would be refused while it is on — the server rejects the pair, so the
   // choice would be a save that could only fail.
@@ -117,10 +182,14 @@ export const JoinPolicySection = ({
       <SettingsRow
         label={t("settings.autoJoin.label")}
         description={
-          autoJoinAllowed ? t("settings.autoJoin.help") : t("settings.autoJoin.requiresOpen")
+          value === InitiativeJoinPolicy.open
+            ? t("settings.autoJoin.help")
+            : t("settings.autoJoin.requiresOpen")
         }
         below={
-          autoJoinAllowed ? (
+          asksForm ? (
+            <p className="text-muted-foreground text-sm">{t("settings.autoJoin.withForm")}</p>
+          ) : autoJoinAllowed ? (
             // The thing everyone assumes and nobody is told: it starts from here.
             <p className="text-muted-foreground text-sm">{t("settings.autoJoin.notRetroactive")}</p>
           ) : null
@@ -146,6 +215,14 @@ export const JoinPolicySection = ({
       description={t("settings.joinPolicy.description")}
     >
       {radios}
+      {joinForm && value !== InitiativeJoinPolicy.private ? (
+        <JoinFormRow
+          value={joinForm.value}
+          onChange={joinForm.onChange}
+          disabled={disabled}
+          autoJoin={autoJoin}
+        />
+      ) : null}
       {autoJoinBlock}
       {canManage ? null : (
         <p className="text-muted-foreground text-sm">{t("settings.editPermissionNote")}</p>

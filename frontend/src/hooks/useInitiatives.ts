@@ -102,9 +102,10 @@ export const useInitiativeDirectory = (options?: QueryOpts<InitiativeDirectoryEn
 /**
  * One initiative's join-request queue — who has knocked, and what they said.
  *
- * Manager-only on the server (a plain member has no more business reading who
- * asked to get in than a non-member does), so callers gate the mount on the
- * same standing that gates managing the roster; a stray call answers 403 and
+ * For whoever answers it on the server: its managers, and a role given the
+ * permission (a plain member has no more business reading who asked to get in
+ * than a non-member does). Callers gate the mount on the initiative's
+ * `can.answer_join_requests`, which says the same; a stray call answers 403 and
  * the queue simply doesn't render.
  *
  * `status` defaults to the pending rows, which is the queue in the sense that
@@ -278,7 +279,8 @@ export const useUpdateInitiative = (
  * Self-join an `open` initiative from the community directory.
  *
  * The server decides whether the policy allows it; a refusal comes back as a
- * mapped error code the caller's toast localizes. Success creates an ordinary
+ * mapped error code the caller says, unless it is the initiative's join form
+ * still to answer, which the caller opens instead. Success creates an ordinary
  * membership row, so every community surface has to re-read.
  */
 export const useJoinInitiative = (
@@ -288,7 +290,6 @@ export const useJoinInitiative = (
     {
       mutationFn: (communityId, { initiativeId }) => joinInitiative(communityId, initiativeId),
       invalidate: () => invalidate(q.communityContent()),
-      errorKey: "initiatives:directory.joinError",
     },
     options
   );
@@ -299,7 +300,7 @@ export const useJoinInitiative = (
  * Nothing about what the requester can see changes until someone answers — the
  * only thing that moves is the card's own state, so the directory is what has
  * to re-read (its `has_pending_request`), along with the queue the managers
- * are watching.
+ * are watching. A refusal is the caller's to say, as a join's is.
  */
 export const useRequestToJoinInitiative = (
   options?: MutationOpts<
@@ -316,7 +317,6 @@ export const useRequestToJoinInitiative = (
         createJoinRequest(communityId, initiativeId, data),
       invalidate: (_data, { initiativeId }) =>
         invalidate(q.allInitiatives(), q.initiativeJoinRequests(initiativeId)),
-      errorKey: "initiatives:joinRequests.requestError",
     },
     options
   );

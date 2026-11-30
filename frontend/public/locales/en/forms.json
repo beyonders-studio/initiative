@@ -141,6 +141,17 @@
     "title": "How it takes answers",
     "introduction": "Introduction",
     "introductionHint": "Shown above the questions.",
+    "answers": {
+      "label": "Answers",
+      "item": {
+        "label": "For each item",
+        "help": "Each task, event or initiative that needs this form gets its own answers."
+      },
+      "person": {
+        "label": "Once per person",
+        "help": "People answer once, and it counts everywhere this form is needed."
+      }
+    },
     "onePerPerson": {
       "label": "One response per person",
       "help": "Each person answers each version once."
@@ -199,5 +210,22 @@
   "community": {
     "title": "Community forms",
     "description": "The community's own forms: what people answer on the way in, or to ask a team they're not in for something."
+  },
+  "entry": {
+    "title": "Entry form",
+    "description": "Newcomers answer it on joining. Anyone who joined after it was set and hasn't answered when their time is up is removed, and can join again. Members already in the community are never asked.",
+    "form": "Form",
+    "none": "None",
+    "unreadable": "A form you can't open",
+    "hours": "Time to answer",
+    "hoursHint": "In hours, from 1 to 720.",
+    "saved": "Entry form saved",
+    "error": "The entry form wasn't saved",
+    "due": "Answer by {{date}}. Unanswered then, you're removed from the community, and you can join again.",
+    "leave": "Leave the community"
+  },
+  "part": {
+    "fillIn": "Fill in",
+    "unreadable": "A form you can't open"
   }
 }

@@ -252,6 +252,9 @@ export const useImportIcalEvents = (options?: MutationOpts<ICalImportResult, ICa
 
 // ── Association Mutations ───────────────────────────────────────────────────
 
+/** Answer an event's RSVP. A refusal is the caller's to say: an event that
+ *  depends on a form holds going back until the form is answered, which the
+ *  caller opens instead. */
 export const useUpdateEventRSVP = (
   eventId: number,
   options?: MutationOpts<CalendarEventRead, CalendarEventRSVPUpdate>
@@ -260,7 +263,6 @@ export const useUpdateEventRSVP = (
     {
       mutationFn: (communityId, data) => updateRsvp(communityId, eventId, data),
       invalidate: () => invalidate(q.allCalendarEvents()),
-      errorKey: "calendars:error",
     },
     options
   );

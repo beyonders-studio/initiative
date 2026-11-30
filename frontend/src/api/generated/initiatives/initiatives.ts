@@ -867,8 +867,9 @@ export const useCreateJoinRequest = <TError = ErrorType<HTTPValidationError>, TC
 /**
  * The join-request queue for one initiative.
  *
- * Manager-only, matching who may answer it; a plain member of the initiative
- * has no more business reading who asked to get in than a non-member does.
+ * For whoever answers it, matching who may answer it; a plain member of the
+ * initiative has no more business reading who asked to get in than a
+ * non-member does.
  * @summary List Join Requests
  */
 export const listJoinRequests = (

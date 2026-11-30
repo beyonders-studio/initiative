@@ -42,6 +42,7 @@ import { Button } from "@/ui/button";
 import { type DetailKind, DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
 import type { StoredRegions } from "@/ui/layouts/detailLayout";
 import type { EditableDetail } from "@/ui/layouts/LayoutEditor";
+import type { PickerForm } from "@/ui/layouts/LayoutOutline";
 import { editablePresets } from "@/ui/layouts/LayoutPresets";
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { PropertyFilter } from "@/ui/properties/PropertyFilter";
@@ -236,8 +237,9 @@ const PostPreview = ({ initiativeId, tree }: { initiativeId: number; tree: Layou
 };
 
 /** A project's task pages, one per task type, in the types' order, each
- *  drawn as its type's shape until it is changed. */
-export const taskDetails = (project: LayoutProject): EditableDetail[] =>
+ *  drawn as its type's shape until it is changed, and each able to ask
+ *  `forms` about a task. */
+export const taskDetails = (project: LayoutProject, forms: PickerForm[]): EditableDetail[] =>
   project.types.map((type) => ({
     spec: taskLayoutFor(type.layout_preset),
     taskTypeId: type.id,
@@ -253,9 +255,11 @@ export const taskDetails = (project: LayoutProject): EditableDetail[] =>
     fields: (definitions, plugins) =>
       TASK_DETAIL.fields([...project.properties, ...definitions], plugins),
     preview: (tree) => <TaskPreview project={project} type={type} tree={tree} />,
+    forms,
   }));
 
-/** The initiative calendar's event detail. */
+/** The initiative calendar's event detail. One page serves every event, so it
+ *  asks no form: an event that needs one depends on it. */
 export const eventDetail = (initiativeId: number): EditableDetail => ({
   spec: EVENT_DETAIL.spec,
   words: wordsOf("eventDetail"),
@@ -302,11 +306,13 @@ const FilePreview = ({
 };
 
 /** A file opened from a collection, drawn with `first`, the first of its
- *  files, once they are `loaded`. Its fields are the collection's lists'. */
+ *  files, once they are `loaded`. Its fields are the collection's lists', and
+ *  it can ask `forms` about a file. */
 export const fileDetail = (
   collection: CollectionRead,
   first: CollectionFileSummary | undefined,
-  loaded: boolean
+  loaded: boolean,
+  forms: PickerForm[]
 ): EditableDetail => ({
   spec: FILE_DETAIL.spec,
   words: wordsOf("fileDetail"),
@@ -314,14 +320,17 @@ export const fileDetail = (
   preview: (tree) => (
     <FilePreview collection={collection} file={first} loaded={loaded} tree={tree} />
   ),
+  forms,
 });
 
-/** The initiative's notice detail, which every notice in it shares. */
-export const postDetail = (initiativeId: number): EditableDetail => ({
+/** The initiative's notice detail, which every notice in it shares, able to
+ *  ask `forms` about a notice. */
+export const postDetail = (initiativeId: number, forms: PickerForm[]): EditableDetail => ({
   spec: POST_DETAIL.spec,
   words: wordsOf("postDetail"),
   fields: POST_DETAIL.fields,
   preview: (tree) => <PostPreview initiativeId={initiativeId} tree={tree} />,
+  forms,
 });
 
 /** A project's lists' presets: its tasks' filters, and a table's sort. */
@@ -379,11 +388,15 @@ export const calendarPresets = (
   });
 
 /** What each tool the whole initiative shares lays out: its item's detail,
- *  and the presets its list offers where it has one. */
+ *  given the forms its page could ask, and the presets its list offers where
+ *  it has one. */
 export const SHARED_LAYOUTS: Partial<
   Record<
     Tool,
-    { detail: (initiativeId: number) => EditableDetail; presets?: typeof calendarPresets }
+    {
+      detail: (initiativeId: number, forms: PickerForm[]) => EditableDetail;
+      presets?: typeof calendarPresets;
+    }
   >
 > = {
   [Tool.calendar]: { detail: eventDetail, presets: calendarPresets },

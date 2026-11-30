@@ -36,6 +36,7 @@ import {
   namedFields,
   pathKey,
   pathOf,
+  placedForms,
   removable,
   type Selection,
   sameSelection,
@@ -65,10 +66,14 @@ export type PickerPlugin = {
   parts: { id: string; name: string; description?: string }[];
 };
 
+/** A form as the picker offers it: by its name. */
+export type PickerForm = { id: number; name: string };
+
 /** A part the picker offers beside the fields: a layout block, drawn as a
- *  tile with its icon and what it does, or one of the tool's panels. */
+ *  tile with its icon and what it does, one of the tool's panels, or a form
+ *  to fill in about the item. */
 type PickerPart = {
-  group: "layout" | "panel";
+  group: "layout" | "panel" | "form";
   label: string;
   node: LayoutNode;
   icon?: LucideIcon;
@@ -164,16 +169,17 @@ export const listChoices = (
 };
 
 /** What a detail can add: the layout blocks, its fields not placed, its own
- *  parts once each, and plug-in parts. */
+ *  parts once each, the forms it does not ask yet, and plug-in parts. */
 export const detailChoices = (
   detail: LayoutNode,
-  { spec, words }: EditableDetail<PropertyDefinition>,
+  { spec, words, forms = [] }: EditableDetail<PropertyDefinition>,
   fields: ReadonlyMap<string, FieldDef>,
   { installs, addable }: LayoutPlugins,
   translate: Translate,
   propertiesPart: string
 ): AddChoices => {
   const named = namedFields(detail);
+  const asked = placedForms(detail);
   return {
     fields: [...fields.values()].filter(
       (field) =>
@@ -210,6 +216,13 @@ export const detailChoices = (
               node: { type: "properties" },
             },
           ]),
+      ...forms
+        .filter((form) => !asked.has(form.id))
+        .map((form) => ({
+          group: "form" as const,
+          label: form.name,
+          node: { type: "form", props: { form: form.id } },
+        })),
     ],
   };
 };
@@ -235,7 +248,9 @@ export const partLabels = (
   installs: PickerPlugin[],
   propertiesPart: string,
   /** Where the names of the open detail's own parts are. */
-  partWords = "layouts:"
+  partWords = "layouts:",
+  /** The forms its form parts can name. */
+  forms: PickerForm[] = []
 ): PartLabels => {
   const labelOf = (field: FieldDef) =>
     field.source === "builtin" ? translate(field.label) : field.label;
@@ -266,6 +281,12 @@ export const partLabels = (
         const field = fields.get(String(node.props?.field));
         return field ? labelOf(field) : translate("layouts:missingField");
       }
+      // A form the person laying it out cannot open is still placed.
+      case "form":
+        return (
+          forms.find((form) => form.id === Number(node.props?.form))?.name ??
+          translate("layouts:unreadableForm")
+        );
       case "header":
       case "main":
       case "side":
@@ -743,8 +764,9 @@ const matches = (query: string, ...shown: (string | undefined)[]) =>
 
 /** What can be added, shown as things rather than ids: the layout blocks as
  *  tiles, then the fields grouped by who they belong to, then the tool's
- *  panels, then each plug-in's fields and panels. A search narrows all of
- *  it. Opened from the outline's Add, or from a point on the canvas. */
+ *  panels, then the forms, then each plug-in's fields and panels. A search
+ *  narrows all of it. Opened from the outline's Add, or from a point on the
+ *  canvas. */
 export const AddPicker = ({
   choices: { fields, plugins, parts, newField },
   labelOf,
@@ -786,6 +808,7 @@ export const AddPicker = ({
     fields.filter((field) => !field.plugin && matches(query, labelOf(field)))
   );
   const panels = parts.filter((part) => part.group === "panel" && matches(query, part.label));
+  const forms = parts.filter((part) => part.group === "form" && matches(query, part.label));
   // Each plug-in's fields, then its panels, under its name: one the search
   // names shows all of them.
   const pluginFieldsOf = (install: number, name: string) =>
@@ -820,7 +843,12 @@ export const AddPicker = ({
     (newField === undefined ? 0 : PROPERTY_TYPES.length) +
     plugins.reduce((count, each) => count + each.parts.length, 0);
   const found =
-    blocks.length + newTypes.length + fieldGroups.length + panels.length + pluginGroups.length;
+    blocks.length +
+    newTypes.length +
+    fieldGroups.length +
+    panels.length +
+    forms.length +
+    pluginGroups.length;
   // A pick leaves focus where adding put it (a new accordion's title), rather
   // than back on Add; closing without one returns it there.
   const picked = useRef(false);
@@ -937,6 +965,18 @@ export const AddPicker = ({
               <PickerGroup heading={t("layouts:panels")}>
                 {panels.map((part) => (
                   <PickerItem key={part.label} onClick={() => pick(() => onNode(part.node))}>
+                    {part.label}
+                  </PickerItem>
+                ))}
+              </PickerGroup>
+            ) : null}
+            {forms.length > 0 ? (
+              <PickerGroup heading={t("layouts:forms")}>
+                {forms.map((part) => (
+                  <PickerItem
+                    key={String(part.node.props?.form)}
+                    onClick={() => pick(() => onNode(part.node))}
+                  >
                     {part.label}
                   </PickerItem>
                 ))}

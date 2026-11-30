@@ -19,7 +19,9 @@
     "queueDescription": "Personen, die um Beitritt zu dieser Initiative gebeten haben. Eine Zusage fügt sie als Mitglied hinzu.",
     "approved": "{{name}} ist der Initiative beigetreten.",
     "denied": "Die Anfrage von {{name}} wurde abgelehnt.",
-    "resolveError": "Die Anfrage kann derzeit nicht beantwortet werden."
+    "resolveError": "Die Anfrage kann derzeit nicht beantwortet werden.",
+    "answers": "Ihre Antworten",
+    "empty": "Niemand wartet auf den Beitritt."
   },
   "manage": {
     "description": "Alle Initiativen dieser Community und wer sie leitet. Mache jemanden zum Projektmanager, um ihm eine Initiative zu übertragen; mache dich selbst dazu, um von deiner eigenen Seitenleiste aus darin zu arbeiten.",
@@ -117,7 +119,8 @@
       "notRetroactive": "Personen, die bereits in der Community sind, werden nicht hinzugefügt — sie können dieser Initiative selbst über das Community-Verzeichnis beitreten.",
       "requiresOpen": "Automatischer Beitritt erfordert oben die Richtlinie „Alle können beitreten“. Einer Initiative, der niemand von sich aus beitreten kann, sollte niemand automatisch zugeordnet werden — wer sie verlässt, käme nie wieder hinein.",
       "lockedNote": "Ein Community-Admin hat den automatischen Beitritt für diese Initiative aktiviert, deshalb muss sie für alle offen bleiben. Bitte einen Admin, den automatischen Beitritt zuerst zu deaktivieren.",
-      "turnedOff": "Automatischer Beitritt ist aus — er ist nur möglich, solange alle beitreten können."
+      "turnedOff": "Automatischer Beitritt ist aus — er ist nur möglich, solange alle beitreten können.",
+      "withForm": "Der Beitritt fragt ein Formular ab, der automatische Beitritt fragt nichts. Setze das Beitrittsformular auf „Keines“, um ihn einzuschalten."
     },
     "keepContentIn": {
       "title": "Inhalte in dieser Initiative behalten",
@@ -227,7 +230,8 @@
       "createForms": "Formulare erstellen",
       "viewTool": "{{tool}} anzeigen",
       "createTool": "In {{tool}} erstellen",
-      "dashboards_run_as_initiative": "Dashboards als Initiative ausführen"
+      "dashboards_run_as_initiative": "Dashboards als Initiative ausführen",
+      "join_requests_resolve": "Beitrittsanfragen beantworten"
     },
     "handleColumn": "Handle",
     "toolAudience": {
@@ -257,7 +261,14 @@
       "noProjects": "Diese Initiative hat noch keine Projekte."
     },
     "fixedOn": "An",
-    "fixedOff": "Aus"
+    "fixedOff": "Aus",
+    "joinForm": {
+      "label": "Beitrittsformular",
+      "help": "Leute beantworten es, bevor sie beitreten oder um Beitritt bitten.",
+      "none": "Keines",
+      "unreadable": "Ein Formular, das du nicht öffnen kannst",
+      "withAutoJoin": "Der automatische Beitritt fragt kein Formular ab. Schalte ihn aus, um eines zu wählen."
+    }
   },
   "advancedTools": "Werkzeuge",
   "advancedToolsDescription": "Wähle, woraus diese Initiative besteht. Projekte und Dateien sind von Anfang an aktiv; den Rest fügst du selbst hinzu.",

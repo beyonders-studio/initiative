@@ -141,6 +141,17 @@
     "title": "Wie es Antworten annimmt",
     "introduction": "Einleitung",
     "introductionHint": "Über den Fragen angezeigt.",
+    "answers": {
+      "label": "Antworten",
+      "item": {
+        "label": "Für jedes Element",
+        "help": "Jede Aufgabe, jeder Termin und jede Initiative, die dieses Formular braucht, bekommt eigene Antworten."
+      },
+      "person": {
+        "label": "Einmal pro Person",
+        "help": "Jede Person antwortet einmal, und das zählt überall, wo dieses Formular gebraucht wird."
+      }
+    },
     "onePerPerson": {
       "label": "Eine Antwort pro Person",
       "help": "Jede Person beantwortet jede Version einmal."
@@ -199,5 +210,22 @@
   "community": {
     "title": "Community-Formulare",
     "description": "Die eigenen Formulare der Community: was Leute auf dem Weg hinein beantworten oder um ein Team, in dem sie nicht sind, um etwas zu bitten."
+  },
+  "entry": {
+    "title": "Eingangsformular",
+    "description": "Neue Mitglieder beantworten es beim Beitritt. Wer nach dem Festlegen beigetreten ist und nicht geantwortet hat, wenn die Zeit abläuft, wird entfernt und kann erneut beitreten. Wer schon in der Community ist, wird nie gefragt.",
+    "form": "Formular",
+    "none": "Keines",
+    "unreadable": "Ein Formular, das du nicht öffnen kannst",
+    "hours": "Zeit zum Antworten",
+    "hoursHint": "In Stunden, von 1 bis 720.",
+    "saved": "Eingangsformular gespeichert",
+    "error": "Das Eingangsformular wurde nicht gespeichert",
+    "due": "Antworte bis {{date}}. Ohne Antwort bis dahin wirst du aus der Community entfernt und kannst erneut beitreten.",
+    "leave": "Community verlassen"
+  },
+  "part": {
+    "fillIn": "Ausfüllen",
+    "unreadable": "Ein Formular, das du nicht öffnen kannst"
   }
 }

@@ -5890,6 +5890,21 @@ export interface OwnPart {
   props?: OwnPartProps | null;
 }
 
+export interface FormPartProps {
+  /** @exclusiveMinimum 0 */
+  form: number;
+  required?: boolean | null;
+}
+
+/**
+ * A form, filled in about the item: the item's responses to it, and Fill
+ * in for a reader of the form.
+ */
+export interface FormPart {
+  type: "form";
+  props: FormPartProps;
+}
+
 /**
  * A bordered group of a detail layout's parts.
  */
@@ -5903,6 +5918,7 @@ export interface SectionPartInput {
     | PropertiesPart
     | PluginPart
     | OwnPart
+    | FormPart
   )[];
 }
 
@@ -5916,6 +5932,7 @@ export interface DetailStackPartInput {
     | PropertiesPart
     | PluginPart
     | OwnPart
+    | FormPart
   )[];
 }
 
@@ -5933,6 +5950,7 @@ export interface DetailLayoutDefinitionInput {
         | PropertiesPart
         | PluginPart
         | OwnPart
+        | FormPart
       )[]
     | null;
   main?:
@@ -5943,6 +5961,7 @@ export interface DetailLayoutDefinitionInput {
         | PropertiesPart
         | PluginPart
         | OwnPart
+        | FormPart
       )[]
     | null;
   side?:
@@ -5953,6 +5972,7 @@ export interface DetailLayoutDefinitionInput {
         | PropertiesPart
         | PluginPart
         | OwnPart
+        | FormPart
       )[]
     | null;
 }
@@ -5970,6 +5990,7 @@ export interface SectionPartOutput {
     | PropertiesPart
     | PluginPart
     | OwnPart
+    | FormPart
   )[];
 }
 
@@ -5983,6 +6004,7 @@ export interface DetailStackPartOutput {
     | PropertiesPart
     | PluginPart
     | OwnPart
+    | FormPart
   )[];
 }
 
@@ -6000,6 +6022,7 @@ export interface DetailLayoutDefinitionOutput {
         | PropertiesPart
         | PluginPart
         | OwnPart
+        | FormPart
       )[]
     | null;
   main?:
@@ -6010,6 +6033,7 @@ export interface DetailLayoutDefinitionOutput {
         | PropertiesPart
         | PluginPart
         | OwnPart
+        | FormPart
       )[]
     | null;
   side?:
@@ -6020,6 +6044,7 @@ export interface DetailLayoutDefinitionOutput {
         | PropertiesPart
         | PluginPart
         | OwnPart
+        | FormPart
       )[]
     | null;
 }
@@ -6615,6 +6640,34 @@ export interface EndpointRef {
   id: number;
 }
 
+/**
+ * The entry form a newcomer has to answer, and when their window ends:
+ * left unanswered then, they are removed and may join again.
+ */
+export interface EntryFormOwed {
+  form_id: number;
+  due_at: string;
+}
+
+/**
+ * The community's entry form: what somebody answers on joining.
+ */
+export interface EntryFormRead {
+  form_id?: number | null;
+  window_hours: number;
+  set_at?: string | null;
+  owed?: EntryFormOwed | null;
+}
+
+export interface EntryFormUpdate {
+  form_id?: number | null;
+  /**
+   * @minimum 1
+   * @maximum 720
+   */
+  window_hours?: number;
+}
+
 export type EnvelopeImportRequestEnvelope = { [key: string]: unknown };
 
 /**
@@ -7148,7 +7201,8 @@ export interface FormDraftUpdate {
 }
 
 /**
- * What a response is about: the item it was filled in from.
+ * What a response is about: the item it was filled in from, or the
+ * initiative it joins.
  */
 export interface FormSubject {
   /**
@@ -7711,6 +7765,7 @@ export interface InitiativeCan {
   manage: boolean;
   moderate: boolean;
   roster: boolean;
+  answer_join_requests: boolean;
   view: string[];
   create: string[];
 }
@@ -7840,6 +7895,7 @@ export interface InitiativeDirectoryEntry {
   color: string | null;
   join_policy: InitiativeJoinPolicy;
   auto_join: boolean;
+  join_form_id: number | null;
   member_count: number;
   is_member: boolean;
   role_display_name: string | null;
@@ -7880,6 +7936,8 @@ export interface InitiativeJoinRequestRead {
   user: UserSummary;
   status: JoinRequestStatus;
   message: string | null;
+  response_id: number | null;
+  response_form_id: number | null;
   created_at: string;
   resolved_at: string | null;
   resolved_by: number | null;
@@ -7961,6 +8019,7 @@ export interface InitiativeRead {
   archived_at: string | null;
   join_policy: InitiativeJoinPolicy;
   auto_join: boolean;
+  join_form_id: number | null;
   keep_content_in: boolean;
   created_at: string;
   updated_at: string;
@@ -8249,6 +8308,7 @@ export interface InitiativeUpdate {
   join_policy?: InitiativeJoinPolicy | null;
   auto_join?: boolean | null;
   keep_content_in?: boolean | null;
+  join_form_id?: number | null;
   tools?: InitiativeUpdateTools;
 }
 

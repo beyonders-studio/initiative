@@ -3,9 +3,10 @@
  * the input its kind of answer has, and the sections an answer shows. Once
  * the reader has answered, their answers, and Edit where the form allows it.
  *
- * Drawn wherever a form is asked for: its own page, and an embed of it in
- * another tool's page. It is handed the form's community rather than reading
- * the route's, so it reads the same wherever it is.
+ * Drawn wherever a form is asked for: its own page, an embed in a page, and
+ * the dialog (`FormFillInDialog`) a join, an entry form or an RSVP opens. It
+ * is handed the form's community rather than reading the route's, so it reads
+ * the same wherever it is.
  */
 
 import { Link } from "@tanstack/react-router";
@@ -59,7 +60,7 @@ export interface FormFillInProps {
   communityId: number;
   formId: number;
   /** What the response is about, for a form answered for each item: the item
-   *  it is filled in from. */
+   *  it is filled in from, or the initiative it joins. */
   subject?: FormSubject;
   /** Told once the reader's response is submitted. */
   onSubmitted?: (response: FormResponseRead) => void;

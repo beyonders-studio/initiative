@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { FormRead, FormVersionSummary } from "@/api/generated/initiativeAPI.schemas";
+import { Person } from "@/components/tools/forms/responseParts";
 import { useFormVersion, useFormVersions, useStartFormDraft } from "@/hooks/useForms";
 import { questionDefinition } from "@/lib/forms";
 import { toast } from "@/lib/mascotToast";
@@ -15,8 +16,6 @@ import { dateTimeFormat } from "@/ui/lib/intl";
 import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
 import { Skeleton } from "@/ui/skeleton";
 import { StatusMessage } from "@/ui/status-message";
-
-import { Person } from "./responseParts";
 
 /** One version's questions as they were asked: each section, and each
  *  question's wording, kind of answer, options, help and whether it was

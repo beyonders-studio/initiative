@@ -7,6 +7,7 @@ import type {
   FormResponseRead,
   FormVersionRead,
 } from "@/api/generated/initiativeAPI.schemas";
+import { Person, ResponseState } from "@/components/tools/forms/responseParts";
 import { useFormResponses, useFormVersion } from "@/hooks/useForms";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { formResponseRoute } from "@/lib/tools";
@@ -18,7 +19,6 @@ import { PropertyValueCell } from "@/ui/properties/PropertyValueCell";
 import { StatusMessage } from "@/ui/status-message";
 import { TableRow } from "@/ui/table";
 
-import { Person, ResponseState } from "./responseParts";
 import { VersionPicker } from "./VersionPicker";
 
 const PAGE_SIZE = 25;

@@ -19,7 +19,9 @@
     "queueDescription": "Personas que pidieron unirse a esta iniciativa. Aprobar las añade como miembros.",
     "approved": "{{name}} se unió a la iniciativa.",
     "denied": "Se rechazó la solicitud de {{name}}.",
-    "resolveError": "No se puede responder a esta solicitud en este momento."
+    "resolveError": "No se puede responder a esta solicitud en este momento.",
+    "answers": "Sus respuestas",
+    "empty": "Nadie está esperando para unirse."
   },
   "manage": {
     "description": "Todas las iniciativas de esta comunidad y quién las dirige. Haz a alguien gestor de proyecto para ponerlo al frente de una; hazte gestor tú para trabajar en ella desde tu propia barra lateral.",
@@ -117,7 +119,8 @@
       "notRetroactive": "Las personas que ya están en la comunidad no se añaden: pueden unirse a esta iniciativa por su cuenta desde el directorio de la comunidad.",
       "requiresOpen": "La incorporación automática requiere la política «Cualquiera puede unirse» de arriba. Una iniciativa a la que nadie puede entrar por su cuenta no debería inscribir a nadie automáticamente: quien la abandonara no podría volver a entrar.",
       "lockedNote": "Un administrador de la comunidad activó la incorporación automática en esta iniciativa, así que debe seguir abierta a todo el mundo. Pide a un administrador que la desactive antes de cambiar esto.",
-      "turnedOff": "La incorporación automática está desactivada: solo está disponible mientras cualquiera pueda unirse."
+      "turnedOff": "La incorporación automática está desactivada: solo está disponible mientras cualquiera pueda unirse.",
+      "withForm": "Unirse pide un formulario, y la incorporación automática no pide nada. Quita el formulario para unirse para activarla."
     },
     "keepContentIn": {
       "title": "Mantener el contenido en esta iniciativa",
@@ -227,7 +230,8 @@
       "createForms": "Crear formularios",
       "viewTool": "Ver {{tool}}",
       "createTool": "Crear en {{tool}}",
-      "dashboards_run_as_initiative": "Ejecutar paneles como Iniciativa"
+      "dashboards_run_as_initiative": "Ejecutar paneles como Iniciativa",
+      "join_requests_resolve": "Responder solicitudes para unirse"
     },
     "handleColumn": "Identificador",
     "toolAudience": {
@@ -257,7 +261,14 @@
       "noProjects": "Esta iniciativa aún no tiene proyectos."
     },
     "fixedOn": "Activado",
-    "fixedOff": "Desactivado"
+    "fixedOff": "Desactivado",
+    "joinForm": {
+      "label": "Formulario para unirse",
+      "help": "La gente lo responde antes de unirse o de pedir unirse.",
+      "none": "Ninguno",
+      "unreadable": "Un formulario que no puedes abrir",
+      "withAutoJoin": "La incorporación automática no pide ningún formulario. Desactívala para elegir uno."
+    }
   },
   "advancedTools": "Herramientas",
   "advancedToolsDescription": "Elige de qué se compone esta iniciativa. Los proyectos y los archivos vienen activados; el resto lo añades tú.",
