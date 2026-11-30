@@ -10,6 +10,7 @@ import {
   buildFormSection,
   buildFormVersion,
   buildPropertyOption,
+  buildPropertySummary,
   buildUser,
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
@@ -129,6 +130,36 @@ describe("FormFillIn", () => {
       removed: [],
       submit: true,
     });
+  });
+
+  it("shows the reader's answers as their list holds them, read no further", async () => {
+    const { form, version } = rsvpForm();
+    const mine = buildFormResponse({
+      form_id: 7,
+      form_version_id: 10,
+      answers: [buildPropertySummary({ property_id: 101, name: "Your name", value: "Ada" })],
+    });
+    let readAlone = 0;
+    server.use(
+      communityHttp.get("/forms/:formId/responses", () =>
+        HttpResponse.json({
+          items: [mine],
+          total_count: 1,
+          page: 1,
+          page_size: 50,
+          has_next: false,
+          has_prev: false,
+        })
+      ),
+      communityHttp.get("/form-responses/:responseId", () => {
+        readAlone += 1;
+        return HttpResponse.json(mine);
+      })
+    );
+    show({ form: { ...form, my_response: mine }, version });
+
+    expect(await screen.findByText("Ada")).toBeInTheDocument();
+    expect(readAlone).toBe(0);
   });
 
   it("says plainly when the form has nothing to fill in", async () => {

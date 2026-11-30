@@ -99,12 +99,16 @@ export const FormFillIn = ({ formId, subject, onSubmitted }: FormFillInProps) =>
         : [],
     [form, listQuery.data, subject]
   );
-  // Their latest answer to the version people fill in now.
-  const latestId =
-    mine.find((response) => response.form_version_id === form?.current_version_id)?.id ??
-    (form?.my_response && isAbout(form, form.my_response, subject) ? form.my_response.id : null);
-  const latestQuery = useFormResponse(latestId);
-  const latest = latestId === null ? null : (latestQuery.data ?? null);
+  // Their latest answer to the version people fill in now, or the one the
+  // form says is theirs, as the list holds it: read on its own only when the
+  // list does not.
+  const own =
+    form?.my_response && isAbout(form, form.my_response, subject) ? form.my_response : null;
+  const listed =
+    mine.find((response) => response.form_version_id === form?.current_version_id) ??
+    mine.find((response) => response.id === own?.id);
+  const unlisted = useFormResponse(listQuery.data && !listed ? (own?.id ?? null) : null);
+  const latest = listed ?? (own ? (unlisted.data ?? null) : null);
   const [mode, setMode] = useState<"view" | "edit" | "again">("view");
 
   if (formQuery.isError) {
@@ -114,12 +118,7 @@ export const FormFillIn = ({ formId, subject, onSubmitted }: FormFillInProps) =>
       </p>
     );
   }
-  if (
-    !form ||
-    versionQuery.isLoading ||
-    listQuery.isLoading ||
-    (latestId !== null && latestQuery.isLoading)
-  ) {
+  if (!form || versionQuery.isLoading || listQuery.isLoading || unlisted.isLoading) {
     return <Skeleton className="h-40 w-full" />;
   }
   if (form.current_version_id === null || !version) {
