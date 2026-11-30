@@ -128,15 +128,15 @@ export function requiredKeysIn(error: unknown): string[] | null {
 
 /**
  * The form a change was refused for until the person answers it
- * (`FORM_REQUIRED_TO_RSVP`), for a caller that opens it and sends the change
- * again; null for any other failure.
+ * (`FORM_REQUIRED_TO_RSVP`), and the event the answer is about, for a caller
+ * that opens it and sends the change again; null for any other failure.
  */
-export function formAskedIn(error: unknown): number | null {
+export function formAskedIn(error: unknown): { formId: number; subjectId: number } | null {
   if (getErrorCode(error) !== "FORM_REQUIRED_TO_RSVP" || !isAxiosError(error)) return null;
-  const formId = Number(
-    (error.response?.data as { params?: ErrorParams } | undefined)?.params?.form_id
-  );
-  return formId > 0 ? formId : null;
+  const params = (error.response?.data as { params?: ErrorParams } | undefined)?.params;
+  const formId = Number(params?.form_id);
+  const subjectId = Number(params?.subject_id);
+  return formId > 0 && subjectId > 0 ? { formId, subjectId } : null;
 }
 
 /**

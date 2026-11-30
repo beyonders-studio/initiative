@@ -321,8 +321,9 @@ describe("realtime resource frames", () => {
     expect(otherTask(), "another task's chip").toBe(false);
   });
 
-  it("refreshes a response read by its own id, and its form's reads", () => {
+  it("refreshes a response read by its own id, its form's reads and the tasks", () => {
     const response = seed([`/api/v1/c/${COMMUNITY}/form-responses/${ENTITY_ID}`]);
+    const tasks = seed([`/api/v1/c/${COMMUNITY}/tasks/`]);
     const responses = seed([`/api/v1/c/${COMMUNITY}/forms/7/responses`]);
     const other = seed([`/api/v1/c/${COMMUNITY}/form-responses/${ENTITY_ID + 1}`]);
 
@@ -339,6 +340,7 @@ describe("realtime resource frames", () => {
 
     expect(response(), "the response").toBe(true);
     expect(responses(), "its form's responses").toBe(true);
+    expect(tasks(), "the tasks it may hold back").toBe(true);
     expect(other(), "another response").toBe(false);
   });
 

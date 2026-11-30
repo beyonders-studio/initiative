@@ -249,8 +249,10 @@ def sweeps() -> tuple[Sweep, ...]:
 
     return (
         # Removing newcomers who left the community's entry form unanswered.
-        # Joining arms it from outside (``guilds.ensure_membership``), and
-        # setting the form from inside; each visit answers the next deadline.
+        # Joining arms it from outside (``guilds.ensure_membership``), and from
+        # inside setting the form, bringing a form back from the archive or the
+        # trash, and sharing one with everyone again; each visit answers the
+        # next deadline.
         Sweep(
             kind=entry_forms.KIND,
             scope=Scope.ACTIVE,
@@ -267,6 +269,18 @@ def sweeps() -> tuple[Sweep, ...]:
                         " entry_form_window_hours"
                     ),
                     when="NEW.entry_form_id IS NOT NULL",
+                ),
+                on_row(
+                    "forms",
+                    "now()",
+                    events="UPDATE OF archived_at, deleted_at",
+                    when="NEW.archived_at IS NULL AND NEW.deleted_at IS NULL",
+                ),
+                on_row(
+                    "resource_grants",
+                    "now()",
+                    events="INSERT OR UPDATE OF all_initiative_members",
+                    when="NEW.resource_type = 'form' AND NEW.all_initiative_members",
                 ),
             ),
         ),

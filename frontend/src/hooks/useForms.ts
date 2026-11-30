@@ -76,7 +76,13 @@ const RESPONSES_PATH = "/api/v1/form-responses";
 /** What a response's change makes stale: its form's reads, its own, and the
  *  links that say whether it is still open. */
 const responseChanged = (formId: number) =>
-  compose(formChanged(formId), { communityPrefix: [RESPONSES_PATH] }, q.relationships());
+  compose(
+    formChanged(formId),
+    { communityPrefix: [RESPONSES_PATH] },
+    q.relationships(),
+    // A task a form holds back counts its responses.
+    q.allTasks()
+  );
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 

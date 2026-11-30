@@ -880,6 +880,56 @@ async def test_going_to_an_event_that_depends_on_a_form_takes_an_answer_first(
         )
     ).status_code == 200
 
+    # A form one occurrence of a series needs is answered about that one.
+    begins = datetime.now(UTC) + timedelta(days=1)
+    week = timedelta(days=7)
+    series = await create_calendar_event(
+        session,
+        calendar,
+        writer.user,
+        start_at=begins,
+        end_at=begins + timedelta(hours=1),
+        recurrence="RRULE:FREQ=WEEKLY",
+    )
+    occurrence = await create_calendar_event(
+        session,
+        calendar,
+        writer.user,
+        start_at=begins + week,
+        end_at=begins + week + timedelta(hours=1),
+        series_id=series.id,
+        original_start=begins + week,
+    )
+    briefing = await create_form(session, writer.initiative, writer.user)
+    await create_form_version(session, briefing, writer.user)
+    await create_relationship(
+        session,
+        writer.guild,
+        source=("calendar_event", occurrence.id),
+        target=("form", briefing.id),
+        relationship_type=RelationshipType.depends_on,
+    )
+    one = writer.g(f"/calendar-events/{occurrence.id}/rsvp")
+    asked = await client.patch(
+        one, headers=member.headers, json={"rsvp_status": "accepted"}
+    )
+    assert asked.status_code == 409, asked.text
+    params = {key: int(value) for key, value in asked.json()["params"].items()}
+    assert params == {"form_id": briefing.id, "subject_id": occurrence.id}
+    await client.post(
+        writer.g(f"/forms/{briefing.id}/responses"),
+        headers=member.headers,
+        json={
+            "submit": True,
+            "subject": {"kind": "calendar_event", "id": occurrence.id},
+        },
+    )
+    assert (
+        await client.patch(
+            one, headers=member.headers, json={"rsvp_status": "accepted"}
+        )
+    ).status_code == 200
+
 
 async def test_a_form_and_a_response_hold_work_back_until_answered(
     client: AsyncClient, session: AsyncSession, acting_user

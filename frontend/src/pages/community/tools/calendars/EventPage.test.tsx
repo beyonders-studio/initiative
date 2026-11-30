@@ -434,7 +434,7 @@ describe("answering an event that depends on a form", () => {
         // Held back until the form is answered; then it goes through.
         return answered.length === 0
           ? HttpResponse.json(
-              { detail: "FORM_REQUIRED_TO_RSVP", params: { form_id: "7" } },
+              { detail: "FORM_REQUIRED_TO_RSVP", params: { form_id: "7", subject_id: "9" } },
               { status: 409 }
             )
           : HttpResponse.json(buildCalendarEvent({ id: 9, title: "Dinner" }));

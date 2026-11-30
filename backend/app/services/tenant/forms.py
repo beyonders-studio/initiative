@@ -851,21 +851,23 @@ async def forms_needed_by(
 
 
 async def require_answered_before_rsvp(
-    session: AsyncSession, series_id: int, user_id: int
+    session: AsyncSession, event_ids: Sequence[int], user_id: int
 ) -> None:
     """Refuse going to, or maybe going to, an event that depends on a form
-    until ``user_id`` has answered it: about the event (its series, for a
-    repeating one), or once, as the form's **Answers** setting says. Only a
-    form holds an answer back; anything else an event depends on shows as a
+    until ``user_id`` has answered it: about the event that needs it (an
+    occurrence, or the series it is part of), or once, as the form's
+    **Answers** setting says. The refusal names the form and that event. Only
+    a form holds an answer back; anything else an event depends on shows as a
     blocker and asks nothing."""
-    subject = FormSubject(kind="calendar_event", id=series_id)
-    for form in await forms_needed_by(session, "calendar_event", series_id):
-        if await counting_response(session, form, user_id, subject) is None:
-            raise CodedError(
-                FormMessages.REQUIRED_TO_RSVP,
-                status.HTTP_409_CONFLICT,
-                params={"form_id": form.id},
-            )
+    for event_id in dict.fromkeys(event_ids):
+        subject = FormSubject(kind="calendar_event", id=event_id)
+        for form in await forms_needed_by(session, "calendar_event", event_id):
+            if await counting_response(session, form, user_id, subject) is None:
+                raise CodedError(
+                    FormMessages.REQUIRED_TO_RSVP,
+                    status.HTTP_409_CONFLICT,
+                    params={"form_id": form.id, "subject_id": event_id},
+                )
 
 
 def require_editable(form: Form, response: FormResponse) -> None:

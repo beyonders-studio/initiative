@@ -586,14 +586,13 @@ const MyAnswer = ({ event }: { event: CalendarEventRead }) => {
   const send = (data: CalendarEventRSVPUpdate) =>
     answer.mutate(data, {
       onError: (error) => {
-        const formId = formAskedIn(error);
-        if (formId === null) {
+        const asked = formAskedIn(error);
+        if (asked === null) {
           toast.error(getErrorMessage(error, "calendars:error"));
           return;
         }
-        fillIn(formId, { kind: "calendar_event", id: event.series_id ?? event.id }, () =>
-          send(data)
-        );
+        // About the occurrence or the series, whichever needs the form.
+        fillIn(asked.formId, { kind: "calendar_event", id: asked.subjectId }, () => send(data));
       },
     });
   const mine = event.attendees.find((attendee) => attendee.user_id === user?.id);

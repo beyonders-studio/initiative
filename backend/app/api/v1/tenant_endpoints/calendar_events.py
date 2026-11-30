@@ -1100,7 +1100,9 @@ async def update_rsvp(
     answer = rsvp_in.rsvp_status
     if answer in (RSVPStatus.accepted, RSVPStatus.tentative):
         await forms_service.require_answered_before_rsvp(
-            session, cast(int, event.series_id or event.id), current_user.id
+            session,
+            [cast(int, event.id), cast(int, event.series_id or event.id)],
+            current_user.id,
         )
     join = event.rsvp_open or permissions_service.allows(
         event.calendar, Action.contribute
