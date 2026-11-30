@@ -1,6 +1,8 @@
-import { useCallback } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { PluginConnectionOutcome } from "@/api/generated/initiativeAPI.schemas";
 import { invalidate, q } from "@/api/query-keys";
 import { connectingApp, finishConnect, openVendorPage } from "@/lib/appConnect";
 import { toast } from "@/lib/mascotToast";
@@ -12,15 +14,29 @@ import { toast } from "@/lib/mascotToast";
  * the flow ends in that tab; the desktop app waits for the window it opened
  * and finishes the flow here. `finish` finishes a flow handed back to the app,
  * which is how a phone is told (`useDeepLinks`): the outcome as a toast, and
- * the connections read again.
+ * the connections read again. A flow that goes on does so: to the vendor's
+ * install page, or to the landing page, where the person picks one of the
+ * accounts the plug-in answered, as a browser does.
  */
 export function useConnectFlow() {
   const { t } = useTranslation("plugins");
+  const navigate = useNavigate();
 
-  const finish = useCallback(
-    async (url: URL) => {
-      const outcome = await finishConnect(url);
-      if (!outcome) return;
+  return useMemo(() => {
+    const finish = async (url: URL) => {
+      const finished = await finishConnect(url);
+      if (!finished) return;
+      const { outcome, choice, connect_url } = finished;
+      if (outcome === PluginConnectionOutcome.install && connect_url) {
+        await open(connect_url);
+        return;
+      }
+      if (outcome === PluginConnectionOutcome.choose && choice) {
+        await navigate({
+          href: `/plugins/connected?${new URLSearchParams({ outcome, choice })}`,
+        });
+        return;
+      }
       void invalidate(q.plugins(), q.pluginServices());
       const title = t(`connected.${outcome}.title`);
       // The landing page's sentence names the browser; in the app it is the
@@ -33,21 +49,17 @@ export function useConnectFlow() {
       if (outcome === "connected") toast.success(title, { description });
       else if (outcome === "awaiting_approval") toast.info(title, { description });
       else toast.error(title, { description });
-    },
-    [t]
-  );
+    };
 
-  const open = useCallback(
-    async (connectUrl: string) => {
+    const open = async (connectUrl: string) => {
       const returned = await openVendorPage(connectUrl);
       if (returned) {
         await finish(returned);
       } else if (connectingApp() !== "desktop") {
         toast.success(t("connections.connectOpened"));
       }
-    },
-    [t, finish]
-  );
+    };
 
-  return { open, finish };
+    return { open, finish };
+  }, [t, navigate]);
 }

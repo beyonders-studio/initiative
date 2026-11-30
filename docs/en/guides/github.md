@@ -19,10 +19,14 @@ This is the community's [superadmin](running-a-community.md#why-superadmin-is-se
 3. Select **Add to community**, decide [what it can reach and where it works](plugins-and-marketplace.md#what-youre-agreeing-to), and select **Add to community** again.
 4. Open the plug-in's settings (the gear beside its name in the sidebar).
 5. Under **Community credential**, select **Connect** on **GitHub organization**.
-6. On GitHub, choose the account and the repositories the plug-in may see, and confirm.
-7. Authorize once more when GitHub asks.
+6. Sign in to GitHub, and authorize the app if GitHub asks.
 
-You land back in Initiative, connected. Only an owner of the account on GitHub can finish step 6; anybody else sends the owner a request, and Initiative says it's waiting until they approve.
+You land back in Initiative, connected to the organization you own that has the app. Two cases add a step:
+
+- **You own more than one organization with the app.** Initiative lists them. Pick the one this community works in.
+- **None of yours has the app yet.** GitHub's install page opens. Choose the organization and the repositories the plug-in may see, and confirm. Only an owner of the organization can install it. Anybody else sends the owner a request, and Initiative says it's waiting until they approve.
+
+More than one community can connect the same organization, each from its own settings.
 
 Adding or removing repositories later happens on GitHub, on the GitHub App's **Configure** page, with nothing to change in Initiative.
 

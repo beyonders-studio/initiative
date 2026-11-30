@@ -110,7 +110,7 @@
     "memberSet": "Une administratrice ou un administrateur de la communauté l'a configuré.",
     "memberNotSet": "Une administratrice ou un administrateur de la communauté doit encore le configurer.",
     "platformExplainer": "L'opérateur de ce serveur a connecté ceci pour toutes les communautés, c'est donc prêt à l'emploi ici. Lui seul peut le modifier ou le déconnecter.",
-    "communityFlowExplainer": "Celle-ci s'accorde chez le fournisseur plutôt qu'en la saisissant. Se connecter ouvre sa page d'installation, où vous choisissez le compte et ce que ce plug-in peut voir.",
+    "communityFlowExplainer": "Celle-ci s'accorde chez le fournisseur plutôt qu'en la saisissant. Se connecter vous y identifie pour connecter un compte que vous contrôlez. Si aucun n'a encore l'app, sa page d'installation s'ouvre pour en configurer un.",
     "personalExplainer": "Celle-ci vous identifie en tant que vous, donc chaque membre connecte son propre compte. Personne d'autre ne voit le vôtre.",
     "connect": "Connecter",
     "reconnect": "Reconnecter",
@@ -257,6 +257,14 @@
     "app_only": {
       "title": "Terminez dans l'application",
       "body": "Cette connexion a été commencée dans l'application Initiative : seule l'application peut la terminer. Reconnectez depuis l'application."
+    },
+    "choose": {
+      "title": "Choisissez un compte",
+      "body": "Vous pouvez connecter plus d'un compte ici. Choisissez celui que cette connexion doit utiliser."
+    },
+    "install": {
+      "title": "Installez-la d'abord",
+      "body": "Aucun de vos comptes n'a encore l'app. Installez-la sur la page de l'autre service pour terminer la connexion."
     },
     "closeTab": "Vous pouvez fermer cet onglet."
   },

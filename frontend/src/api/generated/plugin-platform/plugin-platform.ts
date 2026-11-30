@@ -25,6 +25,7 @@ import type {
   IssuePluginAccessTokenBody,
   ListPluginInstallationsParams,
   PluginAccessTokenResponse,
+  PluginConnectionChoose,
   PluginConnectionFinish,
   PluginConnectionFinished,
   PluginConsentRequestCreate,
@@ -35,6 +36,7 @@ import type {
   PluginSignInClientRead,
   PluginSignInPlacesRead,
   PluginSignInRedirect,
+  ReadPluginConnectionChoicesParams,
   ReadPluginPlatformJwks200,
   ReadSignInClientParams,
   ReadSignInPlacesParams,
@@ -891,9 +893,9 @@ export const useRequestMemberConsent = <
 };
 /**
  * Finish a connection the app began, from the handback the vendor's return
- * was turned into. Only the person who started it, in their own session,
- * with the verifier behind the app's challenge, finishes it; any answer spends
- * the handback.
+ * was turned into, or say where it goes on. Only the person who started it,
+ * in their own session, with the verifier behind the app's challenge,
+ * finishes it; any answer spends the handback.
  * @summary Finish Plugin Connection
  */
 export const finishPluginConnection = (
@@ -982,4 +984,231 @@ export const useFinishPluginConnection = <
   TContext
 > => {
   return useMutation(getFinishPluginConnectionMutationOptions(options), queryClient);
+};
+/**
+ * The accounts a flow is waiting for its person to pick from, for the
+ * person who started it.
+ * @summary Read Plugin Connection Choices
+ */
+export const readPluginConnectionChoices = (
+  params: ReadPluginConnectionChoicesParams,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<PluginConnectionFinished>(
+    { url: `/api/v1/plugin-connections/choices`, method: "GET", params, signal },
+    options
+  );
+};
+
+export const getReadPluginConnectionChoicesQueryKey = (
+  params?: ReadPluginConnectionChoicesParams
+) => {
+  return [`/api/v1/plugin-connections/choices`, ...(params ? [params] : [])] as const;
+};
+
+export const getReadPluginConnectionChoicesQueryOptions = <
+  TData = Awaited<ReturnType<typeof readPluginConnectionChoices>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  params: ReadPluginConnectionChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readPluginConnectionChoices>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getReadPluginConnectionChoicesQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readPluginConnectionChoices>>> = ({
+    signal,
+  }) => readPluginConnectionChoices(params, requestOptions, signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof readPluginConnectionChoices>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReadPluginConnectionChoicesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof readPluginConnectionChoices>>
+>;
+export type ReadPluginConnectionChoicesQueryError = ErrorType<HTTPValidationError>;
+
+export function useReadPluginConnectionChoices<
+  TData = Awaited<ReturnType<typeof readPluginConnectionChoices>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  params: ReadPluginConnectionChoicesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readPluginConnectionChoices>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readPluginConnectionChoices>>,
+          TError,
+          Awaited<ReturnType<typeof readPluginConnectionChoices>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadPluginConnectionChoices<
+  TData = Awaited<ReturnType<typeof readPluginConnectionChoices>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  params: ReadPluginConnectionChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readPluginConnectionChoices>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readPluginConnectionChoices>>,
+          TError,
+          Awaited<ReturnType<typeof readPluginConnectionChoices>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadPluginConnectionChoices<
+  TData = Awaited<ReturnType<typeof readPluginConnectionChoices>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  params: ReadPluginConnectionChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readPluginConnectionChoices>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read Plugin Connection Choices
+ */
+
+export function useReadPluginConnectionChoices<
+  TData = Awaited<ReturnType<typeof readPluginConnectionChoices>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  params: ReadPluginConnectionChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readPluginConnectionChoices>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadPluginConnectionChoicesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Connect the account the person picked, as the flow connects a single
+ * one, and say how it ended.
+ * @summary Choose Plugin Connection
+ */
+export const choosePluginConnection = (
+  pluginConnectionChoose: BodyType<PluginConnectionChoose>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<PluginConnectionFinished>(
+    {
+      url: `/api/v1/plugin-connections/choose`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: pluginConnectionChoose,
+      signal,
+    },
+    options
+  );
+};
+
+export const getChoosePluginConnectionMutationKey = () => ["choosePluginConnection"] as const;
+
+export const getChoosePluginConnectionMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof choosePluginConnection>>,
+    TError,
+    ChoosePluginConnectionMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof choosePluginConnection>>,
+  TError,
+  ChoosePluginConnectionMutationVariables,
+  TContext
+> => {
+  const mutationKey = getChoosePluginConnectionMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof choosePluginConnection>>,
+    ChoosePluginConnectionMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return choosePluginConnection(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ChoosePluginConnectionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof choosePluginConnection>>
+>;
+export type ChoosePluginConnectionMutationBody = BodyType<PluginConnectionChoose>;
+export type ChoosePluginConnectionMutationError = ErrorType<HTTPValidationError>;
+export type ChoosePluginConnectionMutationVariables = { data: BodyType<PluginConnectionChoose> };
+
+/**
+ * @summary Choose Plugin Connection
+ */
+export const useChoosePluginConnection = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof choosePluginConnection>>,
+      TError,
+      ChoosePluginConnectionMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof choosePluginConnection>>,
+  TError,
+  ChoosePluginConnectionMutationVariables,
+  TContext
+> => {
+  return useMutation(getChoosePluginConnectionMutationOptions(options), queryClient);
 };

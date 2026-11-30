@@ -5,7 +5,7 @@
     "version": "11.2.0",
     "x-initiative-source": {
       "version": "0.80.2",
-      "commit": "eb8a7daff777f5ec523ee29d21e1ca1e9ccbde8d"
+      "commit": "558d91a5a41a87f6dcaf5b5c8ac5b5df78d6c306"
     }
   },
   "servers": [
@@ -96,6 +96,94 @@
       }
     },
     "/webhooks/subscriptions/{subscription_id}": {
+      "patch": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Update Subscription",
+        "description": "Partial-update target_url, event_types, fields, or active flag.\n``fields`` sent as ``null`` clears them, so every change is delivered.\n\nWho may is the UPDATE policy — initiative write access, or guild admin for\na community-wide subscription. An installed plug-in reaches only the\nsubscriptions it registered, and any other is a 404; what one ends up as\nasks the same of its standing as registering it would (403,\n``PLUGIN_SCOPE_REQUIRED``). ``target_url`` (when provided) is\nre-validated: it must resolve to a public address.\n\nAn installed plug-in does not read the delivery ledger, so its answer\ncounts no dead letters: it is the receiver, and sees what arrives.",
+        "operationId": "update_subscription",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookSubscriptionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSubscriptionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": {
+          "per": "event_type",
+          "any_of": [
+            "calendars:read",
+            "comments:read",
+            "contacts:read",
+            "dashboards:read",
+            "files:read",
+            "forms:read",
+            "initiatives:read",
+            "posts:read",
+            "projects:read",
+            "tags:read",
+            "wikis:read"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "subscription_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Subscription Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      },
       "delete": {
         "tags": [
           "webhooks"
@@ -313,10 +401,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Order by one of: name, initiative, updated_at. Omit to keep the reader's own manual order.",
+              "description": "Order by one of: name, initiative, updated_at. Omit to keep the reader's own manual order. Also any column this list's conditions take that orders, such as a date.",
               "title": "Sort By"
             },
-            "description": "Order by one of: name, initiative, updated_at. Omit to keep the reader's own manual order."
+            "description": "Order by one of: name, initiative, updated_at. Omit to keep the reader's own manual order. Also any column this list's conditions take that orders, such as a date."
           },
           {
             "name": "sort_dir",
@@ -374,6 +462,29 @@
               "title": "Property Filters"
             },
             "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request."
+          },
+          {
+            "name": "conditions",
+            "in": "query",
+            "required": false,
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/FilterCondition"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterGroup"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
           },
           {
             "name": "page",
@@ -589,6 +700,29 @@
             "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request."
           },
           {
+            "name": "conditions",
+            "in": "query",
+            "required": false,
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/FilterCondition"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterGroup"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
             "name": "untagged",
             "in": "query",
             "required": false,
@@ -714,10 +848,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Order by one of: name, initiative, updated_at, created_at.",
+              "description": "Order by one of: name, initiative, updated_at, created_at. Also any column this list's conditions take that orders, such as a date.",
               "title": "Sort By"
             },
-            "description": "Order by one of: name, initiative, updated_at, created_at."
+            "description": "Order by one of: name, initiative, updated_at, created_at. Also any column this list's conditions take that orders, such as a date."
           },
           {
             "name": "sort_dir",
@@ -938,10 +1072,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Order by one of: name, initiative, updated_at. Omit for this tool's own default order.",
+              "description": "Order by one of: name, initiative, updated_at. Omit for this tool's own default order. Also any column this list's conditions take that orders, such as a date.",
               "title": "Sort By"
             },
-            "description": "Order by one of: name, initiative, updated_at. Omit for this tool's own default order."
+            "description": "Order by one of: name, initiative, updated_at. Omit for this tool's own default order. Also any column this list's conditions take that orders, such as a date."
           },
           {
             "name": "sort_dir",
@@ -999,6 +1133,29 @@
               "title": "Property Filters"
             },
             "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request."
+          },
+          {
+            "name": "conditions",
+            "in": "query",
+            "required": false,
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/FilterCondition"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterGroup"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
           },
           {
             "name": "archived",
@@ -1208,10 +1365,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Order by one of: name, initiative, updated_at. Omit for the board order — live pins first, then newest first.",
+              "description": "Order by one of: name, initiative, updated_at. Omit for the board order — live pins first, then newest first. Also any column this list's conditions take that orders, such as a date.",
               "title": "Sort By"
             },
-            "description": "Order by one of: name, initiative, updated_at. Omit for the board order — live pins first, then newest first."
+            "description": "Order by one of: name, initiative, updated_at. Omit for the board order — live pins first, then newest first. Also any column this list's conditions take that orders, such as a date."
           },
           {
             "name": "sort_dir",
@@ -1269,6 +1426,29 @@
               "title": "Property Filters"
             },
             "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request."
+          },
+          {
+            "name": "conditions",
+            "in": "query",
+            "required": false,
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/FilterCondition"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterGroup"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
           },
           {
             "name": "archived",
@@ -1511,10 +1691,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Order by one of: name, initiative, updated_at. Omit for newest first.",
+              "description": "Order by one of: name, initiative, updated_at. Omit for newest first. Also any column this list's conditions take that orders, such as a date.",
               "title": "Sort By"
             },
-            "description": "Order by one of: name, initiative, updated_at. Omit for newest first."
+            "description": "Order by one of: name, initiative, updated_at. Omit for newest first. Also any column this list's conditions take that orders, such as a date."
           },
           {
             "name": "sort_dir",
@@ -1572,6 +1752,29 @@
               "title": "Property Filters"
             },
             "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request."
+          },
+          {
+            "name": "conditions",
+            "in": "query",
+            "required": false,
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/FilterCondition"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterGroup"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
           },
           {
             "name": "archived",
@@ -1798,10 +2001,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Order by one of: name, initiative, updated_at. Omit for by name.",
+              "description": "Order by one of: name, initiative, updated_at. Omit for by name. Also any column this list's conditions take that orders, such as a date.",
               "title": "Sort By"
             },
-            "description": "Order by one of: name, initiative, updated_at. Omit for by name."
+            "description": "Order by one of: name, initiative, updated_at. Omit for by name. Also any column this list's conditions take that orders, such as a date."
           },
           {
             "name": "sort_dir",
@@ -1859,6 +2062,29 @@
               "title": "Property Filters"
             },
             "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request."
+          },
+          {
+            "name": "conditions",
+            "in": "query",
+            "required": false,
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/FilterCondition"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterGroup"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
           },
           {
             "name": "archived",
@@ -2103,10 +2329,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Order by one of: name, initiative, updated_at. Omit for by name.",
+              "description": "Order by one of: name, initiative, updated_at. Omit for by name. Also any column this list's conditions take that orders, such as a date.",
               "title": "Sort By"
             },
-            "description": "Order by one of: name, initiative, updated_at. Omit for by name."
+            "description": "Order by one of: name, initiative, updated_at. Omit for by name. Also any column this list's conditions take that orders, such as a date."
           },
           {
             "name": "sort_dir",
@@ -2164,6 +2390,29 @@
               "title": "Property Filters"
             },
             "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request."
+          },
+          {
+            "name": "conditions",
+            "in": "query",
+            "required": false,
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/FilterCondition"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterGroup"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
           },
           {
             "name": "archived",
@@ -2407,6 +2656,29 @@
             "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request."
           },
           {
+            "name": "conditions",
+            "in": "query",
+            "required": false,
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/FilterCondition"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterGroup"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
             "name": "untagged",
             "in": "query",
             "required": false,
@@ -2514,10 +2786,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Order by one of: name, initiative, updated_at, created_at, added_at (when each was added to the collection). Omit for added_at, newest first.",
+              "description": "Order by one of: name, initiative, updated_at, created_at, added_at (when each was added to the collection). Omit for added_at, newest first. Also any column this list's conditions take that orders, such as a date.",
               "title": "Sort By"
             },
-            "description": "Order by one of: name, initiative, updated_at, created_at, added_at (when each was added to the collection). Omit for added_at, newest first."
+            "description": "Order by one of: name, initiative, updated_at, created_at, added_at (when each was added to the collection). Omit for added_at, newest first. Also any column this list's conditions take that orders, such as a date."
           },
           {
             "name": "sort_dir",
@@ -2836,6 +3108,29 @@
               "title": "Property Filters"
             },
             "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request."
+          },
+          {
+            "name": "conditions",
+            "in": "query",
+            "required": false,
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/FilterCondition"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterGroup"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
           },
           {
             "name": "untagged",
@@ -17122,10 +17417,17 @@
             "title": "Answered"
           },
           "options": {
-            "items": {
-              "$ref": "#/components/schemas/FormOptionCount"
-            },
-            "type": "array",
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FormOptionCount"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Options"
           }
         },
@@ -17136,7 +17438,7 @@
           "answered"
         ],
         "title": "FormQuestionAnswers",
-        "description": "How one question was answered across the responses: a count per option\nfor a choice, checkbox or scale question, and of answers for the rest."
+        "description": "How one question was answered across the responses: a count of\nanswers, and per option for a choice, checkbox or scale question."
       },
       "FormQuestionDefinition": {
         "properties": {
@@ -17872,7 +18174,7 @@
           "id"
         ],
         "title": "FormSubject",
-        "description": "What a response is about: the item it was filled in from."
+        "description": "What a response is about: the item it was filled in from, or the\ninitiative it joins."
       },
       "FormSummary": {
         "properties": {
@@ -18362,7 +18664,7 @@
           "rows"
         ],
         "title": "GroupsResponse",
-        "description": "A list's groups by one field, and the groups each row is in."
+        "description": "A list's groups by one field, and the groups each row is in.\n\nGrouped by a person, a key is their id. An installed plug-in reads its own\nreference for them instead, in ``groups`` and ``rows`` alike, and their\nname only where it reads people's names, as wherever else it reads a\nperson."
       },
       "HTTPValidationError": {
         "properties": {
@@ -18411,6 +18713,11 @@
             "title": "Roster",
             "default": false
           },
+          "answer_join_requests": {
+            "type": "boolean",
+            "title": "Answer Join Requests",
+            "default": false
+          },
           "view": {
             "items": {
               "type": "string"
@@ -18431,6 +18738,7 @@
           "manage",
           "moderate",
           "roster",
+          "answer_join_requests",
           "view",
           "create"
         ],
@@ -18524,6 +18832,17 @@
             "title": "Auto Join",
             "default": false
           },
+          "join_form_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Join Form Id"
+          },
           "keep_content_in": {
             "type": "boolean",
             "title": "Keep Content In",
@@ -18576,6 +18895,7 @@
           "archived_at",
           "join_policy",
           "auto_join",
+          "join_form_id",
           "keep_content_in",
           "created_at",
           "updated_at",
@@ -24078,6 +24398,160 @@
         ],
         "title": "WebhookSubscriptionCreated",
         "description": "One-time create response — includes the freshly-minted HMAC secret\nso the receiver can record it. Never re-emitted on subsequent reads."
+      },
+      "WebhookSubscriptionRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "community_ref": {
+            "type": "string",
+            "title": "Community Ref"
+          },
+          "initiative_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative Id"
+          },
+          "created_by_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Ref"
+          },
+          "target_url": {
+            "type": "string",
+            "title": "Target Url"
+          },
+          "event_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Event Types"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "dead_letter_count": {
+            "type": "integer",
+            "title": "Dead Letter Count"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "community_ref",
+          "initiative_id",
+          "created_by_ref",
+          "target_url",
+          "event_types",
+          "fields",
+          "active",
+          "dead_letter_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "WebhookSubscriptionRead",
+        "description": "Public view. Notably ``hmac_secret`` is NOT in here — once minted\non create it never leaves the DB again. Receivers either store the\nsecret from the create response or rotate the subscription.\n\nThe guild and the creator are named by reference, because this view is read\nby whoever registered the subscription — which may be a plug-in. ``id`` and\n``initiative_id`` are per-guild-schema and say nothing without the guild."
+      },
+      "WebhookSubscriptionUpdate": {
+        "properties": {
+          "target_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2083,
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Url"
+          },
+          "event_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Types"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          }
+        },
+        "type": "object",
+        "title": "WebhookSubscriptionUpdate"
       },
       "WikiCreate": {
         "properties": {

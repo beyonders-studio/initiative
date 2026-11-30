@@ -211,6 +211,16 @@ Replaced by `/installation/credits/spends`.
 
 - PUT /api/v1/plugin-platform/installation/usage/{meter}/{period} api path removed without deprecation
 
+### A connection's flow may ask the person to pick an account
+
+A plug-in's `after_connect` may answer several accounts, and an
+installation-style flow signs the person in before any install page, so
+finishing an app's flow may answer `choose` (with the accounts) or `install`
+(with the vendor's install page) beside its endings.
+
+- POST /api/v1/plugin-connections/finish added the new `choose` enum value to the `outcome` response property for the response status `200`
+- POST /api/v1/plugin-connections/finish added the new `install` enum value to the `outcome` response property for the response status `200`
+
 ## After 0.79.2
 
 ### A universal route takes any kind its community has
