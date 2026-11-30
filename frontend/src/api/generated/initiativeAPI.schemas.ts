@@ -15519,7 +15519,7 @@ export type ListMyProjectsParams = {
   search?: string | null;
   /** Narrow to projects the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. Also any column this list's conditions take that orders, such as a date. */
+  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -15537,7 +15537,7 @@ export type ListMyFilesParams = {
   search?: string | null;
   /** Narrow to files the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. Also any column this list's conditions take that orders, such as a date. */
+  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -15555,7 +15555,7 @@ export type ListMyCalendarsParams = {
   search?: string | null;
   /** Narrow to calendars the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. Also any column this list's conditions take that orders, such as a date. */
+  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -15573,7 +15573,7 @@ export type ListMyDashboardsParams = {
   search?: string | null;
   /** Narrow to dashboards the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. Also any column this list's conditions take that orders, such as a date. */
+  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -15591,7 +15591,7 @@ export type ListMyPostsParams = {
   search?: string | null;
   /** Narrow to posts the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. Also any column this list's conditions take that orders, such as a date. */
+  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -15609,7 +15609,7 @@ export type ListMyWikisParams = {
   search?: string | null;
   /** Narrow to wikis the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. Also any column this list's conditions take that orders, such as a date. */
+  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -15627,7 +15627,7 @@ export type ListMyContactsParams = {
   search?: string | null;
   /** Narrow to contacts the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. Also any column this list's conditions take that orders, such as a date. */
+  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -15645,7 +15645,7 @@ export type ListMyFormsParams = {
   search?: string | null;
   /** Narrow to forms the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. Also any column this list's conditions take that orders, such as a date. */
+  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
