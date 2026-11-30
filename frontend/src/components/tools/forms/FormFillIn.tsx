@@ -108,9 +108,9 @@ export const FormFillIn = ({ formId, subject, onSubmitted }: FormFillInProps) =>
           onSaved={done}
         />
       ) : latest && answeredOn ? (
-        // A draft is finished, and a submitted response edited, where the
-        // server lets the reader change it.
-        latest.can_edit && (!latest.submitted_at || mode === "edit") ? (
+        // A draft is finished, and a submitted response edited, while neither
+        // it nor the form is archived.
+        latest.archived_at === null && !archived && (!latest.submitted_at || mode === "edit") ? (
           <FormResponseEditor
             key={latest.id}
             form={form}
@@ -154,6 +154,7 @@ const Answered = ({
   onAnswerAgain: () => void;
 }) => {
   const { t, i18n } = useTranslation("forms");
+  const open = response.archived_at === null && form.archived_at === null;
   const submitted = response.submitted_at
     ? dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(
         new Date(response.submitted_at)
@@ -169,7 +170,7 @@ const Answered = ({
             : t("states.archived")}
         </p>
         <div className="flex flex-wrap gap-2">
-          {response.can_edit ? (
+          {open && form.edit_after_submit ? (
             <Button type="button" variant="outline" size="sm" onClick={onEdit}>
               <Pencil className="h-4 w-4" />
               {t("fill.edit")}
