@@ -8,11 +8,15 @@ cannot be altered, and expires ten minutes after it was minted.
 
 It names the install, the connection and the member (or none, for the
 community's own connection), or, for a connection the platform makes for every
-community, no community and no install but the registration's ``public_id``; the person who started it, the PKCE verifier,
-the path to send the person back to, and the phase: ``install`` while a person is on the vendor's install
-page, ``authorize`` once the authorization request is sent. An
-installation-style flow's second leg carries the installation id the vendor's
-setup address returned.
+community, no community and no install but the registration's ``public_id``;
+the person who started it, the PKCE verifier, the path to send the person back
+to, and the phase: ``authorize`` once the authorization request is sent,
+``install`` while a person is on the vendor's install page, and ``choose``
+while they pick one of the accounts the plug-in answered. An
+installation-style flow's leg back from the install page carries the
+installation id the vendor's setup address returned. A ``choose`` state
+carries the accounts, and the token set for a flow that keeps one: its code is
+spent, so they cannot be asked for again.
 
 A flow an app began also carries the app's S256 challenge and how the flow is
 handed back to it (:data:`HANDBACKS`): the app holds no session in the browser
@@ -26,8 +30,10 @@ import base64
 import hashlib
 import json
 import secrets
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from typing import Any
 
 from cryptography.fernet import InvalidToken
 
@@ -54,9 +60,9 @@ __all__ = [
 #: How long a flow may take from start to callback.
 STATE_MAX_AGE_SECONDS = 600
 
-#: ``install`` — sent to the vendor's install page; ``authorize`` — sent to its
-#: authorization endpoint.
-PHASES: frozenset[str] = frozenset({"install", "authorize"})
+#: ``authorize`` — sent to the vendor's authorization endpoint; ``install`` —
+#: sent to its install page; ``choose`` — back, picking an account.
+PHASES: frozenset[str] = frozenset({"authorize", "install", "choose"})
 
 #: How a flow an app began is handed back to it: ``https`` — this deployment's
 #: own handback address, which the app catches before any browser loads it;
@@ -92,6 +98,11 @@ class PluginConnectionOutcome(StrEnum):
     #: A browser loaded the handback of a flow an app began, which only that
     #: app finishes.
     app_only = "app_only"
+    #: The plug-in answered several accounts, and the person picks one.
+    choose = "choose"
+    #: The person controls no installation yet: the flow goes on at the
+    #: vendor's install page. Only an app is told; a browser is sent there.
+    install = "install"
 
 
 class FlowStateError(Exception):
@@ -125,6 +136,13 @@ class ConnectionFlowState:
     #: browser began.
     app_challenge: str = ""
     handback: str = ""
+    #: For ``choose``: the accounts the plug-in answered, each as
+    #: ``{"values": {...}, "account_label": "..."}``, in the order a pick
+    #: names them.
+    choices: tuple[dict[str, Any], ...] = ()
+    #: For ``choose``, on a flow that keeps its token set: the one its code was
+    #: exchanged for, as ``TokenSet``'s fields.
+    tokens: dict[str, Any] | None = None
 
     @property
     def for_platform(self) -> bool:
@@ -133,6 +151,29 @@ class ConnectionFlowState:
     def authorizing(self, installation_id: str | None) -> ConnectionFlowState:
         """The same flow, on its way to the authorization endpoint."""
         return replace(self, phase="authorize", installation_id=installation_id)
+
+    def installing(self) -> ConnectionFlowState:
+        """The same flow, sent on to the vendor's install page, with a verifier
+        of its own for the authorization that follows it."""
+        return replace(
+            self,
+            phase="install",
+            installation_id=None,
+            verifier=_verifier() if self.verifier else "",
+        )
+
+    def choosing(
+        self, choices: Iterable[dict[str, Any]], tokens: dict[str, Any] | None
+    ) -> ConnectionFlowState:
+        """The same flow, its code spent, waiting for the person to pick one
+        of ``choices``."""
+        return replace(
+            self, phase="choose", verifier="", choices=tuple(choices), tokens=tokens
+        )
+
+
+def _verifier() -> str:
+    return secrets.token_urlsafe(_VERIFIER_BYTES)
 
 
 def code_challenge(verifier: str) -> str:
@@ -161,7 +202,7 @@ def new_state(
         connection_id=connection_id,
         user_id=user_id,
         started_by=started_by,
-        verifier=secrets.token_urlsafe(_VERIFIER_BYTES) if pkce else "",
+        verifier=_verifier() if pkce else "",
         return_path=return_path,
         phase=phase,
         public_id=public_id,
@@ -185,6 +226,8 @@ def encode_state(state: ConnectionFlowState) -> str:
             "s": state.public_id,
             "a": state.app_challenge,
             "h": state.handback,
+            "k": list(state.choices),
+            "t": state.tokens,
         },
         separators=(",", ":"),
     )
@@ -218,10 +261,15 @@ def decode_state(
             public_id=None if data.get("s") is None else str(data["s"]),
             app_challenge=str(data.get("a") or ""),
             handback=str(data.get("h") or ""),
+            choices=tuple(_choice(choice) for choice in data.get("k") or []),
+            tokens=data.get("t") if isinstance(data.get("t"), dict) else None,
         )
     except (ValueError, KeyError, TypeError) as exc:
         raise FlowStateError("malformed state") from exc
     if state.phase not in PHASES or not state.return_path.startswith("/"):
+        raise FlowStateError("malformed state")
+    # Only a choose state carries accounts, and it carries some.
+    if (state.phase == "choose") != bool(state.choices):
         raise FlowStateError("malformed state")
     # A community's flow names its install; the platform's names neither.
     if (state.guild_id is None) != state.for_platform or (
@@ -234,3 +282,14 @@ def decode_state(
     ):
         raise FlowStateError("malformed state")
     return state
+
+
+def _choice(value: Any) -> dict[str, Any]:
+    """One account a choose state carries, or ``TypeError``."""
+    if (
+        not isinstance(value, dict)
+        or not isinstance(value.get("values"), dict)
+        or not isinstance(value.get("account_label"), str)
+    ):
+        raise TypeError("malformed choice")
+    return {"values": value["values"], "account_label": value["account_label"]}

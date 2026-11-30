@@ -92,12 +92,32 @@ class PluginConnectionFinish(SanitizedBaseModel):
     code_verifier: AppVerifier = Field(min_length=43, max_length=128)
 
 
+#: The widest sealed flow a pick may send back: the state with the accounts
+#: the plug-in answered, each only its managed values and a label.
+MAX_CHOICE_LENGTH = 32 * 1024
+
+
 class PluginConnectionFinished(SanitizedBaseModel):
-    """How a connection an app began ended."""
+    """How a connection's flow ended, or where it goes on: the accounts to
+    pick from (``choose``), or the vendor's install page (``install``)."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     outcome: PluginConnectionOutcome
+    #: For ``choose``: the flow, sealed with its accounts, to send back with
+    #: the pick.
+    choice: RawTextStr | None = None
+    #: For ``choose``: the accounts' labels, in the order a pick names them.
+    labels: list[str] = Field(default_factory=list)
+    #: For ``install``: the vendor's install page, where the flow goes on.
+    connect_url: RawTextStr | None = None
+
+
+class PluginConnectionChoose(SanitizedBaseModel):
+    """The account a person picked from a flow's accounts, by its position."""
+
+    choice: RawTextStr = Field(max_length=MAX_CHOICE_LENGTH)
+    position: int = Field(ge=0)
 
 
 class PluginServiceRegistrationRead(SanitizedBaseModel):
