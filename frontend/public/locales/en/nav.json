@@ -73,7 +73,9 @@
   "wikis": "Wikis",
   "createWiki": "New Wiki",
   "contacts": "Contacts",
+  "forms": "Forms",
   "createContact": "New Contact",
+  "createForm": "New Form",
   "sidebar": {
     "resize": "Drag to resize the sidebar"
   },

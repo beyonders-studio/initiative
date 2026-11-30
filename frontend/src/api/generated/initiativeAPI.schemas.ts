@@ -487,6 +487,8 @@ export const SearchEntityType = {
   contact: "contact",
   dashboard: "dashboard",
   file: "file",
+  form: "form",
+  form_response: "form_response",
   post: "post",
   project: "project",
   tag: "tag",
@@ -505,6 +507,7 @@ export const Tool = {
   post: "post",
   wiki: "wiki",
   contact: "contact",
+  form: "form",
 } as const;
 
 /**
@@ -591,6 +594,7 @@ export const AdminSurface = {
   community_calendars: "community_calendars",
   community_contacts: "community_contacts",
   community_dashboards: "community_dashboards",
+  community_forms: "community_forms",
   webhooks: "webhooks",
   trash: "trash",
   usage: "usage",
@@ -1233,6 +1237,7 @@ export const ListingKind = {
   contact: "contact",
   dashboard: "dashboard",
   file: "file",
+  form: "form",
   home_layout: "home_layout",
   plugin: "plugin",
   post: "post",
@@ -5249,10 +5254,12 @@ export const ContentKind = {
   post: "post",
   wiki: "wiki",
   contact: "contact",
+  form: "form",
   task: "task",
   calendar_event: "calendar_event",
   wiki_page: "wiki_page",
   collection: "collection",
+  form_response: "form_response",
 } as const;
 
 /**
@@ -7012,6 +7019,330 @@ export interface ForeignPreview {
   source: string;
   picks_one: boolean;
   options: ForeignSourceOption[];
+}
+
+export interface FormOptionCount {
+  value: string;
+  count: number;
+}
+
+/**
+ * How one question was answered across the responses: a count per option
+ * for a choice, checkbox or scale question, and of answers for the rest.
+ */
+export interface FormQuestionAnswers {
+  key: string;
+  property_id: number;
+  answered: number;
+  options?: FormOptionCount[];
+}
+
+export interface FormAnswerSummary {
+  form_version_id: number;
+  responses: number;
+  questions: FormQuestionAnswers[];
+}
+
+/**
+ * What satisfies something that depends on a form: the builder's
+ * **Answers** setting.
+ */
+export type FormAnswersPer = (typeof FormAnswersPer)[keyof typeof FormAnswersPer];
+
+export const FormAnswersPer = {
+  item: "item",
+  person: "person",
+} as const;
+
+export interface FormCreate {
+  properties?: PropertyValueInput[];
+  one_per_person?: boolean;
+  edit_after_submit?: boolean;
+  answers_per?: FormAnswersPer;
+  /**
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /** @maxLength 10000 */
+  description?: string;
+  initiative_id?: number | null;
+  tag_ids?: number[] | null;
+  grants?: ResourceGrantSchema[];
+}
+
+/**
+ * Start the draft from a published version rather than the current one.
+ */
+export interface FormDraftStart {
+  from_version_id: number;
+}
+
+/**
+ * Show a section only when a choice question, in a section before it,
+ * was answered with one of ``options``.
+ */
+export interface FormShowWhen {
+  /**
+   * @minLength 1
+   * @maxLength 36
+   */
+  question: string;
+  /**
+   * @minItems 1
+   * @maxItems 100
+   */
+  options: string[];
+}
+
+export interface PropertyDefinitionBase {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  type: MetadataType;
+  position?: number;
+  color?: string | null;
+  options?: PropertyOption[] | null;
+  currency?: CurrencyCode | null;
+  counter?: CounterSettingsInput | null;
+}
+
+/**
+ * One question as the builder saves it: what it asks, written in full.
+ */
+export interface FormQuestionDraft {
+  /**
+   * @minLength 1
+   * @maxLength 36
+   */
+  key: string;
+  required?: boolean;
+  /** @maxLength 2000 */
+  help?: string;
+  definition: PropertyDefinitionBase;
+}
+
+export interface FormSectionDraft {
+  /**
+   * @minLength 1
+   * @maxLength 36
+   */
+  key: string;
+  /** @maxLength 255 */
+  title?: string;
+  /** @maxLength 10000 */
+  description?: string;
+  show_when?: FormShowWhen | null;
+  questions?: FormQuestionDraft[];
+}
+
+/**
+ * The whole draft, as the builder holds it. A question keeps its key
+ * from version to version; one the draft no longer has goes.
+ */
+export interface FormDraftUpdate {
+  /** @maxItems 50 */
+  sections: FormSectionDraft[];
+}
+
+/**
+ * What a response is about: the item it was filled in from.
+ */
+export interface FormSubject {
+  /**
+   * @minLength 1
+   * @maxLength 32
+   */
+  kind: string;
+  id: number;
+}
+
+export interface FormResponseBrief {
+  id: number;
+  form_version_id: number;
+  submitted_at?: string | null;
+  archived_at?: string | null;
+  subject?: FormSubject | null;
+}
+
+export interface FormSummary {
+  created_by: number | null;
+  created_by_kind: ActorKind;
+  created_by_install: number | null;
+  archived_at: string | null;
+  can: ToolCan;
+  id: number;
+  community_id: number;
+  created_at: string;
+  updated_at: string;
+  comments_enabled: boolean;
+  tags: TagSummary[];
+  properties: PropertySummary[];
+  grants: ResourceGrantSchema[];
+  one_per_person: boolean;
+  edit_after_submit: boolean;
+  answers_per: FormAnswersPer;
+  initiative_id: number | null;
+  name: string;
+  description: string;
+  counts_from_version: number;
+  current_version_id: number | null;
+  current_version_number: number | null;
+  draft_version_id: number | null;
+  my_response: FormResponseBrief | null;
+  response_count: number;
+}
+
+export interface FormListResponse {
+  total_count: number;
+  page: number;
+  page_size: number;
+  has_next: boolean;
+  has_prev: boolean;
+  items: FormSummary[];
+}
+
+export interface FormPublish {
+  ask_again?: boolean;
+}
+
+/**
+ * What a question asks: the property its version owns. Its ``name`` is
+ * the question as written.
+ */
+export interface FormQuestionDefinition {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  type: MetadataType;
+  position?: number;
+  color?: string | null;
+  options?: PropertyOption[] | null;
+  currency?: CurrencyCode | null;
+  counter?: CounterSettingsOutput | null;
+  id: number;
+}
+
+export interface FormQuestionRead {
+  key: string;
+  required: boolean;
+  help: string;
+  definition: FormQuestionDefinition;
+}
+
+export interface FormRead {
+  created_by: number | null;
+  created_by_kind: ActorKind;
+  created_by_install: number | null;
+  archived_at: string | null;
+  can: ToolCan;
+  id: number;
+  community_id: number;
+  created_at: string;
+  updated_at: string;
+  comments_enabled: boolean;
+  tags: TagSummary[];
+  properties: PropertySummary[];
+  grants: ResourceGrantSchema[];
+  one_per_person: boolean;
+  edit_after_submit: boolean;
+  answers_per: FormAnswersPer;
+  initiative_id: number | null;
+  name: string;
+  description: string;
+  counts_from_version: number;
+  current_version_id: number | null;
+  current_version_number: number | null;
+  draft_version_id: number | null;
+  my_response: FormResponseBrief | null;
+  response_count: number;
+}
+
+export interface FormResponseRead {
+  id: number;
+  form_id: number;
+  form_version_id: number;
+  version_number?: number | null;
+  respondent_id: number;
+  subject?: FormSubject | null;
+  submitted_at?: string | null;
+  archived_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  counts?: boolean;
+  answers?: PropertySummary[];
+  properties?: PropertySummary[];
+  tags?: TagSummary[];
+}
+
+export interface FormResponseList {
+  total_count: number;
+  page: number;
+  page_size: number;
+  has_next: boolean;
+  has_prev: boolean;
+  items: FormResponseRead[];
+}
+
+/**
+ * Answers to a form. A draft saves whatever is filled in; ``submit``
+ * is refused while a required question is empty.
+ */
+export interface FormResponseWrite {
+  /** @maxItems 200 */
+  answers?: PropertyValueInput[];
+  /** @maxItems 200 */
+  removed?: number[];
+  submit?: boolean;
+  subject?: FormSubject | null;
+  tag_ids?: number[] | null;
+}
+
+export interface FormSectionRead {
+  key: string;
+  title: string;
+  description: string;
+  show_when?: FormShowWhen | null;
+  questions: FormQuestionRead[];
+}
+
+export interface FormUpdate {
+  name?: string | null;
+  description?: string | null;
+  one_per_person?: boolean | null;
+  edit_after_submit?: boolean | null;
+  answers_per?: FormAnswersPer | null;
+}
+
+export interface FormVersionSummary {
+  id: number;
+  form_id: number;
+  version_number?: number | null;
+  published_at?: string | null;
+  published_by?: number | null;
+  created_at: string;
+  updated_at: string;
+  response_count?: number;
+}
+
+export interface FormVersionList {
+  items: FormVersionSummary[];
+}
+
+export interface FormVersionRead {
+  id: number;
+  form_id: number;
+  version_number?: number | null;
+  published_at?: string | null;
+  published_by?: number | null;
+  created_at: string;
+  updated_at: string;
+  response_count?: number;
+  sections: FormSectionRead[];
 }
 
 /**
@@ -14134,6 +14465,30 @@ export type ListContactsParams = {
   page_size?: number;
 };
 
+export type ListFormsParams = {
+  initiative_id?: number | null;
+  scope?: "community" | null;
+  /** Full-text match over the form's name and introduction, through the same index the search page reads. */
+  search?: string | null;
+  /** Order by one of: name, initiative, updated_at. Omit for by name. */
+  sort_by?: string | null;
+  /** asc (default) or desc. */
+  sort_dir?: string | null;
+  /** Only forms carrying any of these tags. */
+  tag_ids?: number[] | null;
+  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
+  property_filters?: string | null;
+  /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
+  archived?: boolean | null;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 0
+   * @maximum 500
+   */
+  page_size?: number;
+};
+
 export type ListCollectionFilesParams = {
   initiative_id?: number | null;
   search?: string | null;
@@ -14546,7 +14901,7 @@ export const ExportCommunityMode = {
 export type ExportToolParams = {
   /** What to export: one artifact per id, zipped when there is more than one */
   ids?: number[] | null;
-  /** One of the tool's export formats (project: json, pdf, csv, xlsx; file: pdf, md, docx, json, csv, xlsx, file; calendar: ics, json; dashboard: json; post: json; wiki: pdf, md, docx, json; contact: json, csv; an installed tool plug-in: json, and csv or xlsx when it has one item table). ``json`` is the importable envelope. A file's formats depend on its type, so it has no default; a calendar defaults to ``ics``, every other tool to ``json`` */
+  /** One of the tool's export formats (project: json, pdf, csv, xlsx; file: pdf, md, docx, json, csv, xlsx, file; calendar: ics, json; dashboard: json; post: json; wiki: pdf, md, docx, json; contact: json, csv; form: json, csv, xlsx; an installed tool plug-in: json, and csv or xlsx when it has one item table). ``json`` is the importable envelope. A file's formats depend on its type, so it has no default; a calendar defaults to ``ics``, every other tool to ``json`` */
   format?: ExportToolFormat;
   /** Calendars only: with no ids, every calendar the caller may export in this initiative */
   initiative_id?: number | null;
@@ -14602,6 +14957,27 @@ export type GetPostTimelineParams = {
 export type ReadPostParams = {
   /** Also return the resource if it is in the trash. For reading a resource back after a deleted event — the row still exists until retention purges it, and access is checked exactly as for a live one. */
   include_deleted?: boolean;
+};
+
+export type ListFormResponsesParams = {
+  version_id?: number | null;
+  /** Only the reader's own. */
+  mine?: boolean;
+  /** Only those about this kind. */
+  subject_kind?: string | null;
+  /** Only those about this one, of ``subject_kind``. */
+  subject_id?: number | null;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  page_size?: number;
+};
+
+export type SummarizeFormParams = {
+  version_id?: number | null;
 };
 
 export type ListPluginToolRowsParams = {
@@ -14860,13 +15236,18 @@ export type SetContactGrantsParams = {
   note?: string | null;
 };
 
+export type SetFormGrantsParams = {
+  /** A note to each person the new sharing lets in. */
+  note?: string | null;
+};
+
 export type SearchCommunityParams = {
   /**
    * What to search for.
    * @maxLength 1000
    */
   search: string;
-  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
+  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
   types?: string[] | null;
   /** Restrict to one initiative. */
   initiative_id?: number | null;
@@ -14884,7 +15265,7 @@ export type SearchCommunityParams = {
 };
 
 export type RecentCommunityParams = {
-  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
+  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
   types?: string[] | null;
   /** Restrict to one initiative. */
   initiative_id?: number | null;
@@ -14902,7 +15283,7 @@ export type SuggestCommunityParams = {
    * @maxLength 200
    */
   search: string;
-  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
+  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
   types?: string[] | null;
   /** Restrict to one initiative. */
   initiative_id?: number | null;
@@ -15160,6 +15541,24 @@ export type ListMyContactsParams = {
   community_ids?: number[] | null;
   search?: string | null;
   /** Narrow to contacts the caller created. */
+  created_by_me?: boolean;
+  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
+  sort_by?: string | null;
+  /** asc (default) or desc. */
+  sort_dir?: string | null;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 0
+   * @maximum 100
+   */
+  page_size?: number;
+};
+
+export type ListMyFormsParams = {
+  community_ids?: number[] | null;
+  search?: string | null;
+  /** Narrow to forms the caller created. */
   created_by_me?: boolean;
   /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
   sort_by?: string | null;

@@ -2399,6 +2399,10 @@
         "label": "Community dashboards",
         "description": "Add and change the community's own dashboards, which count across its initiatives."
       },
+      "community_forms": {
+        "label": "Community forms",
+        "description": "Add and change the community's own forms, and read every response to them."
+      },
       "webhooks": {
         "label": "Webhooks",
         "description": "Set up the community's webhooks."

@@ -363,6 +363,11 @@
       "this": "this contact",
       "plural": "contacts"
     },
+    "form": {
+      "name": "Form",
+      "this": "this form",
+      "plural": "forms"
+    },
     "task": {
       "name": "Task",
       "this": "this task",
@@ -387,6 +392,11 @@
       "name": "Collection",
       "this": "this collection",
       "plural": "collections"
+    },
+    "form_response": {
+      "name": "Response",
+      "this": "this response",
+      "plural": "responses"
     }
   },
   "joinRequests": {

@@ -2399,6 +2399,10 @@
         "label": "Tableaux de bord de la communauté",
         "description": "Ajouter et modifier les tableaux de bord propres à la communauté, qui comptent sur toutes ses initiatives."
       },
+      "community_forms": {
+        "label": "Formulaires de la communauté",
+        "description": "Ajouter et modifier les formulaires propres à la communauté, et lire toutes leurs réponses."
+      },
       "webhooks": {
         "label": "Webhooks",
         "description": "Configurer les webhooks de la communauté."

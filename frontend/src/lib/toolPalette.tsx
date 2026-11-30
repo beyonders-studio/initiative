@@ -168,6 +168,19 @@ export const TOOL_PALETTE: Record<Tool, ToolPaletteSource> = {
       }));
     },
   },
+  [Tool.form]: {
+    useHeading: () => useGroupHeading(Tool.form),
+    useItems: (ctx) => {
+      const query = useToolPaletteList(TOOL_HOOKS[Tool.form].listQuery, BROWSE_PAGE, ctx);
+      return (query.data?.items ?? []).map((form) => ({
+        id: form.id,
+        label: form.name,
+        keywords: [form.description],
+        icon: null,
+        path: toolDetailRoute(Tool.form, form.initiative_id, form.id),
+      }));
+    },
+  },
 };
 
 /** Tools that get a command-palette group, in display order — every tool does. */

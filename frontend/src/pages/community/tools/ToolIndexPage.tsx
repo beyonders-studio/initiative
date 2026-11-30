@@ -106,6 +106,7 @@ import {
 import { useContactColumns } from "@/pages/community/tools/contacts/contactColumns";
 import { DashboardCard } from "@/pages/community/tools/dashboards/DashboardCard";
 import { FileCard } from "@/pages/community/tools/files/FileCard";
+import { FormCard } from "@/pages/community/tools/forms/FormCard";
 import { CreateProjectDialog } from "@/pages/community/tools/projects/CreateProjectDialog";
 import { ProjectCard } from "@/pages/community/tools/projects/ProjectCard";
 import { useProjectColumns } from "@/pages/community/tools/projects/projectColumns";
@@ -465,6 +466,17 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
     csvImport: { label: "importCsv" },
     // The rows are contacts, which is what these columns read.
     table: { useColumns: useContactColumns as unknown as () => AppColumnDef<ToolIndexRow>[] },
+  },
+
+  [Tool.form]: {
+    useList: makeRows(TOOL_HOOKS[Tool.form].useList, (form) => <FormCard form={form} />),
+    text: {
+      create: "newForm",
+      createDescription: "createDescription",
+      noMatches: "filters.noMatchingForms",
+      emptyTitle: "noForms",
+      emptyBody: "noFormsDescription",
+    },
   },
 
   [Tool.wiki]: {

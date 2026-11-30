@@ -110,6 +110,8 @@
     "resource_wiki_other": "wikis",
     "resource_contact_one": "contacto",
     "resource_contact_other": "contactos",
+    "resource_form_one": "formulario",
+    "resource_form_other": "formularios",
     "resource_item_one": "elemento",
     "resource_item_other": "elementos"
   },

@@ -13,7 +13,8 @@
     "results": "Resultados",
     "posts": "Publicaciones",
     "wikis": "Wikis",
-    "contacts": "Contactos"
+    "contacts": "Contactos",
+    "forms": "Formularios"
   },
   "actions": {
     "addTask": "Agregar tarea",

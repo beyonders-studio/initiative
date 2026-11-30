@@ -117,6 +117,8 @@
     "wiki": "This wiki",
     "wiki_page": "This page",
     "contact": "This contact",
+    "form": "This form",
+    "form_response": "This response",
     "collection": "This collection"
   },
   "blockers": {
@@ -130,5 +132,7 @@
   "empty_post": "Nothing linked yet. Link the project this announces, or the file behind it.",
   "empty_wiki_page": "Nothing linked yet. Mention this page with [[ from anywhere and it will show up here.",
   "empty_contact": "Nothing linked yet. Link the task you're doing for them, the event they'll be at, or their contract.",
+  "empty_form": "Nothing linked yet. Link the work this form asks for, or the page that explains it.",
+  "empty_form_response": "Nothing linked yet. Link the task, event or page made from this response.",
   "empty_collection": "Nothing linked yet. Link the project these files are for."
 }

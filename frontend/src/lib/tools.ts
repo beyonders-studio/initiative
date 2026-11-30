@@ -39,6 +39,7 @@ import {
   BookText,
   BookUser,
   CalendarDays,
+  ClipboardList,
   Files,
   LayoutDashboard,
   ListTodo,
@@ -62,6 +63,7 @@ export const TOOL_ICONS: Record<Tool, LucideIcon> = {
   [Tool.post]: Megaphone,
   [Tool.wiki]: BookText,
   [Tool.contact]: BookUser,
+  [Tool.form]: ClipboardList,
 };
 
 /** Every tool, in canonical enum order. */
@@ -217,6 +219,7 @@ export const SIDEBAR_TOOLS: Tool[] = [
   Tool.contact,
   Tool.dashboard,
   Tool.file,
+  Tool.form,
   Tool.post,
   Tool.wiki,
   Tool.project,
@@ -322,9 +325,9 @@ export const initiativeRoute = (initiativeId: number): string =>
  * Community-relative list route for a tool inside one initiative — which is also
  * the initiative page with that tool's tab selected, e.g. "/i/12/calendars".
  *
- * `initiativeId === null` names a COMMUNITY-LEVEL entity. Calendars and contacts
- * are the tools that have any (one a community plug-in holds has no
- * `initiative_id`), and they keep their community routes. Treat `null` as
+ * `initiativeId === null` names a COMMUNITY-LEVEL entity: a calendar, contact,
+ * dashboard or form a community plug-in holds has no `initiative_id`, and keeps
+ * its community route. Treat `null` as
  * "address me at the community route", never as "initiative unknown".
  */
 export const toolListRoute = (tool: Tool, initiativeId: number | null): string =>
@@ -398,6 +401,13 @@ export const wikiPageRoute = (
   wikiId: number,
   pageId: number
 ): string => `${toolDetailRoute(Tool.wiki, initiativeId, wikiId)}/pages/${pageId}`;
+
+/** e.g. "/i/1/forms/3/responses/12": one response, read inside its form. */
+export const formResponseRoute = (
+  initiativeId: number | null,
+  formId: number,
+  responseId: number
+): string => `${toolDetailRoute(Tool.form, initiativeId, formId)}/responses/${responseId}`;
 
 /**
  * A file read inside the wiki it was put in, e.g.

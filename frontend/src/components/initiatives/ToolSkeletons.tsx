@@ -329,6 +329,42 @@ const ContactSketch = ({ active }: SketchProps) => (
   </Frame>
 );
 
+/** The questions a form asks, a row each: one written in, one a choice of
+ *  boxes. */
+const FORM_CHOICES = ["a", "b", "c"] as const;
+
+/** A form being filled in: its name, a question with a box to write in,
+ *  one with options to tick, and Submit at its foot. */
+const FormSketch = ({ active }: SketchProps) => (
+  <Frame>
+    <div className="flex h-full flex-col gap-1.5">
+      <div className={cn("h-2 w-1/2 rounded-sm", ink(active))} />
+      <div className="flex flex-col gap-1">
+        <div className={cn("h-1 w-1/3 rounded-sm", ink(active))} />
+        <div className={cn("h-2.5 w-full rounded-sm border", line(active), faint(active))} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <div className={cn("h-1 w-2/5 rounded-sm", ink(active))} />
+        <div className="flex items-center gap-2">
+          {FORM_CHOICES.map((choice, index) => (
+            <div key={choice} className="flex items-center gap-1">
+              <div
+                className={cn(
+                  "h-2 w-2 rounded-sm border",
+                  line(active),
+                  index === 0 ? accent(active) : faint(active)
+                )}
+              />
+              <div className={cn("h-1 w-4 rounded-sm", faint(active))} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className={cn("mt-auto h-2.5 w-1/4 self-end rounded-sm", ink(active))} />
+    </div>
+  </Frame>
+);
+
 export const TOOL_SKETCHES: Record<Tool, (props: SketchProps) => ReactNode> = {
   [Tool.project]: ProjectSketch,
   [Tool.file]: FileSketch,
@@ -337,6 +373,7 @@ export const TOOL_SKETCHES: Record<Tool, (props: SketchProps) => ReactNode> = {
   [Tool.post]: PostSketch,
   [Tool.wiki]: WikiSketch,
   [Tool.contact]: ContactSketch,
+  [Tool.form]: FormSketch,
 };
 
 export interface ToolSketchProps extends SketchProps {

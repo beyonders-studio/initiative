@@ -321,7 +321,8 @@
       "initiative-contact": "Contacto",
       "initiative-dashboard": "Panel",
       "initiative-plugin": "Complemento",
-      "contacts-csv": "Contactos de una hoja de cálculo"
+      "contacts-csv": "Contactos de una hoja de cálculo",
+      "initiative-form": "Formulario"
     },
     "cancel": "Cancelar",
     "viewReport": "Ver informe",

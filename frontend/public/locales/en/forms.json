@@ -1,0 +1,203 @@
+{
+  "title": "Forms",
+  "newForm": "New form",
+  "createDescription": "Questions people answer: a request, a sign-up, a sign-off.",
+  "creating": "Creating...",
+  "initiative": "Initiative",
+  "selectInitiative": "Select initiative",
+  "name": "Name",
+  "namePlaceholder": "Venue request, Volunteer sign-up...",
+  "description": "Introduction",
+  "descriptionPlaceholder": "What this form is for, and who should fill it in.",
+  "noForms": "No forms yet",
+  "noFormsDescription": "Ask people for what the work needs: a request from someone outside the team, a sign-up for an event, a sign-off before something ships. Every answer is kept with the form.",
+  "createFirst": "Add the First Form",
+  "error": "Something went wrong",
+  "notFound": "Form not found",
+  "notFoundDescription": "The form you're looking for does not exist or has been removed.",
+  "noAccess": "Access Denied",
+  "noAccessDescription": "You do not have permission to view this form.",
+  "backToForms": "Back to Forms",
+  "filters": {
+    "searchLabel": "Name",
+    "searchForms": "Search forms...",
+    "noMatchingForms": "No forms match your filters."
+  },
+  "card": {
+    "unpublished": "Not published",
+    "responses_one": "{{count}} response",
+    "responses_other": "{{count}} responses",
+    "answered": "Answered",
+    "toAnswer": "To answer"
+  },
+  "chest": {
+    "version": "Version",
+    "responses": "Responses"
+  },
+  "details": {
+    "saved": "Form saved"
+  },
+  "tabs": {
+    "fill": "Fill in",
+    "responses": "Responses",
+    "summary": "Summary",
+    "edit": "Edit",
+    "versions": "Versions"
+  },
+  "states": {
+    "draft": "Draft",
+    "submitted": "Submitted",
+    "stale": "No longer counts",
+    "archived": "Archived"
+  },
+  "fill": {
+    "title": "Fill in",
+    "unpublished": "This form has nothing to fill in yet.",
+    "unpublishedWriter": "This form has nothing to fill in yet. Write its questions under Edit, then publish them.",
+    "toBuilder": "Write the questions",
+    "archived": "This form is archived and takes no new answers.",
+    "required": "Required",
+    "missing_one": "{{count}} required question to answer",
+    "missing_other": "{{count}} required questions to answer",
+    "saveDraft": "Save draft",
+    "submit": "Submit",
+    "save": "Save changes",
+    "edit": "Edit",
+    "answerAgain": "Answer again",
+    "submittedOn": "You answered on {{date}}.",
+    "draftSaved": "Draft saved",
+    "submitted": "Answers submitted",
+    "saved": "Answers saved",
+    "error": "Your answers weren't saved",
+    "earlier": "Your other answers",
+    "earlierLine": "Version {{version}}, {{date}}"
+  },
+  "answers": {
+    "none": "No answer"
+  },
+  "responses": {
+    "respondent": "Respondent",
+    "version": "Version",
+    "state": "State",
+    "submitted": "Submitted",
+    "notSubmitted": "Not submitted",
+    "count_one": "{{count}} response",
+    "count_other": "{{count}} responses",
+    "empty": "Nobody has answered this version yet.",
+    "unpublished": "Answers come in once the form is published."
+  },
+  "summary": {
+    "total_one": "Counted from {{count}} submitted response",
+    "total_other": "Counted from {{count}} submitted responses",
+    "answered_one": "{{count}} of {{total}} answered",
+    "answered_other": "{{count}} of {{total}} answered",
+    "optionCount": "{{count}} · {{percent}}",
+    "checked": "Ticked",
+    "unchecked": "Not ticked"
+  },
+  "builder": {
+    "addQuestion": "Add question",
+    "addSection": "Add section",
+    "emptyTitle": "No questions yet",
+    "emptyBody": "Add the first question. Each one asks for a kind of answer: text, a date, a choice, a person, a file, a signature.",
+    "sectionNumber": "Section {{number}}",
+    "sectionTitle": "Section title",
+    "sectionTitlePlaceholder": "Section title",
+    "sectionDescription": "Section description",
+    "sectionDescriptionPlaceholder": "What this section is about (optional)",
+    "deleteSection": "Delete section",
+    "moveSection": "Move {{name}}",
+    "moveQuestion": "Move {{name}}",
+    "question": "Question",
+    "questionPlaceholder": "What would you like to know?",
+    "type": "Answer",
+    "help": "Help text",
+    "helpPlaceholder": "Shown under the question (optional)",
+    "required": "Required",
+    "duplicate": "Duplicate",
+    "delete": "Delete",
+    "untitled": "Untitled question",
+    "showWhen": {
+      "label": "Show this section when",
+      "always": "Always shown",
+      "options": "is answered with"
+    },
+    "saving": "Saving...",
+    "saved": "Changes saved",
+    "unsaved": "Changes not saved yet",
+    "notSaved": "Changes not saved. They're sent again with your next change.",
+    "problem": {
+      "unwritten": "Write every question to save your changes.",
+      "noOptions": "Give every choice an option to save your changes."
+    },
+    "saveError": "Your changes weren't saved",
+    "discard": "Discard changes",
+    "discardTitle": "Discard your changes?",
+    "discardDescription": "The form goes back to version {{number}} as it was published.",
+    "discarded": "Changes discarded",
+    "discardError": "Your changes weren't discarded"
+  },
+  "settings": {
+    "title": "How it takes answers",
+    "introduction": "Introduction",
+    "introductionHint": "Shown above the questions.",
+    "onePerPerson": {
+      "label": "One response per person",
+      "help": "Each person answers each version once."
+    },
+    "editAfterSubmit": {
+      "label": "People can edit after submitting",
+      "help": "People can change their answers after they submit them."
+    }
+  },
+  "publish": {
+    "action": "Publish",
+    "title": "Publish version {{number}}",
+    "description": "People fill in the newest version. Answers already given keep the wording they answered.",
+    "askAgain": "Ask people who answered earlier versions to answer again",
+    "askAgainHelp": "Their earlier answers stop counting wherever this form is needed.",
+    "confirm": "Publish",
+    "publishing": "Publishing...",
+    "done": "Version {{number}} published",
+    "error": "The form wasn't published"
+  },
+  "versions": {
+    "name": "Version {{number}}",
+    "currentName": "Version {{number}} (current)",
+    "current": "Current",
+    "pick": "Version",
+    "responses_one": "{{count}} response",
+    "responses_other": "{{count}} responses",
+    "open": "Open",
+    "editFrom": "Edit from this version",
+    "editFromDone": "Editing from this version",
+    "editFromError": "The draft wasn't started",
+    "replaceTitle": "Edit from version {{number}}?",
+    "replaceDescription": "Your changes that aren't published yet are replaced by this version's questions.",
+    "draft": "There are changes that aren't published yet.",
+    "openDraft": "Open in Edit",
+    "empty": "Nothing published yet. Write the questions under Edit, then publish them.",
+    "shownWhen": "Shown on some answers to {{question}}"
+  },
+  "response": {
+    "title": "Response to {{name}}",
+    "submittedOn": "Submitted {{date}}",
+    "reopen": "Send back to correct",
+    "reopened": "Sent back as a draft",
+    "reopenError": "The response wasn't sent back",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "archived": "Response archived",
+    "unarchived": "Response unarchived",
+    "backToForm": "Back to the form",
+    "notFound": "Response not found",
+    "notFoundDescription": "The response you're looking for does not exist or has been removed.",
+    "noAccess": "Access Denied",
+    "noAccessDescription": "You do not have permission to view this response.",
+    "tags": "Tags"
+  },
+  "community": {
+    "title": "Community forms",
+    "description": "The community's own forms: what people answer on the way in, or to ask a team they're not in for something."
+  }
+}

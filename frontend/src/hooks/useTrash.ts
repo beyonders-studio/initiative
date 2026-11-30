@@ -74,6 +74,8 @@ const RESTORED: Partial<Record<string, () => Spec>> = {
   collection: q.allCollections,
   dashboard: q.allDashboards,
   contact: q.allContacts,
+  form: q.allForms,
+  form_response: q.allForms,
 } satisfies Record<EntityType, () => Spec>;
 
 export type RestoreTrashVars = {

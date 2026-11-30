@@ -28,6 +28,7 @@ import {
   readCollection,
   readFile,
 } from "@/api/generated/files/files";
+import { getReadFormQueryKey, readForm } from "@/api/generated/forms/forms";
 import { SearchEntityType, type ShareStanding, Tool } from "@/api/generated/initiativeAPI.schemas";
 import {
   getReadPluginToolRowQueryKey,
@@ -47,6 +48,7 @@ import { isToolPluginKind, toolPluginRowRoute } from "@/lib/toolPlugins";
 import {
   collectionRoute,
   eventRoute,
+  formResponseRoute,
   type PARENT_TOOL,
   TOOLS,
   taskRoute,
@@ -98,6 +100,10 @@ const TOOL_READS: Record<
     key: getReadContactQueryKey,
     read: readContact,
   },
+  [Tool.form]: {
+    key: getReadFormQueryKey,
+    read: readForm,
+  },
 };
 
 /** The initiative a tool row lives in. `null` is a community-level row (a
@@ -142,6 +148,15 @@ const CHILD_RESOLVERS: Partial<Record<keyof typeof PARENT_TOOL, Resolve>> = {
       readCollection(communityId, id)
     );
     return collectionRoute(collection.initiative_id, id);
+  },
+  // A response is read through its form, which its id alone does not name:
+  // where it stands names the form it answers, and the form's initiative.
+  form_response: async (read, communityId, id) => {
+    const params = { kind: SearchEntityType.form_response, entity_id: id };
+    const standing = await read(getReadShareStandingQueryKey(communityId, params), () =>
+      readShareStanding(communityId, params)
+    );
+    return formResponseRoute(standing.initiative_id, standing.resource_id, id);
   },
   wiki_page: async (read, communityId, id) => {
     const page = await read(getReadWikiPageQueryKey(communityId, id), () =>
@@ -245,6 +260,8 @@ const PRESENT_CHILD_ROUTES: Record<string, (standing: ShareStanding, id: number)
   "calendar-event": (standing, id) => eventRoute(standing.initiative_id, standing.resource_id, id),
   "wiki-page": (standing, id) => wikiPageRoute(standing.initiative_id, standing.resource_id, id),
   collection: (standing, id) => collectionRoute(standing.initiative_id, id),
+  "form-response": (standing, id) =>
+    formResponseRoute(standing.initiative_id, standing.resource_id, id),
 };
 
 const resolvePresent = async (

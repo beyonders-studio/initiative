@@ -132,6 +132,23 @@ describe("initiative route resolution", () => {
     expect(resolvedRouteId("/c/1/dashboards/5")).toBe(`${COMMUNITY}/dashboards/$dashboardId/`);
   });
 
+  // A form is read in its initiative, or for one of the community's own at the
+  // community forms plug-in's surface; a response is read inside its form,
+  // beside the form's settings rather than under them.
+  it.each([
+    ["/c/1/i/5/forms", `${INITIATIVE}/forms/`],
+    ["/c/1/i/5/forms/3", `${INITIATIVE}/forms/$formId/`],
+    ["/c/1/i/5/forms/3/settings", `${INITIATIVE}/forms/$formId/settings/`],
+    ["/c/1/i/5/forms/3/settings/access", `${INITIATIVE}/forms/$formId/settings/access`],
+    ["/c/1/i/5/forms/3/responses/12", `${INITIATIVE}/forms/$formId/responses/$responseId`],
+    ["/c/1/forms", `${COMMUNITY}/forms/`],
+    ["/c/1/forms/3", `${COMMUNITY}/forms/$formId/`],
+    ["/c/1/forms/3/settings/advanced", `${COMMUNITY}/forms/$formId/settings/advanced`],
+    ["/c/1/forms/3/responses/12", `${COMMUNITY}/forms/$formId/responses/$responseId`],
+  ])("resolves %s", (pathname, routeId) => {
+    expect(resolvedRouteId(pathname)).toBe(routeId);
+  });
+
   it("resolves the entity-reference resolver", () => {
     expect(resolvedRouteId("/c/1/go/file/42")).toBe(`${COMMUNITY}/go/$refType/$refId`);
   });

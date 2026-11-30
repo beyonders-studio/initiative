@@ -13,7 +13,8 @@
     "results": "Results",
     "posts": "Posts",
     "wikis": "Wikis",
-    "contacts": "Contacts"
+    "contacts": "Contacts",
+    "forms": "Forms"
   },
   "actions": {
     "addTask": "Add Task",

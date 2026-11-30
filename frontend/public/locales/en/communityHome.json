@@ -93,7 +93,8 @@
       "calendars": "Description",
       "dashboards": "Source",
       "posts": "Preview",
-      "contacts": "Phone or email"
+      "contacts": "Phone or email",
+      "forms": "Responses"
     }
   },
   "detail": {
@@ -121,7 +122,10 @@
       "cad": "CAD",
       "link": "Link",
       "other": "Other"
-    }
+    },
+    "formResponses_one": "{{count}} response",
+    "formResponses_other": "{{count}} responses",
+    "formUnpublished": "Not published"
   },
   "recentComments": {
     "noComments": "No comments yet",

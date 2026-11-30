@@ -6,6 +6,7 @@ import { contactHandlers } from "./contact.handlers";
 import { customRoleHandlers } from "./customRole.handlers";
 import { dmHandlers } from "./dm.handlers";
 import { fileHandlers } from "./file.handlers";
+import { formHandlers } from "./form.handlers";
 import { initiativeHandlers } from "./initiative.handlers";
 import { notificationHandlers } from "./notification.handlers";
 import { pluginHandlers } from "./plugin.handlers";
@@ -30,6 +31,7 @@ export const handlers = [
   ...tagHandlers,
   ...fileHandlers,
   ...contactHandlers,
+  ...formHandlers,
   ...activityHandlers,
   ...commentHandlers,
   ...userHandlers,

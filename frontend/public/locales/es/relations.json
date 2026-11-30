@@ -117,6 +117,8 @@
     "wiki": "Esta wiki",
     "wiki_page": "Esta página",
     "contact": "Este contacto",
+    "form": "Este formulario",
+    "form_response": "Esta respuesta",
     "collection": "Esta colección"
   },
   "blockers": {
@@ -130,5 +132,7 @@
   "empty_post": "Aún no hay nada enlazado. Enlaza el proyecto que anuncia, o el archivo que hay detrás.",
   "empty_wiki_page": "Aún no hay nada enlazado. Menciona esta página con [[ desde cualquier sitio y aparecerá aquí.",
   "empty_contact": "Aún no hay nada enlazado. Enlaza la tarea que haces para ellos, el evento al que irán o su contrato.",
+  "empty_form": "Aún no hay nada enlazado. Enlaza el trabajo que pide este formulario o la página que lo explica.",
+  "empty_form_response": "Aún no hay nada enlazado. Enlaza la tarea, el evento o la página creados a partir de esta respuesta.",
   "empty_collection": "Aún no hay nada enlazado. Enlaza el proyecto para el que son estos archivos."
 }
