@@ -271,7 +271,7 @@ def _resolve_condition(
     if callable(col_or_handler):
         clause = col_or_handler(cond.op, cond.value)
     else:
-        clause = _build_filter_clause(col_or_handler, cond.op, cond.value)
+        clause = build_filter_clause(col_or_handler, cond.op, cond.value)
 
     if clause is None:
         return None
@@ -342,7 +342,7 @@ def _coerce_value(col: Any, value: Any) -> Any:
     return value
 
 
-def _build_filter_clause(col: Any, op: FilterOp, value: Any):
+def build_filter_clause(col: Any, op: FilterOp, value: Any):
     """Return a single WHERE clause for *col* with the given operator.
 
     Negation is handled by the caller via ``FilterCondition.negate``,

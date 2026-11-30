@@ -3,11 +3,25 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import ConfigDict
+from pydantic import (
+    ConfigDict,
+    PrivateAttr,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+)
 
+from app.core.identity_boundary import (
+    current_install_boundary,
+    names_withheld,
+    responding_to_install,
+)
+from app.models.platform.identity_ref import IdentityEntity
 from app.schemas.base import SanitizedBaseModel
+
+if TYPE_CHECKING:
+    from app.services.fields.grouping import Grouping
 
 
 class FilterOp(str, Enum):
@@ -50,7 +64,13 @@ class GroupRead(SanitizedBaseModel):
 
 
 class GroupsResponse(SanitizedBaseModel):
-    """A list's groups by one field, and the groups each row is in."""
+    """A list's groups by one field, and the groups each row is in.
+
+    Grouped by a person, a key is their id. An installed plug-in reads its own
+    reference for them instead, in ``groups`` and ``rows`` alike, and their
+    name only where it reads people's names, as wherever else it reads a
+    person.
+    """
 
     #: Every group, in the order the list shows them: the ones a row is in,
     #: and the ones a closed vocabulary has whether or not one is.
@@ -58,6 +78,44 @@ class GroupsResponse(SanitizedBaseModel):
     #: The keys of the groups each row is in, by row id. A row that is in
     #: none is in the ``""`` group.
     rows: dict[int, list[str]]
+    #: Whether each key but ``""`` is a person's id.
+    _people: bool = PrivateAttr(default=False)
+
+    @classmethod
+    def of(cls, grouping: Grouping) -> GroupsResponse:
+        """The groups ``grouping`` lists, and those each of its rows is in."""
+        response = cls(
+            groups=[GroupRead(key=g.key, label=g.label) for g in grouping.listed()],
+            rows={
+                row_id: [group.key for group in held]
+                for row_id, held in grouping.groups.items()
+                if held
+            },
+        )
+        response._people = grouping.people
+        return response
+
+    # Left unannotated, so the published schema stays the fields'.
+    @model_serializer(mode="wrap")
+    def _people_for_install(self, handler: SerializerFunctionWrapHandler):
+        served = handler(self)
+        boundary = current_install_boundary() if responding_to_install() else None
+        if not self._people or boundary is None:
+            return served
+
+        def told(key: str) -> str:
+            return key and boundary.mark(IdentityEntity.user, int(key))
+
+        withheld = names_withheld()
+        served["groups"] = [
+            {**group, "key": told(group["key"])} | ({"label": None} if withheld else {})
+            for group in served["groups"]
+        ]
+        served["rows"] = {
+            row_id: [told(key) for key in keys]
+            for row_id, keys in served["rows"].items()
+        }
+        return served
 
 
 class SortDir(str, Enum):
