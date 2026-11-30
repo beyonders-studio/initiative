@@ -1054,6 +1054,31 @@ $entity_initiative$;
 """
 
 
+#: The item kinds an installed plug-in's field is shown on, for the change
+#: capture of its values.
+PLUGIN_FIELD_SHOWN_ON_FN = "plugin_field_shown_on"
+
+
+def render_plugin_field_shown_on_fn() -> str:
+    """The kinds a definition an installed plug-in keeps is shown on, as the
+    reader sees it; NULL for a definition no plug-in keeps, and for one the
+    reader cannot see. A value's change capture asks it of every value
+    written, so it is a ``plpgsql`` function, which keeps its plan for the
+    session, run as the caller like :func:`render_entity_access_fn`.
+    """
+    return f"""
+CREATE OR REPLACE FUNCTION {PLUGIN_FIELD_SHOWN_ON_FN}(p_property_id integer)
+    RETURNS text[]
+    LANGUAGE plpgsql STABLE
+    AS $plugin_field_shown_on$
+BEGIN
+    RETURN (SELECT md.shown_on FROM metadata_definitions md
+            WHERE md.id = p_property_id AND md.install_id IS NOT NULL);
+END;
+$plugin_field_shown_on$;
+"""
+
+
 #: The item a change counts for, for every reader of the change log that asks.
 CONTENT_ITEM_FN = "content_item_of"
 
@@ -2373,30 +2398,32 @@ def relationships_report_on_both_ends() -> tuple[ReportsAs, ...]:
 
 def values_report_on_their_target(kinds: Iterable[str], facet: str) -> ReportsAs:
     """A value kept on a ``(entity_type, entity_id)`` pair — a property value,
-    a plug-in's value — is a facet OF what it is on: report it there.
-
-    Whatever that thing itself reports as: a task's values as the task, a
-    property definition's as its initiative. The subscriber re-reads it, and its read carries
-    the current values. A pair naming none of ``kinds`` resolves to nothing,
-    and the row is skipped.
+    a plug-in's value — is a facet OF what it is on: report it there, as that
+    thing itself. The subscriber re-reads it, and its read carries the current
+    values. A pair naming none of ``kinds`` resolves to nothing, and the row is
+    skipped, as is one on a thing the writer cannot see: asked of
+    :data:`ENTITY_ACCESS_FN`, which keeps its plan for the session, since the
+    capture asks it of every value written.
     """
     tables = {target: entity_tables(BUILTIN_TOOLS)[target] for target in kinds}
-    reports = {target: _reported_as(table) for target, table in tables.items()}
+    for target, table in tables.items():
+        resource, id_expr = _reported_as(table)
+        if (resource, id_expr("pv")) != (table, "pv.id"):
+            raise ValueError(f"{target} reports as {resource}, not as itself")
     type_arms = " ".join(
-        f"WHEN '{target}' THEN '{resource}'"
-        for target, (resource, _) in reports.items()
+        f"WHEN '{target}' THEN '{table}'" for target, table in tables.items()
     )
+    listed = ", ".join(f"'{target}'" for target in tables)
 
     def id_of(r: str) -> str:
-        arms = " ".join(
-            f"WHEN '{target}' THEN (SELECT {id_expr('pv')} "
-            f"FROM {tables[target]} pv WHERE pv.id = {r}.entity_id)"
-            for target, (_, id_expr) in reports.items()
+        return (
+            f"(CASE WHEN {r}.entity_type IN ({listed}) AND {ENTITY_ACCESS_FN}("
+            f"{r}.entity_type, {r}.entity_id, false, false, {STANDING})"
+            f" THEN {r}.entity_id END)"
         )
-        return f"(CASE {r}.entity_type {arms} END)"
 
     return ReportsAs(
-        resource_types=frozenset(resource for resource, _ in reports.values()),
+        resource_types=frozenset(tables.values()),
         id_expr=id_of,
         facet=facet,
         type_expr=lambda r: f"(CASE {r}.entity_type {type_arms} END)",
@@ -2692,15 +2719,13 @@ EVENT_SOURCES["relationships"] = Emit(
 # reader is shown is the plug-in's own and changes nothing a reader sees.
 EVENT_SOURCES["metadata_values"] = Emit(
     quiet_when=lambda r: (
-        "EXISTS (SELECT 1 FROM metadata_definitions md "
-        f"WHERE md.id = {r}.property_id AND md.install_id IS NOT NULL"
-        f" AND NOT {r}.entity_type = ANY (md.shown_on))"
+        f"COALESCE(NOT {r}.entity_type = ANY "
+        f"({PLUGIN_FIELD_SHOWN_ON_FN}({r}.property_id)), false)"
     ),
     reports_as=replace(
         values_report_on_their_target(PROPERTY_TARGETS, "properties"),
         facet_expr=lambda r: (
-            "(CASE WHEN EXISTS (SELECT 1 FROM metadata_definitions md "
-            f"WHERE md.id = {r}.property_id AND md.install_id IS NOT NULL)"
+            f"(CASE WHEN {PLUGIN_FIELD_SHOWN_ON_FN}({r}.property_id) IS NOT NULL"
             " THEN 'plugin_values' ELSE 'properties' END)"
         ),
         facet_values=frozenset({"properties", "plugin_values"}),
