@@ -99,6 +99,8 @@
     "delete": "Delete metadata",
     "deleteConfirmTitle": "Delete this metadata?",
     "deleteConfirmBody": "This removes it and every value set for it in this initiative.",
+    "deleteSavedViews_one": "{{count}} saved view filters on this field; its filter on it will be removed.",
+    "deleteSavedViews_other": "{{count}} saved views filter on this field; their filters on it will be removed.",
     "orphanedWarning": "{{count}} existing values reference removed options. They'll show as 'Unknown option' until updated.",
     "createError": "Couldn't create it",
     "updateError": "Couldn't save the change",
@@ -127,6 +129,9 @@
     "bulkDeleteTitle_one": "Delete {{count}} field?",
     "bulkDeleteTitle_other": "Delete {{count}} fields?",
     "bulkDeleteBody": "Each goes with every value set for it.",
+    "bulkDeleteSavedViews_one": "{{count}} saved view filters on these fields; its filters on them will be removed.",
+    "bulkDeleteSavedViews_other": "{{count}} saved views filter on these fields; their filters on them will be removed.",
+    "deletePreviewError": "We couldn't check which saved views filter on this.",
     "bulkDeleted_one": "Deleted {{count}} field",
     "bulkDeleted_other": "Deleted {{count}} fields",
     "bulkDeleteError": "Couldn't delete them"

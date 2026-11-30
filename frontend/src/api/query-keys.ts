@@ -553,6 +553,10 @@ const latestVersion = (): Spec => ({ personalExact: ["/api/v1/version/latest"] }
 
 const allProperties = (): Spec => ({ communityPrefix: ["/api/v1/property-definitions"] });
 
+/** The reader's own views of the community's lists, whose filters deleting or
+ *  merging a field they name rewrites. */
+const communityViews = (): Spec => ({ communityExact: ["/api/v1/view-preferences"] });
+
 // ── Tools (community + me) ───────────────────────────────────────────────────────
 // Every tool is cached the same way, so its keys are one rule over the `Tool`
 // enum rather than a table per tool: a new member is covered the day it lands.
@@ -693,6 +697,7 @@ export const q = {
   references,
   authProviders,
   communityNarrowings,
+  communityViews,
   authSettings,
   calendar,
   captchaSettings,

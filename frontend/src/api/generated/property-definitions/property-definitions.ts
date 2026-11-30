@@ -24,6 +24,7 @@ import type {
   HTTPValidationError,
   ListPropertyDefinitionsByOwnerParams,
   ListPropertyDefinitionsParams,
+  PreviewPropertyDeletionParams,
   PropertyDefinitionBulkDelete,
   PropertyDefinitionCreate,
   PropertyDefinitionGroups,
@@ -31,6 +32,7 @@ import type {
   PropertyDefinitionRead,
   PropertyDefinitionUpdate,
   PropertyDefinitionUpdateResponse,
+  PropertyDeletePreview,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -474,8 +476,8 @@ export function useListPropertyDefinitionsByOwner<
 
 /**
  * Delete several of the initiative's definitions at once, with every
- * value of each: all of them, or, when any may not be removed as deleting it
- * alone asks, none.
+ * value of each and every saved filter's conditions on each: all of them,
+ * or, when any may not be removed as deleting it alone asks, none.
  * @summary Delete Property Definitions
  */
 export const deletePropertyDefinitions = (
@@ -570,13 +572,171 @@ export const useDeletePropertyDefinitions = <
   return useMutation(getDeletePropertyDefinitionsMutationOptions(options), queryClient);
 };
 /**
+ * What deleting these definitions of the initiative would change beyond
+ * their values: how many saved views filter on them. Asked as deleting them
+ * is, so only whoever may delete them is told; it counts other people's
+ * views of the community's lists, and names none of them.
+ * @summary Preview Property Deletion
+ */
+export const previewPropertyDeletion = (
+  communityId: number,
+  params: PreviewPropertyDeletionParams,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<PropertyDeletePreview>(
+    {
+      url: `/api/v1/c/${communityId}/property-definitions/delete-preview`,
+      method: "GET",
+      params,
+      signal,
+    },
+    options
+  );
+};
+
+export const getPreviewPropertyDeletionQueryKey = (
+  communityId: number,
+  params?: PreviewPropertyDeletionParams
+) => {
+  return [
+    `/api/v1/c/${communityId}/property-definitions/delete-preview`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getPreviewPropertyDeletionQueryOptions = <
+  TData = Awaited<ReturnType<typeof previewPropertyDeletion>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  params: PreviewPropertyDeletionParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof previewPropertyDeletion>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getPreviewPropertyDeletionQueryKey(communityId, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof previewPropertyDeletion>>> = ({
+    signal,
+  }) => previewPropertyDeletion(communityId, params, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: communityId !== null && communityId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof previewPropertyDeletion>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type PreviewPropertyDeletionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof previewPropertyDeletion>>
+>;
+export type PreviewPropertyDeletionQueryError = ErrorType<HTTPValidationError>;
+
+export function usePreviewPropertyDeletion<
+  TData = Awaited<ReturnType<typeof previewPropertyDeletion>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  params: PreviewPropertyDeletionParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof previewPropertyDeletion>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewPropertyDeletion>>,
+          TError,
+          Awaited<ReturnType<typeof previewPropertyDeletion>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function usePreviewPropertyDeletion<
+  TData = Awaited<ReturnType<typeof previewPropertyDeletion>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  params: PreviewPropertyDeletionParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof previewPropertyDeletion>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewPropertyDeletion>>,
+          TError,
+          Awaited<ReturnType<typeof previewPropertyDeletion>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function usePreviewPropertyDeletion<
+  TData = Awaited<ReturnType<typeof previewPropertyDeletion>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  params: PreviewPropertyDeletionParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof previewPropertyDeletion>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Preview Property Deletion
+ */
+
+export function usePreviewPropertyDeletion<
+  TData = Awaited<ReturnType<typeof previewPropertyDeletion>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  params: PreviewPropertyDeletionParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof previewPropertyDeletion>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getPreviewPropertyDeletionQueryOptions(communityId, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
  * Merge properties of one type, from the initiative's projects and
  * collections, into one of its metadata named ``name``, answering it.
  *
  * It is the initiative's metadata of that name and type if there is one, or
  * a new one. Its options gain theirs, their values move to it, every layout
- * showing one of them shows it instead, and they are deleted, in one
- * transaction (``metadata_service.promote``). It asks to remove each of them
+ * showing one of them shows it instead, every saved filter on one of them
+ * filters on it, and they are deleted, in one transaction
+ * (``metadata_service.promote``); the filters the request may not write
+ * follow once it commits, before it answers. It asks to remove each of them
  * as deleting it alone does, and to define the initiative's metadata, as
  * making one does; an installed plug-in also needs ``properties:write``.
  * @summary Promote Property Definitions
@@ -777,9 +937,10 @@ export const useUpdatePropertyDefinition = <
   return useMutation(getUpdatePropertyDefinitionMutationOptions(options), queryClient);
 };
 /**
- * Delete a property definition. Cascades to remove all attached values.
- * A project's or a collection's metadata is removed by whoever may define
- * it.
+ * Delete a property definition. Cascades to remove all attached values,
+ * and every saved filter's conditions on it go with it
+ * (``saved_filters.follow``). A project's or a collection's metadata is
+ * removed by whoever may define it.
  * @summary Delete Property Definition
  */
 export const deletePropertyDefinition = (

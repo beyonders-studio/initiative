@@ -40,6 +40,10 @@ export const propertyHandlers = [
     return new HttpResponse(null, { status: 204 });
   }),
 
+  communityHttp.get("/property-definitions/delete-preview", () =>
+    HttpResponse.json({ saved_views: 0 })
+  ),
+
   communityHttp.post("/property-definitions/promote", async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
     return HttpResponse.json(

@@ -15,6 +15,7 @@ import {
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import {
   useCreateProperty,
+  useDeletePreview,
   useDeleteProperties,
   useDeleteProperty,
   usePromoteProperties,
@@ -439,6 +440,57 @@ const PropertyDialog = ({
   );
 };
 
+type DeletePreview = ReturnType<typeof useDeletePreview>;
+
+/** Whether a delete may be confirmed: once the count for exactly what is being
+ *  deleted has come back. Not while it loads or reloads (a count kept from an
+ *  earlier ask may be for other fields), and not after it failed, so nobody
+ *  deletes without being told which saved views it changes. */
+const previewSettled = (preview: DeletePreview) => preview.isSuccess && !preview.isFetching;
+
+/** What a delete's confirmation says: what goes with the fields, and how many
+ *  saved views lose their filters on them, once that is known, or that it
+ *  could not be found out, with a way to ask again. */
+const DeleteBody = ({
+  body,
+  preview,
+  fields = 1,
+}: {
+  body: string;
+  preview: DeletePreview;
+  /** How many fields are deleted. */
+  fields?: number;
+}) => {
+  const { t } = useTranslation(PROPERTY_NAMESPACES);
+  const sentence =
+    fields === 1
+      ? "properties:manager.deleteSavedViews"
+      : "properties:manager.bulkDeleteSavedViews";
+  const savedViews = previewSettled(preview) ? preview.data?.saved_views : undefined;
+  const failed = preview.isError && !preview.isFetching;
+  return (
+    <>
+      {body}
+      {savedViews ? <> {t(sentence, { count: savedViews })}</> : null}
+      {failed ? (
+        <>
+          {" "}
+          {t("properties:manager.deletePreviewError")}{" "}
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            onClick={() => void preview.refetch()}
+          >
+            {t("common:tryAgain")}
+          </Button>
+        </>
+      ) : null}
+    </>
+  );
+};
+
 /** Deleting `definition`, with every value of it, once asked; closed while
  *  none is given. */
 const PropertyDeleteDialog = ({
@@ -451,6 +503,7 @@ const PropertyDeleteDialog = ({
   const { t } = useTranslation(PROPERTY_NAMESPACES);
   const words = propertyWords(definition);
   const deleteMutation = useDeleteProperty();
+  const preview = useDeletePreview(definition?.initiative_id, definition ? [definition.id] : []);
   const handleConfirm = async () => {
     if (!definition) return;
     try {
@@ -468,10 +521,12 @@ const PropertyDeleteDialog = ({
         if (!next) onClose();
       }}
       title={t(words.deleteTitle)}
-      description={t(words.deleteBody)}
+      description={<DeleteBody body={t(words.deleteBody)} preview={preview} />}
       confirmLabel={t(words.delete)}
       onConfirm={() => void handleConfirm()}
       isLoading={deleteMutation.isPending}
+      // Said before it is confirmed: held until the count has come back.
+      confirmDisabled={!previewSettled(preview)}
       destructive
     />
   );
@@ -918,6 +973,10 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
   const chosen = groups.flatMap((group) =>
     group.definitions.filter((definition) => selected.has(definition.id))
   );
+  const bulkPreview = useDeletePreview(
+    initiativeId,
+    askingDelete ? chosen.map((definition) => definition.id) : []
+  );
   const promotable =
     chosen.length > 0 &&
     chosen.every(
@@ -1068,10 +1127,17 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
         open={askingDelete}
         onOpenChange={setAskingDelete}
         title={t("properties:manager.bulkDeleteTitle", { count: chosen.length })}
-        description={t("properties:manager.bulkDeleteBody")}
+        description={
+          <DeleteBody
+            body={t("properties:manager.bulkDeleteBody")}
+            preview={bulkPreview}
+            fields={chosen.length}
+          />
+        }
         confirmLabel={t("common:delete")}
         onConfirm={() => void handleDeleteSelected()}
         isLoading={deleteMany.isPending}
+        confirmDisabled={!previewSettled(bulkPreview)}
         destructive
       />
       <PromoteDialog

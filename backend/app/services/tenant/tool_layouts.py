@@ -16,6 +16,7 @@ and each change is held to the table's declaration
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -24,7 +25,8 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from pydantic import ValidationError
-from sqlalchemy import and_, or_
+from sqlalchemy import Text, cast
+from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -871,23 +873,105 @@ class Remap:
         return kept
 
 
+def _mapped_field(value: Any, remap: Remap) -> Any | None:
+    """A field a layout names, as ``remap`` has it: a property's or a plug-in
+    install's through its map, ``None`` for one with no counterpart."""
+    if _of_property(value):
+        if remap.properties is None:
+            return value
+        mapped = remap.properties(int(value.removeprefix(PROPERTY_FIELD_PREFIX)))
+        return None if mapped is None else f"{PROPERTY_FIELD_PREFIX}{mapped}"
+    if isinstance(value, str) and value.startswith(PLUGIN_FIELD_PREFIX):
+        install, _, key = value.removeprefix(PLUGIN_FIELD_PREFIX).partition(":")
+        if remap.installs is None or not install.isdigit():
+            return value if remap.community else None
+        placed = remap.installs(int(install))
+        return None if placed is None else f"{PLUGIN_FIELD_PREFIX}{placed}:{key}"
+    return value
+
+
+def _person_filter(entry: dict[str, Any], remap: Remap) -> dict[str, Any] | None:
+    """A filter on a person property, its people as the remap has them;
+    ``None`` when nobody it names has a counterpart."""
+    users = remap.users
+    if users is None or entry.get("property_id") not in remap.people:
+        return entry
+    value = entry.get("value")
+    if isinstance(value, list):
+        people = [
+            mapped
+            for old in value
+            if (mapped := _mapped_person(old, users)) is not None
+        ]
+        return {**entry, "value": people} if people or not value else None
+    if value is None:
+        return entry
+    mapped = _mapped_person(value, users)
+    return None if mapped is None else {**entry, "value": mapped}
+
+
+def _remapped_conditions(entries: list[Any], remap: Remap) -> list[Any]:
+    """Conditions on properties (``{"property_id", "op", "value"}``), each on
+    its property's counterpart, and one with none left out. What is not a
+    condition on a property id is not this remap's to change, and stays."""
+    kept: list[Any] = []
+    for entry in entries:
+        property_id = entry.get("property_id") if isinstance(entry, dict) else None
+        if not isinstance(property_id, int) or isinstance(property_id, bool):
+            kept.append(entry)
+            continue
+        if not (
+            remap.community
+            or remap.users is not None
+            or property_id not in remap.people
+        ):
+            continue
+        valued = _person_filter(entry, remap)
+        mapped = _mapped_field(f"{PROPERTY_FIELD_PREFIX}{property_id}", remap)
+        if valued is None or mapped is None:
+            continue
+        kept.append(
+            {**valued, "property_id": int(mapped.removeprefix(PROPERTY_FIELD_PREFIX))}
+        )
+    return kept
+
+
+def remapped_property_filters(spec: dict[str, Any], remap: Remap) -> dict[str, Any]:
+    """``spec``'s conditions on properties as ``remap`` has them, and the rest
+    of it as it is: a preset's filters, a person's view's, or a task list
+    embedded in a document.
+
+    Every place a filter is kept holds them in one of two spellings: a list,
+    ``properties``, or that list as JSON text, ``property_filters``, as a
+    tool's list sends it in its query string and a person's view of one keeps
+    it. Either is all-of, so a condition left out leaves the others as they
+    were, and a list with none left asks nothing of a property: the same as
+    one that never had any. The text is dropped then, as a list that clears its
+    property filters drops it."""
+    spec = dict(spec)
+    if isinstance(spec.get("properties"), list):
+        spec["properties"] = _remapped_conditions(spec["properties"], remap)
+    encoded = spec.get("property_filters")
+    if isinstance(encoded, str):
+        try:
+            entries = json.loads(encoded)
+        except ValueError:
+            entries = None
+        if isinstance(entries, list):
+            kept = _remapped_conditions(entries, remap)
+            if not kept:
+                spec.pop("property_filters")
+            elif kept != entries:
+                spec["property_filters"] = json.dumps(kept, separators=(",", ":"))
+    return spec
+
+
 def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, Any]:
     """``definition`` with its row ids as ``remap`` has them. Only what it
     holds is rewritten, so what it leaves out is still drawn as shipped."""
 
     def field(value: Any) -> Any | None:
-        if _of_property(value):
-            if remap.properties is None:
-                return value
-            mapped = remap.properties(int(value.removeprefix(PROPERTY_FIELD_PREFIX)))
-            return None if mapped is None else f"{PROPERTY_FIELD_PREFIX}{mapped}"
-        if isinstance(value, str) and value.startswith(PLUGIN_FIELD_PREFIX):
-            install, _, key = value.removeprefix(PLUGIN_FIELD_PREFIX).partition(":")
-            if remap.installs is None or not install.isdigit():
-                return value if remap.community else None
-            placed = remap.installs(int(install))
-            return None if placed is None else f"{PLUGIN_FIELD_PREFIX}{placed}:{key}"
-        return value
+        return _mapped_field(value, remap)
 
     def plugin_node(node: dict[str, Any]) -> dict[str, Any] | None:
         props = node.get("props")
@@ -936,21 +1020,7 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
                 for old in spec["type_ids"]
                 if isinstance(old, int) and (mapped := remap.types(old)) is not None
             ]
-        if "properties" in spec:
-            spec["properties"] = [
-                {
-                    **valued,
-                    "property_id": int(mapped.removeprefix(PROPERTY_FIELD_PREFIX)),
-                }
-                for entry in spec["properties"]
-                if (
-                    remap.community
-                    or remap.users is not None
-                    or entry["property_id"] not in remap.people
-                )
-                and (valued := person_value(entry)) is not None
-                and (mapped := field(f"{PROPERTY_FIELD_PREFIX}{entry['property_id']}"))
-            ]
+        spec = remapped_property_filters(spec, remap)
         if "tag_ids" in spec:
             spec["tag_ids"] = remap.community_ids(spec["tag_ids"], remap.tags)
         if "assignees" in spec:
@@ -970,25 +1040,6 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
         if not remap.community and "community_ids" in spec:
             spec["community_ids"] = []
         return spec
-
-    def person_value(entry: dict[str, Any]) -> dict[str, Any] | None:
-        """A filter on a person property, its people as the remap has them;
-        ``None`` when nobody it names has a counterpart."""
-        users = remap.users
-        if users is None or entry.get("property_id") not in remap.people:
-            return entry
-        value = entry.get("value")
-        if isinstance(value, list):
-            people = [
-                mapped
-                for old in value
-                if (mapped := _mapped_person(old, users)) is not None
-            ]
-            return {**entry, "value": people} if people or not value else None
-        if value is None:
-            return entry
-        mapped = _mapped_person(value, users)
-        return None if mapped is None else {**entry, "value": mapped}
 
     def hidden(grouping: dict[str, Any]) -> list[str]:
         keys = grouping.get("hidden", [])
@@ -1326,39 +1377,52 @@ async def add_to_saved_lists(
     await session.flush()
 
 
+def naming_properties(
+    column: Any, ids: Iterable[int], *, as_fields: bool = False
+) -> ColumnElement[bool]:
+    """Whether a JSON column's text names one of these properties in a filter
+    condition (``"property_id": 7``, or ``\\"property_id\\":7`` inside text a
+    list keeps its filters in), and with ``as_fields`` as a field a layout
+    shows (``"property:7"``). Read as text, so it finds them at any depth and
+    in either spelling; it narrows what is read, and the reader decides."""
+    alternatives = "|".join(str(int(property_id)) for property_id in sorted(set(ids)))
+    pattern = rf'property_id\\?"\s*:\s*({alternatives})\M'
+    if as_fields:
+        pattern += rf'|"{PROPERTY_FIELD_PREFIX}({alternatives})"'
+    return cast(column, Text).op("~")(pattern)
+
+
+def property_remap(moved: Mapping[int, int | None]) -> Remap:
+    """Each property ``moved`` names as the one it maps to, or as none where
+    it maps to ``None``; everything else as it is."""
+    return Remap(
+        statuses=lambda status_id: status_id,
+        properties=lambda property_id: moved.get(property_id, property_id),
+    )
+
+
 async def repoint_properties(
-    session: AsyncSession,
-    initiative_id: int,
-    instances: Iterable[tuple[str, int]],
-    moved: Mapping[int, int],
+    session: AsyncSession, initiative_id: int, moved: Mapping[int, int | None]
 ) -> None:
-    """In every stored layout of these instances (``(tool, tool_id)``), show
-    each property ``moved`` names, by id, as the one it maps to: what merging
-    properties leaves behind. A layout that showed two of them, or one and the
-    one it maps to, shows it once, where it first did."""
-    held: dict[str, set[int]] = {}
-    for tool, tool_id in instances:
-        held.setdefault(tool, set()).add(tool_id)
-    if not held or not moved:
+    """In every stored layout of the initiative, show each property ``moved``
+    names, by id, as the one it maps to, and nowhere where it maps to
+    ``None``: what merging or deleting properties leaves behind. A layout that
+    showed two of them, or one and the one it maps to, shows it once, where it
+    first did. Only the layouts naming one of them are read, and locked."""
+    if not moved:
         return
     rows = await session.exec(
         select(ToolLayout)
         .where(
             ToolLayout.initiative_id == initiative_id,
-            or_(
-                *(
-                    and_(ToolLayout.tool == tool, col(ToolLayout.tool_id).in_(ids))
-                    for tool, ids in held.items()
-                )
-            ),
+            naming_properties(ToolLayout.definition, moved, as_fields=True),
         )
         .with_for_update()
     )
-    remap = Remap(
-        statuses=lambda status_id: status_id,
-        properties=lambda property_id: moved.get(property_id, property_id),
+    remap = property_remap(moved)
+    merged = frozenset(
+        f"{PROPERTY_FIELD_PREFIX}{to}" for to in moved.values() if to is not None
     )
-    merged = frozenset(f"{PROPERTY_FIELD_PREFIX}{to}" for to in moved.values())
     for row in rows.all():
         definition = _shown_once(remapped_definition(row.definition, remap), merged)
         if definition == row.definition:

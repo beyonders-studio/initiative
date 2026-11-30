@@ -10885,6 +10885,13 @@ export interface PropertyDefinitionUpdateResponse {
 }
 
 /**
+ * What deleting some definitions would change beyond their values.
+ */
+export interface PropertyDeletePreview {
+  saved_views: number;
+}
+
+/**
  * Options put on and taken off one multi-select value, against the value
  * as it stands when the change is written rather than a list that replaces
  * it, so two people changing different options of it both stand.
@@ -14895,6 +14902,15 @@ export type ListPropertyDefinitionsParams = {
 
 export type ListPropertyDefinitionsByOwnerParams = {
   initiative_id: number;
+};
+
+export type PreviewPropertyDeletionParams = {
+  initiative_id: number;
+  /**
+   * @minItems 1
+   * @maxItems 100
+   */
+  ids: number[];
 };
 
 export type ListCommunityTrashParams = {

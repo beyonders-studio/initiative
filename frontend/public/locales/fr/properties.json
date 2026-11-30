@@ -99,6 +99,8 @@
     "delete": "Supprimer les métadonnées",
     "deleteConfirmTitle": "Supprimer ces métadonnées ?",
     "deleteConfirmBody": "Elles seront supprimées, avec toutes les valeurs saisies dans cette initiative.",
+    "deleteSavedViews_one": "{{count}} vue enregistrée filtre sur ce champ ; ce filtre en sera retiré.",
+    "deleteSavedViews_other": "{{count}} vues enregistrées filtrent sur ce champ ; ces filtres en seront retirés.",
     "orphanedWarning": "{{count}} valeurs existantes font référence à des options supprimées. Elles s'afficheront comme « Option inconnue » jusqu'à leur mise à jour.",
     "createError": "Impossible de le créer",
     "updateError": "Impossible d'enregistrer la modification",
@@ -127,6 +129,9 @@
     "bulkDeleteTitle_one": "Supprimer {{count}} champ ?",
     "bulkDeleteTitle_other": "Supprimer {{count}} champs ?",
     "bulkDeleteBody": "Chacun est supprimé avec toutes ses valeurs.",
+    "bulkDeleteSavedViews_one": "{{count}} vue enregistrée filtre sur ces champs ; ces filtres en seront retirés.",
+    "bulkDeleteSavedViews_other": "{{count}} vues enregistrées filtrent sur ces champs ; ces filtres en seront retirés.",
+    "deletePreviewError": "Impossible de vérifier quelles vues enregistrées filtrent dessus.",
     "bulkDeleted_one": "{{count}} champ supprimé",
     "bulkDeleted_other": "{{count}} champs supprimés",
     "bulkDeleteError": "Impossible de les supprimer"

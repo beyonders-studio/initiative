@@ -99,6 +99,8 @@
     "delete": "Metadaten löschen",
     "deleteConfirmTitle": "Diese Metadaten löschen?",
     "deleteConfirmBody": "Damit werden sie und alle dafür gesetzten Werte in dieser Initiative entfernt.",
+    "deleteSavedViews_one": "{{count}} gespeicherte Ansicht filtert nach diesem Feld; dieser Filter wird daraus entfernt.",
+    "deleteSavedViews_other": "{{count}} gespeicherte Ansichten filtern nach diesem Feld; diese Filter werden daraus entfernt.",
     "orphanedWarning": "{{count}} vorhandene Werte verweisen auf entfernte Optionen. Sie werden als „Unbekannte Option“ angezeigt, bis sie aktualisiert werden.",
     "createError": "Konnte nicht erstellt werden",
     "updateError": "Die Änderung konnte nicht gespeichert werden",
@@ -127,6 +129,9 @@
     "bulkDeleteTitle_one": "{{count}} Feld löschen?",
     "bulkDeleteTitle_other": "{{count}} Felder löschen?",
     "bulkDeleteBody": "Mit jedem Feld werden alle seine Werte gelöscht.",
+    "bulkDeleteSavedViews_one": "{{count}} gespeicherte Ansicht filtert nach diesen Feldern; diese Filter werden daraus entfernt.",
+    "bulkDeleteSavedViews_other": "{{count}} gespeicherte Ansichten filtern nach diesen Feldern; diese Filter werden daraus entfernt.",
+    "deletePreviewError": "Wir konnten nicht prüfen, welche gespeicherten Ansichten danach filtern.",
     "bulkDeleted_one": "{{count}} Feld gelöscht",
     "bulkDeleted_other": "{{count}} Felder gelöscht",
     "bulkDeleteError": "Konnte sie nicht löschen"

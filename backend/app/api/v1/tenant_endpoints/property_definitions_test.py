@@ -8,10 +8,13 @@ Covers /api/v1/property-definitions CRUD including:
 - Option validation on create/update
 - Orphaned-value counting on PATCH
 - Cascade delete to attached values
+- Deleting a property takes its conditions out of every saved filter
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from httpx2 import AsyncClient
@@ -21,22 +24,31 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.file import File
 from app.models.tenant.metadata import (
     MetadataDefinition,
     MetadataType,
     MetadataValue,
 )
+from app.models.tenant.post import Post
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.tool_layout import ToolLayout
+from app.models.tenant.view_preference import ViewPreference
+from app.models.tenant.wiki import WikiPage
+from app.services import editor_engine
 from app.testing import (
     create_collection,
     create_file,
     create_initiative,
+    create_post,
     create_project,
     create_property_definition,
     create_property_value,
     create_resource_grant,
     create_task,
+    create_wiki,
+    create_wiki_page,
+    route_session_to_guild,
 )
 from app.testing.factories import grant_role_permission
 
@@ -998,3 +1010,369 @@ async def test_promote_moves_no_value_while_one_is_out_of_sight(
         )
     )
     assert definitions.all() == [rating.id]
+
+
+# ---------------------------------------------------------------------------
+# Deleting a property takes its conditions out of every saved filter
+# ---------------------------------------------------------------------------
+
+
+def _embed(initiative_id: int, *conditions: dict[str, Any]) -> dict[str, Any]:
+    """A task list embedded in a document, as the editor stores one."""
+    return {
+        "type": "reference-embed",
+        "version": 2,
+        "entityType": "task",
+        "entityId": 0,
+        "text": "Lasers due",
+        "display": {"mode": "table"},
+        "query": {
+            "initiative_id": initiative_id,
+            "project_id": None,
+            "filters": {"status_categories": ["todo"], "properties": list(conditions)},
+            "sort": [],
+        },
+    }
+
+
+def _body(*nodes: dict[str, Any]) -> dict[str, Any]:
+    """An editor body holding ``nodes`` in a column of a layout, as deep as a
+    page puts them."""
+    column = {"type": "layout-item", "version": 1, "children": list(nodes)}
+    return {
+        "root": {
+            "type": "root",
+            "version": 1,
+            "children": [
+                {"type": "paragraph", "version": 1, "children": []},
+                {"type": "layout-container", "version": 1, "children": [column]},
+            ],
+        }
+    }
+
+
+def _embedded(body: Any) -> list[list[dict[str, Any]]]:
+    """Each embedded task list's property conditions, in the order the body
+    holds them, at any depth."""
+    if isinstance(body, list):
+        return [found for node in body for found in _embedded(node)]
+    if not isinstance(body, dict):
+        return []
+    own = (
+        [body["query"]["filters"]["properties"]]
+        if body.get("type") == "reference-embed"
+        else []
+    )
+    return own + [found for value in body.values() for found in _embedded(value)]
+
+
+def _view(**filters: Any) -> dict[str, Any]:
+    """A person's view of a list, as the app keeps it."""
+    return {"layout": "table", "mode": None, "parts": {"table": {"filters": filters}}}
+
+
+async def _lasers(session: AsyncSession, initiative) -> tuple[Any, Any, dict, dict]:
+    """The initiative's "Device type" and "Next service", and a condition on
+    each: a laser, due for service."""
+    device = await create_property_definition(
+        session,
+        initiative,
+        name="Device type",
+        type=MetadataType.select,
+        options=[{"value": "laser", "label": "Laser"}],
+    )
+    service = await create_property_definition(
+        session, initiative, name="Next service", type=MetadataType.date
+    )
+    laser = {"property_id": device.id, "op": "eq", "value": "laser"}
+    due = {"property_id": service.id, "op": "lt", "value": "2026-11-29"}
+    return device, service, laser, due
+
+
+async def _lay_out(client: AsyncClient, actor, project, *presets: dict) -> None:
+    saved = await client.put(
+        actor.g("/layouts/"),
+        params={"tool": "project", "tool_id": project.id},
+        headers=actor.headers,
+        json={"kind": "table", "definition": {"presets": list(presets)}},
+    )
+    assert saved.status_code == 200, saved.text
+
+
+async def _views_of(session: AsyncSession, guild_id: int) -> dict[tuple, Any]:
+    await route_session_to_guild(session, guild_id)
+    rows = await session.exec(select(ViewPreference))
+    return {(row.user_id, row.scope_key): row.value for row in rows.all()}
+
+
+async def test_deleting_a_property_takes_its_conditions_out_of_every_saved_filter(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """ "Lasers due" filters on Device type = Laser and Next service before
+    today. Deleting Next service leaves it Device type = Laser wherever it is
+    kept: a list's presets, an archived list's, each person's view of a list
+    and a task list embedded in a page, a file and a post. A filter left with
+    no condition on a property keeps the rest of it. The deleter manages the
+    initiative and is no admin, so another person's view goes on the system
+    engine; content the platform holds, and another community, stay as they
+    are."""
+    m = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    initiative = m.initiative
+    other = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=m.guild,
+        initiative=initiative,
+        initiative_role="member",
+    )
+    _, service, laser, due = await _lasers(session, initiative)
+    live = await create_project(session, initiative, m.user, name="Lasers")
+    shelved = await create_project(session, initiative, m.user, name="Old lasers")
+    for project in (live, shelved):
+        await _lay_out(
+            client,
+            m,
+            project,
+            {
+                "name": "Lasers due",
+                "slug": "lasers-due",
+                "filters": {"properties": [laser, due]},
+            },
+            {
+                "name": "Due",
+                "slug": "due",
+                "filters": {"status_categories": ["todo"], "properties": [due]},
+            },
+        )
+    shelved.archived_at = datetime.now(UTC)
+    session.add(shelved)
+    await session.commit()
+
+    wiki = await create_wiki(session, initiative, m.user)
+    both = _embed(initiative.id, laser, due)
+    page = await create_wiki_page(
+        session, wiki, m.user, content=_body(both, _embed(initiative.id, laser))
+    )
+    held = await create_wiki_page(
+        session, wiki, m.user, content=_body(both), held_at=datetime.now(UTC)
+    )
+    file = await create_file(
+        session, initiative, m.user, content=_body(_embed(initiative.id, due))
+    )
+    post = await create_post(session, initiative, m.user, body=_body(both))
+
+    tasks, files = f"view:project:{live.id}", f"view:initiative:{initiative.id}:files"
+    seeded = {
+        (m.user.id, tasks): _view(properties=[laser, due]),
+        (other.user.id, tasks): _view(properties=[due, laser], priorities=["high"]),
+        (other.user.id, files): _view(property_filters=json.dumps([due])),
+    }
+    await route_session_to_guild(session, m.guild.id)
+    for (person, key), value in seeded.items():
+        session.add(ViewPreference(user_id=person, scope_key=key, value=value))
+    await session.commit()
+    # Another community, whose ids are its own: the same numbers name its
+    # own properties.
+    n = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    theirs = _view(properties=[due])
+    await route_session_to_guild(session, n.guild.id)
+    session.add(ViewPreference(user_id=n.user.id, scope_key=tasks, value=theirs))
+    await session.commit()
+
+    response = await client.delete(
+        m.g(f"/property-definitions/{service.id}"), headers=m.headers
+    )
+    assert response.status_code == 204, response.text
+
+    await route_session_to_guild(session, m.guild.id)
+    for project in (live, shelved):
+        layout = await session.exec(
+            select(ToolLayout.definition).where(
+                ToolLayout.tool == "project", ToolLayout.tool_id == project.id
+            )
+        )
+        assert [preset["filters"] for preset in layout.one()["presets"]] == [
+            {"properties": [laser]},
+            {"status_categories": ["todo"], "properties": []},
+        ]
+    contents = await session.exec(
+        select(WikiPage.id, WikiPage.content).where(
+            col(WikiPage.id).in_([page.id, held.id])
+        )
+    )
+    assert {page_id: _embedded(content) for page_id, content in contents.all()} == {
+        page.id: [[laser], [laser]],
+        held.id: [[laser, due]],
+    }
+    file_body = await session.exec(select(File.content).where(File.id == file.id))
+    assert _embedded(file_body.one()) == [[]]
+    post_body = await session.exec(select(Post.body).where(Post.id == post.id))
+    assert _embedded(post_body.one()) == [[laser]]
+    assert await _views_of(session, m.guild.id) == {
+        (m.user.id, tasks): _view(properties=[laser]),
+        (other.user.id, tasks): _view(properties=[laser], priorities=["high"]),
+        (other.user.id, files): _view(),
+    }
+    assert await _views_of(session, n.guild.id) == {(n.user.id, tasks): theirs}
+
+
+async def test_a_documents_live_copy_loses_the_condition_too(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A page that has been open for editing keeps its body twice: as JSON,
+    and as the Yjs state the next editing session opens on, and an open one
+    merges in. Both lose the condition."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    _, service, laser, due = await _lasers(session, a.initiative)
+    wiki = await create_wiki(session, a.initiative, a.user)
+    content = _body(_embed(a.initiative.id, laser, due))
+    page = await create_wiki_page(
+        session,
+        wiki,
+        a.user,
+        content=content,
+        yjs_state=await editor_engine.bootstrap(content),
+    )
+
+    response = await client.delete(
+        a.g(f"/property-definitions/{service.id}"), headers=a.headers
+    )
+    assert response.status_code == 204, response.text
+
+    stored = await session.exec(
+        select(WikiPage.content, WikiPage.yjs_state).where(WikiPage.id == page.id)
+    )
+    content, state = stored.one()
+    assert _embedded(content) == [[laser]]
+    assert _embedded(await editor_engine.render(state)) == [[laser]]
+
+
+async def test_deleting_several_properties_takes_each_out_of_every_saved_filter(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    initiative = a.initiative
+    other = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=initiative,
+        initiative_role="member",
+    )
+    _, service, laser, due = await _lasers(session, initiative)
+    size = await create_property_definition(
+        session, initiative, name="Size", type=MetadataType.number
+    )
+    large = {"property_id": size.id, "op": "gt", "value": 10}
+    project = await create_project(session, initiative, a.user)
+    await _lay_out(
+        client,
+        a,
+        project,
+        {"name": "Big", "slug": "big", "filters": {"properties": [laser, large, due]}},
+    )
+    wiki = await create_wiki(session, initiative, a.user)
+    page = await create_wiki_page(
+        session, wiki, a.user, content=_body(_embed(initiative.id, large, laser, due))
+    )
+    key = f"view:initiative:{initiative.id}:files"
+    await route_session_to_guild(session, a.guild.id)
+    session.add(
+        ViewPreference(
+            user_id=other.user.id,
+            scope_key=key,
+            value=_view(property_filters=json.dumps([due, laser, large])),
+        )
+    )
+    await session.commit()
+
+    response = await client.post(
+        a.g("/property-definitions/bulk-delete"),
+        headers=a.headers,
+        json={"initiative_id": initiative.id, "ids": [service.id, size.id]},
+    )
+    assert response.status_code == 204, response.text
+
+    await route_session_to_guild(session, a.guild.id)
+    layout = await session.exec(
+        select(ToolLayout.definition).where(ToolLayout.tool_id == project.id)
+    )
+    assert layout.one()["presets"][0]["filters"] == {"properties": [laser]}
+    content = await session.exec(select(WikiPage.content).where(WikiPage.id == page.id))
+    assert _embedded(content.one()) == [[laser]]
+    views = await _views_of(session, a.guild.id)
+    kept = json.loads(
+        views[(other.user.id, key)]["parts"]["table"]["filters"]["property_filters"]
+    )
+    assert kept == [laser]
+
+
+async def test_the_delete_preview_counts_saved_views_and_names_none(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Each preset, each embedded task list the reader can open and each
+    view anybody keeps that filters on what would be deleted counts once; a
+    number is all that is said, and only to whoever may delete them."""
+    m = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    initiative = m.initiative
+    other = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=m.guild,
+        initiative=initiative,
+        initiative_role="member",
+    )
+    device, service, laser, due = await _lasers(session, initiative)
+    project = await create_project(session, initiative, m.user)
+    await _lay_out(
+        client,
+        m,
+        project,
+        {
+            "name": "Lasers due",
+            "slug": "lasers-due",
+            "filters": {"properties": [laser, due]},
+        },
+        {"name": "Lasers", "slug": "lasers", "filters": {"properties": [laser]}},
+        {"name": "Todo", "slug": "todo", "filters": {"status_categories": ["todo"]}},
+    )
+    wiki = await create_wiki(session, initiative, m.user)
+    await create_wiki_page(
+        session,
+        wiki,
+        m.user,
+        content=_body(_embed(initiative.id, due), _embed(initiative.id, laser)),
+    )
+    await create_wiki_page(
+        session,
+        wiki,
+        m.user,
+        content=_body(_embed(initiative.id, due)),
+        held_at=datetime.now(UTC),
+    )
+    await route_session_to_guild(session, m.guild.id)
+    for person, key, value in (
+        (other.user.id, "view:project:1", _view(properties=[due, laser])),
+        (other.user.id, "view:project:2", _view(property_filters=json.dumps([due]))),
+        (m.user.id, "view:project:1", _view(properties=[laser])),
+    ):
+        session.add(ViewPreference(user_id=person, scope_key=key, value=value))
+    await session.commit()
+
+    url = m.g("/property-definitions/delete-preview")
+
+    async def preview(actor, *ids: int):
+        return await client.get(
+            url,
+            params={"initiative_id": initiative.id, "ids": list(ids)},
+            headers=actor.headers,
+        )
+
+    # A preset, an embed, and both of the other member's views; the held
+    # page, which nobody in the community can open, is not counted.
+    counted = await preview(m, service.id)
+    assert counted.status_code == 200, counted.text
+    assert counted.json() == {"saved_views": 4}
+    # Each view counts once, however many of the fields it filters on.
+    both = await preview(m, service.id, device.id)
+    assert both.json() == {"saved_views": 2 + 2 + 3}
+    # Only whoever may delete them is told.
+    refused = await preview(other, service.id)
+    assert refused.status_code == 403, refused.text

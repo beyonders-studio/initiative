@@ -142,7 +142,7 @@ from app.services.marketplace.expressions import UNDEFINED
 from app.services.marketplace.manifest_values import is_identifier, is_metadata_key
 from app.services.marketplace.registration_lookup import RegistrationSnapshot
 from app.services.marketplace.widget_meta import in_language
-from app.services.tenant import named_people, tool_layouts
+from app.services.tenant import named_people, saved_filters
 
 _HTTP_URL_ADAPTER = TypeAdapter(AnyHttpUrl)
 
@@ -1022,8 +1022,10 @@ async def promote(
     Its options gain theirs, by value. Their values move to it, and where an
     item holds several (a file in two of the collections, or a value of the
     one it merges into already), the most recently updated stands. Every
-    layout of theirs shows it in their place, and they are deleted. The
-    caller commits, so all of it happens or none does.
+    layout of theirs shows it in their place, every saved filter on one of
+    them filters on it (``saved_filters.follow``), and they are deleted. The
+    caller commits, so all of it happens or none does, and then settles
+    (``post_commit.settle``) for the filters it could not write itself.
 
     Every statement runs under the request's own policies: a value moves only
     onto an item the request may edit. Any value the request may not move,
@@ -1141,19 +1143,11 @@ async def promote(
             where=table.c.updated_at < moved.excluded.updated_at,
         )
     )
-    await tool_layouts.repoint_properties(
-        session,
-        initiative_id,
-        [
-            (Tool.project.value, source.project_id)
-            if source.project_id is not None
-            else ("collection", int(source.collection_id or 0))
-            for source in sources
-        ],
-        dict.fromkeys(ids, int(target.id or 0)),
-    )
     await session.exec(
         delete(MetadataDefinition).where(col(MetadataDefinition.id).in_(ids))
+    )
+    await saved_filters.follow(
+        session, initiative_id, dict.fromkeys(ids, int(target.id or 0))
     )
     return target
 

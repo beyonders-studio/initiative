@@ -22,6 +22,7 @@ import {
   updatePropertyDefinition,
   useListPropertyDefinitions,
   useListPropertyDefinitionsByOwner,
+  usePreviewPropertyDeletion,
 } from "@/api/generated/property-definitions/property-definitions";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -162,11 +163,41 @@ export const useUpdateProperty = (
     options
   );
 
+/** What deleting or merging fields changes besides their own: the values
+ *  that held them, and the saved filters on them (a list's presets and the
+ *  reader's own views of the community's lists). */
+const afterFieldsGo = () =>
+  invalidate(
+    q.allProperties(),
+    q.allPropertyHolders(),
+    q.allCollections(),
+    q.layouts(),
+    q.communityViews()
+  );
+
+/**
+ * How many saved views filter on these definitions of the initiative, whose
+ * filters on them deleting them takes out: asked while the delete waits to be
+ * confirmed. The server counts everybody's views of the community's lists and
+ * names none of them.
+ */
+export const useDeletePreview = (
+  initiativeId: number | null | undefined,
+  ids: readonly number[]
+) => {
+  const communityId = useActiveCommunityId();
+  return usePreviewPropertyDeletion(
+    communityId,
+    { initiative_id: initiativeId ?? 0, ids: [...ids] },
+    { query: { enabled: initiativeId != null && ids.length > 0, staleTime: 0, retry: false } }
+  );
+};
+
 export const useDeleteProperty = (options?: MutationOpts<void, number>) =>
   useCommunityMutation<void, number>(
     {
       mutationFn: (communityId, propertyId) => deletePropertyDefinition(communityId, propertyId),
-      invalidate: () => invalidate(q.allProperties(), q.allPropertyHolders(), q.allCollections()),
+      invalidate: afterFieldsGo,
       errorKey: "properties:manager.deleteError",
     },
     options
@@ -177,22 +208,22 @@ export const useDeleteProperties = (options?: MutationOpts<void, PropertyDefinit
   useCommunityMutation<void, PropertyDefinitionBulkDelete>(
     {
       mutationFn: (communityId, data) => deletePropertyDefinitions(communityId, data),
-      invalidate: () => invalidate(q.allProperties(), q.allPropertyHolders(), q.allCollections()),
+      invalidate: afterFieldsGo,
       errorKey: "properties:manager.bulkDeleteError",
     },
     options
   );
 
 /** Merge properties of one type into one of the initiative's metadata. Their
- *  values and the layouts that show them move with them. */
+ *  values, the layouts that show them and the saved filters on them move with
+ *  them. */
 export const usePromoteProperties = (
   options?: MutationOpts<PropertyDefinitionRead, PropertyDefinitionPromote>
 ) =>
   useCommunityMutation<PropertyDefinitionRead, PropertyDefinitionPromote>(
     {
       mutationFn: (communityId, data) => promotePropertyDefinitions(communityId, data),
-      invalidate: () =>
-        invalidate(q.allProperties(), q.allPropertyHolders(), q.allCollections(), q.layouts()),
+      invalidate: afterFieldsGo,
       errorKey: "properties:manager.promoteError",
     },
     options
