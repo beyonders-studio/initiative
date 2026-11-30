@@ -509,6 +509,18 @@
     "upgrade": "Mettre à niveau",
     "manageBilling": "Gérer la facturation"
   },
+  "creditsPanel": {
+    "title": "Crédits",
+    "thisMonth": "Utilisés ce mois-ci",
+    "extras": "Crédits supplémentaires",
+    "extrasLeft": "{{left}} restants",
+    "bySpender": "Utilisés ce mois-ci par",
+    "platform": "IA",
+    "unlistedPlugin": "Un plug-in qui n'est plus publié",
+    "credits_one": "{{formatted}} crédit",
+    "credits_other": "{{formatted}} crédits",
+    "unavailable": "Indisponible pour le moment"
+  },
   "billingPanel": {
     "title": "Forfait",
     "unavailable": "Les détails de facturation sont indisponibles pour le moment.",
