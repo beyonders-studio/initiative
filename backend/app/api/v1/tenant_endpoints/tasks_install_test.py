@@ -270,10 +270,10 @@ async def test_groups_tasks_by_the_people_it_knows_by_reference(
     assert person.json()["rows"] == {str(assigned.id): [str(installed.seat.user.id)]}
 
 
-async def test_lists_the_projects_ending_in_a_scans_window(
+async def test_lists_the_projects_ending_in_a_window(
     client, session, acting_user, role_session
 ):
-    """A project scan asks for one window of end dates, in their order, as a
+    """An install asks for one window of end dates, in their order, as a
     person can; a person it filters by is named by its own reference."""
     await lift_person_and_guild_ids(session)
     installed = await install_plugin(session, acting_user, role_session, granted=READ)
@@ -293,7 +293,7 @@ async def test_lists_the_projects_ending_in_a_scans_window(
         {"field": "end_date", "op": "lt", "value": "2026-02-01"},
     ]
 
-    async def scan(asking: dict, conditions: list) -> Any:
+    async def ending(asking: dict, conditions: list) -> Any:
         return await client.get(
             guild_url(installed.guild.id, "/projects/"),
             headers=asking,
@@ -305,20 +305,20 @@ async def test_lists_the_projects_ending_in_a_scans_window(
         )
 
     for asking in (headers, installed.seat.headers):
-        listed = await scan(asking, window)
+        listed = await ending(asking, window)
         assert listed.status_code == 200, listed.text
         assert [p["name"] for p in listed.json()["items"]] == ["First", "Ends"]
 
-    listed = await scan(headers, window)
+    listed = await ending(headers, window)
     assert_names_nobody(listed.text, [installed.seat.user.id, installed.guild.id])
     seat_ref = listed.json()["items"][0]["created_by"]
     assert isinstance(seat_ref, str)
-    by_author = await scan(
+    by_author = await ending(
         headers, [*window, {"field": "created_by", "op": "in_", "value": [seat_ref]}]
     )
     assert by_author.status_code == 200, by_author.text
     assert [p["name"] for p in by_author.json()["items"]] == ["First", "Ends"]
-    by_row_id = await scan(
+    by_row_id = await ending(
         headers, [{"field": "created_by", "op": "eq", "value": installed.seat.user.id}]
     )
     assert by_row_id.status_code == 422, by_row_id.text
