@@ -128,15 +128,19 @@ def _kept() -> list[Any]:
 
 def next_due(_now: datetime) -> Any:
     """When the community next has something to let go, counting every
-    recent view, tabs a person keeps included. Early for those: the visit
-    answers exactly, with each person's tab limit."""
+    recent view, tabs a person keeps included, and its history at the
+    shortest window. Early for those: the visit answers exactly, with each
+    person's tab limit and the community's own window."""
     from app.models.tenant.personal_item import PersonalItem
+    from app.models.tenant.revision import Revision
     from app.services.tenant.personal_items import WINDOW
+    from app.services.tenant.revisions import SOONEST_DUE
 
     return select(
         func.least(
             *(part.scalar_subquery() for part in _kept()),
             select(func.min(PersonalItem.viewed_at) + WINDOW).scalar_subquery(),
+            select(func.min(Revision.occurred_at) + SOONEST_DUE).scalar_subquery(),
         )
     )
 

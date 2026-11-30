@@ -94,6 +94,7 @@ CASES: dict[tuple[str, str], Case] = {
     ("platform", "deleted_community_retention_days"): Case(90, 7, PLATFORM_SETTINGS),
     ("platform", "delete_held_communities"): Case(True, False, PLATFORM_SETTINGS),
     ("platform", "on_hold_community_deletion_days"): Case(30, 7, PLATFORM_SETTINGS),
+    ("platform", "history_days"): Case(90, 30, PLATFORM_SETTINGS),
     ("platform", "marketplace_members_publish_directly"): Case(
         False, True, PLATFORM_SETTINGS
     ),
