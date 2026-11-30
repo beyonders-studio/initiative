@@ -140,6 +140,7 @@ The breach check and the registry are on by default, and whoever runs the server
 - **Deleting your account** hides it from everybody at once and erases it when the server's window ends. Signing back in before then cancels the deletion. Once it's erased, your name, email and picture are gone, your projects pass to other people, and what you wrote stays, shown as a deleted user. See [Profile & preferences](../account/profile-and-preferences.md).
 - **A platform operator or owner** can also delete an account for good at once, skipping the window. It can't be undone. What the person wrote stays, with no owner.
 - **A deleted community** disappears at once and is destroyed when the server's window ends. A platform operator can restore it before then.
+- **Earlier versions** of everything in a community are kept for its history window: 90 days by default, set by the community's plan, an operator or the server, from 1 to 3,650 days. A value somebody changed or removed stays in the item's history until then, readable only to people who can edit the item. Purging the item from the trash deletes its history at once. An item the platform holds keeps its history until the hold ends. See [Go back to an earlier version](../guides/tools.md#version-history).
 
 The server sets both windows under **Platform Settings → Community**: **Keep accounts for (days)**, 30 by default, and **Keep communities for (days)**, 90 by default. Leaving either empty means **Never erase** or **Never destroy**, for a deployment required to keep records. See [Configuration](../running-a-server/configuration.md#how-long-deleted-things-are-kept).
 
@@ -210,7 +211,7 @@ A self-hosted server's data is between whoever runs it and whoever is asking. No
 - **Access control** at four levels: community, initiative, role, and each item's sharing.
 - **Time-limited, recorded staff access**, never a permanent way in.
 - **Export and erasure tools** for requests about personal data.
-- **Retention you set** for trash, deleted accounts and deleted communities.
+- **Retention you set** for trash, deleted accounts, deleted communities and item history.
 - **Single sign-on (OpenID Connect)**, so identity, password rules and removing accounts can stay with your existing identity provider.
 - **An audit log** of access, configuration and data changes.
 
@@ -231,7 +232,7 @@ If compliance matters to your group:
 - [ ] Set a **strong, unique `SECRET_KEY`**, and back it up with your other secrets. The encrypted fields, and stored files under `STORAGE_ENCRYPTION=local`, can't be read without it.
 - [ ] Take **regular, tested backups** of the database and uploaded files.
 - [ ] Keep Initiative **updated** to the latest release, which is the one that gets security fixes.
-- [ ] Set **Keep accounts for (days)** and **Keep communities for (days)** to match your retention policy, and ask community admins to set their trash retention.
+- [ ] Set **Keep accounts for (days)**, **Keep communities for (days)** and **Keep history for (days)** to match your retention policy, and ask community admins to set their trash retention.
 - [ ] Prefer **single sign-on**, so accounts are managed in one place.
 - [ ] Send the server's logs somewhere that keeps the audit entries as long as you need them.
 - [ ] Review who holds the **operator** and **owner** platform roles, who holds each community's admin and superadmin seats, and who can break glass.
