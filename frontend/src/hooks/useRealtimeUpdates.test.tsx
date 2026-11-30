@@ -321,6 +321,27 @@ describe("realtime resource frames", () => {
     expect(otherTask(), "another task's chip").toBe(false);
   });
 
+  it("refreshes a response read by its own id, and its form's reads", () => {
+    const response = seed([`/api/v1/c/${COMMUNITY}/form-responses/${ENTITY_ID}`]);
+    const responses = seed([`/api/v1/c/${COMMUNITY}/forms/7/responses`]);
+    const other = seed([`/api/v1/c/${COMMUNITY}/form-responses/${ENTITY_ID + 1}`]);
+
+    applyChanges(
+      [
+        {
+          resource: { type: "form_responses", id: ENTITY_ID },
+          parents: [{ type: "forms", id: 7 }],
+          action: "updated",
+        },
+      ],
+      COMMUNITY
+    );
+
+    expect(response(), "the response").toBe(true);
+    expect(responses(), "its form's responses").toBe(true);
+    expect(other(), "another response").toBe(false);
+  });
+
   it("refreshes every task's chip when a project's columns change", () => {
     // A renamed or recoloured column changes what a status chip says, and the
     // change names the project, not the tasks in it.
