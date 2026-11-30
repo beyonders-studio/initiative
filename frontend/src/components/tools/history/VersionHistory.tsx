@@ -5,17 +5,23 @@
  * whoever can change the item reads it, so only they are offered it.
  */
 
-import { History, MoreHorizontal, RotateCcw, Tag } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useMemo, useState } from "react";
+import { Copy, History, MoreHorizontal, RotateCcw, Tag } from "lucide-react";
+import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { RevisionBodyContent } from "@/api/generated/initiativeAPI.schemas";
 import {
   type HistoryItem,
   type SaveFields,
+  UnkeptBodyError,
   useItemHistory,
   useNameVersion,
+  useReadVersionBody,
+  useRefreshHistory,
   useVersionRestore,
 } from "@/hooks/useHistory";
+import { getErrorMessage } from "@/lib/errorMessage";
+import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import {
@@ -47,6 +53,9 @@ import { Skeleton } from "@/ui/skeleton";
 import { StatusMessage } from "@/ui/status-message";
 import { Switch } from "@/ui/switch";
 
+import { bodyAt, bodySavedSince } from "./bodies";
+import { UploadedVersions, type UploadHistory } from "./Uploads";
+import { type BodyHistory, type ShownBody, VersionBodyView } from "./VersionBody";
 import { type ColumnLabel, useColumnLabel, VersionChanges, Who } from "./VersionChanges";
 import { groupVersions, heldAt, namedVersions, type Version, versionOf } from "./versions";
 
@@ -67,13 +76,26 @@ export interface VersionHistoryProps {
   owner?: MetadataOwner;
   /** What its own columns are called, where its kind names them itself. */
   label?: ColumnLabel;
+  /** Its body, for an item that has one: a version's is drawn on the page,
+   *  put back and copied. */
+  body?: BodyHistory;
+  /** Its uploaded versions, for an uploaded file: a new one is uploaded at
+   *  the sheet's top, the one a version had is shown on the page, and one is
+   *  deleted from the version that added it. */
+  uploads?: UploadHistory;
 }
+
+/** What the page shows of the version chosen: its body, and for an uploaded
+ *  file the upload that was the file then. */
+type Shown = { body: ShownBody | null; upload: number | null };
 
 /**
  * "Version history" for an item's own overflow menu, and the sheet it opens:
  * for whoever can change the item, nothing for anyone else. The page puts
  * `item` in its menu and `sheet` anywhere on itself, as it does a plug-in's
- * entries and the dialog they open.
+ * entries and the dialog they open. With a `body`, `view` is the body of the
+ * version chosen in the sheet, which the page draws in place of its live body
+ * while it is not null.
  */
 export const useVersionHistoryMenu = ({
   canEdit,
@@ -81,20 +103,41 @@ export const useVersionHistoryMenu = ({
 }: VersionHistoryProps & {
   /** Whether the reader can change the item, which reading its history asks. */
   canEdit: boolean;
-}): { item: ReactNode; sheet: ReactNode } => {
+}): { item: ReactNode; sheet: ReactNode; view: ReactNode; upload: number | null } => {
   const { t } = useTranslation("history");
   const [open, setOpen] = useState(false);
-  if (!canEdit) return { item: null, sheet: null };
+  const [shown, setShown] = useState<Shown | null>(null);
+  if (!canEdit) return { item: null, sheet: null, view: null, upload: null };
+  const { body } = props;
+  // The page shows what the version shows beside the sheet, so the sheet is
+  // docked rather than over it.
+  const docked = Boolean(body || props.uploads);
   return {
+    upload: shown?.upload ?? null,
     item: (
       <DropdownMenuItem onSelect={() => setOpen(true)}>
         <History className="h-4 w-4" />
         {t("open")}
       </DropdownMenuItem>
     ),
+    view:
+      shown?.body && body ? (
+        <VersionBodyView
+          key={shown.body.id}
+          shown={shown.body}
+          kind={props.kind}
+          itemId={props.item.id}
+          body={body}
+        />
+      ) : null,
     sheet: (
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+      // Docked, the page stays usable beside it while it shows the version.
+      <Sheet open={open} onOpenChange={setOpen} modal={!docked}>
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+          onInteractOutside={docked ? (event) => event.preventDefault() : undefined}
+        >
           <SheetHeader
             className="border-b px-5"
             style={{
@@ -105,7 +148,7 @@ export const useVersionHistoryMenu = ({
             <SheetTitle>{t("title")}</SheetTitle>
             <SheetDescription>{t("description")}</SheetDescription>
           </SheetHeader>
-          <HistoryBody {...props} />
+          <HistoryBody {...props} onShow={setShown} />
         </SheetContent>
       </Sheet>
     ),
@@ -123,7 +166,14 @@ const HistoryBody = ({
   initiativeId,
   owner,
   label: own,
-}: VersionHistoryProps) => {
+  body,
+  uploads,
+  onShow,
+}: VersionHistoryProps & {
+  /** Says what the page shows of the version chosen, null for the item as it
+   *  is now. */
+  onShow: (shown: Shown | null) => void;
+}) => {
   const { t, i18n } = useTranslation(["history", "ui", "common"]);
   const switchId = useId();
   const history = useItemHistory(kind, item.id);
@@ -135,6 +185,10 @@ const HistoryBody = ({
     shown: (column) => label(column) !== undefined,
   });
   const naming = useNameVersion(kind, item.id);
+  const readBody = useReadVersionBody(kind, item.id);
+  const refresh = useRefreshHistory(kind, item.id);
+  // The uploaded version the page shows, null for the current one.
+  const [viewing, setViewing] = useState<number | null>(null);
   const [namedOnly, setNamedOnly] = useState(false);
   const [chosen, setChosen] = useState<number | null>(null);
   const [restoring, setRestoring] = useState<Version | null>(null);
@@ -155,14 +209,87 @@ const HistoryBody = ({
     }
     return [...byDay];
   }, [versions, namedOnly]);
+  const more = Boolean(history.hasNextPage);
+
+  // The body the chosen version shows, and the one before it: the page draws
+  // it in place of its own, but for the current version, which it is.
+  const chosenAt = chosen === null ? -1 : versions.findIndex((version) => version.id === chosen);
+  const shown = useMemo((): Shown | null => {
+    const version = versions[chosenAt];
+    const before = versions[chosenAt + 1];
+    const shownBody: ShownBody | null =
+      body && version && version.id !== newest
+        ? {
+            id: version.id,
+            at: version.at,
+            name: version.name,
+            body: bodyAt(revisions, version.id, more),
+            previous: before ? bodyAt(revisions, before.id, more) : more ? "load" : null,
+          }
+        : null;
+    // An uploaded file shows the upload chosen above its history.
+    const upload = uploads ? viewing : null;
+    return shownBody || upload !== null ? { body: shownBody, upload } : null;
+  }, [body, uploads, viewing, versions, chosenAt, newest, revisions, more]);
+  const shownKey = JSON.stringify(shown);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said again only when what it says changes
+  useEffect(() => onShow(shown), [shownKey, onShow]);
+  useEffect(() => () => onShow(null), [onShow]);
+  // What the chosen version shows may be on a page not read yet.
+  const { fetchNextPage, isFetchingNextPage } = history;
+  const loading = shown?.body?.body === "load" || shown?.body?.previous === "load";
+  useEffect(() => {
+    if (loading && more && !isFetchingNextPage) void fetchNextPage();
+  }, [loading, more, isFetchingNextPage, fetchNextPage]);
+
+  /** The body as it was at a version, reading older history until it can be
+   *  told. */
+  const contentAt = async (versionId: number): Promise<RevisionBodyContent> => {
+    let read = history;
+    let at = bodyAt(revisions, versionId, more);
+    while (at === "load") {
+      read = await read.fetchNextPage();
+      at = bodyAt(
+        read.data?.pages.flatMap((page) => page.items) ?? [],
+        versionId,
+        Boolean(read.hasNextPage)
+      );
+    }
+    if (at === "unkept") throw new UnkeptBodyError();
+    return at === "current" ? (body?.current ?? {}) : readBody(at.revision);
+  };
+
   const confirmRestore = async () => {
     if (!restoring) return;
     setBusy(true);
     try {
-      await restore(heldAt(revisions, restoring, { kind, id: item.id }));
+      // The body goes back too where it was saved since.
+      const putBack =
+        body && bodySavedSince(revisions, restoring.id)
+          ? async () => body.save(await contentAt(restoring.id))
+          : undefined;
+      await restore(heldAt(revisions, restoring, { kind, id: item.id }), putBack);
     } finally {
       setBusy(false);
       setRestoring(null);
+    }
+  };
+
+  const [copying, setCopying] = useState(false);
+  const copy = async (version: Version) => {
+    if (!body?.copy) return;
+    setCopying(true);
+    try {
+      await body.copy(await contentAt(version.id));
+      toast.success(t("copy.done"));
+    } catch (error) {
+      toast.error(
+        error instanceof UnkeptBodyError
+          ? t("body.unkept")
+          : getErrorMessage(error, "history:copy.failed")
+      );
+    } finally {
+      setCopying(false);
     }
   };
 
@@ -207,6 +334,7 @@ const HistoryBody = ({
                   onToggle={() => setChosen(chosen === version.id ? null : version.id)}
                   onName={() => setNamed(version)}
                   onRestore={() => setRestoring(version)}
+                  onCopy={body?.copy && !copying ? () => void copy(version) : undefined}
                 >
                   <VersionDetail
                     version={version}
@@ -228,6 +356,16 @@ const HistoryBody = ({
 
   return (
     <>
+      {uploads ? (
+        <UploadedVersions
+          fileId={item.id}
+          canDelete={uploads.canDelete}
+          viewing={viewing}
+          onView={setViewing}
+          onRestore={(versionId) => save({ current_version_id: versionId })}
+          onChanged={() => void refresh()}
+        />
+      ) : null}
       <div className="flex items-center justify-between gap-3 border-b px-5 py-3">
         <Label htmlFor={switchId} className="text-sm">
           {t("namedOnly")}
@@ -285,6 +423,7 @@ const VersionRow = ({
   onToggle,
   onName,
   onRestore,
+  onCopy,
   children,
 }: {
   version: Version;
@@ -293,6 +432,8 @@ const VersionRow = ({
   onToggle: () => void;
   onName: () => void;
   onRestore: () => void;
+  /** Makes a copy of the item as it was then: for an item with a body. */
+  onCopy?: () => void;
   children: ReactNode;
 }) => {
   const { t, i18n } = useTranslation("history");
@@ -336,6 +477,12 @@ const VersionRow = ({
               <DropdownMenuItem onSelect={onRestore}>
                 <RotateCcw className="size-4" />
                 {t("restore.action")}
+              </DropdownMenuItem>
+            )}
+            {current || !onCopy ? null : (
+              <DropdownMenuItem onSelect={onCopy}>
+                <Copy className="size-4" />
+                {t("copy.action")}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

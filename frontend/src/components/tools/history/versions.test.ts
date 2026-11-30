@@ -176,4 +176,22 @@ describe("changesIn", () => {
       expect.objectContaining({ kind: "file", id: 3, relation: "attached", was: false, is: true }),
     ]);
   });
+
+  it("says the body was edited, and keeps the upload a version added", () => {
+    const changes = changesIn(
+      [
+        buildRevision({ source: "files", action: "edited", changes: null, source_row: null }),
+        buildRevision({
+          source: "file_versions",
+          action: "created",
+          changes: null,
+          source_row: { id: 41, file_id: 7, version_number: 3, original_filename: "plan.pdf" },
+        }),
+      ],
+      { kind: "file", id: 7 }
+    );
+    expect(changes.edited).toBe(true);
+    expect(changes.fields.size).toBe(0);
+    expect(changes.uploads).toEqual([{ id: 41, number: 3, filename: "plan.pdf", added: true }]);
+  });
 });

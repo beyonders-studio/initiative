@@ -175,9 +175,13 @@ def _not_held(tools: ToolSet) -> ColumnElement[bool]:
 
 async def expire(session: AsyncSession, expiring: Expiring) -> None:
     """Let go of what is older than the community's window, except an item
-    the platform holds, whose history waits out the hold."""
+    the platform holds, whose history waits out the hold. A body's oldest
+    revision kept becomes its whole state first, so it still reads."""
+    from app.services.tenant import body_history
+
     tools = await session_tools(session)
     cutoff = expiring.now - timedelta(days=expiring.history_days)
+    await body_history.keep_whole(session, cutoff)
     await session.exec(
         delete(Revision).where(
             col(Revision.occurred_at) < cutoff,

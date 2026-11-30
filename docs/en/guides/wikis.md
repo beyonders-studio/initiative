@@ -105,6 +105,18 @@ When it's ready, select **Publish** above the page, or choose **Publish** in **P
 
 A copy called "(Copy)" appears beside it, with its tags, links and metadata. The pages filed under it stay where they are, so copying "Concession stand" gives you one page to rewrite rather than a second concession stand.
 
+## Go back to an earlier version of a page
+
+Every save of a page is kept, so when somebody rewrites "The register that hates everyone" into something polite, the original is still there. Anyone who can edit the wiki can look back through a page's history.
+
+1. Open the page.
+2. Select **More actions** (the three dots above the page), then **Version history**.
+3. Pick a version.
+
+The page shows that version, read-only, and **Show changes** marks the words added and taken out since the version before it. Pick **Current version**, or close the list, to get back to the page as it is. A draft's history counts too, from its first save, and publishing it shows up as a change of its own.
+
+Each version's menu holds **Restore this version**, which puts the page back as it was (what it holds now stays in the history), **Make a copy**, which starts a new page from that version, and **Name this version**, so **Only show named versions** finds it again.
+
 ## Choose the home page
 
 Make the home page a short contents page: three sentences on what this wiki is, and links to the four places most people are actually going.

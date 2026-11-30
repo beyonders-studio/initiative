@@ -9,6 +9,8 @@
 
 import type { RevisionRead } from "@/api/generated/initiativeAPI.schemas";
 
+import { isBodySave } from "./bodies";
+
 /** Revisions no further apart than this run into one version. */
 export const VERSION_GAP_MS = 30 * 60_000;
 
@@ -106,6 +108,8 @@ export interface Filed {
 
 /** One uploaded version of a file, added or deleted. */
 export interface Upload {
+  /** The version's own id, which opens it while it is kept. */
+  id: number | null;
   number: number | null;
   filename: string | null;
   added: boolean;
@@ -132,6 +136,9 @@ const isLifecycle = (action: string): action is LifecycleAction =>
 export interface Changes {
   /** The item was made in them. */
   created: boolean;
+  /** Its body (a document's words, a spreadsheet's cells, a drawing) was
+   *  saved in them. */
+  edited: boolean;
   /** It went into the trash or the archive, or out of draft, or came back, in
    *  the order it did. */
   lifecycle: LifecycleAction[];
@@ -229,6 +236,7 @@ const filedBy = (
 export const changesIn = (revisions: readonly RevisionRead[], item: ItemRef): Changes => {
   const changes: Changes = {
     created: false,
+    edited: false,
     lifecycle: [],
     fields: new Map(),
     filed: new Map(),
@@ -240,6 +248,7 @@ export const changesIn = (revisions: readonly RevisionRead[], item: ItemRef): Ch
     const { source, action, source_row: row } = revision;
     if (row === null) {
       if (action === "created") changes.created = true;
+      if (isBodySave(revision)) changes.edited = true;
       if (isLifecycle(action)) changes.lifecycle.push(action);
       for (const [column, from, to] of movesOf(revision)) {
         const first = changes.fields.get(column);
@@ -263,6 +272,7 @@ export const changesIn = (revisions: readonly RevisionRead[], item: ItemRef): Ch
     if (source === "file_versions") {
       if (action !== "updated") {
         changes.uploads.push({
+          id: numberIn(row, "id"),
           number: numberIn(row, "version_number"),
           filename: typeof row.original_filename === "string" ? row.original_filename : null,
           added: action === "created",

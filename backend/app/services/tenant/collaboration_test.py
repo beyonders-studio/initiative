@@ -372,6 +372,28 @@ async def test_a_failed_save_on_leaving_keeps_the_room_for_the_sweep(
     assert manager._rooms.get((1, DOC, 5)) is room
 
 
+async def test_whoever_writes_during_a_save_is_the_next_saves(monkeypatch) -> None:
+    """A save keeps the writers of what it holds. Whoever writes while it is
+    being stored is the next save's, and so are its own if it keeps no
+    history."""
+    manager = CollaborationManager()
+    room = loaded_room(1, 5)
+    room.apply_update(_an_update(), user_id=1)
+    outcome = {"kept": True, "writer": 2}
+
+    async def store(*_args, **_kwargs) -> bool:
+        room.apply_update(_an_update(), user_id=outcome["writer"])
+        return bool(outcome["kept"])
+
+    monkeypatch.setattr(manager, "_store", store)
+    await manager._write_room(room, RecordingSession())
+    assert room.editors == {2}
+
+    outcome.update(kept=False, writer=3)
+    await manager._write_room(room, RecordingSession())
+    assert room.editors == {2, 3}
+
+
 def _an_update() -> bytes:
     """A real Yjs update, so the room's document genuinely moves."""
     from pycrdt import Doc, Map

@@ -42,11 +42,13 @@
       "fields": "die Felder",
       "people": "die Personen",
       "properties": "die Eigenschaften",
-      "tags": "die Tags"
+      "tags": "die Tags",
+      "body": "Inhalt"
     }
   },
   "change": {
     "created": "Hat es erstellt",
+    "edited": "Hat es bearbeitet",
     "other": "Hat weitere Änderungen vorgenommen",
     "none": "Hier hat sich nichts Sichtbares geändert.",
     "archived": "Hat es archiviert",
@@ -84,7 +86,43 @@
   },
   "upload": {
     "added": "Hat Version {{number}} hochgeladen",
-    "removed": "Hat Version {{number}} gelöscht"
+    "removed": "Hat Version {{number}} gelöscht",
+    "new": "Neue Version hochladen",
+    "list": "Hochgeladene Versionen",
+    "menu": "Optionen für Version {{number}}",
+    "uploaded": "Neue Version hochgeladen",
+    "uploadFailed": "Hochladen der neuen Version fehlgeschlagen",
+    "delete": "Version {{number}} löschen",
+    "deleteTitle": "Version {{number}} löschen?",
+    "deleteHelp": "Dadurch wird die Datei dieser Version dauerhaft entfernt und kann nicht rückgängig gemacht werden.",
+    "deleteConfirm": "Version löschen",
+    "deleted": "Version gelöscht",
+    "deleteFailed": "Löschen der Version fehlgeschlagen"
+  },
+  "body": {
+    "showing": "Du siehst die Version von {{version}}.",
+    "showChanges": "Änderungen zeigen",
+    "unchanged": "Seit der Version davor hat sich darin nichts geändert.",
+    "unkept": "Was es damals enthielt, wurde vor Beginn seines Verlaufs gespeichert und deshalb nicht aufbewahrt.",
+    "loadError": "Diese Version konnte nicht geladen werden.",
+    "marks": {
+      "added": "Hinzugefügt",
+      "removed": "Entfernt",
+      "changed": "Geändert"
+    }
+  },
+  "copy": {
+    "action": "Kopie erstellen",
+    "done": "Kopie erstellt",
+    "failed": "Die Kopie konnte nicht erstellt werden."
+  },
+  "cell": {
+    "action": "Zellenverlauf",
+    "title": "Verlauf von {{cell}}",
+    "description": "Jede Änderung an dieser Zelle, die neueste zuerst, und was sie danach enthielt.",
+    "empty": "Für diese Zelle ist keine Änderung aufbewahrt.",
+    "loadError": "Der Verlauf dieser Zelle konnte nicht geladen werden.",
+    "blank": "Leer"
   },
   "value": {
     "none": "Keine",

@@ -16,9 +16,11 @@ the sockets that actually exist.
 """
 
 import asyncio
+import functools
 import hashlib
 import json
 import logging
+from collections.abc import Iterable
 from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any
@@ -29,17 +31,18 @@ from sqlalchemy import update as sa_update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.db import cohorts
+from app.db import cohorts, post_commit
 from app.db.request_context import SystemGuild
-from app.db.session import set_rls_context
+from app.db.session import guild_context, install_context, set_rls_context
 from app.services import editor_engine
 from app.services.content_sockets import resource_room, sockets
 from app.services.tenant import attachments as attachments_service
-from app.services.tenant import body_states
+from app.services.tenant import body_history, body_states
 from app.services.tenant.body_states import BodyState
 from app.services.tenant.collaborative_resources import (
     YJS_STATE_COLUMN,
     YJS_UPDATED_COLUMN,
+    CollaborativeResource,
     resource_for,
 )
 
@@ -79,6 +82,8 @@ class CollaborationRoom:
         self._holds = 0
         #: Everyone who has changed the document in this room.
         self.writers: set[int] = set()
+        #: Everyone who has changed it since its history last kept a save.
+        self.editors: set[int] = set()
         #: The digest of the stored state this room last read or wrote. A row
         #: holding another one was written since — by a room in another
         #: process, or a write outside any room — and that is merged in.
@@ -233,6 +238,7 @@ class CollaborationRoom:
         self._revision += 1
         if user_id is not None:
             self.writers.add(user_id)
+            self.editors.add(user_id)
 
     async def rendering(self) -> dict | None:
         """What this body reads as now, rendered from its live document."""
@@ -346,6 +352,113 @@ async def _bootstrapped(
             )
             await session.commit()
         return state
+
+
+async def _kept(
+    session: AsyncSession,
+    guild_id: int,
+    resource_type: str,
+    resource_id: int,
+    state: bytes,
+    *,
+    editors: Iterable[int],
+    install_id: int | None = None,
+) -> bool:
+    """Keep a save in the body's history, in a savepoint of the save's own
+    transaction. A save whose history could not be kept is stored all the
+    same, and the next save that is kept holds what it changed."""
+    try:
+        async with session.begin_nested():
+            await body_history.record(
+                session,
+                guild_id,
+                resource_type,
+                resource_id,
+                state,
+                editors=editors,
+                install_id=install_id,
+            )
+    except Exception as exc:
+        logger.error(
+            "Failed to keep the history of %s %s in guild %s (%s)",
+            resource_type,
+            resource_id,
+            guild_id,
+            type(exc).__name__,
+        )
+        return False
+    return True
+
+
+async def record_save(
+    guild_id: int,
+    resource_type: str,
+    resource_id: int,
+    state: bytes,
+    *,
+    editors: Iterable[int],
+    install_id: int | None,
+) -> None:
+    """Keep ``state``, which a write outside any room stored in a body, in the
+    body's history once the write has committed, on a system session holding
+    the body's row."""
+    spec = resource_for(resource_type)
+    async with cohorts.system_session(guild_id) as session:
+        await set_rls_context(session, SystemGuild(guild_id))
+        await session.exec(
+            select(spec.model.id).where(spec.model.id == resource_id).with_for_update()
+        )
+        await _kept(
+            session,
+            guild_id,
+            resource_type,
+            resource_id,
+            state,
+            editors=editors,
+            install_id=install_id,
+        )
+        await session.commit()
+
+
+def keep_after_commit(
+    session: AsyncSession,
+    guild_id: int,
+    resource_type: str,
+    resource_id: int,
+    state: bytes,
+) -> None:
+    """Keep ``state``, the body this session stores outside any room, in the
+    body's history once it commits, as the change of whoever it acts for."""
+    person = guild_context(session)
+    install = install_context(session)
+    post_commit.after_commit(
+        session,
+        functools.partial(
+            record_save,
+            guild_id,
+            resource_type,
+            resource_id,
+            state,
+            editors=[] if person is None else [person.user_id],
+            install_id=None if install is None else install.install_id,
+        ),
+    )
+
+
+async def saved_state(
+    body: BodyState, state: bytes | None, content: dict
+) -> bytes | None:
+    """The Yjs state a write outside any room stores for a body reading as
+    ``content``: written into its stored state, or made from the content
+    where it has none, so its history keeps the write. ``None`` where the
+    editor refuses the content, and the room makes the state when it opens."""
+    if state is not None:
+        return await written_into(body, state, content)
+    try:
+        return await body.bootstrap(content)
+    except editor_engine.EditorError:
+        logger.exception("The editor could not make a state from content")
+        return None
 
 
 async def written_into(
@@ -618,6 +731,32 @@ class CollaborationManager:
             await session.commit()
             return
         revision, state = room.snapshot()
+        # Who wrote what this save holds: whoever writes from here on is the
+        # next save's, and these are the next one's too if this one keeps no
+        # history.
+        editors, room.editors = room.editors, set()
+        kept = False
+        try:
+            kept = await self._store(
+                room, session, spec, revision, state, own_edits, editors
+            )
+        finally:
+            if not kept:
+                room.editors |= editors
+
+    async def _store(
+        self,
+        room: CollaborationRoom,
+        session: AsyncSession,
+        spec: CollaborativeResource,
+        revision: int,
+        state: bytes,
+        own_edits: bool,
+        editors: set[int],
+    ) -> bool:
+        """Write the room's snapshot ``state`` to its row, with its rendered
+        content, and keep it in the body's history. Returns whether the
+        history kept it."""
         content = await room.body.render(state) if room.body is not None else None
         now = datetime.now(UTC)
         values: dict[str, Any] = {YJS_STATE_COLUMN: state, YJS_UPDATED_COLUMN: now}
@@ -661,6 +800,19 @@ class CollaborationManager:
                     await session.get(spec.model, room.resource_id),
                     uploaded_by=room.writers,
                 )
+            kept = (
+                own_edits
+                and room.body is not None
+                and bool(result.rowcount)
+                and await _kept(
+                    session,
+                    room.guild_id,
+                    room.resource_type,
+                    room.resource_id,
+                    state,
+                    editors=editors,
+                )
+            )
             await session.commit()
             if result.rowcount:
                 room.mark_persisted(revision)
@@ -690,6 +842,8 @@ class CollaborationManager:
                 type(e).__name__,
             )
             await session.rollback()
+            return False
+        return kept
 
     async def persist_dirty_rooms(self) -> int:
         """Write every room that has changed since it was last written, bring

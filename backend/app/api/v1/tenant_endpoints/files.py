@@ -105,8 +105,9 @@ from app.services.tenant.collaboration import (
     collaboration_manager,
     content_version,
     current_content,
+    keep_after_commit,
+    saved_state,
     versioned,
-    written_into,
 )
 from app.services.tenant.names import ensure_name_free
 from app.services.tenant.relationships import Endpoint
@@ -832,7 +833,15 @@ async def update_file(
         body = body_states.for_kind(file.file_type)
         if body is not None:
             await session.refresh(file, ["yjs_state"])
-            file.yjs_state = await written_into(body, file.yjs_state, file.content)
+            file.yjs_state = await saved_state(body, file.yjs_state, file.content)
+            if file.yjs_state is not None:
+                keep_after_commit(
+                    session,
+                    guild_context.guild_id,
+                    SearchEntityType.file.value,
+                    file.id,
+                    file.yjs_state,
+                )
         else:
             file.yjs_state = None
         content_updated = True

@@ -30,8 +30,15 @@ import { useRecordOpen } from "@/hooks/usePersonalItems";
 import { propertySaves } from "@/hooks/useProperties";
 import { usePropertyEnv } from "@/hooks/usePropertyEnv";
 import { useRouteId } from "@/hooks/useRouteId";
-import { useAddWikiPage, useUpdateWikiPage, useWiki, useWikiPage } from "@/hooks/useWikis";
+import {
+  useAddWikiPage,
+  useCopyWikiPage,
+  useUpdateWikiPage,
+  useWiki,
+  useWikiPage,
+} from "@/hooks/useWikis";
 import { useCommunityPath } from "@/lib/communityUrl";
+import { normalizeEditorState } from "@/lib/editorState";
 import { toast } from "@/lib/mascotToast";
 import { toolDetailRoute, toolRouteSegment, wikiPageRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
@@ -256,12 +263,44 @@ export const PageView = () => {
 
   const wiki = wikiQuery.data;
   const page = pageQuery.data;
+  const copyPage = useCopyWikiPage(wikiId ?? 0);
   const history = useVersionHistoryMenu({
     kind: ContentKind.wiki_page,
     item: page ?? { id: pageId ?? 0 },
     canEdit: canWrite,
     initiativeId: wikiQuery.data?.initiative_id ?? null,
     save: (patch) => restorePage.mutateAsync(patch),
+    body: page
+      ? {
+          kind: "document",
+          current: page.content,
+          // Read as the page is read: the reading view's editor, read-only.
+          draw: (content) => (
+            <Editor
+              editorSerializedState={normalizeEditorState(content)}
+              readOnly
+              showToolbar={false}
+              className="rounded-none border-0 bg-transparent shadow-none"
+              initiativeId={initiativeId}
+              subject={`wiki_page:${page.id}`}
+              supportsEntityMentions
+              compact
+            />
+          ),
+          // Over the body it holds now; an open room takes it as an edit.
+          save: async (content) => {
+            await restorePage.mutateAsync({ content, content_version: page.content_version });
+            // What was typed here before is not the page any more.
+            pendingBody.current = null;
+            latestBody.current = null;
+            setWrittenBody(null);
+          },
+          copy: async (content) => {
+            const copy = await copyPage.mutateAsync({ pageId: page.id, content });
+            void navigate({ to: gp(wikiPageRoute(initiativeId, copy.wiki_id, copy.id)) });
+          },
+        }
+      : undefined,
   });
 
   // Putting the eye back on. What was just typed is kept for the reading view,
@@ -527,42 +566,47 @@ export const PageView = () => {
               {page && page.id === pageId ? (
                 <>
                   <Suspense fallback={<PageBodySkeleton />}>
-                    <Editor
-                      // Rebuilt rather than switched: the editor captures
-                      // whether it is collaborative at first mount and never
-                      // re-reads it, so flipping that on a live instance is
-                      // outside its contract. Changing the key hands it a fresh
-                      // one for the mode being entered.
-                      key={`${pageId}:${isEditing ? "edit" : `read:${bodyToken}`}`}
-                      editorSerializedState={body ?? undefined}
-                      onSerializedChange={onBodyChange}
-                      readOnly={!isEditing}
-                      showToolbar={isEditing}
-                      // Reading a wiki is reading a web page, so the sheet a
-                      // document draws itself comes off. Wiki-local: the class
-                      // overrides the variant here and changes nothing about how
-                      // a document renders.
-                      className={cn(
-                        isEditing
-                          ? "min-h-0 flex-1"
-                          : "rounded-none border-0 bg-transparent shadow-none"
-                      )}
-                      collaborative={collaboration.isReady}
-                      providerFactory={collaboration.providerFactory}
-                      // Always on, so the body the room is handed stays current
-                      // between sweeps for anyone reading it over REST.
-                      trackChanges
-                      hasSynced={collaboration.hasSynced}
-                      initiativeId={initiativeId}
-                      subject={`wiki_page:${pageId}`}
-                      supportsEntityMentions
-                      // Being read, the body has no sheet of its own and the
-                      // reading column is its gutter. Being written, it is back
-                      // inside a bordered editor, and words against that border
-                      // are words with no margin — so it takes the same gutter a
-                      // document's editor does.
-                      compact={!isEditing}
-                    />
+                    {/* A version chosen in its history, while it is. The page
+                        stays, hidden, so nothing being written is lost. */}
+                    {history.view}
+                    <div hidden={Boolean(history.view)} className="contents">
+                      <Editor
+                        // Rebuilt rather than switched: the editor captures
+                        // whether it is collaborative at first mount and never
+                        // re-reads it, so flipping that on a live instance is
+                        // outside its contract. Changing the key hands it a fresh
+                        // one for the mode being entered.
+                        key={`${pageId}:${isEditing ? "edit" : `read:${bodyToken}`}`}
+                        editorSerializedState={body ?? undefined}
+                        onSerializedChange={onBodyChange}
+                        readOnly={!isEditing}
+                        showToolbar={isEditing}
+                        // Reading a wiki is reading a web page, so the sheet a
+                        // document draws itself comes off. Wiki-local: the class
+                        // overrides the variant here and changes nothing about how
+                        // a document renders.
+                        className={cn(
+                          isEditing
+                            ? "min-h-0 flex-1"
+                            : "rounded-none border-0 bg-transparent shadow-none"
+                        )}
+                        collaborative={collaboration.isReady}
+                        providerFactory={collaboration.providerFactory}
+                        // Always on, so the body the room is handed stays current
+                        // between sweeps for anyone reading it over REST.
+                        trackChanges
+                        hasSynced={collaboration.hasSynced}
+                        initiativeId={initiativeId}
+                        subject={`wiki_page:${pageId}`}
+                        supportsEntityMentions
+                        // Being read, the body has no sheet of its own and the
+                        // reading column is its gutter. Being written, it is back
+                        // inside a bordered editor, and words against that border
+                        // are words with no margin — so it takes the same gutter a
+                        // document's editor does.
+                        compact={!isEditing}
+                      />
+                    </div>
                   </Suspense>
                   {/* Where to go from here. Reading furniture: somebody who is
                       writing is not looking for the way out of the page. */}

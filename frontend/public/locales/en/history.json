@@ -42,11 +42,13 @@
       "fields": "fields",
       "people": "people",
       "properties": "properties",
-      "tags": "tags"
+      "tags": "tags",
+      "body": "contents"
     }
   },
   "change": {
     "created": "Created it",
+    "edited": "Edited it",
     "other": "Made other changes",
     "none": "Nothing here you can see changed.",
     "archived": "Archived it",
@@ -84,7 +86,43 @@
   },
   "upload": {
     "added": "Uploaded version {{number}}",
-    "removed": "Deleted version {{number}}"
+    "removed": "Deleted version {{number}}",
+    "new": "Upload new version",
+    "list": "Uploaded versions",
+    "menu": "Options for version {{number}}",
+    "uploaded": "New version uploaded",
+    "uploadFailed": "Failed to upload new version",
+    "delete": "Delete version {{number}}",
+    "deleteTitle": "Delete version {{number}}?",
+    "deleteHelp": "This permanently removes this version's file and can't be undone.",
+    "deleteConfirm": "Delete version",
+    "deleted": "Version deleted",
+    "deleteFailed": "Failed to delete version"
+  },
+  "body": {
+    "showing": "You're looking at the version from {{version}}.",
+    "showChanges": "Show changes",
+    "unchanged": "Nothing in it changed since the version before.",
+    "unkept": "What it held then was saved before its history began, so it wasn't kept.",
+    "loadError": "Couldn't load this version.",
+    "marks": {
+      "added": "Added",
+      "removed": "Removed",
+      "changed": "Changed"
+    }
+  },
+  "copy": {
+    "action": "Make a copy",
+    "done": "Copy made",
+    "failed": "Couldn't make a copy."
+  },
+  "cell": {
+    "action": "Cell history",
+    "title": "History of {{cell}}",
+    "description": "Each change to this cell, newest first, and what it held after it.",
+    "empty": "No change to this cell is kept.",
+    "loadError": "Couldn't load this cell's history.",
+    "blank": "Empty"
   },
   "value": {
     "none": "None",

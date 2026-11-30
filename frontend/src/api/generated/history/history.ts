@@ -21,8 +21,11 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  CellChange,
   HTTPValidationError,
+  ReadCellHistoryParams,
   ReadHistoryParams,
+  RevisionBody,
   RevisionNameUpdate,
   RevisionPage,
   RevisionRead,
@@ -196,6 +199,332 @@ export function useReadHistory<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getReadHistoryQueryOptions(communityId, kind, itemId, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Each change to one cell of a spreadsheet, newest first, with what the
+ * cell held after it. Nothing for an item that is no spreadsheet.
+ * @summary Read Cell History
+ */
+export const readCellHistory = (
+  communityId: number,
+  kind: string,
+  itemId: number,
+  params: ReadCellHistoryParams,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<CellChange[]>(
+    {
+      url: `/api/v1/c/${communityId}/history/${kind}/${itemId}/cell`,
+      method: "GET",
+      params,
+      signal,
+    },
+    options
+  );
+};
+
+export const getReadCellHistoryQueryKey = (
+  communityId: number,
+  kind: string,
+  itemId: number,
+  params?: ReadCellHistoryParams
+) => {
+  return [
+    `/api/v1/c/${communityId}/history/${kind}/${itemId}/cell`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getReadCellHistoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof readCellHistory>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  kind: string,
+  itemId: number,
+  params: ReadCellHistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readCellHistory>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getReadCellHistoryQueryKey(communityId, kind, itemId, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readCellHistory>>> = ({ signal }) =>
+    readCellHistory(communityId, kind, itemId, params, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      communityId !== null &&
+      communityId !== undefined &&
+      kind !== null &&
+      kind !== undefined &&
+      itemId !== null &&
+      itemId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof readCellHistory>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ReadCellHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof readCellHistory>>>;
+export type ReadCellHistoryQueryError = ErrorType<HTTPValidationError>;
+
+export function useReadCellHistory<
+  TData = Awaited<ReturnType<typeof readCellHistory>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  kind: string,
+  itemId: number,
+  params: ReadCellHistoryParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readCellHistory>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readCellHistory>>,
+          TError,
+          Awaited<ReturnType<typeof readCellHistory>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadCellHistory<
+  TData = Awaited<ReturnType<typeof readCellHistory>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  kind: string,
+  itemId: number,
+  params: ReadCellHistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readCellHistory>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readCellHistory>>,
+          TError,
+          Awaited<ReturnType<typeof readCellHistory>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadCellHistory<
+  TData = Awaited<ReturnType<typeof readCellHistory>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  kind: string,
+  itemId: number,
+  params: ReadCellHistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readCellHistory>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read Cell History
+ */
+
+export function useReadCellHistory<
+  TData = Awaited<ReturnType<typeof readCellHistory>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  kind: string,
+  itemId: number,
+  params: ReadCellHistoryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readCellHistory>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadCellHistoryQueryOptions(communityId, kind, itemId, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * The item's body as it was at ``revision_id``, one of its body's
+ * revisions (``edited``).
+ * @summary Read Version Body
+ */
+export const readVersionBody = (
+  communityId: number,
+  kind: string,
+  itemId: number,
+  revisionId: number,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<RevisionBody>(
+    {
+      url: `/api/v1/c/${communityId}/history/${kind}/${itemId}/${revisionId}/body`,
+      method: "GET",
+      signal,
+    },
+    options
+  );
+};
+
+export const getReadVersionBodyQueryKey = (
+  communityId: number,
+  kind: string,
+  itemId: number,
+  revisionId: number
+) => {
+  return [`/api/v1/c/${communityId}/history/${kind}/${itemId}/${revisionId}/body`] as const;
+};
+
+export const getReadVersionBodyQueryOptions = <
+  TData = Awaited<ReturnType<typeof readVersionBody>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  kind: string,
+  itemId: number,
+  revisionId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readVersionBody>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getReadVersionBodyQueryKey(communityId, kind, itemId, revisionId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readVersionBody>>> = ({ signal }) =>
+    readVersionBody(communityId, kind, itemId, revisionId, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      communityId !== null &&
+      communityId !== undefined &&
+      kind !== null &&
+      kind !== undefined &&
+      itemId !== null &&
+      itemId !== undefined &&
+      revisionId !== null &&
+      revisionId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof readVersionBody>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ReadVersionBodyQueryResult = NonNullable<Awaited<ReturnType<typeof readVersionBody>>>;
+export type ReadVersionBodyQueryError = ErrorType<HTTPValidationError>;
+
+export function useReadVersionBody<
+  TData = Awaited<ReturnType<typeof readVersionBody>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  kind: string,
+  itemId: number,
+  revisionId: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readVersionBody>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readVersionBody>>,
+          TError,
+          Awaited<ReturnType<typeof readVersionBody>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadVersionBody<
+  TData = Awaited<ReturnType<typeof readVersionBody>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  kind: string,
+  itemId: number,
+  revisionId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readVersionBody>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readVersionBody>>,
+          TError,
+          Awaited<ReturnType<typeof readVersionBody>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadVersionBody<
+  TData = Awaited<ReturnType<typeof readVersionBody>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  kind: string,
+  itemId: number,
+  revisionId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readVersionBody>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read Version Body
+ */
+
+export function useReadVersionBody<
+  TData = Awaited<ReturnType<typeof readVersionBody>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  kind: string,
+  itemId: number,
+  revisionId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readVersionBody>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadVersionBodyQueryOptions(
+    communityId,
+    kind,
+    itemId,
+    revisionId,
+    options
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
