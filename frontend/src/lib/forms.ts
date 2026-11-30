@@ -14,8 +14,10 @@ import {
   type CounterSettingsInput,
   type FormDraftUpdate,
   type FormQuestionDefinition,
+  type FormQuestionDraft,
   type FormQuestionRead,
   type FormResponseWrite,
+  type FormSectionDraft,
   type FormSectionRead,
   type FormShowWhen,
   type FormSubject,
@@ -207,22 +209,14 @@ export const draftResponse = (
 // The builder's draft
 // ---------------------------------------------------------------------------
 
-/** One question as the builder holds it: its key, and what it asks. */
-export interface DraftQuestion {
-  key: string;
-  required: boolean;
-  help: string;
-  definition: PropertyDefinitionBase;
-}
+/** One question as the builder holds it: as the draft saves it, every
+ *  field present. */
+export type DraftQuestion = Required<FormQuestionDraft>;
 
 /** One section as the builder holds it. */
-export interface DraftSection {
-  key: string;
-  title: string;
-  description: string;
-  show_when: FormShowWhen | null;
+export type DraftSection = Required<Omit<FormSectionDraft, "questions">> & {
   questions: DraftQuestion[];
-}
+};
 
 /** A key for a new question or section, kept by it from version to version. */
 export const newKey = (): string => crypto.randomUUID();
