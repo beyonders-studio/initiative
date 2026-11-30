@@ -55,6 +55,7 @@ from app.db.authorization import (
     POLICY_SETTINGS_ADMIN,
     STANDING,
     in_body,
+    managed_write,
     plugin_narrowed,
     plugin_scope,
     sql_values,
@@ -1275,41 +1276,6 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
         initiative_expr=lambda r: (
             f"{ENTITY_INITIATIVE_FN}({r}.entity_type, {r}.entity_id)"
         ),
-    )
-
-
-def administration(surface: AdminSurface) -> str:
-    """Who administers ``surface``: its holder, a settings rung writing beside
-    a read_write grant, or the system engine."""
-    return (
-        f"({_P.system} OR {_P.holds(surface)}"
-        f" OR ({POLICY_SETTINGS_ADMIN} AND {_P.pam_write}))"
-    )
-
-
-def managed_write(initiative_expr: str) -> str:
-    """Who changes what an initiative is set up with: its managers by the
-    standing, or the community's administration of its initiatives. The
-    structural initiative tables' ``managed_*`` policies, and a shared page's
-    views."""
-    return (
-        f"({administration(AdminSurface.initiatives)} OR ({_P.this_guild}"
-        f" AND ({initiative_expr}) = ANY ({_P.field('manager_initiatives')})))"
-    )
-
-
-def join_handler(initiative_expr: str) -> str:
-    """Who answers an initiative's join requests: whoever manages it
-    (:func:`managed_write`), and a member of it whose role is given the
-    permission (``JOIN_REQUESTS_KEY``). The queue's policies, the membership a
-    handler writes for an approved request, and, read in a gate's body, the
-    ``answer_join_requests`` action the routes ask."""
-    from app.models.tenant.initiative import JOIN_REQUESTS_KEY
-
-    return (
-        f"({managed_write(initiative_expr)} OR ({_P.this_guild} AND NOT {_P.guest}"
-        f" AND (({initiative_expr})::text || ':{JOIN_REQUESTS_KEY}')"
-        f" = ANY ({_P.field('role_grants')})))"
     )
 
 
