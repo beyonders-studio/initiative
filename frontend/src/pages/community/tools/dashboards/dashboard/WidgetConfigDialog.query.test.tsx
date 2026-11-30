@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,6 +68,10 @@ const serve = () => {
       return HttpResponse.json({
         sql: BUILT_SQL,
         columns: [],
+        // What the server calls each column: its alias, or its field.
+        names: (described.build.columns as { field: string; alias?: string }[]).map(
+          (column) => column.alias || column.field
+        ),
         relations: ["tasks"],
         // An endpoint's columns, as its plug-in declares them.
         ...(described.build.plugin
@@ -242,6 +246,36 @@ describe("a statement somebody writes", () => {
 
     await waitFor(() => expect(asked.describe).toBeGreaterThan(0));
     expect(await screen.findByText("Returns: tasks")).toBeInTheDocument();
+  });
+});
+
+describe("a condition on each group", () => {
+  it("keeps the box a threshold is being typed into", async () => {
+    // Each keystroke builds the statement again. The columns have not
+    // changed, so their names hold, and the box stays where it is.
+    const user = userEvent.setup();
+    mount(
+      widget({
+        source: "query",
+        spec: {
+          dataset: "tasks",
+          columns: [{ field: "priority" }, { field: "*", aggregate: "count", alias: "count" }],
+          where: [],
+          group_by: ["priority"],
+        },
+      })
+    );
+    const section = (await screen.findByText("Only groups where")).closest(
+      "section"
+    ) as HTMLElement;
+
+    await user.click(await within(section).findByRole("button", { name: /add filter/i }));
+    await user.type(within(section).getByRole("spinbutton"), "12");
+
+    await waitFor(() =>
+      expect(described.build?.having).toEqual([{ field: "count", op: "gt", value: "12" }])
+    );
+    expect(within(section).getByRole("spinbutton")).toHaveValue(12);
   });
 });
 

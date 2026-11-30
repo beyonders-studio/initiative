@@ -212,6 +212,13 @@ class TestAskingOfEachGroup:
         )
         assert "HAVING NOT count(*) < 2 OR count(DISTINCT project_id) >= 3" in sql
 
+    @pytest.mark.parametrize("value", ["", None])
+    def test_a_condition_with_no_value_yet_asks_nothing(self, value):
+        """It is being typed: a count compared with nothing is no question,
+        and the statement around it still has to build."""
+        sql = self.ask(Condition(field="count", op=FilterOp.gt, value=value))
+        assert "HAVING" not in sql
+
     @pytest.mark.parametrize(
         "field",
         [

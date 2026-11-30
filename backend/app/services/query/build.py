@@ -391,7 +391,8 @@ def _compare(left: ast.Node, condition: Condition, viewer: bool) -> ast.Node:
 
 
 #: How one comparison is written: against a row's field, or a group's total.
-Predicate = Callable[[Condition], ast.Node]
+#: ``None`` is a comparison that asks nothing yet.
+Predicate = Callable[[Condition], ast.Node | None]
 
 
 def _where(
@@ -435,6 +436,8 @@ def _node(node: Node, predicate: Predicate, depth: int) -> ast.Node | None:
             return inner[0]
         return ast.BoolExpr(boolop=_LOGIC[node.logic], args=inner)
     compared = predicate(node)
+    if compared is None:
+        return None
     if node.negate:
         return ast.BoolExpr(boolop=BoolExprType.NOT_EXPR, args=(compared,))
     return compared
@@ -574,6 +577,25 @@ def _from(spec: QuerySpec, relations: Sequence[str], tools: ToolSet) -> ast.Node
     return node
 
 
+def _asked_of_group(
+    condition: Condition,
+    aliases: Sequence[str],
+    spec: QuerySpec,
+    base: str | None,
+    whole: bool,
+) -> ast.Node | None:
+    """*condition*, asked of each group's count or total.
+
+    One with no value yet asks nothing, as a bracket nobody filled does: a
+    count compared with nothing is no question, and refusing it would refuse
+    the description it is being typed into.
+    """
+    column = _totalled(condition.field, aliases, spec)
+    if condition.op is not FilterOp.is_null and condition.value in (None, ""):
+        return None
+    return _compare(_expression(column, base, whole), condition, viewer=False)
+
+
 def _totalled(name: str, aliases: Sequence[str], spec: QuerySpec) -> Column:
     """The count or total a group condition names, by the name the select list
     gives it. Each use writes the expression afresh: ``HAVING`` cannot name an
@@ -641,11 +663,7 @@ def build(spec: QuerySpec, tools: ToolSet = BUILTIN_TOOLS) -> str:
         ),
         havingClause=_where(
             spec.having,
-            lambda condition: _compare(
-                _expression(_totalled(condition.field, aliases, spec), base, whole),
-                condition,
-                viewer=False,
-            ),
+            lambda condition: _asked_of_group(condition, aliases, spec, base, whole),
         ),
         op=0,
     )

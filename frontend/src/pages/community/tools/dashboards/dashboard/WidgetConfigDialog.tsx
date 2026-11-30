@@ -561,6 +561,18 @@ function QueryParam({
   const [tab, setTab] = useState<"build" | "sql">(spec ? "build" : "sql");
   const built = useQueryBuilder(spec ?? null);
 
+  // What the server calls each column. The names follow from the columns
+  // alone, so they are kept, by the columns they were given for, while the
+  // filters, the sort or a group condition change, and through a build that
+  // failed on a value somebody is still typing.
+  const [named, setNamed] = useState<{ columns: string; names: string[] } | null>(null);
+  useEffect(() => {
+    if (spec && built.data && !built.isPlaceholderData) {
+      setNamed({ columns: JSON.stringify(spec.columns), names: built.data.names ?? [] });
+    }
+  }, [spec, built.data, built.isPlaceholderData]);
+  const names = spec && named?.columns === JSON.stringify(spec.columns) ? named.names : undefined;
+
   // The statement and the description are stored together: the description is
   // what reopens the builder on what somebody built, rather than leaving them
   // to read back their own SQL.
@@ -650,7 +662,7 @@ function QueryParam({
             // endpoint would offer another one's columns.
             sheet={built.isPlaceholderData ? undefined : built.data?.sheets?.[0]}
             plugin={built.isPlaceholderData ? undefined : built.data?.plugins?.[0]}
-            names={built.isPlaceholderData ? undefined : built.data?.names}
+            names={names}
           />
         ) : (
           <div className="space-y-2 rounded-lg border border-dashed p-3">
