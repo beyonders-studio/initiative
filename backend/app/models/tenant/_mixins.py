@@ -13,15 +13,16 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from sqlalchemy import (
-    ARRAY,
     DateTime,
     FetchedValue,
     Integer,
     String,
+    Text,
     func,
     literal_column,
     select,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import column_property
 from sqlmodel import Field, SQLModel
 
@@ -318,7 +319,7 @@ def attach_actions(model: type[SQLModel], tool: "Tool") -> None:
                 model.archived_at,  # type: ignore[attr-defined]
                 model.deleted_at,  # type: ignore[attr-defined]
                 _standing(),
-                type_=ARRAY(String),
+                type_=ARRAY(Text),
             ),
             deferred=True,
         ),
@@ -337,7 +338,7 @@ def attach_initiative_actions(model: type[SQLModel]) -> None:
                 model.id,  # type: ignore[attr-defined]
                 _reader(),
                 _standing(),
-                type_=ARRAY(String),
+                type_=ARRAY(Text),
             ),
             deferred=True,
         ),
