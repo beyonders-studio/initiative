@@ -62,6 +62,7 @@ from app.api.v1.tenant_endpoints import calendars as calendars_endpoints
 from app.api.v1.tenant_endpoints import contacts as contacts_endpoints
 from app.api.v1.tenant_endpoints import dashboards as dashboards_endpoints
 from app.api.v1.tenant_endpoints import files as files_endpoints
+from app.api.v1.tenant_endpoints import forms as forms_endpoints
 from app.api.v1.tenant_endpoints import posts as posts_endpoints
 from app.api.v1.tenant_endpoints import projects as projects_endpoints
 from app.api.v1.tenant_endpoints import wikis as wikis_endpoints
@@ -77,6 +78,7 @@ from app.models.tenant.collection import Collection, CollectionFile
 from app.models.tenant.contact import Contact
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.file import File
+from app.models.tenant.form import Form
 from app.models.tenant.personal_item import PersonalItem
 from app.models.tenant.post import Post
 from app.models.tenant.project import Project
@@ -107,6 +109,7 @@ from app.schemas.tenant.file import (
     FileListResponse,
     FileRead,
 )
+from app.schemas.tenant.form import FormListResponse, FormRead, FormSummary
 from app.schemas.tenant.initiative import (
     ToolCountsByInitiativeResponse,
     ToolCountsResponse,
@@ -128,6 +131,7 @@ from app.services.tenant import comments as comments_service
 from app.services.tenant import contacts as contacts_service
 from app.services.tenant import dashboards as dashboards_service
 from app.services.tenant import files as files_service
+from app.services.tenant import forms as forms_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import posts as posts_service
 from app.services.tenant import tags as tags_service
@@ -672,6 +676,17 @@ async def _serialize_contacts(spec: ToolListSpec, req: ListRequest, rows: list) 
     return items
 
 
+_form_summaries = _summaries(FormSummary)
+
+
+async def _serialize_forms(spec: ToolListSpec, req: ListRequest, rows: list) -> list:
+    """The ordinary page, with what each reader sees of each form beside its
+    row read for the page at once."""
+    items = await _form_summaries(spec, req, rows)
+    fields = await forms_service.reader_fields(req.session, rows, req.user_id)
+    return [item.model_copy(update=fields.get(item.id, {})) for item in items]
+
+
 async def _serialize_posts(spec: ToolListSpec, req: ListRequest, rows: list) -> list:
     # One grouped query each for the page, so a board of twenty asks a handful
     # of times rather than forty.
@@ -1015,6 +1030,41 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             "``scope=community`` narrows to the community's own contacts, the "
             "ones the\n"
             "community contacts plug-in holds, belonging to no initiative."
+        ),
+    ),
+    Tool.form: ToolListSpec(
+        tool=Tool.form,
+        read_model=FormRead,
+        read_row=forms_endpoints.read_after_write,
+        model=Form,
+        response_model=FormListResponse,
+        loader_options=_loads(forms_service.list_loader_options),
+        default_order=_order(Form.name.asc(), Form.id.asc()),
+        serialize=_serialize_forms,
+        conditions=_community_conditions,
+        params=(
+            _initiative_id(),
+            _COMMUNITY_SCOPE,
+            search_param(
+                "Full-text match over the form's name and introduction, through "
+                "the same index the search page reads."
+            ),
+            sort_by_param(
+                "Order by one of: name, initiative, updated_at. Omit for by name."
+            ),
+            sort_dir_param(),
+            _tag_ids(Tool.form),
+            _property_filters(),
+            _archived(),
+            page_param(),
+            page_size_param(100, ge=0, le=500),
+        ),
+        list_doc=(
+            "List forms visible to the current user (guild admins see all).\n"
+            "\n"
+            "``scope=community`` narrows to the community's own forms, the ones "
+            "the\n"
+            "community forms plug-in holds, belonging to no initiative."
         ),
     ),
 }

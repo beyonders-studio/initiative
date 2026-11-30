@@ -41,6 +41,7 @@ from app.models.tenant._mixins import (
 )
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
+from app.models.tenant.form import Form, FormVersion
 from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.post import Post
 from app.models.tenant.post_poll import PostPoll, PostPollOption
@@ -62,6 +63,7 @@ from app.services.tenant import (
     task_creation,
 )
 from app.services.tenant import files as files_service
+from app.services.tenant import forms as forms_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
@@ -658,6 +660,23 @@ async def _wiki_contents(
     return [clone for _, clone in pairs]
 
 
+async def _form_contents(
+    session: AsyncSession, source: Form, copy: Form, actor: ActorContext
+) -> list[FormVersion]:
+    """Its questions as the copy's draft: the current version's, or the
+    draft's before the first Publish. Its responses stay behind."""
+    assert source.id is not None
+    current = (await forms_service.current_versions(session, [source.id])).get(
+        source.id
+    )
+    from_version = (
+        await forms_service.get_version(session, source.id, current[0])
+        if current is not None
+        else await forms_service.draft_of(session, source.id)
+    )
+    return [await forms_service.start_draft(session, copy, from_version)]
+
+
 def _length(table: Any, column: str) -> int | None:
     return getattr(table.c[column].type, "length", None)
 
@@ -774,6 +793,12 @@ TOOL_COPIERS: dict[Tool, ToolCopier] = {
     ),
     Tool.wiki: ToolCopier(copies=frozenset({WikiPage}), contents=_wiki_contents),
     Tool.contact: ToolCopier(),
+    # A copy of a form asks its questions in a draft, to publish when ready.
+    Tool.form: ToolCopier(
+        copies=frozenset({FormVersion}),
+        contents=_form_contents,
+        reset={"counts_from_version": 1},
+    ),
     # A copy of a notice is a draft: not published, scheduled or pinned.
     Tool.post: ToolCopier(
         contents=_post_contents,
