@@ -26,6 +26,7 @@ from app.models.tenant.collection import Collection
 from app.models.tenant.contact import Contact
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.file import File, FileVersion
+from app.models.tenant.form import Form, FormResponse
 from app.models.tenant.post import Post
 from app.models.tenant.wiki import Wiki, WikiPage
 from app.services.fields.derive import derive_fields
@@ -107,6 +108,29 @@ def build_wikis() -> Dataset:
 
 def build_contacts() -> Dataset:
     return Dataset(model=Contact, tool=Tool.contact, fields=derive_fields(Contact))
+
+
+def build_forms() -> Dataset:
+    return Dataset(model=Form, tool=Tool.form, fields=derive_fields(Form))
+
+
+def build_form_responses() -> Dataset:
+    """One response to a form. Its own dataset because what somebody asks
+    about a form — how many answered this month, how many are still drafts —
+    is a question about its responses, and the form is what they are grouped
+    by."""
+    return Dataset(
+        model=FormResponse,
+        tool=Tool.form,
+        name_override="form_responses",
+        fields=derive_fields(FormResponse, references={"respondent_id": "users"}),
+        relations=(
+            Relation(
+                name="form",
+                hops=(Hop(dataset="forms", left="form_id", right="id"),),
+            ),
+        ),
+    )
 
 
 def build_wiki_pages() -> Dataset:

@@ -41,7 +41,7 @@ from app.models.tenant._mixins import (
 )
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
-from app.models.tenant.form import Form, FormVersion
+from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.post import Post
 from app.models.tenant.post_poll import PostPoll, PostPollOption
@@ -83,10 +83,12 @@ Contents = Callable[[AsyncSession, Any, Any, ActorContext], Awaitable[Sequence[A
 class ToolCopier:
     """What a copy of one tool does beyond the shared steps."""
 
-    #: The tables inside the tool that ``contents`` fills. Every other table
-    #: filed under it (``lifecycle_tree.CASCADE_CHILDREN``) stays with the
-    #: source; ``tool_copy_test`` holds the two to each other.
+    #: The tables inside the tool that ``contents`` fills.
     copies: frozenset[type] = frozenset()
+    #: The tables filed under it (``lifecycle_tree.CASCADE_CHILDREN``) that stay
+    #: with the source, as its comments do. ``tool_lifecycle_test`` holds every
+    #: other one to ``copies``.
+    leaves: frozenset[type] = frozenset()
     contents: Contents | None = None
     #: Columns a copy starts afresh rather than carries.
     reset: Mapping[str, Any] = field(default_factory=dict)
@@ -796,6 +798,8 @@ TOOL_COPIERS: dict[Tool, ToolCopier] = {
     # A copy of a form asks its questions in a draft, to publish when ready.
     Tool.form: ToolCopier(
         copies=frozenset({FormVersion}),
+        # Its responses are people's answers to the original.
+        leaves=frozenset({FormResponse}),
         contents=_form_contents,
         reset={"counts_from_version": 1},
     ),

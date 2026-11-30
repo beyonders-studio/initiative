@@ -404,8 +404,8 @@ describe("MembersPage", () => {
             }),
           ])
         ),
-        communityHttp.get("/forms/:formId/responses/:responseId", ({ params }) =>
-          params.formId !== "3"
+        communityHttp.get("/form-responses/:responseId", ({ params }) =>
+          params.responseId !== "90"
             ? HttpResponse.json({ detail: "FORM_RESPONSE_NOT_FOUND" }, { status: 404 })
             : HttpResponse.json(
                 buildFormResponse({

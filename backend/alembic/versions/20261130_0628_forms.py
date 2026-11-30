@@ -17,6 +17,10 @@ answered as responses. In ``guild_template`` and every ``guild_<id>``:
 * ``metadata_definitions.form_version_id`` — a question, as a property its
   version owns. Such a definition names no initiative, and the one-owner
   CHECK counts it.
+Every role that predates the tool takes ``forms_enabled`` and ``create_forms``
+as ``DEFAULT_PERMISSION_VALUES`` says, and a built-in manager role both; the
+rules' key CHECK, as the last start rendered it, admits the pair first.
+
 The policies, the search, change-log, freeze and hold triggers, the guards on
 responses and published versions, and the CHECKs that list a kind, a tool or an
 admin surface are rendered at start from the registries.
@@ -26,8 +30,9 @@ The downgrade removes every row that names a form or a response by kind, the
 and the plug-in that held the community's forms, in ``guild_template`` and
 every ``guild_<id>``, each table's row security unforced and its user triggers
 held, both restored in the same transaction. It then drops the policies and
-triggers that read what goes, the questions, the column and the tables, and
-restores the constraints.
+triggers that read what goes, the questions, the column, the
+``entity_presence`` view and the tables, and restores the constraints; a start
+renders the view again.
 
 Revision ID: 20261130_0628
 Revises: 20261129_0627
@@ -78,6 +83,77 @@ _RULE_KEYS = (
     "initiative_role.member.create_forms",
 )
 _SURFACE = "community_forms"
+
+#: The tool's role pair.
+_ROLE_KEYS = ("forms_enabled", "create_forms")
+
+# Permission key -> the value a role created at this revision stores. Mirrors
+# ``DEFAULT_PERMISSION_VALUES`` as it stands here — every key, so a role
+# missing any of them is made whole by one pass.
+_ROLE_PERMISSION_DEFAULTS: dict[str, bool] = {
+    "calendars_enabled": False,
+    "contacts_enabled": False,
+    "create_calendars": False,
+    "create_contacts": False,
+    "create_dashboards": False,
+    "create_files": False,
+    "create_forms": False,
+    "create_posts": False,
+    "create_projects": False,
+    "create_wikis": False,
+    "dashboards_enabled": False,
+    "dashboards_run_as_initiative": False,
+    "files_enabled": True,
+    "forms_enabled": False,
+    "posts_enabled": False,
+    "projects_enabled": True,
+    "wikis_enabled": False,
+}
+
+
+def backfill_sql(defaults: dict[str, bool]) -> str:
+    """The INSERT this revision runs, unqualified so it applies in whichever
+    guild schema the search_path names. A built-in manager role holds every
+    key; everything else gets the default."""
+    values = ", ".join(
+        f"('{key}', {'true' if enabled else 'false'})"
+        for key, enabled in sorted(defaults.items())
+    )
+    return f"""
+        INSERT INTO initiative_rules (initiative_id, initiative_role_id, key, enabled)
+        SELECT r.initiative_id,
+               r.id,
+               k.key,
+               CASE
+                   WHEN r.is_builtin AND r.is_manager THEN true
+                   ELSE k.enabled
+               END
+        FROM initiative_roles AS r
+        CROSS JOIN (VALUES {values}) AS k(key, enabled)
+        ON CONFLICT ON CONSTRAINT uq_initiative_rules_subject DO NOTHING
+    """
+
+
+def _admit_role_keys() -> None:
+    """The rules' key CHECK, as the last start rendered it, with the role pair
+    first among an initiative's keys."""
+    bind = op.get_bind()
+    definition = bind.execute(
+        sa.text(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conrelid = to_regclass('initiative_rules') "
+            "AND conname = 'ck_initiative_rules_key'"
+        )
+    ).scalar()
+    if definition is None or f"'{_ROLE_KEYS[0]}'" in definition:
+        return
+    added = "".join(f"'{key}'::text, " for key in _ROLE_KEYS)
+    op.execute("ALTER TABLE initiative_rules DROP CONSTRAINT ck_initiative_rules_key")
+    op.execute(
+        "ALTER TABLE initiative_rules ADD CONSTRAINT ck_initiative_rules_key "
+        + definition.replace("ARRAY[", f"ARRAY[{added}", 1)
+    )
+
 
 _ONE_OWNER_BEFORE = "num_nonnulls(project_id, collection_id, install_id) <= 1"
 _ONE_OWNER_AFTER = (
@@ -298,6 +374,8 @@ def _apply_upgrade() -> None:
         ["form_version_id"],
     )
     _owners(_ONE_OWNER_AFTER, _PLUGIN_AFTER)
+    _admit_role_keys()
+    _held("initiative_rules", backfill_sql(_ROLE_PERMISSION_DEFAULTS))
 
 
 def _owners(one_owner: str, plugin: str) -> None:
@@ -396,6 +474,9 @@ def _apply_downgrade() -> None:
         type_="foreignkey",
     )
     op.drop_column("metadata_definitions", "form_version_id")
+    # The view of what every kind holds reads the tables; a start renders it
+    # again.
+    op.execute("DROP VIEW IF EXISTS entity_presence CASCADE")
     for table in ("form_responses", "form_versions", "forms"):
         _drop_readers(table)
         op.drop_table(table)

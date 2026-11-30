@@ -253,7 +253,7 @@ async def test_filling_a_form_in_checks_the_required_questions_it_shows(
     assert draft.status_code == 201, draft.text
     response_id = draft.json()["id"]
     assert draft.json()["submitted_at"] is None
-    one = f"{url}/{response_id}"
+    one = member.g(f"/form-responses/{response_id}")
 
     shown = await client.patch(
         one,
@@ -323,7 +323,9 @@ async def test_a_response_is_read_by_its_respondent_and_the_forms_writers(
     listed = await client.get(url, headers=second.headers)
     assert [r["id"] for r in listed.json()["items"]] == [mine.id]
     assert (
-        await client.get(f"{url}/{theirs.id}", headers=second.headers)
+        await client.get(
+            writer.g(f"/form-responses/{theirs.id}"), headers=second.headers
+        )
     ).status_code == 404
     read = await client.get(writer.g(f"/forms/{form.id}"), headers=second.headers)
     assert read.json()["response_count"] == 1
@@ -370,7 +372,7 @@ async def test_only_the_respondent_changes_a_response_and_a_writer_sends_it_back
     response = await create_form_response(
         session, form, member.user, answers={question: "Mine"}
     )
-    one = writer.g(f"/forms/{form.id}/responses/{response.id}")
+    one = writer.g(f"/form-responses/{response.id}")
 
     changed = await client.patch(
         one,
@@ -463,7 +465,7 @@ async def test_asking_again_makes_earlier_responses_stop_counting(
     read = await client.get(writer.g(f"/forms/{form.id}"), headers=member.headers)
     assert (read.json()["counts_from_version"], read.json()["my_response"]) == (2, None)
     old = await client.get(
-        writer.g(f"/forms/{form.id}/responses/{earlier.id}"), headers=member.headers
+        writer.g(f"/form-responses/{earlier.id}"), headers=member.headers
     )
     assert (old.json()["version_number"], old.json()["counts"]) == (1, False)
     assert (
@@ -721,7 +723,7 @@ async def test_a_role_given_join_requests_answers_them_and_reads_their_answers(
     assert asked.status_code == 201, asked.text
     assert asked.json()["response_id"] == response_id
     assert asked.json()["response_form_id"] == form.id
-    answer = manager.g(f"/forms/{form.id}/responses/{response_id}")
+    answer = manager.g(f"/form-responses/{response_id}")
 
     assert (await client.get(requests, headers=reviewer.headers)).status_code == 403
     assert (await client.get(answer, headers=reviewer.headers)).status_code == 404
@@ -912,7 +914,7 @@ async def test_a_form_and_a_response_hold_work_back_until_answered(
     )
     assert await blocked(second, waiting.id) == 1
     submitted = await client.patch(
-        writer.g(f"/forms/{form.id}/responses/{draft.id}"),
+        writer.g(f"/form-responses/{draft.id}"),
         headers=second.headers,
         json={"submit": True},
     )
@@ -934,7 +936,7 @@ async def test_writers_tag_responses_and_each_person_lists_their_own(
     theirs = await create_form_response(session, form, member.user)
     await create_form_response(session, form, writer.user)
     tag = await create_tag(session, writer.guild, name="Follow up")
-    one = writer.g(f"/forms/{form.id}/responses/{theirs.id}")
+    one = writer.g(f"/form-responses/{theirs.id}")
 
     refused = await client.patch(
         one, headers=member.headers, json={"tag_ids": [tag.id]}

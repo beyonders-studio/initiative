@@ -132,6 +132,8 @@
       "wikis:write",
       "contacts:read",
       "contacts:write",
+      "forms:read",
+      "forms:write",
       "comments:read",
       "comments:write",
       "relationships:read",

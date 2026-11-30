@@ -9,6 +9,10 @@ In ``guild_template`` and every ``guild_<id>``:
   ``entry_form_set_at`` — the community form a newcomer answers on joining,
   how long they have, and since when it is asked.
 
+Every role that predates it takes ``join_requests_resolve`` as
+``DEFAULT_PERMISSION_VALUES`` says, and a built-in manager role holds it; the
+rules' key CHECK, as the last start rendered it, admits it first.
+
 The membership policy's approval check, and the policies that read a join
 request's answer, are rendered at start from the registries.
 
@@ -38,6 +42,97 @@ _RULE_KEYS = (
     "join_requests_resolve",
     "initiative_role.member.join_requests_resolve",
 )
+
+#: The permission the role keys name.
+_ROLE_KEYS = ("join_requests_resolve",)
+
+# Permission key -> the value a role created at this revision stores. Mirrors
+# ``DEFAULT_PERMISSION_VALUES`` as it stands here — every key, so a role
+# missing any of them is made whole by one pass.
+_ROLE_PERMISSION_DEFAULTS: dict[str, bool] = {
+    "calendars_enabled": False,
+    "contacts_enabled": False,
+    "create_calendars": False,
+    "create_contacts": False,
+    "create_dashboards": False,
+    "create_files": False,
+    "create_forms": False,
+    "create_posts": False,
+    "create_projects": False,
+    "create_wikis": False,
+    "dashboards_enabled": False,
+    "dashboards_run_as_initiative": False,
+    "files_enabled": True,
+    "forms_enabled": False,
+    "join_requests_resolve": False,
+    "posts_enabled": False,
+    "projects_enabled": True,
+    "wikis_enabled": False,
+}
+
+
+def backfill_sql(defaults: dict[str, bool]) -> str:
+    """The INSERT this revision runs, unqualified so it applies in whichever
+    guild schema the search_path names. A built-in manager role holds every
+    key; everything else gets the default."""
+    values = ", ".join(
+        f"('{key}', {'true' if enabled else 'false'})"
+        for key, enabled in sorted(defaults.items())
+    )
+    return f"""
+        INSERT INTO initiative_rules (initiative_id, initiative_role_id, key, enabled)
+        SELECT r.initiative_id,
+               r.id,
+               k.key,
+               CASE
+                   WHEN r.is_builtin AND r.is_manager THEN true
+                   ELSE k.enabled
+               END
+        FROM initiative_roles AS r
+        CROSS JOIN (VALUES {values}) AS k(key, enabled)
+        ON CONFLICT ON CONSTRAINT uq_initiative_rules_subject DO NOTHING
+    """
+
+
+def _admit_role_keys() -> None:
+    """The rules' key CHECK, as the last start rendered it, with the role key
+    first among an initiative's keys."""
+    bind = op.get_bind()
+    definition = bind.execute(
+        sa.text(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conrelid = to_regclass('initiative_rules') "
+            "AND conname = 'ck_initiative_rules_key'"
+        )
+    ).scalar()
+    if definition is None or f"'{_ROLE_KEYS[0]}'" in definition:
+        return
+    added = "".join(f"'{key}'::text, " for key in _ROLE_KEYS)
+    op.execute("ALTER TABLE initiative_rules DROP CONSTRAINT ck_initiative_rules_key")
+    op.execute(
+        "ALTER TABLE initiative_rules ADD CONSTRAINT ck_initiative_rules_key "
+        + definition.replace("ARRAY[", f"ARRAY[{added}", 1)
+    )
+
+
+def _rules_unforced(statement: str) -> None:
+    """Run ``statement`` on ``initiative_rules`` with its row security
+    unforced and its user triggers held, both restored after."""
+    bind = op.get_bind()
+    forced = bind.execute(
+        sa.text(
+            "SELECT relforcerowsecurity FROM pg_class"
+            " WHERE oid = to_regclass('initiative_rules')"
+        )
+    ).scalar()
+    if forced:
+        bind.exec_driver_sql("ALTER TABLE initiative_rules NO FORCE ROW LEVEL SECURITY")
+    bind.exec_driver_sql("ALTER TABLE initiative_rules DISABLE TRIGGER USER")
+    bind.exec_driver_sql(statement)
+    bind.exec_driver_sql("ALTER TABLE initiative_rules ENABLE TRIGGER USER")
+    if forced:
+        bind.exec_driver_sql("ALTER TABLE initiative_rules FORCE ROW LEVEL SECURITY")
+
 
 #: The policies and triggers that read one column of a table.
 _READERS = """
@@ -110,6 +205,8 @@ def _apply_upgrade() -> None:
         ["id"],
         ondelete="SET NULL",
     )
+    _admit_role_keys()
+    _rules_unforced(backfill_sql(_ROLE_PERMISSION_DEFAULTS))
 
 
 def downgrade() -> None:
@@ -127,21 +224,8 @@ def _drop_readers(table: str, column: str) -> None:
 
 
 def _apply_downgrade() -> None:
-    bind = op.get_bind()
-    forced = bind.execute(
-        sa.text(
-            "SELECT relforcerowsecurity FROM pg_class"
-            " WHERE oid = to_regclass('initiative_rules')"
-        )
-    ).scalar()
-    if forced:
-        bind.exec_driver_sql("ALTER TABLE initiative_rules NO FORCE ROW LEVEL SECURITY")
-    bind.exec_driver_sql("ALTER TABLE initiative_rules DISABLE TRIGGER USER")
     keys = ", ".join(f"'{key}'" for key in _RULE_KEYS)
-    bind.exec_driver_sql(f"DELETE FROM initiative_rules WHERE key IN ({keys})")
-    bind.exec_driver_sql("ALTER TABLE initiative_rules ENABLE TRIGGER USER")
-    if forced:
-        bind.exec_driver_sql("ALTER TABLE initiative_rules FORCE ROW LEVEL SECURITY")
+    _rules_unforced(f"DELETE FROM initiative_rules WHERE key IN ({keys})")
     # The approval check the membership policy calls; a start renders the
     # policy the build has again.
     op.execute(

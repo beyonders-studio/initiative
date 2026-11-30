@@ -79,6 +79,8 @@ _SAFE_WRITES = {
     "update_wiki",
     "create_contact",
     "update_contact",
+    "create_form",
+    "update_form",
     # And what those tools hold: a project's tasks, a calendar's events, a
     # wiki's pages, and the comments on any of them.
     "create_task",
