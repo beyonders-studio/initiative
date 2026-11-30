@@ -211,6 +211,10 @@ _SIGIL_EXEMPT: frozenset[str] = frozenset(
         "app.schemas.tenant.guild_plugin.CommunityPluginUpdate.name",
         "app.schemas.tenant.initiative.InitiativeRoleCreate.name",
         "app.schemas.tenant.property.PropertyDefinitionCreate.name",
+        # A form's question is a property's definition, its wording the name,
+        # and a section's heading may be left blank; neither is searched.
+        "app.schemas.tenant.property.PropertyDefinitionBase.name",
+        "app.schemas.tenant.form.FormSectionDraft.title",
         "app.schemas.tenant.property.PropertyDefinitionUpdate.name",
         "app.schemas.tenant.property.PropertyDefinitionPromote.name",
         "app.schemas.tenant.task_status.TaskStatusCreate.name",

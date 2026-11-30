@@ -10,7 +10,7 @@ from pydantic import Field, model_validator
 from app.core.identity_boundary import PersonId
 from app.core.messages import FormMessages
 from app.models.tenant.form import FormAnswersPer
-from app.schemas.base import SanitizedBaseModel, TitleStr, reject_null
+from app.schemas.base import MentionStr, SanitizedBaseModel, TitleStr, reject_null
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.property import (
@@ -64,7 +64,7 @@ class FormSection(SanitizedBaseModel):
 
     key: str = Key
     title: str = Field(default="", max_length=255)
-    description: str = Field(default="", max_length=DESCRIPTION_LENGTH)
+    description: MentionStr = Field(default="", max_length=DESCRIPTION_LENGTH)
     show_when: FormShowWhen | None = None
     questions: list[FormQuestion] = Field(default_factory=list)
 
@@ -81,7 +81,7 @@ class FormQuestionDraft(SanitizedBaseModel):
 class FormSectionDraft(SanitizedBaseModel):
     key: str = Key
     title: str = Field(default="", max_length=255)
-    description: str = Field(default="", max_length=DESCRIPTION_LENGTH)
+    description: MentionStr = Field(default="", max_length=DESCRIPTION_LENGTH)
     show_when: FormShowWhen | None = None
     questions: list[FormQuestionDraft] = Field(default_factory=list)
 
@@ -132,7 +132,7 @@ class FormQuestionRead(SanitizedBaseModel):
 class FormSectionRead(SanitizedBaseModel):
     key: str
     title: str
-    description: str
+    description: MentionStr
     show_when: FormShowWhen | None = None
     questions: list[FormQuestionRead]
 
@@ -172,7 +172,7 @@ class FormSettings(SanitizedBaseModel):
 
 class FormCreate(FormSettings, PropertiesOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
-    description: str = Field(default="", max_length=DESCRIPTION_LENGTH)
+    description: MentionStr = Field(default="", max_length=DESCRIPTION_LENGTH)
     #: Which initiative the form belongs to, or ``None`` for one of the
     #: community's forms, which the community forms plug-in holds.
     initiative_id: int | None = None
@@ -185,7 +185,7 @@ class FormCreate(FormSettings, PropertiesOnCreate):
 class FormUpdate(SanitizedBaseModel):
     name: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     #: An introduction sent as null is an empty one.
-    description: str | None = Field(default=None, max_length=DESCRIPTION_LENGTH)
+    description: MentionStr | None = Field(default=None, max_length=DESCRIPTION_LENGTH)
     one_per_person: bool | None = None
     edit_after_submit: bool | None = None
     answers_per: FormAnswersPer | None = None
@@ -214,7 +214,7 @@ class FormSummary(FormSettings, ToolSummaryBase[ToolCan]):
     #: NULL on a community form.
     initiative_id: int | None = None
     name: str
-    description: str = ""
+    description: MentionStr = ""
     counts_from_version: int = 1
     #: The published version people fill in, and its number; NULL until the
     #: first Publish.

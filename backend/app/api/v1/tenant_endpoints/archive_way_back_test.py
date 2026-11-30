@@ -10,7 +10,7 @@ from fastapi.routing import iter_route_contexts
 from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.tools import Tool
+from app.core.tools import KINDS, Tool
 from app.main import app
 from app.models.platform.guild import CommunityRole
 from app.schemas.tenant.archive import ArchivableType
@@ -29,10 +29,14 @@ def test_every_archivable_tool_has_somewhere_to_be_found():
     """A tool nobody can list once it is archived is a tool nobody can take
     back out, so the two sets are held together here rather than by memory.
 
-    ``ArchivableType`` carries the two non-tools as well; they are archived from
-    their own settings page and have no tool list of their own.
+    ``ArchivableType`` carries what is not a tool as well: an initiative,
+    archived from its own settings page, and an item inside a tool (a task, a
+    response), which its tool's own page lists, archived or not.
     """
-    archivable = {t.value for t in ArchivableType} - {"task", "initiative"}
+    inside = {
+        kind.value for kind in KINDS.values() if kind.parent and not kind.standalone
+    }
+    archivable = {t.value for t in ArchivableType} - inside - {"initiative"}
     assert archivable == set(_TOOL_LISTS), (
         f"an archivable tool with no archived list: {archivable ^ set(_TOOL_LISTS)}"
     )
