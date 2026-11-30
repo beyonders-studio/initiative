@@ -16,7 +16,6 @@ import { Person, ResponseState } from "@/components/tools/forms/responseParts";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
-import { useAuth } from "@/hooks/useAuth";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { itemSaves, useItemFieldSave, useShownWithPending } from "@/hooks/useFieldSave";
 import {
@@ -82,7 +81,6 @@ export function FormResponsePage() {
   const formId = useRouteId("formId");
   const responseId = useRouteId("responseId");
   const gp = useCommunityPath();
-  const { user } = useAuth();
   const form = useForm(formId).data;
   // Its tags show as they are picked, before the server answers.
   const responseQuery = useShownWithPending(
@@ -124,10 +122,6 @@ export function FormResponsePage() {
 
   const archived = response?.archived_at != null;
   const open = !archived && form?.archived_at == null;
-  const mayEdit =
-    open &&
-    response?.respondent_id === user?.id &&
-    (response?.submitted_at == null || Boolean(form?.edit_after_submit));
   const target = { entityType: ContentKind.form_response, entityId: responseId };
   const when = dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
 
@@ -141,7 +135,7 @@ export function FormResponsePage() {
           title={t("response.title", { name: form.name })}
           titleExtras={
             <div className="flex flex-wrap gap-2">
-              {mayEdit && !editing ? (
+              {response.can_edit && !editing ? (
                 <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
                   <Pencil className="h-4 w-4" />
                   {t("fill.edit")}
@@ -206,7 +200,7 @@ export function FormResponsePage() {
         <CardContent className="py-6">
           {!form || !response || !version ? (
             <Skeleton className="h-40 w-full" />
-          ) : editing && mayEdit ? (
+          ) : editing && response.can_edit ? (
             <FormResponseEditor
               form={form}
               version={version}
