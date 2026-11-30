@@ -39,9 +39,9 @@ import {
   answerChanges,
   answersOf,
   everyAnswer,
-  isShown,
   missingRequired,
   questionDefinition,
+  shownSections,
 } from "@/lib/forms";
 import { toast } from "@/lib/mascotToast";
 import { formResponseRoute } from "@/lib/tools";
@@ -300,60 +300,58 @@ export const FormQuestions = ({
   const idPrefix = useId();
   const searchMembers = useSearchMembers();
   const files = useFileFieldFiles(form.initiative_id);
-  return sections
-    .filter((section) => isShown(section, answers))
-    .map((section) => (
-      <section key={section.key} className="space-y-5">
-        {section.title || section.description ? (
-          <header className="space-y-1">
-            {section.title ? <h3 className="font-semibold text-base">{section.title}</h3> : null}
-            {section.description ? (
-              <p className="whitespace-pre-line text-muted-foreground text-sm">
-                {section.description}
+  return shownSections(sections, answers).map((section) => (
+    <section key={section.key} className="space-y-5">
+      {section.title || section.description ? (
+        <header className="space-y-1">
+          {section.title ? <h3 className="font-semibold text-base">{section.title}</h3> : null}
+          {section.description ? (
+            <p className="whitespace-pre-line text-muted-foreground text-sm">
+              {section.description}
+            </p>
+          ) : null}
+        </header>
+      ) : null}
+      {section.questions.map((question) => {
+        const id = `${idPrefix}-${question.key}`;
+        return (
+          <div key={question.key} className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label id={`${id}-label`} htmlFor={id}>
+                {question.definition.name}
+              </Label>
+              {question.required ? (
+                <span className="text-muted-foreground text-xs">{t("fill.required")}</span>
+              ) : null}
+            </div>
+            {question.help ? (
+              <p id={`${id}-help`} className="whitespace-pre-line text-muted-foreground text-sm">
+                {question.help}
               </p>
             ) : null}
-          </header>
-        ) : null}
-        {section.questions.map((question) => {
-          const id = `${idPrefix}-${question.key}`;
-          return (
-            <div key={question.key} className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <Label id={`${id}-label`} htmlFor={id}>
-                  {question.definition.name}
-                </Label>
-                {question.required ? (
-                  <span className="text-muted-foreground text-xs">{t("fill.required")}</span>
-                ) : null}
-              </div>
-              {question.help ? (
-                <p id={`${id}-help`} className="whitespace-pre-line text-muted-foreground text-sm">
-                  {question.help}
-                </p>
-              ) : null}
-              <fieldset
-                aria-labelledby={`${id}-label`}
-                aria-describedby={question.help ? `${id}-help` : undefined}
-                className="min-w-0"
-              >
-                <PropertyInput
-                  id={id}
-                  definition={questionDefinition(question.definition)}
-                  value={answers[question.key] ?? null}
-                  onChange={(value) => onAnswer(question.key, value)}
-                  disabled={disabled}
-                  initiativeId={form.initiative_id}
-                  canOpen={{ tool: Tool.form, id: form.id }}
-                  searchMembers={searchMembers}
-                  files={files}
-                  updatedAt={updatedAt}
-                />
-              </fieldset>
-            </div>
-          );
-        })}
-      </section>
-    ));
+            <fieldset
+              aria-labelledby={`${id}-label`}
+              aria-describedby={question.help ? `${id}-help` : undefined}
+              className="min-w-0"
+            >
+              <PropertyInput
+                id={id}
+                definition={questionDefinition(question.definition)}
+                value={answers[question.key] ?? null}
+                onChange={(value) => onAnswer(question.key, value)}
+                disabled={disabled}
+                initiativeId={form.initiative_id}
+                canOpen={{ tool: Tool.form, id: form.id }}
+                searchMembers={searchMembers}
+                files={files}
+                updatedAt={updatedAt}
+              />
+            </fieldset>
+          </div>
+        );
+      })}
+    </section>
+  ));
 };
 
 /**
@@ -397,7 +395,7 @@ export const FormResponseEditor = ({
       onSaved(saved, submit);
     };
     if (response) {
-      const shown = version.sections.filter((section) => isShown(section, answers));
+      const shown = shownSections(version.sections, answers);
       update.mutate(
         {
           responseId: response.id,

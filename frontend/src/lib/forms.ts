@@ -65,17 +65,33 @@ export const questionDefinition = (definition: FormQuestionDefinition): Property
   counter: definition.counter ?? null,
 });
 
-/** Whether a section is shown: always, or when the choice question it names
- *  was answered with one of its options. */
-export const isShown = (
-  section: { show_when?: FormShowWhen | null },
+/**
+ * The sections the answers show, in order: one always, or when the choice
+ * question it names was answered with one of its options, in a section shown
+ * before it. A section shown on an answer in a hidden one is hidden with it,
+ * as the server reads them at submit, when it takes away the answers in
+ * every hidden section.
+ */
+export const shownSections = <
+  S extends { show_when?: FormShowWhen | null; questions: readonly { key: string }[] },
+>(
+  sections: readonly S[],
   answers: Answers
-): boolean => {
-  const show = section.show_when;
-  if (!show) return true;
-  const given = answers[show.question];
-  const picked = Array.isArray(given) ? given : [given];
-  return picked.some((value) => typeof value === "string" && show.options.includes(value));
+): S[] => {
+  const shown: S[] = [];
+  const reached = new Set<string>();
+  for (const section of sections) {
+    const show = section.show_when;
+    const given = show && reached.has(show.question) ? answers[show.question] : undefined;
+    if (
+      !show ||
+      [given].flat().some((value) => typeof value === "string" && show.options.includes(value))
+    ) {
+      shown.push(section);
+      for (const question of section.questions) reached.add(question.key);
+    }
+  }
+  return shown;
 };
 
 /** Whether an answer is still to be given: nothing, blank, nothing picked,
@@ -89,13 +105,9 @@ export const missingRequired = (
   sections: FormSectionRead[],
   answers: Answers
 ): FormQuestionRead[] =>
-  sections
-    .filter((section) => isShown(section, answers))
-    .flatMap((section) =>
-      section.questions.filter(
-        (question) => question.required && isUnanswered(answers[question.key])
-      )
-    );
+  shownSections(sections, answers).flatMap((section) =>
+    section.questions.filter((question) => question.required && isUnanswered(answers[question.key]))
+  );
 
 /** A response's answers by question key, as its inputs edit them. */
 export const answersOf = (
@@ -146,7 +158,7 @@ export const everyAnswer = (
   sections: FormSectionRead[],
   answers: Answers
 ): { answers: PropertyValueInput[]; removed: number[] } => {
-  const shown = sections.filter((section) => isShown(section, answers));
+  const shown = shownSections(sections, answers);
   const every = new Set(shown.flatMap((section) => section.questions.map((q) => q.key)));
   return answerChanges(shown, answers, every, {});
 };
@@ -186,7 +198,7 @@ export const draftResponse = (
   if (!saved) {
     return { ...everyAnswer(draft.version.sections, draft.answers), submit: true, subject };
   }
-  const shown = draft.version.sections.filter((section) => isShown(section, draft.answers));
+  const shown = shownSections(draft.version.sections, draft.answers);
   const changed = new Set(
     shown
       .flatMap((section) => section.questions)

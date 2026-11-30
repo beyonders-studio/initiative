@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { FormSectionRead, PropertySummary } from "@/api/generated/initiativeAPI.schemas";
-import { answersOf, isShown } from "@/lib/forms";
+import { answersOf, shownSections } from "@/lib/forms";
 import { PropertyValueCell } from "@/ui/properties/PropertyValueCell";
 import { isEmptyPropertyValue } from "@/ui/properties/propertyHelpers";
 
@@ -25,32 +25,30 @@ export const FormAnswers = ({
 
   return (
     <div className="space-y-6">
-      {sections
-        .filter((section) => isShown(section, given))
-        .map((section) => (
-          <section key={section.key} className="space-y-3">
-            {section.title ? <h3 className="font-semibold text-base">{section.title}</h3> : null}
-            <dl className="space-y-4">
-              {section.questions.map((question) => {
-                const answer = byProperty.get(question.definition.id);
-                return (
-                  <div key={question.key} className="space-y-1">
-                    <dt className="font-medium text-muted-foreground text-sm">
-                      {question.definition.name}
-                    </dt>
-                    <dd className="min-w-0 text-sm">
-                      {answer && !isEmptyPropertyValue(answer.value) ? (
-                        <PropertyValueCell summary={answer} updatedAt={updatedAt} />
-                      ) : (
-                        <span className="text-muted-foreground">{t("answers.none")}</span>
-                      )}
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
-          </section>
-        ))}
+      {shownSections(sections, given).map((section) => (
+        <section key={section.key} className="space-y-3">
+          {section.title ? <h3 className="font-semibold text-base">{section.title}</h3> : null}
+          <dl className="space-y-4">
+            {section.questions.map((question) => {
+              const answer = byProperty.get(question.definition.id);
+              return (
+                <div key={question.key} className="space-y-1">
+                  <dt className="font-medium text-muted-foreground text-sm">
+                    {question.definition.name}
+                  </dt>
+                  <dd className="min-w-0 text-sm">
+                    {answer && !isEmptyPropertyValue(answer.value) ? (
+                      <PropertyValueCell summary={answer} updatedAt={updatedAt} />
+                    ) : (
+                      <span className="text-muted-foreground">{t("answers.none")}</span>
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      ))}
     </div>
   );
 };
