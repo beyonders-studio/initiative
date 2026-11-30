@@ -9,6 +9,37 @@ matter and can be deleted.
 
 ## After 0.80.2
 
+### Forms
+
+Forms is a new tool, so `form` and `form_response` are new values wherever a
+tool or a kind is answered, and the community's job for its own forms is a new
+admin surface, `community_forms`.
+
+- GET /api/v1/c/{community_id}/activity/ added the new `form` enum value to the `items/items/entity_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/activity/ added the new `form` enum value to the `items/items/tool/anyOf[subschema #1: Tool]/` response property for the response status `200`
+- GET /api/v1/c/{community_id}/activity/ added the new `form_response` enum value to the `items/items/entity_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/custom-roles/ added the new `community_forms` enum value to the `items/surfaces/items/` response property for the response status `200`
+- POST /api/v1/c/{community_id}/custom-roles/ added the new `community_forms` enum value to the `surfaces/items/` response property for the response status `201`
+- GET /api/v1/c/{community_id}/custom-roles/held added the new `community_forms` enum value to the `surfaces/items/` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/custom-roles/{role_id} added the new `community_forms` enum value to the `surfaces/items/` response property for the response status `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/reports added the new `form` enum value to the `items/items/target_link/anyOf[subschema #1: ReportTargetLink]/entity_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/reports added the new `form` enum value to the `items/items/target_link/anyOf[subschema #1: ReportTargetLink]/tool` response property for the response status `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/reports added the new `form_response` enum value to the `items/items/target_link/anyOf[subschema #1: ReportTargetLink]/entity_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/layouts/initiative added the new `form` enum value to the `items/tool` response property for the response status `200`
+- GET /api/v1/c/{community_id}/marketplace/listings added the new `form` enum value to the `items/items/kind` response property for the response status `200`
+- GET /api/v1/c/{community_id}/marketplace/listings/by-uid/{uid} added the new `form` enum value to the `kind` response property for the response status `200`
+- POST /api/v1/c/{community_id}/marketplace/listings/by-uid/{uid}/install added the new `form` enum value to the `kind` response property for the response status `201`
+- GET /api/v1/c/{community_id}/marketplace/listings/{public_id} added the new `form` enum value to the `kind` response property for the response status `200`
+- POST /api/v1/c/{community_id}/reports/{report_id}/settle added the new `form` enum value to the `target_link/anyOf[subschema #1: ReportTargetLink]/entity_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/reports/{report_id}/settle added the new `form` enum value to the `target_link/anyOf[subschema #1: ReportTargetLink]/tool` response property for the response status `200`
+- POST /api/v1/c/{community_id}/reports/{report_id}/settle added the new `form_response` enum value to the `target_link/anyOf[subschema #1: ReportTargetLink]/entity_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/share-requests/ added the new `form` enum value to the `items/resource_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/share-requests/standing added the new `form` enum value to the `resource_type` response property for the response status `200`
+- GET /api/v1/marketplace/local/mine added the new `form` enum value to the `items/kind` response property for the response status `200`
+- GET /api/v1/marketplace/local/pending added the new `form` enum value to the `items/kind` response property for the response status `200`
+- GET /api/v1/me/api-keys added the new `form` enum value to the `keys/items/resource_type/anyOf[subschema #1: Tool]/` response property for the response status `200`
+- POST /api/v1/me/api-keys added the new `form` enum value to the `api_key/resource_type/anyOf[subschema #1: Tool]/` response property for the response status `201`
+
 ### A community may have dashboards
 
 A dashboard may belong to the whole community, held by the Community
