@@ -12,6 +12,7 @@ import {
   createFormResponse,
   discardFormDraft,
   getListFormResponsesQueryOptions,
+  getListFormVersionsQueryKey,
   getListFormVersionsQueryOptions,
   getReadEntryFormQueryKey,
   getReadEntryFormQueryOptions,
@@ -257,19 +258,28 @@ export const useReopenFormResponse = (
 // ── The draft and its versions ───────────────────────────────────────────────
 
 /**
- * Put the draft the server answered with where the builder reads it, so it
- * does not fall back to the version it was copied from while the form is read
- * again: the first save after a Publish starts a draft of its own.
+ * Put the draft the server answered with where the builder reads it (none,
+ * once it is thrown away), so the builder does not fall back to the version
+ * it was copied from. Only a draft started or thrown away (the first save
+ * after a Publish starts one) changes what anybody else reads: the versions
+ * list shows it, and the form's lists carry it.
  */
 const useSeedDraft = (formId: number) => {
   const communityId = useActiveCommunityId();
   const client = useQueryClient();
-  return (draft: FormVersionRead) => {
-    client.setQueryData(getReadFormVersionQueryKey(communityId, formId, draft.id), draft);
-    client.setQueryData<FormRead>(getReadFormQueryKey(communityId, formId), (form) =>
-      form ? { ...form, draft_version_id: draft.id } : form
+  return (draft: FormVersionRead | null) => {
+    if (draft)
+      client.setQueryData(getReadFormVersionQueryKey(communityId, formId, draft.id), draft);
+    const draftId = draft?.id ?? null;
+    const key = getReadFormQueryKey(communityId, formId);
+    if (client.getQueryData<FormRead>(key)?.draft_version_id === draftId) return;
+    client.setQueryData<FormRead>(key, (form) =>
+      form ? { ...form, draft_version_id: draftId } : form
     );
-    return invalidate(formChanged(formId));
+    return Promise.all([
+      client.invalidateQueries({ queryKey: getListFormVersionsQueryKey(communityId, formId) }),
+      invalidate(q.toolLists(Tool.form)),
+    ]);
   };
 };
 
@@ -308,17 +318,11 @@ export const useStartFormDraft = (
 
 /** Throw the draft away; the current version is untouched. */
 export const useDiscardFormDraft = (formId: number, options?: MutationOpts<void, void>) => {
-  const communityId = useActiveCommunityId();
-  const client = useQueryClient();
-  return useApiMutation<void, void>(
+  const seed = useSeedDraft(formId);
+  return useCommunityMutation<void, void>(
     {
-      mutationFn: () => discardFormDraft(communityId, formId),
-      invalidate: () => {
-        client.setQueryData<FormRead>(getReadFormQueryKey(communityId, formId), (form) =>
-          form ? { ...form, draft_version_id: null } : form
-        );
-        return invalidate(formChanged(formId));
-      },
+      mutationFn: (communityId) => discardFormDraft(communityId, formId),
+      invalidate: () => seed(null),
       errorKey: "forms:builder.discardError",
     },
     options
