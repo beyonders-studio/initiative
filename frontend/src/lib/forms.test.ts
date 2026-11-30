@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { buildFormQuestion, buildFormSection, buildPropertyOption } from "@/__tests__/factories";
+import {
+  buildFormQuestion,
+  buildFormSection,
+  buildFormVersion,
+  buildPropertyOption,
+} from "@/__tests__/factories";
 import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
 
 import {
   draftOf,
   draftPayload,
   draftProblem,
+  draftResponse,
   isShown,
   missingRequired,
   newQuestion,
@@ -54,6 +60,32 @@ describe("what a form asks", () => {
     expect(missingRequired([buildFormSection({ questions: [name] })], { name: false })).toEqual([
       name,
     ]);
+  });
+});
+
+describe("answering while an item is added", () => {
+  it("finishes the reader's saved draft with what changed, and a new one with every answer", () => {
+    const name = buildFormQuestion({ key: "name" });
+    const note = buildFormQuestion({ key: "note" });
+    const version = buildFormVersion({ sections: [buildFormSection({ questions: [name, note] })] });
+    const held = { name: "Ada", note: "Late" };
+    const subject = { kind: "task", id: 4 };
+
+    expect(
+      draftResponse(
+        { version, answers: { ...held, note: "" }, saved: { id: 9, answers: held } },
+        subject
+      )
+    ).toEqual({ answers: [], removed: [note.definition.id], submit: true });
+    expect(draftResponse({ version, answers: held }, subject)).toEqual({
+      answers: [
+        { property_id: name.definition.id, value: "Ada" },
+        { property_id: note.definition.id, value: "Late" },
+      ],
+      removed: [],
+      submit: true,
+      subject,
+    });
   });
 });
 

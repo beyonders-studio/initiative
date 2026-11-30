@@ -833,11 +833,11 @@ class Remap:
     """What a layout's row ids become where it is written. Statuses are the
     instance's own rows and properties the initiative's, so each goes through
     its map, and one with no counterpart is left out; ``properties`` None keeps
-    them as they are, beside the instance. People, tags and plug-in installs
-    are the community's, so a layout leaving it (``community`` False) keeps
-    none of them: their parts, fields, filters and the groups they name, the
-    filters and groups of a person property (``people``, by the ids the layout
-    names) among them — unless they are carried by a map of their own
+    them as they are, beside the instance. People, tags, plug-in installs and
+    forms are the community's, so a layout leaving it (``community`` False)
+    keeps none of them: their parts, fields, filters and the groups they name,
+    the filters and groups of a person property (``people``, by the ids the
+    layout names) among them — unless they are carried by a map of their own
     (``tags``, ``users``, ``installs``), as a backup carries them by name:
     then each goes through its map as a status does, whatever ``community``
     says."""
@@ -995,6 +995,9 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
         kept: list[Any] = []
         for node in parts:
             if not isinstance(node, dict):
+                continue
+            # A form is the community's, and goes nowhere with the layout.
+            if node.get("type") == "form" and not remap.community:
                 continue
             if node.get("type") == "plugin":
                 node = plugin_node(node)

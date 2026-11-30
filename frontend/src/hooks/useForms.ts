@@ -210,7 +210,7 @@ export const formResponseSaves = (formId: number) => {
 };
 
 /** Send the answers given while an item was added, each as a submitted
- *  response about it, once it is made. A form in `sent` is not sent again, so
+ *  response about it, or the reader's saved draft finished, once it is made. A form in `sent` is not sent again, so
  *  Add pressed again after one failed finishes the rest. */
 export const useSendFormDrafts = (communityId: number) =>
   useApiMutation<
@@ -220,7 +220,10 @@ export const useSendFormDrafts = (communityId: number) =>
     mutationFn: async ({ drafts, subject, sent }) => {
       for (const [formId, draft] of drafts) {
         if (draft === ASKS_NOTHING || sent.has(formId)) continue;
-        await createFormResponse(communityId, formId, draftResponse(draft, subject));
+        const write = draftResponse(draft, subject);
+        await (draft.saved
+          ? updateFormResponse(communityId, formId, draft.saved.id, write)
+          : createFormResponse(communityId, formId, write));
         sent.add(formId);
       }
     },

@@ -169,10 +169,13 @@ export const ASKS_NOTHING = "asksNothing";
 
 /**
  * A required form's answers while the item it is about is being added: the
- * questions of the version people fill in, and what is given so far; or
- * {@link ASKS_NOTHING}.
+ * questions of the version people fill in, what is given so far, and the
+ * reader's own saved draft of it where there is one, which adding the item
+ * finishes; or {@link ASKS_NOTHING}.
  */
-export type FormDraft = { version: FormVersionRead; answers: Answers } | typeof ASKS_NOTHING;
+export type FormDraft =
+  | { version: FormVersionRead; answers: Answers; saved?: { id: number; answers: Answers } }
+  | typeof ASKS_NOTHING;
 
 /** Whether a draft lets the item be added: every required question it shows
  *  is answered, or it asks nothing. Not until its questions are read. */
@@ -181,15 +184,24 @@ export const formDraftDone = (draft: FormDraft | undefined): boolean =>
   (draft !== undefined && missingRequired(draft.version.sections, draft.answers).length === 0);
 
 /** What a draft sends once the item is made: its answers, submitted, about
- *  the item. */
+ *  the item; for a saved draft it finishes, the answers changed since. */
 export const draftResponse = (
   draft: Exclude<FormDraft, typeof ASKS_NOTHING>,
   subject: FormSubject
-): FormResponseWrite => ({
-  ...everyAnswer(draft.version.sections, draft.answers),
-  submit: true,
-  subject,
-});
+): FormResponseWrite => {
+  const { saved } = draft;
+  if (!saved) {
+    return { ...everyAnswer(draft.version.sections, draft.answers), submit: true, subject };
+  }
+  const shown = draft.version.sections.filter((section) => isShown(section, draft.answers));
+  const changed = new Set(
+    shown
+      .flatMap((section) => section.questions)
+      .filter((question) => draft.answers[question.key] !== saved.answers[question.key])
+      .map((question) => question.key)
+  );
+  return { ...answerChanges(shown, draft.answers, changed, saved.answers), submit: true };
+};
 
 // ---------------------------------------------------------------------------
 // The builder's draft

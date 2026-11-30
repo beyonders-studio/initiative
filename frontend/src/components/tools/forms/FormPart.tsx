@@ -17,7 +17,7 @@ import {
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useFormRead, useFormResponses, useFormVersion } from "@/hooks/useForms";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { ASKS_NOTHING, type FormDraft } from "@/lib/forms";
+import { ASKS_NOTHING, answersOf, type FormDraft } from "@/lib/forms";
 import { formResponseRoute, toolDetailRoute } from "@/lib/tools";
 import { RequiredNote } from "@/ui/layouts/DetailLayoutView";
 import { FORM_PART_PREFIX } from "@/ui/layouts/detailLayout";
@@ -156,11 +156,18 @@ export const FormToAdd = ({
     { mine: true, page_size: 50 },
     answerable && perPerson
   );
+  const current = (own.data?.items ?? []).filter(
+    (response) => response.form_version_id === form?.current_version_id
+  );
+  // Their draft of it, which adding the item finishes; one archived takes no
+  // answers, and on a form that takes one each, nor does another.
+  const draft = current.find((response) => response.submitted_at == null);
   const asksNothing =
     formQuery.isError ||
     versionQuery.isError ||
     (form !== undefined && !answerable) ||
-    (own.data?.items.some(counts) ?? false);
+    (own.data?.items.some(counts) ?? false) ||
+    (draft?.archived_at != null && form?.one_per_person === true);
   const settled = !perPerson || own.isSuccess || own.isError;
 
   // The adding dialog waits on what this asks: nothing, or its questions.
@@ -172,9 +179,14 @@ export const FormToAdd = ({
       settled &&
       (value === undefined || value === ASKS_NOTHING || value.version.id !== version.id)
     ) {
-      onChange({ version, answers: {} });
+      if (draft && draft.archived_at == null) {
+        const held = answersOf(version.sections, draft.answers);
+        onChange({ version, answers: held, saved: { id: draft.id, answers: held } });
+      } else {
+        onChange({ version, answers: {} });
+      }
     }
-  }, [asksNothing, settled, version, value, onChange]);
+  }, [asksNothing, settled, version, value, onChange, draft]);
 
   if (asksNothing) return null;
   if (!form || value === undefined || value === ASKS_NOTHING) {

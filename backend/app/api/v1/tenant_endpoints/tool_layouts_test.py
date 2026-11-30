@@ -754,6 +754,18 @@ def test_a_copy_keeps_its_presets_filters_where_they_still_mean_something(
     assert copied["limits"] == [{"status_id": 11, "limit": 3}]
 
 
+@pytest.mark.parametrize("community", [True, False])
+def test_a_form_part_stays_only_while_the_layout_stays_in_the_community(
+    community: bool,
+):
+    part = {"type": "form", "props": {"form": 7, "required": True}}
+    copied = tool_layouts_service.remapped_definition(
+        {"main": [part]},
+        tool_layouts_service.Remap(statuses=lambda _id: None, community=community),
+    )
+    assert copied["main"] == ([part] if community else [])
+
+
 async def test_a_layout_at_the_limits_is_kept(client: AsyncClient, acting_user):
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True

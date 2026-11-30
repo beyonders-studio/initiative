@@ -25,6 +25,7 @@ from app.core.messages import FormMessages, KindMessages
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole, GuildMembership
+from app.models.tenant.form import Form
 from app.models.tenant.guild_setting import GuildSetting
 from app.models.tenant.metadata import MetadataType
 from app.services.tenant import entry_forms
@@ -634,6 +635,17 @@ async def test_an_initiative_asks_its_join_form_before_anyone_joins(
     )
     initiative = admin.initiative.id
 
+    # One that takes no answers yet asks nothing, so it is never set.
+    unpublished = await create_form(
+        session, admin.initiative, admin.user, initiative_id=None
+    )
+    nothing_to_answer = await client.patch(
+        admin.g(f"/initiatives/{initiative}"),
+        headers=admin.headers,
+        json={"join_policy": "open", "join_form_id": unpublished.id},
+    )
+    assert nothing_to_answer.json()["detail"] == FormMessages.JOIN_FORM_INVALID
+
     with_auto_join = await client.patch(
         admin.g(f"/initiatives/{initiative}"),
         headers=admin.headers,
@@ -661,6 +673,13 @@ async def test_an_initiative_asks_its_join_form_before_anyone_joins(
         json={"submit": True, "subject": {"kind": "initiative", "id": initiative}},
     )
     assert answered.status_code == 201, answered.text
+    # Answered once per person from then on, an answer about anything counts.
+    per_person = await client.patch(
+        admin.g(f"/forms/{form.id}"),
+        headers=admin.headers,
+        json={"answers_per": "person"},
+    )
+    assert per_person.json()["answers_per"] == "person", per_person.text
     joined = await client.post(
         admin.g(f"/initiatives/{initiative}/join"), headers=joiner.headers
     )
@@ -752,6 +771,16 @@ async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
 
     owed = await client.get(late.g("/entry-form/"), headers=late.headers)
     assert owed.json()["owed"]["form_id"] == form.id
+    # Archived, it takes no answers and asks nothing.
+    await route_session_to_guild(session, admin.guild.id)
+    archive = update(Form).where(Form.id == form.id)
+    await session.exec(archive.values(archived_at=datetime.now(UTC)))
+    await session.commit()
+    closed = await client.get(late.g("/entry-form/"), headers=late.headers)
+    assert closed.json()["owed"] is None
+    await route_session_to_guild(session, admin.guild.id)
+    await session.exec(archive.values(archived_at=None))
+    await session.commit()
     for kept in (early, answered):
         read = await client.get(kept.g("/entry-form/"), headers=kept.headers)
         assert read.json()["owed"] is None

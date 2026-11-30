@@ -745,9 +745,20 @@ async def counting_response(
     subject: FormSubject | None,
 ) -> FormResponse | None:
     """``user_id``'s newest submitted response to ``form`` that still counts,
-    about ``subject`` (none for a form answered once per person)."""
-    if form.answers_per is FormAnswersPer.person:
-        subject = None
+    about ``subject``; on a form answered once per person, any of theirs,
+    whatever it is about."""
+    about = (
+        ()
+        if form.answers_per is FormAnswersPer.person
+        else (
+            col(FormResponse.subject_kind).is_not_distinct_from(
+                subject.kind if subject else None
+            ),
+            col(FormResponse.subject_id).is_not_distinct_from(
+                subject.id if subject else None
+            ),
+        )
+    )
     return (
         await session.exec(
             select(FormResponse)
@@ -758,12 +769,7 @@ async def counting_response(
                 col(FormResponse.submitted_at).is_not(None),
                 col(FormResponse.deleted_at).is_(None),
                 col(FormVersion.version_number) >= form.counts_from_version,
-                col(FormResponse.subject_kind).is_not_distinct_from(
-                    subject.kind if subject else None
-                ),
-                col(FormResponse.subject_id).is_not_distinct_from(
-                    subject.id if subject else None
-                ),
+                *about,
             )
             .order_by(col(FormResponse.created_at).desc())
         )
@@ -771,15 +777,16 @@ async def counting_response(
 
 
 async def join_form(session: AsyncSession, form_id: int | None) -> Form | None:
-    """The join form an initiative asks, when there is one to answer: one the
-    reader can open and that is not archived. A form archived, or out of the
-    reader's reach, asks nothing."""
+    """The join form an initiative asks, or the community's entry form, when
+    there is one to answer: one the reader can open, published and not
+    archived. A form that takes no answers, or is out of the reader's reach,
+    asks nothing."""
     if form_id is None:
         return None
     form = await get_form(session, form_id)
     if form is None or form.archived_at is not None:
         return None
-    return form
+    return form if await current_versions(session, [form_id]) else None
 
 
 async def join_response(
@@ -805,8 +812,8 @@ async def require_join_form(
     session: AsyncSession, form_id: int, *, auto_join: bool
 ) -> None:
     """Refuse setting ``form_id`` as a join form unless it is a community form
-    the person setting it can open, not archived, on an initiative that does
-    not auto-join."""
+    the person setting it can open, published and not archived, on an
+    initiative that does not auto-join."""
     if auto_join:
         raise refusal(FormMessages.AUTO_JOIN_WITH_FORM, status.HTTP_400_BAD_REQUEST)
     form = await join_form(session, form_id)

@@ -62,6 +62,18 @@ def _owing(settings: Any, guild_id: Any) -> Any:
     )
 
 
+async def _asked(session: AsyncSession) -> tuple[GuildSetting, Form] | None:
+    """The routed community's settings and its entry form, while one is set
+    and takes answers (``forms.join_form``)."""
+    from app.services.tenant import forms as forms_service
+
+    settings = (await session.exec(select(GuildSetting))).first()
+    if settings is None or settings.entry_form_set_at is None:
+        return None
+    form = await forms_service.join_form(session, settings.entry_form_id)
+    return None if form is None else (settings, form)
+
+
 def next_due(_now: datetime) -> Any:
     """When the routed community next has somebody to remove: the earliest
     deadline of a member who owes its entry form, or NULL."""
@@ -89,14 +101,10 @@ async def bounce(session: AsyncSession, guild_id: int) -> datetime | None:
     from app.services.content_sockets import sockets as content_sockets
     from app.services.platform import guilds as guilds_service
 
-    settings = (await session.exec(select(GuildSetting))).first()
-    if settings is None or settings.entry_form_id is None:
+    asked = await _asked(session)
+    if asked is None:
         return None
-    if settings.entry_form_set_at is None:
-        return None
-    form = await session.get(Form, settings.entry_form_id)
-    if form is None or form.archived_at is not None or form.deleted_at is not None:
-        return None
+    settings, _form = asked
     window = timedelta(hours=settings.entry_form_window_hours)
     now = datetime.now(UTC)
     owing = (
@@ -136,13 +144,10 @@ async def owed_by(
 ) -> tuple[int, datetime] | None:
     """The entry form ``user_id`` owes the routed community, and when their
     window ends, or None when they owe it nothing."""
-    settings = (await session.exec(select(GuildSetting))).first()
-    if (
-        settings is None
-        or settings.entry_form_id is None
-        or settings.entry_form_set_at is None
-    ):
+    asked = await _asked(session)
+    if asked is None:
         return None
+    settings, form = asked
     joined = (
         await session.exec(
             select(GuildMembership.joined_at).where(
@@ -152,6 +157,5 @@ async def owed_by(
     ).first()
     if joined is None:
         return None
-    return settings.entry_form_id, joined + timedelta(
-        hours=settings.entry_form_window_hours
-    )
+    assert form.id is not None
+    return form.id, joined + timedelta(hours=settings.entry_form_window_hours)
