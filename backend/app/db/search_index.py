@@ -62,7 +62,8 @@ MENTION_LEXEME = "@"
 
 @dataclass(frozen=True)
 class SearchDependency:
-    """A column on ANOTHER table that a source's stored gate is derived from.
+    """A column on ANOTHER table that a source's stored entry is derived from:
+    its gate, or its title.
 
     Almost every source names its parent in a column of its own, so its own
     trigger fires when that parent changes. A comment does not: it names a task,
@@ -568,6 +569,7 @@ TEXT_OVERRIDES: dict[str, dict[str, object]] = {
         ),
         "body": (),
         "in_default_scope": False,
+        "depends_on": (SearchDependency("forms", "name", "form_id"),),
     },
 }
 

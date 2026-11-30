@@ -750,7 +750,7 @@ const PublishDialog = ({
   onOpenChange: (open: boolean) => void;
   communityId: number;
   form: FormRead;
-  flush: () => Promise<void>;
+  flush: () => Promise<boolean>;
 }) => {
   const { t } = useTranslation("forms");
   const id = useId();
@@ -767,12 +767,15 @@ const PublishDialog = ({
 
   const submit = async () => {
     setWaiting(true);
+    let saved: boolean;
     try {
-      await flush();
+      saved = await flush();
     } finally {
       setWaiting(false);
     }
-    publish.mutate({ ask_again: askAgain });
+    // A save that failed said so; publishing now would number the draft
+    // without it.
+    if (saved) publish.mutate({ ask_again: askAgain });
   };
 
   return (

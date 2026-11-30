@@ -470,13 +470,15 @@ async def update_form_response(
         session, response, form, response_in.answers, response_in.removed
     )
     response.updated_at = datetime.now(UTC)
-    if response_in.submit and response.submitted_at is None:
+    # A submitted response stays complete through every edit after it.
+    if response_in.submit or response.submitted_at is not None:
         await session.flush()
         version = await forms_service.get_version(
             session, form_id, response.form_version_id
         )
         await forms_service.require_answered(session, response, version)
-        response.submitted_at = datetime.now(UTC)
+        if response.submitted_at is None:
+            response.submitted_at = datetime.now(UTC)
     session.add(response)
     await session.commit()
     return await _read_response(session, form_id, response_id)

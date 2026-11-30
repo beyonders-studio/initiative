@@ -7,7 +7,8 @@
  * still typing would lose the space they just typed. Saves go one at a time,
  * in order, so an older draft never lands after a newer one; a pending one is
  * sent when the builder closes, and `flush` waits for all of them, which
- * Publish does before it numbers the draft.
+ * Publish does before it numbers the draft, and publishes only once every
+ * change is saved.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -31,8 +32,9 @@ export interface FormDraftEditor {
   /** Whether anything was changed here since it was opened. */
   dirty: boolean;
   change: (next: DraftSection[]) => void;
-  /** Sends what is waiting, and resolves once every save has landed. */
-  flush: () => Promise<void>;
+  /** Sends what is waiting, and resolves once every save has landed: true
+   *  when every change is saved, false when one failed or can't be sent. */
+  flush: () => Promise<boolean>;
   /** Drops what is held here, for the server's copy: after a discard. */
   reset: () => void;
 }
@@ -96,11 +98,13 @@ export function useFormDraftEditor(
     setStatus("saved");
   }, []);
 
+  const flush = useCallback(() => send().then(() => pending.current === null), [send]);
+
   // A pending edit is not lost to leaving the builder. Depends on nothing,
   // so an ordinary re-render never runs its cleanup.
   const sendRef = useRef(send);
   sendRef.current = send;
   useEffect(() => () => void sendRef.current(), []);
 
-  return { sections, status, problem, dirty: draft !== null, change, flush: send, reset };
+  return { sections, status, problem, dirty: draft !== null, change, flush, reset };
 }

@@ -222,7 +222,7 @@ const Answered = ({
               {t("fill.edit")}
             </Button>
           ) : null}
-          {open && !form.one_per_person ? (
+          {form.archived_at === null && !form.one_per_person ? (
             <Button type="button" variant="outline" size="sm" onClick={onAnswerAgain}>
               <RotateCcw className="h-4 w-4" />
               {t("fill.answerAgain")}
