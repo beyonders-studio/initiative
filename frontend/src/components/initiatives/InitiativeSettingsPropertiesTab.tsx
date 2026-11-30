@@ -1,16 +1,13 @@
-import { ArrowDown, ArrowUp, ArrowUpToLine, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpToLine, Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
-  type CounterSettingsInput,
-  type CurrencyCode,
   MetadataType,
   type PropertyDefinitionCreate,
   type PropertyDefinitionGroup,
   type PropertyDefinitionRead,
   type PropertyDefinitionUpdate,
-  type PropertyOption,
 } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import {
@@ -39,12 +36,13 @@ import {
 } from "@/ui/dialog";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
-import { Label } from "@/ui/label";
 import { collator } from "@/ui/lib/intl";
 import { ListSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
-import { CounterSettingsFields, counterSettingsValid } from "@/ui/properties/CounterSettingsFields";
-import { CurrencySelect, useDefaultCurrency } from "@/ui/properties/CurrencySelect";
-import { PROPERTY_TYPES } from "@/ui/properties/NewPropertyForm";
+import {
+  DefinitionFields,
+  type DefinitionSettings,
+  definitionProblem,
+} from "@/ui/properties/NewPropertyForm";
 import {
   type MetadataOwner,
   normalizeOptionList,
@@ -52,120 +50,31 @@ import {
   typeRequiresOptions,
 } from "@/ui/properties/propertyHelpers";
 import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 const DEFAULT_COLOR = "#64748B";
 
-interface FormState {
-  name: string;
-  type: MetadataType;
-  color: string | null;
-  options: PropertyOption[];
-  /** A money property's currency. */
-  currency: CurrencyCode;
-  /** A counter's step, bounds and reset value. */
-  counter: CounterSettingsInput;
-}
+/** A definition as the dialog edits it: its name and colour, and what it is
+ *  defined as. */
+type FormState = DefinitionSettings & { name: string; color: string | null };
 
-const emptyFormState = (currency: CurrencyCode): FormState => ({
+const EMPTY_FORM: FormState = {
   name: "",
-  type: MetadataType.text,
   color: null,
-  options: [],
-  currency,
-  counter: {},
-});
-
-const definitionToFormState = (
-  definition: PropertyDefinitionRead,
-  currency: CurrencyCode
-): FormState => ({
-  name: definition.name,
-  type: definition.type,
-  color: definition.color,
-  currency: definition.currency ?? currency,
-  counter: definition.counter ?? {},
-  options: (definition.options ?? []).map((option) => ({
-    value: option.value,
-    label: option.label,
-    color: option.color ?? null,
-  })),
-});
-
-/**
- * Sub-editor for select / multi_select option lists. Kept in-file because it
- * is only useful to the property dialog — no other callers need it.
- */
-interface OptionListEditorProps {
-  options: PropertyOption[];
-  onChange: (next: PropertyOption[]) => void;
-  disabled?: boolean;
-}
-
-const OptionListEditor = ({ options, onChange, disabled }: OptionListEditorProps) => {
-  const { t } = useTranslation(["properties", "common"]);
-
-  const handleAdd = () => {
-    onChange([...options, { value: "", label: "", color: null }]);
-  };
-
-  const handlePatch = (index: number, patch: Partial<PropertyOption>) => {
-    onChange(options.map((option, i) => (i === index ? { ...option, ...patch } : option)));
-  };
-
-  const handleRemove = (index: number) => {
-    onChange(options.filter((_, i) => i !== index));
-  };
-
-  return (
-    <div className="space-y-2">
-      {options.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("properties:picker.optionsRequired")}</p>
-      ) : null}
-      <ul className="space-y-2">
-        {options.map((option, index) => (
-          // Key by index, not by a field the user is editing: keying on
-          // ``option.value``/``label`` remounts the input on every keystroke
-          // and steals focus. The inputs are fully controlled by props and
-          // rows only change via add/remove, so the index key is correct.
-          // biome-ignore lint/suspicious/noArrayIndexKey: controlled rows with no stable id; keying on the edited field steals focus
-          <li key={index} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-            <Input
-              value={option.label}
-              onChange={(e) => handlePatch(index, { label: e.target.value })}
-              placeholder={t("properties:manager.optionLabelPlaceholder")}
-              className="h-9 flex-1"
-              disabled={disabled}
-            />
-            <div className="w-24">
-              <ColorPickerPopover
-                value={option.color ?? DEFAULT_COLOR}
-                onChangeComplete={(value) => handlePatch(index, { color: value })}
-                disabled={disabled}
-                triggerLabel={t("properties:manager.colorLabel")}
-              />
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => handleRemove(index)}
-              aria-label={t("properties:manager.removeOption")}
-              disabled={disabled}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <Button type="button" variant="outline" size="sm" onClick={handleAdd} disabled={disabled}>
-        <Plus className="h-4 w-4" />
-        {t("properties:manager.addOption")}
-      </Button>
-    </div>
-  );
+  type: MetadataType.text,
+  options: null,
+  currency: null,
+  counter: null,
 };
+
+const definitionToFormState = (definition: PropertyDefinitionRead): FormState => ({
+  name: definition.name,
+  color: definition.color,
+  type: definition.type,
+  options: definition.options ?? null,
+  currency: definition.currency ?? null,
+  counter: definition.counter ?? null,
+});
 
 /** What a definition is called by its owner: the initiative's metadata, or a
  *  project's or a collection's property. */
@@ -237,56 +146,27 @@ const PropertyDialog = ({
 }) => {
   const { t } = useTranslation(PROPERTY_NAMESPACES);
   const words = definition ? propertyWords(definition) : WORDS[owner?.kind ?? "initiative"];
-  const defaultCurrency = useDefaultCurrency();
   const createMutation = useCreateProperty();
   const updateMutation = useUpdateProperty();
-  const [formState, setFormState] = useState<FormState>(() => emptyFormState(defaultCurrency));
+  const [formState, setFormState] = useState<FormState>(EMPTY_FORM);
 
   // Sync the form when the dialog opens, so one closed and another opened
   // without remounting starts from what the new one holds.
   useEffect(() => {
     if (!open) return;
-    setFormState(
-      definition
-        ? definitionToFormState(definition, defaultCurrency)
-        : emptyFormState(defaultCurrency)
-    );
-  }, [open, definition, defaultCurrency]);
+    setFormState(definition ? definitionToFormState(definition) : EMPTY_FORM);
+  }, [open, definition]);
 
-  const isEditing = definition !== undefined;
-  const title = isEditing ? words.edit : words.create;
+  const title = definition ? words.edit : words.create;
   const submitting = createMutation.isPending || updateMutation.isPending;
-
-  const handleTypeChange = (nextType: MetadataType) => {
-    setFormState((prev) => {
-      // When switching into a select-style type, seed with a single empty
-      // option so the editor renders a row to fill in. Switching away clears
-      // any options so they don't silently linger on the payload.
-      if (typeRequiresOptions(nextType) && prev.options.length === 0) {
-        return { ...prev, type: nextType, options: [{ value: "", label: "", color: null }] };
-      }
-      if (!typeRequiresOptions(nextType)) {
-        return { ...prev, type: nextType, options: [] };
-      }
-      return { ...prev, type: nextType };
-    });
-  };
-
-  const canSubmit = useMemo(() => {
-    if (!formState.name.trim()) return false;
-    if (typeRequiresOptions(formState.type)) {
-      return normalizeOptionList(formState.options).length > 0;
-    }
-    if (formState.type === MetadataType.counter) return counterSettingsValid(formState.counter);
-    return true;
-  }, [formState]);
+  const canSubmit = formState.name.trim() !== "" && definitionProblem(formState) === null;
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
 
     const trimmedName = formState.name.trim();
     const options = typeRequiresOptions(formState.type)
-      ? normalizeOptionList(formState.options)
+      ? normalizeOptionList(formState.options ?? [])
       : undefined;
 
     if (!definition) {
@@ -354,61 +234,22 @@ const PropertyDialog = ({
         </DialogHeader>
 
         <div className="space-y-4">
-          <Field label={t("properties:manager.nameLabel")}>
-            <Input
-              value={formState.name}
-              onChange={(e) => setFormState((prev) => ({ ...prev, name: e.target.value }))}
-              autoFocus
-            />
-          </Field>
-
-          <Field label={t("properties:manager.typeLabel")}>
-            <Select
-              value={formState.type}
-              onValueChange={(next) => handleTypeChange(next as MetadataType)}
-              disabled={isEditing}
-            >
-              <SelectTrigger>
-                <div className="flex min-w-0 items-center gap-2">
-                  {(() => {
-                    const Icon = iconForPropertyType(formState.type);
-                    return <Icon className="h-4 w-4 shrink-0" />;
-                  })()}
-                  <span className="truncate">{t(`properties:types.${formState.type}`)}</span>
-                </div>
-              </SelectTrigger>
-              <SelectContent>
-                {PROPERTY_TYPES.map((type) => {
-                  const Icon = iconForPropertyType(type);
-                  const label = t(`properties:types.${type}`);
-                  return (
-                    <SelectItem key={type} value={type} textValue={label}>
-                      <div className="flex items-center gap-2">
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span>{label}</span>
-                      </div>
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-          </Field>
-
-          {formState.type === MetadataType.currency ? (
-            <Field label={t("properties:currency.label")}>
-              <CurrencySelect
-                value={formState.currency}
-                onChange={(currency) => setFormState((prev) => ({ ...prev, currency }))}
-              />
-            </Field>
-          ) : null}
-
-          {formState.type === MetadataType.counter ? (
-            <CounterSettingsFields
-              value={formState.counter}
-              onChange={(counter) => setFormState((prev) => ({ ...prev, counter }))}
-            />
-          ) : null}
+          <DefinitionFields
+            name={
+              <Field label={t("properties:manager.nameLabel")}>
+                <Input
+                  value={formState.name}
+                  onChange={(e) => setFormState((prev) => ({ ...prev, name: e.target.value }))}
+                  autoFocus
+                />
+              </Field>
+            }
+            value={formState}
+            onChange={setFormState}
+            // Its type is chosen when it is made, and kept.
+            types={definition ? [definition.type] : undefined}
+            optionColors
+          />
 
           <Field label={t("properties:manager.colorLabel")}>
             <ColorPickerPopover
@@ -416,16 +257,6 @@ const PropertyDialog = ({
               onChangeComplete={(value) => setFormState((prev) => ({ ...prev, color: value }))}
             />
           </Field>
-
-          {typeRequiresOptions(formState.type) ? (
-            <div className="space-y-2">
-              <Label>{t("properties:manager.optionsLabel")}</Label>
-              <OptionListEditor
-                options={formState.options}
-                onChange={(next) => setFormState((prev) => ({ ...prev, options: next }))}
-              />
-            </div>
-          ) : null}
         </div>
 
         <DialogFooter

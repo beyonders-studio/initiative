@@ -202,7 +202,7 @@ function ItemEmbed({
         <EmbedDepth.Provider value={depth + 1}>
           <div className="rounded-md border bg-background/60 p-3">
             <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-              <FormFillIn communityId={communityId} formId={entityId} />
+              <FormFillIn formId={entityId} />
             </Suspense>
           </div>
         </EmbedDepth.Provider>

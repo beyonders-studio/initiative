@@ -596,9 +596,7 @@ export const UsersPage = () => {
         </SettingsSection>
       ) : null}
       {/* What newcomers answer on the way in, beside the ways in. */}
-      {managesMembers && activeCommunityId ? (
-        <EntryFormSection communityId={activeCommunityId} />
-      ) : null}
+      {managesMembers && activeCommunityId ? <EntryFormSection /> : null}
       <SettingsSection
         // Named only beside the invites card; alone, the tab names it.
         title={managesInvites ? t("users.usersTitle") : undefined}

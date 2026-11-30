@@ -11,18 +11,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 /** Which published version a tab reads: the current one unless another is
  *  picked, newest first. */
 export const VersionPicker = ({
-  communityId,
   form,
   value,
   onChange,
 }: {
-  communityId: number;
   form: FormRead;
   value: number | null;
   onChange: (versionId: number) => void;
 }) => {
   const { t } = useTranslation("forms");
-  const versions = (useFormVersions(communityId, form.id).data?.items ?? []).filter(
+  const versions = (useFormVersions(form.id).data?.items ?? []).filter(
     (version) => version.version_number != null
   );
   if (versions.length < 2) return null;

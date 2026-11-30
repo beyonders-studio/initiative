@@ -321,9 +321,10 @@ describe("realtime resource frames", () => {
     expect(otherTask(), "another task's chip").toBe(false);
   });
 
-  it("refreshes a response read by its own id, its form's reads and the tasks", () => {
+  it("refreshes a response read by its own id and its form's reads", () => {
     const response = seed([`/api/v1/c/${COMMUNITY}/form-responses/${ENTITY_ID}`]);
     const tasks = seed([`/api/v1/c/${COMMUNITY}/tasks/`]);
+    const links = seed([`/api/v1/c/${COMMUNITY}/relationships/`]);
     const responses = seed([`/api/v1/c/${COMMUNITY}/forms/7/responses`]);
     const other = seed([`/api/v1/c/${COMMUNITY}/form-responses/${ENTITY_ID + 1}`]);
 
@@ -333,6 +334,7 @@ describe("realtime resource frames", () => {
           resource: { type: "form_responses", id: ENTITY_ID },
           parents: [{ type: "forms", id: 7 }],
           action: "updated",
+          changed: ["properties"],
         },
       ],
       COMMUNITY
@@ -340,8 +342,30 @@ describe("realtime resource frames", () => {
 
     expect(response(), "the response").toBe(true);
     expect(responses(), "its form's responses").toBe(true);
-    expect(tasks(), "the tasks it may hold back").toBe(true);
     expect(other(), "another response").toBe(false);
+    // Its answers changed; nothing it holds back moved.
+    expect(tasks(), "the tasks").toBe(false);
+    expect(links(), "the links").toBe(false);
+  });
+
+  it("refreshes the tasks and links a form holds back once a response is submitted", () => {
+    const tasks = seed([`/api/v1/c/${COMMUNITY}/tasks/`]);
+    const links = seed([`/api/v1/c/${COMMUNITY}/relationships/`]);
+
+    applyChanges(
+      [
+        {
+          resource: { type: "form_responses", id: ENTITY_ID },
+          parents: [{ type: "forms", id: 7 }],
+          action: "updated",
+          changed: ["submitted_at"],
+        },
+      ],
+      COMMUNITY
+    );
+
+    expect(tasks(), "the tasks it may hold back").toBe(true);
+    expect(links(), "the links that say whether it does").toBe(true);
   });
 
   it("refreshes every task's chip when a project's columns change", () => {

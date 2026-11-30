@@ -2,7 +2,8 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { FormSubject } from "@/api/generated/initiativeAPI.schemas";
-import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { formAskedIn, getErrorMessage } from "@/lib/errorMessage";
+import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
 
 import { FormFillInDialog } from "./FormFillInDialog";
@@ -17,32 +18,38 @@ export const FillInButton = ({ onClick }: { onClick: () => void }) => {
   );
 };
 
-type Asked = { formId: number; subject?: FormSubject; then?: () => void };
+type Asked = { formId: number; subject?: FormSubject; after?: () => void };
 
 /**
  * A form to fill in over whatever asked for it, and what happens once it is
- * submitted: a join or an RSVP the form held back is sent again. The dialog
- * is the caller's to draw, where it stays open whatever opened it (a hover
- * card that closes, a menu).
+ * submitted. `refused` handles a change the server refused until a form is
+ * answered (a join, an RSVP): the form opens, and the change is sent again
+ * once it is submitted; any other refusal is said, in `fallbackKey`'s words
+ * where the server's are unknown. The dialog is the caller's to draw, where
+ * it stays open whatever opened it (a hover card that closes, a menu).
  */
 export const useFillInDialog = (): {
-  fillIn: (formId: number, subject?: FormSubject, then?: () => void) => void;
+  fillIn: (formId: number, subject?: FormSubject, after?: () => void) => void;
+  refused: (retry: () => void, fallbackKey: string) => (error: unknown) => void;
   dialog: ReactNode;
 } => {
-  const communityId = useActiveCommunityId();
   const [asked, setAsked] = useState<Asked | null>(null);
   return {
-    fillIn: (formId, subject, then) => setAsked({ formId, subject, then }),
+    fillIn: (formId, subject, after) => setAsked({ formId, subject, after }),
+    refused: (retry, fallbackKey) => (error) => {
+      const form = formAskedIn(error);
+      if (form) setAsked({ formId: form.formId, subject: form.subject, after: retry });
+      else toast.error(getErrorMessage(error, fallbackKey));
+    },
     dialog: asked ? (
       <FormFillInDialog
         open
         onOpenChange={(open) => {
           if (!open) setAsked(null);
         }}
-        communityId={communityId}
         formId={asked.formId}
         subject={asked.subject}
-        onSubmitted={() => asked.then?.()}
+        onSubmitted={() => asked.after?.()}
       />
     ) : null,
   };

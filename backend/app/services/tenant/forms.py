@@ -196,20 +196,21 @@ async def response_counts(
 
 
 async def own_responses(
-    session: AsyncSession,
-    user_id: int | None,
-    current: dict[int, tuple[int, int]],
+    session: AsyncSession, user_id: int | None, form_ids: Sequence[int]
 ) -> dict[int, FormResponse]:
-    """The reader's own latest response to each form's current version."""
-    versions = [version_id for version_id, _ in current.values()]
-    if user_id is None or not versions:
+    """The reader's own newest response to each form whose version still
+    counts: their answer, or the draft of one."""
+    if user_id is None or not form_ids:
         return {}
     rows = await session.exec(
         select(FormResponse)
+        .join(Form, col(Form.id) == FormResponse.form_id)
+        .join(FormVersion, col(FormVersion.id) == FormResponse.form_version_id)
         .where(
-            col(FormResponse.form_version_id).in_(versions),
+            col(FormResponse.form_id).in_(form_ids),
             FormResponse.respondent_id == user_id,
             col(FormResponse.deleted_at).is_(None),
+            col(FormVersion.version_number) >= Form.counts_from_version,
         )
         .ext(distinct_on(FormResponse.form_id))
         .order_by(
@@ -231,7 +232,7 @@ async def reader_fields(
     current = await current_versions(session, ids)
     draft = await drafts(session, ids)
     counts = await response_counts(session, ids)
-    own = await own_responses(session, user_id, current)
+    own = await own_responses(session, user_id, ids)
     fields: dict[int, dict[str, Any]] = {}
     for form_id in ids:
         version = current.get(form_id)

@@ -76,7 +76,17 @@ export const missingIn = (
 export const valuesOf = (draft: RequiredDraft): PropertyValueInput[] =>
   [...draft.values].map(([property_id, value]) => ({ property_id, value }));
 
-const Asked = ({ id, label, children }: { id: string; label: string; children: ReactNode }) => {
+const Asked = ({
+  id,
+  label,
+  locked,
+  children,
+}: {
+  id: string;
+  label: string;
+  locked?: boolean;
+  children: ReactNode;
+}) => {
   const { t } = useTranslation("layouts");
   return (
     <div className="space-y-2">
@@ -86,7 +96,7 @@ const Asked = ({ id, label, children }: { id: string; label: string; children: R
         </Label>
         <span className="text-muted-foreground text-xs">{t("required.label")}</span>
       </div>
-      <fieldset aria-labelledby={`${id}-label`} className="min-w-0">
+      <fieldset aria-labelledby={`${id}-label`} className="min-w-0" disabled={locked}>
         {children}
       </fieldset>
     </div>
@@ -106,6 +116,7 @@ export const RequiredValues = ({
   onChange,
   initiativeId,
   idPrefix,
+  locked,
 }: {
   keys: readonly string[];
   definitions: readonly PropertyDefinitionRead[];
@@ -113,6 +124,9 @@ export const RequiredValues = ({
   onChange: (next: RequiredDraft) => void;
   initiativeId: number;
   idPrefix: string;
+  /** The item is made: its tags and properties are as sent, and only its
+   *  forms are left to answer. */
+  locked?: boolean;
 }) => {
   const { t } = useTranslation("common");
   const appendOption = useAppendPropertyOption();
@@ -123,7 +137,7 @@ export const RequiredValues = ({
     const id = `${idPrefix}-${key.replace(":", "-")}`;
     if (key === "tags") {
       return (
-        <Asked key={key} id={id} label={t("toolSettings.tags")}>
+        <Asked key={key} id={id} label={t("toolSettings.tags")} locked={locked}>
           <TagPicker
             id={id}
             selectedTags={draft.tags}
@@ -148,7 +162,7 @@ export const RequiredValues = ({
     const definition = key.startsWith(PROPERTY_FIELD_PREFIX) ? byId.get(propertyId(key)) : null;
     if (!definition) return null;
     return (
-      <Asked key={key} id={id} label={definition.name}>
+      <Asked key={key} id={id} label={definition.name} locked={locked}>
         <PropertyInput
           definition={definition}
           value={draft.values.get(definition.id) ?? null}

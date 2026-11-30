@@ -110,7 +110,6 @@
     "moveQuestion": "{{name}} verschieben",
     "question": "Frage",
     "questionPlaceholder": "Was möchtest du wissen?",
-    "type": "Antwort",
     "help": "Hilfetext",
     "helpPlaceholder": "Unter der Frage angezeigt (optional)",
     "required": "Pflichtfeld",
@@ -128,7 +127,8 @@
     "notSaved": "Änderungen nicht gespeichert. Sie werden mit deiner nächsten Änderung erneut gesendet.",
     "problem": {
       "unwritten": "Schreib jede Frage aus, um deine Änderungen zu speichern.",
-      "noOptions": "Gib jeder Auswahl eine Option, um deine Änderungen zu speichern."
+      "noOptions": "Gib jeder Auswahl eine Option, um deine Änderungen zu speichern.",
+      "counter": "Korrigiere die Einstellungen jedes Zählers, um deine Änderungen zu speichern."
     },
     "saveError": "Deine Änderungen wurden nicht gespeichert",
     "discard": "Änderungen verwerfen",
@@ -139,8 +139,6 @@
   },
   "settings": {
     "title": "Wie es Antworten annimmt",
-    "introduction": "Einleitung",
-    "introductionHint": "Über den Fragen angezeigt.",
     "answers": {
       "label": "Antworten",
       "item": {
@@ -211,12 +209,14 @@
     "title": "Community-Formulare",
     "description": "Die eigenen Formulare der Community: was Leute auf dem Weg hinein beantworten oder um ein Team, in dem sie nicht sind, um etwas zu bitten."
   },
+  "pick": {
+    "none": "Keines",
+    "unreadable": "Ein Formular, das du nicht öffnen kannst"
+  },
   "entry": {
     "title": "Eingangsformular",
     "description": "Neue Mitglieder beantworten es beim Beitritt. Wer nach dem Festlegen beigetreten ist und nicht geantwortet hat, wenn die Zeit abläuft, wird entfernt und kann erneut beitreten. Wer schon in der Community ist, wird nie gefragt.",
     "form": "Formular",
-    "none": "Keines",
-    "unreadable": "Ein Formular, das du nicht öffnen kannst",
     "hours": "Zeit zum Antworten",
     "hoursHint": "In Stunden, von 1 bis 720.",
     "saved": "Eingangsformular gespeichert",

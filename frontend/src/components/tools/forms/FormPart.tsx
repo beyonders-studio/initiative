@@ -8,16 +8,10 @@ import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  FormAnswersPer,
-  type FormResponseRead,
-  type FormSubject,
-  Tool,
-} from "@/api/generated/initiativeAPI.schemas";
-import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useFormRead, useFormResponses, useFormVersion } from "@/hooks/useForms";
+import { FormAnswersPer, type FormSubject, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { useForm, useFormResponses, useFormVersion, useMyFormResponse } from "@/hooks/useForms";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { ASKS_NOTHING, answersOf, type FormDraft } from "@/lib/forms";
+import { ASKS_NOTHING, answersOf, type FormDraft, isAnswered } from "@/lib/forms";
 import { formResponseRoute, toolDetailRoute } from "@/lib/tools";
 import { RequiredNote } from "@/ui/layouts/DetailLayoutView";
 import { FORM_PART_PREFIX } from "@/ui/layouts/detailLayout";
@@ -27,10 +21,6 @@ import { Skeleton } from "@/ui/skeleton";
 import { FormQuestions } from "./FormFillIn";
 import { Person, ResponseState } from "./responseParts";
 import { FillInButton, useFillInDialog } from "./useFillInDialog";
-
-/** Whether a response counts: submitted, to a version that still does. */
-const counts = (response: FormResponseRead) =>
-  response.submitted_at != null && response.counts !== false;
 
 /**
  * The item's responses to a form, each opening its own page, and Fill in for
@@ -50,21 +40,19 @@ export const FormOnItem = ({
   subject: FormSubject;
 }) => {
   const { t, i18n } = useTranslation("forms");
-  const communityId = useActiveCommunityId();
   const gp = useCommunityPath();
   const { fillIn, dialog } = useFillInDialog();
-  const formQuery = useFormRead(communityId, formId);
+  const formQuery = useForm(formId);
   const form = formQuery.data;
   const perPerson = form?.answers_per === FormAnswersPer.person;
-  const responses =
+  const mine = useMyFormResponse(perPerson ? form : undefined);
+  const about =
     useFormResponses(
-      communityId,
       formId,
-      perPerson
-        ? { mine: true, page_size: 50 }
-        : { subject_kind: subject.kind, subject_id: subject.id, page_size: 50 },
-      Boolean(form)
+      { subject_kind: subject.kind, subject_id: subject.id, page_size: 50 },
+      { enabled: form !== undefined && !perPerson }
     ).data?.items ?? [];
+  const responses = perPerson ? mine.mine : about;
 
   if (formQuery.isError) {
     return required ? (
@@ -79,7 +67,7 @@ export const FormOnItem = ({
   }
   if (!form) return <Skeleton className="h-16 w-full" />;
 
-  const counted = responses.some(counts);
+  const counted = perPerson ? isAnswered(mine.response) : responses.some(isAnswered);
   const open = form.current_version_id !== null && form.archived_at === null;
   const when = dateTimeFormat(i18n.language, { dateStyle: "medium" });
 
@@ -137,38 +125,29 @@ export const FormToAdd = ({
   onChange: (draft: FormDraft) => void;
 }) => {
   const { t } = useTranslation("forms");
-  const communityId = useActiveCommunityId();
-  const formQuery = useFormRead(communityId, formId);
+  const formQuery = useForm(formId);
   const form = formQuery.data;
   const answerable =
     form !== undefined && form.current_version_id !== null && form.archived_at === null;
   const perPerson = form?.answers_per === FormAnswersPer.person;
+  // Answered once, it counts here too; a draft of it is finished here, on the
+  // version it was begun on. One archived takes no answers, and on a form
+  // that takes one each, nor does another.
+  const mine = useMyFormResponse(answerable && perPerson ? form : undefined);
+  const saved = mine.response;
+  const draft = saved && !saved.submitted_at && saved.archived_at == null ? saved : null;
   const versionQuery = useFormVersion(
-    communityId,
     formId,
-    answerable ? form.current_version_id : null
+    answerable ? (draft?.form_version_id ?? form.current_version_id) : null
   );
   const version = versionQuery.data;
-  // Answered once, it counts here too.
-  const own = useFormResponses(
-    communityId,
-    formId,
-    { mine: true, page_size: 50 },
-    answerable && perPerson
-  );
-  const current = (own.data?.items ?? []).filter(
-    (response) => response.form_version_id === form?.current_version_id
-  );
-  // Their draft of it, which adding the item finishes; one archived takes no
-  // answers, and on a form that takes one each, nor does another.
-  const draft = current.find((response) => response.submitted_at == null);
   const asksNothing =
     formQuery.isError ||
     versionQuery.isError ||
     (form !== undefined && !answerable) ||
-    (own.data?.items.some(counts) ?? false) ||
-    (draft?.archived_at != null && form?.one_per_person === true);
-  const settled = !perPerson || own.isSuccess || own.isError;
+    isAnswered(saved) ||
+    (saved?.archived_at != null && form?.one_per_person === true);
+  const settled = !perPerson || !mine.isLoading;
 
   // The adding dialog waits on what this asks: nothing, or its questions.
   useEffect(() => {
@@ -179,7 +158,7 @@ export const FormToAdd = ({
       settled &&
       (value === undefined || value === ASKS_NOTHING || value.version.id !== version.id)
     ) {
-      if (draft && draft.archived_at == null) {
+      if (draft) {
         const held = answersOf(version.sections, draft.answers);
         onChange({ version, answers: held, saved: { id: draft.id, answers: held } });
       } else {

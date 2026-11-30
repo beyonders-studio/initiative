@@ -2,8 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } 
 import { useTranslation } from "react-i18next";
 
 import type { GetLayoutsParams } from "@/api/generated/initiativeAPI.schemas";
-import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useSendFormDrafts } from "@/hooks/useForms";
+import { useAddWithForms } from "@/hooks/useForms";
 import { useOwnedDefinitions } from "@/hooks/useProperties";
 import { useSetItemLinks } from "@/hooks/useRelationships";
 import { useToolLayouts } from "@/hooks/useToolLayouts";
@@ -147,39 +146,14 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
   const missing = missingOf(item);
   const target = home.links.target;
   const setLinksOn = useSetItemLinks(home.canOpen.tool, home.canOpen.id);
-  const sendForms = useSendFormDrafts(useActiveCommunityId());
-  // The item this sitting made, whose links did not all land: Add again
-  // finishes it rather than making a second. And the links last asked for,
-  // which a retry writes against, and the forms already answered about it.
-  const made = useRef<R | null>(null);
+  const { add: addWithForms, made: added } = useAddWithForms<R>();
+  // Once it is made only its forms are left to answer: its own fields read
+  // as they were sent.
+  const shown: typeof detail = added
+    ? { ...detail, home: (each, at) => ({ ...detail.home(each, at), readOnly: true }) }
+    : detail;
+  // The links last asked for, which Add pressed again writes against.
   const asked = useRef<LinkedRef[]>([]);
-  const answered = useRef(new Set<number>());
-
-  const finish = async (item: R) => {
-    // The forms the page it was made on requires, of those answered here: a
-    // change of type leaves the last type's behind.
-    const drafts = new Map(
-      [...forms].filter(([formId]) => required.some((key) => formOfKey(key) === formId))
-    );
-    if (drafts.size > 0) {
-      await sendForms.mutateAsync({
-        drafts,
-        subject: { ...itemSubject(home), id: item.id },
-        sent: answered.current,
-      });
-    }
-    if (target && (links.length > 0 || asked.current.length > 0)) {
-      const previous = asked.current;
-      asked.current = links;
-      await setLinksOn.mutateAsync({
-        item: { type: target.type, id: item.id },
-        links,
-        previous,
-        force: previous.length > 0,
-      });
-    }
-    onAdded(item);
-  };
 
   const add = async () => {
     const { item: now, holding: held } = latest.current;
@@ -187,17 +161,33 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
       return;
     setAdding(true);
     try {
-      if (made.current === null) {
-        // A new item was written over nothing, so it names no base.
-        const { fields, ...rest } = written();
-        made.current = await create({
-          ...rest,
-          fields: Object.fromEntries(
-            Object.entries(fields).filter(([key]) => !key.endsWith("_base"))
-          ) as Partial<P>,
+      const made = await addWithForms(
+        () => {
+          // A new item was written over nothing, so it names no base.
+          const { fields, ...rest } = written();
+          return create({
+            ...rest,
+            fields: Object.fromEntries(
+              Object.entries(fields).filter(([key]) => !key.endsWith("_base"))
+            ) as Partial<P>,
+          });
+        },
+        // The forms the page it was made on requires, of those answered
+        // here: a change of type leaves the last type's behind.
+        new Map([...forms].filter(([formId]) => required.some((key) => formOfKey(key) === formId))),
+        (item) => ({ ...itemSubject(home), id: item.id })
+      );
+      if (target && (links.length > 0 || asked.current.length > 0)) {
+        const previous = asked.current;
+        asked.current = links;
+        await setLinksOn.mutateAsync({
+          item: { type: target.type, id: made.id },
+          links,
+          previous,
+          force: previous.length > 0,
         });
       }
-      await finish(made.current);
+      onAdded(made);
     } catch {
       // What failed has said so; everything changed is still here to try again.
     } finally {
@@ -245,7 +235,7 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
         <AddingLinks.Provider value={picking}>
           <AddingForms.Provider value={answering}>
             <DetailLayoutView
-              detail={detail}
+              detail={shown}
               item={item}
               context={context}
               layout={layout as StoredRegions | null}

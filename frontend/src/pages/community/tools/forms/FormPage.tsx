@@ -11,9 +11,8 @@ import { ItemMenu } from "@/components/tools/ItemMenu";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
-import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
-import { useFormRead, useUpdateForm } from "@/hooks/useForms";
+import { useForm, useUpdateForm } from "@/hooks/useForms";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { useRecordOpen } from "@/hooks/usePersonalItems";
 import { useRouteId } from "@/hooks/useRouteId";
@@ -48,11 +47,10 @@ export const isFormTab = (value: unknown): value is FormTab =>
 export function FormPage() {
   const { t } = useTranslation(["forms", "common"]);
   const formId = useRouteId("formId");
-  const communityId = useActiveCommunityId();
   const gp = useCommunityPath();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { tab?: string };
-  const formQuery = useFormRead(communityId, formId);
+  const formQuery = useForm(formId);
   const form = formQuery.data;
   const initiativeId = useCanonicalInitiativeId(form?.initiative_id);
   useReadOnOpen(Tool.form, form?.id);
@@ -99,7 +97,7 @@ export function FormPage() {
             </Button>
           </div>
         ) : (
-          <FormFillIn communityId={communityId} formId={form.id} />
+          <FormFillIn formId={form.id} />
         )}
       </CardContent>
     </Card>
@@ -159,16 +157,16 @@ export function FormPage() {
           </TabsBar>
           <TabsContent value="fill">{fillIn}</TabsContent>
           <TabsContent value="responses">
-            <FormResponsesTab communityId={communityId} form={form} />
+            <FormResponsesTab form={form} />
           </TabsContent>
           <TabsContent value="summary">
-            <FormSummaryTab communityId={communityId} form={form} />
+            <FormSummaryTab form={form} />
           </TabsContent>
           <TabsContent value="edit">
-            <FormBuilder communityId={communityId} form={form} />
+            <FormBuilder key={form.id} form={form} />
           </TabsContent>
           <TabsContent value="versions">
-            <FormVersionsTab communityId={communityId} form={form} onEdit={() => openTab("edit")} />
+            <FormVersionsTab form={form} onEdit={() => openTab("edit")} />
           </TabsContent>
         </Tabs>
       ) : (

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { type FormSummary, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ToolCard } from "@/components/tools/ToolCard";
+import { isAnswered } from "@/lib/forms";
 import { toolDetailRoute } from "@/lib/tools";
 import { Badge } from "@/ui/badge";
 
@@ -13,7 +14,6 @@ import { Badge } from "@/ui/badge";
  */
 export const FormCard = ({ form }: { form: FormSummary }) => {
   const { t } = useTranslation("forms");
-  const answered = form.my_response?.submitted_at != null;
 
   return (
     <ToolCard
@@ -32,7 +32,7 @@ export const FormCard = ({ form }: { form: FormSummary }) => {
           <Badge variant="outline">{t("card.unpublished")}</Badge>
         ) : form.can.edit ? (
           <Badge variant="secondary">{t("card.responses", { count: form.response_count })}</Badge>
-        ) : answered ? (
+        ) : isAnswered(form.my_response) ? (
           <Badge variant="secondary">{t("card.answered")}</Badge>
         ) : (
           <Badge variant="outline">{t("card.toAnswer")}</Badge>

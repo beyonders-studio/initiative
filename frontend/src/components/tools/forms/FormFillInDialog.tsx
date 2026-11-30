@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useFormRead } from "@/hooks/useForms";
+import { useForm } from "@/hooks/useForms";
 import type { DialogProps } from "@/types/dialog";
 import {
   Dialog,
@@ -41,7 +41,7 @@ export const FormFillInDialog = ({
     footer?: ReactNode;
   }) => {
   const { t } = useTranslation("forms");
-  const form = useFormRead(props.communityId, open ? props.formId : null).data;
+  const form = useForm(open ? props.formId : null).data;
 
   return (
     <Dialog open={open} onOpenChange={dismissible ? onOpenChange : undefined}>

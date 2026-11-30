@@ -388,7 +388,13 @@ describe("InitiativeDirectory", () => {
       communityHttp.post("/initiatives/:id/join", ({ params }) => {
         joined.push(String(params.id));
         return answered.length === 0
-          ? HttpResponse.json({ detail: "FORM_JOIN_FORM_UNANSWERED" }, { status: 409 })
+          ? HttpResponse.json(
+              {
+                detail: "FORM_JOIN_FORM_UNANSWERED",
+                params: { form_id: "3", subject_id: String(OPEN_ID) },
+              },
+              { status: 409 }
+            )
           : HttpResponse.json(buildInitiative({ id: OPEN_ID, name: "Nebula" }));
       })
     );
@@ -398,7 +404,6 @@ describe("InitiativeDirectory", () => {
         id: OPEN_ID,
         name: "Nebula",
         join_policy: "open",
-        join_form_id: 3,
       }),
     ]);
 

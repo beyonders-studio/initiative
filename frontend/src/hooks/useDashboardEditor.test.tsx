@@ -16,13 +16,15 @@
  * The other half is ordering. A save is a whole-definition PATCH, so two in
  * flight can commit in either order and leave the older layout authoritative;
  * the hook keeps one on the wire at a time, and the tests below hold it to
- * that — including the unmount case, where waiting is not available.
+ * that — including leaving the page, which sends what waits once the save on
+ * the wire lands.
  */
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardRead, WidgetCatalog } from "@/api/generated/initiativeAPI.schemas";
 import { useDashboardEditor } from "@/hooks/useDashboardEditor";
+import { SAVE_PAUSE_MS } from "@/hooks/useDraftSave";
 import { type DashboardDefinition, EMPTY_DEFINITION } from "@/lib/widgets/definition";
 
 interface SavePayload {
@@ -35,18 +37,18 @@ let server: DashboardDefinition = EMPTY_DEFINITION;
 const settlers: (() => void)[] = [];
 
 const mutate = vi.fn(
-  (body: unknown, options?: { onSuccess?: () => void; onSettled?: () => void }) => {
-    const { definition } = body as SavePayload;
-    settlers.push(() => {
-      server = definition;
-      options?.onSuccess?.();
-      options?.onSettled?.();
-    });
-  }
+  (body: unknown) =>
+    new Promise<void>((resolve) => {
+      const { definition } = body as SavePayload;
+      settlers.push(() => {
+        server = definition;
+        resolve();
+      });
+    })
 );
 
 vi.mock("@/hooks/useDashboards", () => ({
-  useUpdateDashboard: () => ({ mutate, isPending: false }),
+  useUpdateDashboard: () => ({ mutateAsync: mutate }),
 }));
 
 const catalog = {
@@ -67,8 +69,6 @@ const catalog = {
 const asDashboard = (definition: DashboardDefinition) =>
   ({ id: 7, definition, config: { widgets: {} } }) as unknown as DashboardRead;
 
-const SAVE_DEBOUNCE_MS = 600;
-
 beforeEach(() => {
   server = EMPTY_DEFINITION;
   settlers.length = 0;
@@ -86,14 +86,19 @@ const setup = (canEdit = true) => {
     ...rendered,
     /** What a refetch after a successful save does. */
     refetch: () => rendered.rerender({ dashboard: asDashboard(server) }),
-    settle: () => act(() => vi.advanceTimersByTime(SAVE_DEBOUNCE_MS)),
+    /** The pause passing, and the save it sends starting. */
+    settle: () => act(async () => vi.advanceTimersByTime(SAVE_PAUSE_MS)),
+    /** The save on the wire landing, and what it queued going next. */
+    land: (index: number) => act(async () => settlers[index]()),
+    /** The editor closing, and what that sends starting. */
+    leave: () => act(async () => rendered.unmount()),
     add: () => act(() => rendered.result.current.addWidget("stat", "query")),
     widgets: () => rendered.result.current.definition.widgets,
   };
 };
 
 describe("useDashboardEditor", () => {
-  it("debounces a burst of edits into one save", () => {
+  it("debounces a burst of edits into one save", async () => {
     const editor = setup();
 
     editor.add();
@@ -103,18 +108,18 @@ describe("useDashboardEditor", () => {
     expect(editor.widgets()).toHaveLength(3);
     expect(mutate).not.toHaveBeenCalled();
 
-    editor.settle();
+    await editor.settle();
     expect(mutate).toHaveBeenCalledTimes(1);
     // The last state wins, not the first.
     expect((mutate.mock.calls[0][0] as SavePayload).definition.widgets).toHaveLength(3);
   });
 
-  it("hands control back to the server once the draft matches what was saved", () => {
+  it("hands control back to the server once the draft matches what was saved", async () => {
     const editor = setup();
     editor.add();
-    editor.settle();
+    await editor.settle();
 
-    act(() => settlers[0]());
+    await editor.land(0);
     editor.refetch();
 
     // The draft is gone and the server's own copy is what renders — same
@@ -122,73 +127,74 @@ describe("useDashboardEditor", () => {
     expect(editor.widgets()).toHaveLength(1);
   });
 
-  it("does not discard work done while a save was in flight", () => {
+  it("does not discard work done while a save was in flight", async () => {
     const editor = setup();
 
     editor.add();
-    editor.settle();
+    await editor.settle();
     expect(mutate).toHaveBeenCalledTimes(1);
 
     // A second edit before the first save returns.
     editor.add();
     expect(editor.widgets()).toHaveLength(2);
 
-    act(() => settlers[0]());
+    await editor.land(0);
     editor.refetch();
 
     // The older save must not reset the canvas to its one-widget state.
     expect(editor.widgets()).toHaveLength(2);
   });
 
-  it("keeps one save on the wire, sending what accumulated once it lands", () => {
+  it("keeps one save on the wire, sending what accumulated once it lands", async () => {
     // Each save is a whole-definition PATCH. Two in flight can commit in either
     // order and leave the older one authoritative, so a second save waits.
     const editor = setup();
 
     editor.add();
-    editor.settle();
+    await editor.settle();
     editor.add();
-    editor.settle();
+    await editor.settle();
     editor.add();
-    editor.settle();
+    await editor.settle();
     expect(mutate).toHaveBeenCalledTimes(1);
 
-    act(() => settlers[0]());
+    await editor.land(0);
 
     // One follow-up carrying the latest arrangement, not one per edit.
     expect(mutate).toHaveBeenCalledTimes(2);
     expect((mutate.mock.calls[1][0] as SavePayload).definition.widgets).toHaveLength(3);
   });
 
-  it("still sends a queued edit when the page is left mid-save", () => {
+  it("still sends a queued edit when the page is left mid-save, once the save lands", async () => {
     const editor = setup();
 
     editor.add();
-    editor.settle();
+    await editor.settle();
     editor.add();
-    editor.settle();
     expect(mutate).toHaveBeenCalledTimes(1);
 
-    // Waiting is not an option here; losing the edit outright is worse than the
-    // ordering risk that waiting exists to avoid.
-    editor.unmount();
+    // Leaving does not lose the edit, nor send it ahead of the save on the
+    // wire.
+    await editor.leave();
+    expect(mutate).toHaveBeenCalledTimes(1);
+    await editor.land(0);
     expect(mutate).toHaveBeenCalledTimes(2);
     expect((mutate.mock.calls[1][0] as SavePayload).definition.widgets).toHaveLength(2);
   });
 
-  it("saves nothing without write access", () => {
+  it("saves nothing without write access", async () => {
     const editor = setup(false);
     editor.add();
-    editor.settle();
+    await editor.settle();
     expect(mutate).not.toHaveBeenCalled();
   });
 
-  it("flushes a pending edit rather than losing it on unmount", () => {
+  it("flushes a pending edit rather than losing it on unmount", async () => {
     const editor = setup();
     editor.add();
     expect(mutate).not.toHaveBeenCalled();
 
-    editor.unmount();
+    await editor.leave();
     expect(mutate).toHaveBeenCalledTimes(1);
   });
 
@@ -202,10 +208,10 @@ describe("useDashboardEditor", () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
-  it("ignores a layout that did not actually change", () => {
+  it("ignores a layout that did not actually change", async () => {
     const editor = setup();
     act(() => editor.result.current.replaceDefinition(editor.result.current.definition));
-    editor.settle();
+    await editor.settle();
     expect(mutate).not.toHaveBeenCalled();
   });
 });

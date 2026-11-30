@@ -51,11 +51,18 @@ export type RealtimeChange = {
 const FRAME_DEBOUNCE_MS = 250;
 
 /**
- * The columns whose update moves a tool row onto or off a count: which
- * initiative it is in, whether it is archived or a template, and who it is
- * shared with. Any other update leaves every count where it was.
+ * The columns whose update moves a row onto or off a count: which initiative
+ * a tool row is in, whether it is archived or a template, and who it is
+ * shared with; and whether a form's response is submitted. Any other update
+ * leaves every count where it was.
  */
-const COUNTED_COLUMNS = new Set(["initiative_id", "archived_at", "is_template", "sharing"]);
+const COUNTED_COLUMNS = new Set([
+  "initiative_id",
+  "archived_at",
+  "is_template",
+  "sharing",
+  "submitted_at",
+]);
 
 /** Whether a change can move the counts: a row arriving or leaving, or an
  *  update to one of the columns above. */
@@ -89,9 +96,10 @@ const RESOURCE_SPECS: Record<string, (id: number, recount: boolean) => Spec[]> =
   calendar_events: (id) => [q.calendarEvent(id), q.allCalendarEvents()],
   // The wiki it is in is named as its parent, which refreshes the tree.
   wiki_pages: (id) => [q.wikiPage(id)],
-  // Its form is named as its parent, which refreshes the form's responses. A
-  // task the form holds back counts its responses.
-  form_responses: (id) => [q.formResponse(id), q.allTasks()],
+  // Its form is named as its parent, which refreshes the form's responses.
+  // One arriving, leaving or submitted moves what the form holds back.
+  form_responses: (id, recount) =>
+    recount ? [q.formResponse(id), q.formBlocks()] : [q.formResponse(id)],
   // A collection is in no one tool instance, so it names its own reads.
   collections: (id) => [q.collection(id), q.allCollections()],
   // An initiative's roster, its roles, what those roles permit and its
