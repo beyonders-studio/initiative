@@ -1768,6 +1768,26 @@ class PluginHubMessages:
     TARGET_NOT_PLACED = "target_not_placed"
 
 
+class PluginPartMessages:
+    """Codes for a plug-in handing its part of a backup over, or reading it
+    back for a restore (``tenant_endpoints/plugin_parts.py``)."""
+
+    #: No such part, or the token is not this part's, has expired, is for the
+    #: other direction, or its install is not live in the community.
+    NOT_FOUND = "PLUGIN_PART_NOT_FOUND"
+    #: The part was uploaded already, or is no longer taking one.
+    ALREADY_UPLOADED = "PLUGIN_PART_ALREADY_UPLOADED"
+    #: The part is over the backup's upload limit.
+    TOO_LARGE = "PLUGIN_PART_TOO_LARGE"
+    #: The upload's format name or schema version is missing or malformed.
+    INVALID_HEADERS = "PLUGIN_PART_INVALID_HEADERS"
+    #: The restore's report is not ``{"status": "done" | "failed"}`` with a
+    #: detail of at most 500 characters.
+    INVALID_REPORT = "PLUGIN_PART_INVALID_REPORT"
+    #: The restore was reported already.
+    ALREADY_REPORTED = "PLUGIN_PART_ALREADY_REPORTED"
+
+
 class PluginDataMessages:
     """Codes for the widget data proxy.
 

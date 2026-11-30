@@ -111,7 +111,18 @@
       "nothing": "No se importó nada.",
       "failedRows_one": "Se dejó fuera {{count}} fila:",
       "failedRows_other": "Se dejaron fuera {{count}} filas:",
-      "failedRow": "Fila {{row}} · {{field}}"
+      "failedRow": "Fila {{row}} · {{field}}",
+      "pluginParts": "Lo que cada plug-in guarda por su cuenta:",
+      "pluginPart": {
+        "pending": "esperando al plug-in",
+        "done": "restaurado por el plug-in",
+        "failed": "falló",
+        "not_taken": "omitido por el plug-in",
+        "included": "en la copia de seguridad",
+        "empty": "no tenía nada que guardar",
+        "too_large": "demasiado grande para la copia de seguridad",
+        "kept_by_publisher": "lo guarda su editor"
+      }
     },
     "atlassian": {
       "connect": {

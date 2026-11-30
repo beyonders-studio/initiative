@@ -59,6 +59,9 @@ _WRITE_EXCEPTIONS = {
     # Evidence: sealed under a key of its own and reached only through its
     # own row, never through the upload route.
     "app/services/platform/evidence.py::store",
+    # A container plug-in's own part of a backup or a restore, with its id
+    # map: reached only through the part's own token, and deleted with it.
+    "app/services/tenant/plugin_parts.py::queue_restore",
 }
 
 

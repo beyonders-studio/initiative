@@ -18,8 +18,10 @@ from app.services.marketplace.plugin_refs import (
     drop_plugin_refs,
     ensure_plugin_guild_ref,
     ensure_plugin_ref,
+    ensure_plugin_refs,
     existing_plugin_guild_ref,
     guild_for_plugin_ref,
+    member_refs,
     plugins_with_refs,
     reissue_plugin_ref,
     reissue_plugin_refs,
@@ -68,6 +70,23 @@ async def test_each_sector_names_a_person_once_and_differently(session):
     assert len(set(refs)) == 4
     assert refs[0] == await ensure_plugin_ref(
         guild_id=here.id, public_id="acme.tracker", user_id=user.id
+    )
+    # Several at once are the same names, read back by the member they name.
+    assert await ensure_plugin_refs(
+        guild_id=here.id,
+        public_id="acme.tracker",
+        user_ids=[user.id, other.id, user.id],
+    ) == {user.id: refs[0], other.id: refs[2]}
+    assert await member_refs(guild_id=here.id, public_id="acme.tracker") == {
+        refs[0]: user.id,
+        refs[2]: other.id,
+    }
+    # A plug-in the guild has not installed is given none.
+    assert (
+        await ensure_plugin_refs(
+            guild_id=there.id, public_id="other.plugin", user_ids=[user.id]
+        )
+        == {}
     )
 
 

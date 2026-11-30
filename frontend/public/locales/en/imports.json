@@ -111,7 +111,18 @@
       "nothing": "Nothing was imported.",
       "failedRows_one": "{{count}} row was left out:",
       "failedRows_other": "{{count}} rows were left out:",
-      "failedRow": "Row {{row}} · {{field}}"
+      "failedRow": "Row {{row}} · {{field}}",
+      "pluginParts": "What each plug-in keeps of its own:",
+      "pluginPart": {
+        "pending": "waiting for the plug-in",
+        "done": "restored by the plug-in",
+        "failed": "failed",
+        "not_taken": "skipped by the plug-in",
+        "included": "in the backup",
+        "empty": "had nothing to keep",
+        "too_large": "too large for the backup",
+        "kept_by_publisher": "kept by its publisher"
+      }
     },
     "atlassian": {
       "connect": {

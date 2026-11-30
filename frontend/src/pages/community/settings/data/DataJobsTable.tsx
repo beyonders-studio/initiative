@@ -8,6 +8,7 @@ import type { DataJobRead } from "@/api/generated/initiativeAPI.schemas";
 import { ImportReport } from "@/components/imports/ImportReport";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
+import { awaitsPlugin, PART_POLL_MS } from "@/hooks/useImportJob";
 import { downloadExportArtifact } from "@/lib/exportDownload";
 import { queryClient } from "@/lib/queryClient";
 import { Badge } from "@/ui/badge";
@@ -55,12 +56,17 @@ function displayStatus(job: DataJobRead): string {
 export function DataJobsTable() {
   const { t } = useTranslation(["imports", "exports"]);
   const communityId = useActiveCommunityId();
-  const [reportJob, setReportJob] = useState<DataJobRead | null>(null);
+  const [reportJobId, setReportJobId] = useState<number | null>(null);
 
   const jobsQuery = useListDataJobs(communityId, {
     query: {
-      refetchInterval: (query) =>
-        (query.state.data ?? []).some((job) => ACTIVE.has(job.status)) ? POLL_MS : false,
+      refetchInterval: (query) => {
+        const jobs = query.state.data ?? [];
+        if (jobs.some((job) => ACTIVE.has(job.status))) {
+          return POLL_MS;
+        }
+        return jobs.some(awaitsPlugin) ? PART_POLL_MS : false;
+      },
     },
   });
   const cancel = useCommunityMutation(
@@ -76,6 +82,7 @@ export function DataJobsTable() {
     }
   );
   const jobs = jobsQuery.data ?? [];
+  const reportJob = jobs.find((job) => job.id === reportJobId) ?? null;
 
   if (jobsQuery.isLoading) {
     return (
@@ -175,7 +182,7 @@ export function DataJobsTable() {
                         variant="outline"
                         size="sm"
                         aria-label={t("imports:table.viewReport")}
-                        onClick={() => setReportJob(job)}
+                        onClick={() => setReportJobId(job.id)}
                       >
                         <FileText className="h-4 w-4" />
                         <span className="hidden sm:inline">{t("imports:table.viewReport")}</span>
@@ -187,7 +194,7 @@ export function DataJobsTable() {
           })}
         </TableBody>
       </Table>
-      <Dialog open={reportJob != null} onOpenChange={(open) => !open && setReportJob(null)}>
+      <Dialog open={reportJob != null} onOpenChange={(open) => !open && setReportJobId(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("imports:table.reportTitle")}</DialogTitle>

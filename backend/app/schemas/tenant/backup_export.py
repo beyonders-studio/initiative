@@ -143,19 +143,40 @@ class ManifestCommunitySection(SanitizedBaseModel):
 
 
 class PluginPartState(str, Enum):
-    """Whether one of a plug-in's files is in the archive."""
+    """Where one of a plug-in's parts stands: each file of its folder in the
+    archive, and a container plug-in's own part of a backup or a restore on
+    its job (``app.services.tenant.plugin_parts``)."""
 
-    #: Written from what Initiative holds of the plug-in.
+    #: In the archive: written from what Initiative holds of the plug-in, or
+    #: uploaded by the plug-in.
     included = "included"
+    #: Asked, and waiting for the plug-in's upload, or for its report of a
+    #: restore.
+    pending = "pending"
+    #: The plug-in had nothing to keep for the backup.
+    empty = "empty"
+    #: The plug-in does not take the hook.
+    not_taken = "not_taken"
+    #: No answer, past the deadline, or reported failed.
+    failed = "failed"
+    #: Over the backup's upload limit.
+    too_large = "too_large"
+    #: A restored part the plug-in reported written.
+    done = "done"
+    #: A container plug-in another publisher makes keeps its own data, on its
+    #: publisher's platform: the archive holds none of it.
+    kept_by_publisher = "kept_by_publisher"
 
 
 class ManifestPluginPart(SanitizedBaseModel):
-    """One file of a plug-in's folder, ``plugins/<listing_uid>/``: its install
-    (``install.json``) or one part of the values it keeps on the archive's
+    """One part of a plug-in's folder, ``plugins/<listing_uid>/``: its install
+    (``install.json``), one part of the values it keeps on the archive's
     items (``values/0001.json`` and on, each within what an import reads of
-    one file). ``count`` is how many records it holds: items, for a part."""
+    one file), or a container plug-in's own data (``data.json``, beside the
+    ``data`` it uploaded). ``count`` is how many records it holds: items, for
+    a part of values."""
 
-    key: str  # "install" | "values"
+    key: str  # "install" | "values" | "data"
     path: str
     count: int = 0
     state: PluginPartState = PluginPartState.included

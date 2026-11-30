@@ -93,6 +93,29 @@ describe("DataJobsTable", () => {
     await waitFor(() => expect(cancelled).toBe(true));
   });
 
+  it("follows a plug-in's restore in the open report", async () => {
+    let state: "pending" | "done" = "pending";
+    server.use(
+      communityHttp.get("/data-jobs/", () =>
+        HttpResponse.json([
+          importJob({
+            id: 21,
+            status: "done",
+            result: { per_tool: {} },
+            plugin_parts: [{ listing_uid: "HARD0000000000", name: "Hoard", state }],
+          }),
+        ])
+      )
+    );
+    const { queryClient } = renderWithProviders(<DataJobsTable />);
+    await userEvent.click(await screen.findByRole("button", { name: /view report/i }));
+    expect(await screen.findByText("Hoard — waiting for the plug-in")).toBeInTheDocument();
+
+    state = "done";
+    await queryClient.refetchQueries();
+    expect(await screen.findByText("Hoard — restored by the plug-in")).toBeInTheDocument();
+  });
+
   it("clamps a stale done export whose artifact has expired", async () => {
     server.use(
       communityHttp.get("/data-jobs/", () =>

@@ -41,8 +41,9 @@ Three things happen here and nowhere else:
   with a ``lifecycle`` context token naming the install and the hook. Only
   :mod:`app.services.marketplace.community_hooks` calls it, under one lock per
   community and plug-in: the hooks about the community, queued and retried, and
-  ``after_connect``, ``webhook`` and ``schedule``, sent at once by its
-  ``call_now``. A ``revoke`` rides that queue too (``plugin_revocation``).
+  ``after_connect``, ``webhook``, ``schedule`` and ``backup``, sent at once by
+  its ``call_now``. A ``revoke`` rides that queue too (``plugin_revocation``),
+  as does a ``restore`` (``plugin_parts``).
 
 Every call to a vendor goes through the pinned egress helper, https only, with
 a timeout and a size cap. A call to the plug-in goes to its registration's
@@ -167,6 +168,7 @@ __all__ = [
     "REFRESH_WINDOW_SECONDS",
     "SETUP_PATH",
     "ConnectionFlowError",
+    "HookAnswer",
     "HookError",
     "TokenSet",
     "app_handback",
@@ -224,6 +226,9 @@ HOOK_NAMES: frozenset[str] = frozenset(
     # The hooks about the community's install, delivered by
     # ``app.services.marketplace.community_hooks``.
     | {"installed", "uninstalled", "erase", "community_status", "plugin_status"}
+    # A plug-in's own part of a backup and of its restore
+    # (``app.services.tenant.plugin_parts``).
+    | {"backup", "restore"}
 )
 #: The widest account label kept, matching what the members view shows.
 MAX_ACCOUNT_LABEL_LENGTH = 200
@@ -251,6 +256,16 @@ class HookError(Exception):
     def __init__(self, message: str, *, status: int | None = None) -> None:
         super().__init__(message)
         self.status = status
+
+
+@dataclass(frozen=True)
+class HookAnswer:
+    """A plug-in's 2xx answer to a hook: the status, which tells a hook taken
+    for later (202) from one with nothing to do (204), and the JSON body
+    (``None`` for an empty one)."""
+
+    status: int
+    body: Any | None = None
 
 
 class HookNameRefused(HookError):
@@ -971,10 +986,10 @@ async def call_hook(
     install_id: int,
     body: Mapping[str, Any],
     guild_ref: str | None = None,
-) -> Any | None:
-    """Call one of the plug-in's hooks and return its JSON answer (``None`` for an
-    empty one). Raises :class:`HookError` for anything but a 2xx answer, with
-    the status the plug-in answered with when it answered.
+) -> HookAnswer:
+    """Call one of the plug-in's hooks and return its answer. Raises
+    :class:`HookError` for anything but a 2xx answer, with the status the
+    plug-in answered with when it answered.
 
     The token names the community by what the plug-in calls it, minted on first
     use; ``guild_ref`` hands one in instead, for a hook that must not mint a
@@ -1032,9 +1047,9 @@ async def call_hook(
             f"hook {name} answered {response.status_code}", status=response.status_code
         )
     if not response.content:
-        return None
+        return HookAnswer(response.status_code)
     try:
-        return response.json()
+        return HookAnswer(response.status_code, response.json())
     except ValueError as exc:
         raise HookError(
             f"hook {name} did not answer with JSON", status=response.status_code
@@ -1080,7 +1095,7 @@ async def after_connect(
     # Sent through the one door every hook goes through (community_hooks).
     from app.services.marketplace import community_hooks
 
-    answer = await community_hooks.call_now(
+    answered = await community_hooks.call_now(
         "after_connect",
         public_id=public_id,
         base_url=base_url,
@@ -1094,6 +1109,7 @@ async def after_connect(
             "params": dict(params),
         },
     )
+    answer = answered.body
     if not isinstance(answer, dict):
         raise HookError("after_connect answered with something other than an object")
     if answer.get("refuse") is True:

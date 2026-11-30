@@ -473,6 +473,7 @@ async def apply_backup(
     join: list[int] | None = None,
     restore_community: bool = False,
     install_plugins: Any = None,
+    job_id: int | None = None,
 ) -> BackupImportResult:
     """Restore a backup zip into new initiatives, as ``user``, on the
     worker's creator-routed session. Flushes and COMMITS per chunk (the
@@ -494,7 +495,9 @@ async def apply_backup(
     bundle creates, as members, where everything the bundle made is shared with
     the initiative's members to edit. ``install_plugins`` names the listings
     of the plug-ins the backup used that the confirm ticked to install where
-    the community lacks them (:mod:`.plugins`)."""
+    the community lacks them (:mod:`.plugins`). ``job_id`` is the restore's
+    job, which a container plug-in's own part is handed back beside; without
+    one, none is."""
     from app.api.deps import establish_guild_access
     from app.models.platform.guild import CommunityRole
     from app.services.import_engine.importers import importers_for
@@ -745,6 +748,15 @@ async def apply_backup(
         await import_plugins.apply_records(
             session, guild_id=guild_id, folders=folders, context=context
         )
+        if job_id is not None:
+            await import_plugins.hand_back(
+                session,
+                guild_id=guild_id,
+                job_id=job_id,
+                archive=archive,
+                folders=folders,
+                context=context,
+            )
         for each in folders:
             for outcome in (each.outcome, *each.unread):
                 if outcome is not None:

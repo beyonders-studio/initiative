@@ -3723,6 +3723,35 @@ export const DataJobStatus = {
   expired: "expired",
 } as const;
 
+/**
+ * Where one of a plug-in's parts stands: each file of its folder in the
+ * archive, and a container plug-in's own part of a backup or a restore on
+ * its job (``app.services.tenant.plugin_parts``).
+ */
+export type PluginPartState = (typeof PluginPartState)[keyof typeof PluginPartState];
+
+export const PluginPartState = {
+  included: "included",
+  pending: "pending",
+  empty: "empty",
+  not_taken: "not_taken",
+  failed: "failed",
+  too_large: "too_large",
+  done: "done",
+  kept_by_publisher: "kept_by_publisher",
+} as const;
+
+/**
+ * A container plug-in's own part of a backup or a restore, as the job's
+ * report shows it: whose it is, and where it stands. Nothing else of the
+ * part's record is read out.
+ */
+export interface DataJobPluginPart {
+  listing_uid: string;
+  name: string;
+  state: PluginPartState;
+}
+
 export type DataJobReadParams = { [key: string]: unknown };
 
 export type DataJobReadPlan = { [key: string]: unknown } | null;
@@ -3745,6 +3774,7 @@ export interface DataJobRead {
   result: DataJobReadResult;
   template_id: string | null;
   format: string | null;
+  plugin_parts: DataJobPluginPart[];
   /**
    * The export's archive went to the operator's destination; there is
    * nothing here to download.

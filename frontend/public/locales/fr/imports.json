@@ -111,7 +111,18 @@
       "nothing": "Rien n'a été importé.",
       "failedRows_one": "{{count}} ligne a été laissée de côté :",
       "failedRows_other": "{{count}} lignes ont été laissées de côté :",
-      "failedRow": "Ligne {{row}} · {{field}}"
+      "failedRow": "Ligne {{row}} · {{field}}",
+      "pluginParts": "Ce que chaque plug-in garde lui-même :",
+      "pluginPart": {
+        "pending": "en attente du plug-in",
+        "done": "restauré par le plug-in",
+        "failed": "échec",
+        "not_taken": "ignoré par le plug-in",
+        "included": "dans la sauvegarde",
+        "empty": "n'avait rien à garder",
+        "too_large": "trop volumineux pour la sauvegarde",
+        "kept_by_publisher": "gardé par son éditeur"
+      }
     },
     "atlassian": {
       "connect": {

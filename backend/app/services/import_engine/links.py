@@ -92,6 +92,10 @@ class LinkCollector:
         """The row a ref names, if it has been written yet this job."""
         return self._refs.get(ref)
 
+    def written(self) -> list[tuple[str, Endpoint]]:
+        """Every ref written so far this job, with the row it names."""
+        return list(self._refs.items())
+
     def note_body(self, kind: SearchEntityType, entity_id: int | None) -> None:
         """Say that this row's text links to a page, so the job comes back
         to it once the pages exist."""
