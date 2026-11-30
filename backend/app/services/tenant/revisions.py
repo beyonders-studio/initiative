@@ -19,13 +19,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from sqlalchemy import TextClause, text
+from sqlalchemy import ColumnElement, exists, false, not_, or_
 from sqlmodel import col, delete, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.rules import SetBy
 from app.core.tool_set import ToolSet
 from app.db.session import session_tools
+from app.db.soft_delete_filter import select_including_deleted
 from app.models.platform.rule import CommunityRule
 from app.models.tenant.revision import Revision
 from app.schemas.tenant.revision import RevisionRead
@@ -154,17 +155,18 @@ async def purge_for_entities(
     )
 
 
-def _not_held(tools: ToolSet) -> TextClause:
-    """Whether a revision's item is free of a platform hold, one arm per kind
-    whose table can be held."""
-    carrying = tools.tables_carrying("held_at")
-    arms = " ".join(
-        f"WHEN '{kind}' THEN EXISTS (SELECT 1 FROM {table} h"
-        f" WHERE h.id = revisions.item_id AND h.held_at IS NOT NULL)"
-        for kind, table in sorted(tools.kind_tables.items())
-        if table in carrying
-    )
-    return text(f"NOT (CASE revisions.item_kind {arms} ELSE false END)")
+def _not_held(tools: ToolSet) -> ColumnElement[bool]:
+    """Whether a revision's item is free of a platform hold, asked of each
+    kind whose table can be held."""
+    held = [
+        (col(Revision.item_kind) == kind)
+        & exists().where(
+            table.c.id == col(Revision.item_id), table.c.held_at.is_not(None)
+        )
+        for kind, name in sorted(tools.kind_tables.items())
+        if "held_at" in (table := tools.tables[name]).c
+    ]
+    return not_(or_(false(), *held))
 
 
 async def expire(session: AsyncSession, expiring: Expiring) -> None:
@@ -186,7 +188,10 @@ async def next_due(session: AsyncSession, expiring: Expiring) -> datetime | None
     tools = await session_tools(session)
     oldest = (
         await session.exec(
-            select(func.min(Revision.occurred_at)).where(_not_held(tools))
+            # A held item in the trash still holds its history.
+            select_including_deleted(func.min(Revision.occurred_at)).where(
+                _not_held(tools)
+            )
         )
     ).first()
     return None if oldest is None else oldest + timedelta(days=expiring.history_days)
