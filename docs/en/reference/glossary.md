@@ -26,7 +26,7 @@ Anything in the Files tool. That includes uploads, and also the text documents, 
 
 ### Tool
 
-One of the kinds of thing that live inside an initiative: **projects**, **files**, **calendars**, **counters**, **dashboards**, **posts**, **wikis** and **contacts**. They all work alike, with the same sharing, tags and comments, so learning one teaches you most of the rest. See [Tools](../guides/tools.md).
+One of the kinds of thing that live inside an initiative: **projects**, **files**, **calendars**, **counters**, **dashboards**, **posts**, **wikis**, **contacts** and **forms**. They all work alike, with the same sharing, tags and comments, so learning one teaches you most of the rest. See [Tools](../guides/tools.md).
 
 ### Handle
 

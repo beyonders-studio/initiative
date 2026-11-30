@@ -15,7 +15,7 @@ graph TD
   I2["Initiative"]
   P1["Project<br/>(a list of tasks)"]
   D1["File"]
-  T1["Calendar · Counters · Dashboard<br/>Posts · Wiki · Contacts"]
+  T1["Calendar · Counters · Dashboard<br/>Posts · Wiki · Contacts · Forms"]
   TASK["Tasks"]
 
   G --> I1
@@ -84,6 +84,7 @@ Everything inside an initiative is a **tool**, and the tools all work alike. You
 | **Posts** | A bulletin board, for things that need saying rather than doing |
 | **Wikis** | Linked pages for what your group knows |
 | **Contacts** | An address book of the people and places your work involves |
+| **Forms** | Questions people answer, with every answer kept |
 
 Each initiative switches its tools on and off, and projects and files are the ones on to begin with. If you never turn on the rest, nothing is missing. See [Tools](../guides/tools.md).
 
