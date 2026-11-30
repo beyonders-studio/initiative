@@ -447,7 +447,7 @@ async def kitchen(client, acting_user, session, tmp_path):
         ]
     )
     await session.commit()
-    # And a form of its own, which the cook has answered.
+    # And a form of its own, which the cook answered to join the kitchen.
     await route_session_to_guild(session, guild.id)
     intake = Form(
         initiative_id=None,
@@ -470,7 +470,13 @@ async def kitchen(client, acting_user, session, tmp_path):
     asked = await create_form_version(session, intake, a.user)
     (question,) = asked.questions[0]["questions"]
     await create_form_response(
-        session, intake, cook, version=asked, answers={question["property_id"]: "Rye"}
+        session,
+        intake,
+        cook,
+        version=asked,
+        answers={question["property_id"]: "Rye"},
+        subject_kind="initiative",
+        subject_id=initiative.id,
     )
     # Which the kitchen asks before anyone joins it.
     await route_session_to_guild(session, guild.id)
@@ -1002,7 +1008,7 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
     """A calendar, a contact, a dashboard and a form of the community's own,
     outside every initiative, come back as what they were, into the plug-ins
     that hold them here, shared as they were; the form with its version and
-    the cook's answers."""
+    the cook's answers, about the initiative they asked to join."""
     a = kitchen["a"]
     guild = await _second_community(session, kitchen)
     plugins = await _install_community_tools(
@@ -1064,6 +1070,7 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
     assert asked.version_number == 1 and asked.published_at is not None
     answered = await _one(session, FormResponse, FormResponse.form_id == intake.id)
     assert answered.respondent_id == kitchen["cook"]
+    assert (answered.subject_kind, answered.subject_id) == ("initiative", restored.id)
     assert restored.join_form_id == intake.id
     assert [
         (summary.name, summary.value)

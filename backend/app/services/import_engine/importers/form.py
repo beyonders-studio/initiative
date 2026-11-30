@@ -16,12 +16,13 @@ its question asks. A signature is not written: a signature is given by its
 signer, as they sign, and an import signs for nobody. Nor is a file, which the
 envelope does not carry.
 
-What a response is about crosses as a ref. One about an initiative is about
-the initiative the form is imported into; one about anything else is about
-the row its ref became earlier in the same job (a backup writes an
-initiative's projects and calendars before its forms), and about nothing when
-the job did not write it. Each response is known to the job by its own ref,
-for what the job carries about it and links to it.
+What a response is about crosses as a ref, and is about the row its ref
+became earlier in the same job: an initiative the job made (a join form's
+response), else the form's own when the form is imported on its own, and
+anything else written before it (a backup writes an initiative's projects and
+calendars before its forms). It is about nothing when the job did not write
+it. Each response is known to the job by its own ref, for what the job
+carries about it and links to it.
 
 Sharing does not cross, here or in any other envelope: the importer owns the
 form it creates.
@@ -380,13 +381,21 @@ def _answer_columns(
 def _subject(
     ref: str | None, form: Form, context: ImportContext | None
 ) -> tuple[str, int] | None:
-    """What a response is about here: for an initiative, the form's own; for
-    anything else, the row its ref became earlier in this job. ``None`` when
-    it names nothing the job wrote."""
+    """What a response is about here: for an initiative, the one the job made
+    of it, or the form's own for a form imported on its own; for anything
+    else, the row its ref became earlier in this job. ``None`` when it names
+    nothing the job wrote."""
     if not ref:
         return None
-    if ref.partition(REF_SEPARATOR)[0] == "initiative":
-        return ("initiative", form.initiative_id) if form.initiative_id else None
+    kind, _, source_id = ref.partition(REF_SEPARATOR)
+    if kind == "initiative":
+        made = context.initiatives if context is not None else {}
+        here = (
+            {str(old): new for old, new in made.items()}.get(source_id)
+            if made
+            else form.initiative_id
+        )
+        return ("initiative", here) if here else None
     endpoint = context.links.lookup(ref) if context is not None else None
     if endpoint is None:
         return None
