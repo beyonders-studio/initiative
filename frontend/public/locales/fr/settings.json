@@ -1458,7 +1458,10 @@
         "error": "Impossible d’enregistrer cette réponse."
       },
       "setInBilling": "La facturation fixe les limites et les fonctionnalités de cette communauté.",
-      "changeInBilling": "Modifier dans la facturation"
+      "changeInBilling": "Modifier dans la facturation",
+      "historyLabel": "Historique conservé (jours)",
+      "historyHelp": "Durée pendant laquelle cette communauté conserve l'historique des versions de chaque élément. Laissé vide, c'est la durée du serveur dans Paramètres de la plateforme › Communauté qui s'applique.",
+      "historyPlaceholder": "Durée du serveur"
     },
     "unlimited": "Sans limite",
     "restore": {
@@ -2039,7 +2042,14 @@
     "exportCooldownSavedNone": "Les communautés peuvent exporter sans attendre.",
     "noLimit": "Aucune limite",
     "noWait": "Aucune attente",
-    "exportCooldownTitle": "Délai entre deux exports"
+    "exportCooldownTitle": "Délai entre deux exports",
+    "history": {
+      "title": "Conservation de l'historique des éléments",
+      "description": "Durée de conservation de l'historique des versions de chaque élément, dans une communauté dont l'offre ne fixe pas de durée propre. Les modifications plus anciennes sont supprimées, sauf sur un élément que la plateforme retient.",
+      "label": "Conserver l'historique (jours)",
+      "saved_one": "L'historique des éléments est conservé {{count}} jour.",
+      "saved_other": "L'historique des éléments est conservé {{count}} jours."
+    }
   },
   "account": {
     "passwordTitle": "Mot de passe",

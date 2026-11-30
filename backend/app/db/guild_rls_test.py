@@ -447,6 +447,7 @@ _NO_SINGLE_PARENT = {
     "relationships": "source and target must both clear it, whatever they are",
     # No sharing leg at all — see the registry for each.
     "event_outbox": "names its tool in dac_tool",
+    "revisions": "its item through entity_access, and the tool it was in by dac_tool",
     "plugin_event_outbox": "the events plug-ins emit are no tool's own table",
     "metadata_definitions": "initiative, project or collection configuration, or a plug-in's, not a tool's content",
     "resource_grants": "sharing itself; resource_access reads this table",

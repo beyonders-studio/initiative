@@ -406,6 +406,7 @@ _COMMUNITY_RULE_FIELDS = (
     ("community_creation_enabled", "community_creation_enabled"),
     ("community_creation_daily_limit", "community_creation_daily_limit"),
     ("community_export_cooldown_hours", "community_export_cooldown_hours"),
+    ("history_days", "history_days"),
 )
 
 
@@ -426,6 +427,7 @@ async def _community_payload(session: AsyncSession) -> CommunitySettingsResponse
         community_creation_enabled=stored["community_creation_enabled"],
         community_creation_daily_limit=stored["community_creation_daily_limit"],
         community_export_cooldown_hours=stored["community_export_cooldown_hours"],
+        history_days=stored["history_days"],
     )
 
 
@@ -985,6 +987,7 @@ def _plan_fields(plan: rules.Values) -> dict[str, Any]:
         "max_storage_bytes": plan["max_storage_bytes"],
         "max_users": plan["max_users"],
         "max_guests": plan["max_guests"],
+        "history_days": plan["history_days"],
         "auth_options": sorted(
             option.value for option, key in OPTION_RULES.items() if plan[key]
         ),
@@ -1029,6 +1032,7 @@ def _guild_storage_read(
         max_storage_bytes=plan["max_storage_bytes"],
         max_users=plan["max_users"],
         max_guests=plan["max_guests"],
+        history_days=plan["history_days"],
         status=current,
         status_changed_at=guild.status_changed_at,
         status_choices=(
@@ -1208,6 +1212,7 @@ async def update_platform_community_storage(
         "max_storage_bytes" in provided
         or "max_users" in provided
         or "max_guests" in provided
+        or "history_days" in provided
         or payload.auth_options is not None
         or payload.banner_image_enabled is not None
         or payload.support_enabled is not None
@@ -1236,6 +1241,8 @@ async def update_platform_community_storage(
             max_users_provided="max_users" in provided,
             max_guests=payload.max_guests,
             max_guests_provided="max_guests" in provided,
+            history_days=payload.history_days,
+            history_days_provided="history_days" in provided,
             auth_options=payload.auth_options,
             banner_image_enabled=payload.banner_image_enabled,
             support_enabled=payload.support_enabled,

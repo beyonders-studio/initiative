@@ -135,6 +135,10 @@ DEFAULT_ACCOUNT_RETENTION_DAYS = 30
 #: put it back. The figure is the deployment's, like the retention window.
 DEFAULT_HOLD_DELETION_DAYS = 30
 
+#: How long an item's history is kept, in days, where a community's plan says
+#: nothing: the deployment's answer for everybody on the server.
+DEFAULT_HISTORY_DAYS = 90
+
 #: The shortest window a deployment may set, for either. A day, because a
 #: window measured in hours is not one somebody notices their mistake inside
 #: of.
@@ -254,6 +258,9 @@ PLATFORM_RULES: dict[str, StoredRule] = _catalog(
     StoredRule(
         "on_hold_community_deletion_days", Slot.amount, DEFAULT_HOLD_DELETION_DAYS
     ),
+    # How long an item's history is kept, in days, for a community whose plan
+    # gives it no figure of its own.
+    StoredRule("history_days", Slot.amount, DEFAULT_HISTORY_DAYS),
 )
 
 #: The surface keys: what a community may have, each at its default until the
@@ -297,7 +304,7 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     StoredRule("auth_policy", Slot.methods, SignInRequirement()),
     StoredRule("guest_auth_policy", Slot.methods, SignInRequirement()),
     # What the community's plan gives it. The four switches are billing's
-    # capability names; the three caps are its limits, none without a row.
+    # capability names; the figures are its limits, none without a row.
     # May say which of the deployment's providers it counts as its own, where
     # the people on them land, and whether members must arrive that way.
     StoredRule("community_sign_in", _ON, False, paid=True),
@@ -313,6 +320,9 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     StoredRule("max_guests", Slot.amount, None, paid=True),
     # The most it may store, in bytes.
     StoredRule("max_storage_bytes", Slot.amount, None, paid=True),
+    # How long it keeps an item's history, in days; none without a row, which
+    # leaves the deployment's figure.
+    StoredRule("history_days", Slot.amount, None, paid=True),
     # Whether its seat may set up its own AI connections. Closed until the
     # deployment opens it; closed, those it has are not used.
     StoredRule(SURFACE_AI_CONNECTIONS, _ON, False, surface=True),

@@ -683,6 +683,9 @@ class CommunitySettingsResponse(SanitizedBaseModel):
     #: How long a community waits between whole-community exports, in hours;
     #: 0 is no wait.
     community_export_cooldown_hours: int
+    #: How long an item's history is kept, in days, in a community whose plan
+    #: gives no figure of its own.
+    history_days: int
 
 
 class NotificationSettingsResponse(SanitizedBaseModel):
@@ -761,6 +764,9 @@ class CommunitySettingsUpdate(SanitizedBaseModel):
     community_creation_enabled: bool | None = None
     community_creation_daily_limit: int | None = Field(default=None, ge=0, le=1000)
     community_export_cooldown_hours: int | None = Field(default=None, ge=0, le=8760)
+    history_days: int | None = Field(
+        default=None, ge=MIN_GUILD_RETENTION_DAYS, le=MAX_GUILD_RETENTION_DAYS
+    )
 
 
 class EmailSettingsResponse(SanitizedBaseModel):

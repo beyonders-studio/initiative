@@ -1,10 +1,11 @@
 import { useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { FileDown, Loader2, Plus, Rss, Upload } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
+  CalendarRead,
   CalendarSummary,
   ExportEventsParams,
   FilterCondition,
@@ -13,7 +14,7 @@ import type {
   TaskPriority,
   TaskStatusCategory,
 } from "@/api/generated/initiativeAPI.schemas";
-import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
 import {
   allDayRange,
   buildEventCalendarEntry,
@@ -50,6 +51,7 @@ import {
   CreateEventDialog,
   isWritableCalendar,
 } from "@/components/tools/calendars/CreateEventDialog";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
@@ -58,7 +60,7 @@ import { ToolPresetSelect } from "@/components/tools/ToolPresetSelect";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCalendarEntries } from "@/hooks/useCalendarEntries";
 import { useUpdateCalendarEvent } from "@/hooks/useCalendarEvents";
-import { useCalendar, useCalendarsList } from "@/hooks/useCalendars";
+import { useCalendar, useCalendarsList, useUpdateCalendar } from "@/hooks/useCalendars";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useCreateFromSearchParam } from "@/hooks/useCreateFromSearchParam";
@@ -203,6 +205,9 @@ type CalendarsViewProps = {
    * plug-in holds many calendars, so this one keeps the calendar list panel and
    * the create seam. */
   communityScope?: boolean;
+  /** What can be done with the focused calendar, after the view's own in
+   *  its overflow menu. */
+  menuItems?: ReactNode;
 };
 
 export const CalendarsView = ({
@@ -211,6 +216,7 @@ export const CalendarsView = ({
   focusCalendarId,
   soloCalendar,
   communityScope = false,
+  menuItems,
 }: CalendarsViewProps) => {
   const { t } = useTranslation(["calendars", "tasks", "common", "access", "exports", "projects"]);
   const router = useRouter();
@@ -830,6 +836,7 @@ export const CalendarsView = ({
               </DropdownMenuItem>
             ) : null}
             {calendarImport.menuItem}
+            {menuItems}
           </>
         }
       />
@@ -1008,6 +1015,40 @@ export function CommunityCalendarsPage() {
   return <CalendarsView communityScope />;
 }
 
+/** One calendar's own surface, with its version history in the view's
+ *  overflow menu, saved back as its settings save it. */
+const CalendarFocus = ({ calendar }: { calendar: CalendarRead }) => {
+  const update = useUpdateCalendar(calendar.id);
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.calendar,
+    item: calendar,
+    canEdit: calendar.can.edit,
+    initiativeId: calendar.initiative_id,
+    save: (patch) => update.mutateAsync(patch),
+  });
+  const isCommunityCalendar = calendar.initiative_id == null;
+  return (
+    <div className="space-y-6">
+      <CalendarsView
+        focusCalendarId={calendar.id}
+        soloCalendar={isCommunityCalendar ? calendar : undefined}
+        menuItems={history.item}
+      />
+      {history.sheet}
+      {/* A community calendar belongs to no initiative, and a link is only ever
+          made inside one — the panel takes itself out of the way there. */}
+      <ToolRelationsPanel
+        tool={Tool.calendar}
+        entity={calendar}
+        canEdit={calendar.can.edit}
+        entityTitle={calendar.name}
+      />
+
+      <ToolCommentsPanel tool={Tool.calendar} entity={calendar} />
+    </div>
+  );
+};
+
 /** The /calendars/$calendarId deep link (recents tabs, command palette):
  * the same calendar page with that calendar forced visible, recorded as a
  * recent open. */
@@ -1043,23 +1084,5 @@ export function CalendarFocusPage() {
     );
   }
 
-  const isCommunityCalendar = calendar.initiative_id == null;
-  return (
-    <div className="space-y-6">
-      <CalendarsView
-        focusCalendarId={calendar.id}
-        soloCalendar={isCommunityCalendar ? calendar : undefined}
-      />
-      {/* A community calendar belongs to no initiative, and a link is only ever
-          made inside one — the panel takes itself out of the way there. */}
-      <ToolRelationsPanel
-        tool={Tool.calendar}
-        entity={calendar}
-        canEdit={calendar.can.edit}
-        entityTitle={calendar.name}
-      />
-
-      <ToolCommentsPanel tool={Tool.calendar} entity={calendar} />
-    </div>
-  );
+  return <CalendarFocus calendar={calendar} />;
 }

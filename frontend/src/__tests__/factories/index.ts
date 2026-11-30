@@ -72,6 +72,7 @@ export {
   buildRecentWikiItem,
   resetRecentCounter,
 } from "./recent.factory";
+export { buildRevision, resetCounter as resetRevisionCounter } from "./revision.factory";
 export {
   buildSearchHit,
   buildSearchResults,
@@ -134,6 +135,7 @@ import { resetCounter as resetPostCounter } from "./post.factory";
 import { resetCounter as resetProjectCounter } from "./project.factory";
 import { resetCounter as resetPropertyCounter } from "./properties";
 import { resetRecentCounter } from "./recent.factory";
+import { resetCounter as resetRevisionCounter } from "./revision.factory";
 import { resetCounter as resetSearchCounter } from "./search.factory";
 import { resetCounter as resetShareRequestCounter } from "./shareRequest.factory";
 import { resetCounter as resetTagCounter } from "./tag.factory";
@@ -174,4 +176,5 @@ export function resetFactories(): void {
   resetTrashCounter();
   resetIdeaCounter();
   resetToolPluginCounter();
+  resetRevisionCounter();
 }

@@ -4796,6 +4796,7 @@ export interface CommunitySettingsResponse {
   community_creation_enabled: boolean;
   community_creation_daily_limit: number;
   community_export_cooldown_hours: number;
+  history_days: number;
 }
 
 export interface CommunitySettingsUpdate {
@@ -4813,6 +4814,7 @@ export interface CommunitySettingsUpdate {
   community_creation_enabled?: boolean | null;
   community_creation_daily_limit?: number | null;
   community_export_cooldown_hours?: number | null;
+  history_days?: number | null;
 }
 
 export interface CommunityStorageUsageRead {
@@ -6836,6 +6838,7 @@ export interface FileUpdate {
   content_version?: string | null;
   featured_image_url?: string | null;
   is_template?: boolean | null;
+  current_version_id?: number | null;
 }
 
 /**
@@ -9652,6 +9655,7 @@ export interface PlatformCommunityStorageRead {
   max_storage_bytes: number | null;
   max_users: number | null;
   max_guests: number | null;
+  history_days: number | null;
   status: CommunityStatus;
   status_changed_at: string | null;
   status_choices: CommunityStatus[];
@@ -9694,6 +9698,7 @@ export interface PlatformCommunityStorageUpdate {
   max_storage_bytes?: number | null;
   max_users?: number | null;
   max_guests?: number | null;
+  history_days?: number | null;
   status?: CommunityStatus | null;
   auth_options?: CommunityAuthOption[] | null;
   banner_image_enabled?: boolean | null;
@@ -11470,6 +11475,49 @@ export interface ResourceGrantBulkResponse {
  */
 export interface RestoreResponse {
   restored: boolean;
+}
+
+/**
+ * Name a version, or clear its name with ``null``.
+ */
+export interface RevisionNameUpdate {
+  name?: string | null;
+}
+
+export type RevisionReadChanges = { [key: string]: unknown } | null;
+
+export type RevisionReadSourceRow = { [key: string]: unknown } | null;
+
+/**
+ * One change to an item: who made it, when, and what it held before and
+ * after.
+ *
+ * ``changes`` is ``{column: [old, new]}`` for an update, and nothing
+ * otherwise. For a row filed on the item (``source`` names its table: an
+ * assignee, a link, a property value, a version), ``source_row`` is that row
+ * as it stood, after an insert or an update and before a delete. Only
+ * columns the table still has are listed.
+ */
+export interface RevisionRead {
+  id: number;
+  occurred_at: string;
+  editors: number[];
+  install_id: number | null;
+  source: string;
+  source_id: number | null;
+  action: string;
+  changes: RevisionReadChanges;
+  source_row: RevisionReadSourceRow;
+  name: string | null;
+}
+
+/**
+ * A page of an item's history, newest first. Ask for the next with
+ * ``before`` set to ``next_before``, which is ``None`` at the end.
+ */
+export interface RevisionPage {
+  items: RevisionRead[];
+  next_before: number | null;
 }
 
 /**
@@ -14824,6 +14872,15 @@ export type ListCommunityTrashParams = {
    * @maximum 100
    */
   page_size?: number;
+};
+
+export type ReadHistoryParams = {
+  before?: number | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
 };
 
 export type ListUsersParams = {

@@ -17,6 +17,7 @@ from app.core.email_masking import mask_email
 from app.core.guild_auth_options import CommunityAuthOption
 from app.core.login_methods import LoginMethod
 from app.core.messages import GuildMessages
+from app.core.rules import MAX_GUILD_RETENTION_DAYS, MIN_GUILD_RETENTION_DAYS
 from app.models.platform.guild import (
     DEFAULT_BANNER,
     MEMBER_DISPLAY_NAME_MAX_LENGTH,
@@ -519,6 +520,9 @@ class PlatformCommunityStorageRead(SanitizedBaseModel):
     # Max number of guests at once. None means "unlimited"; 0 takes no new
     # guests.
     max_guests: int | None = None
+    # How long it keeps an item's history, in days. None leaves the
+    # deployment's figure.
+    history_days: int | None = None
     # Lifecycle status (active / read_only / suspended / deleted). Surfaced
     # only to platform operators here — never to guild members (CommunityRead omits it).
     status: CommunityStatus = CommunityStatus.active
@@ -644,6 +648,9 @@ class PlatformCommunityStorageUpdate(SanitizedBaseModel):
     max_storage_bytes: int | None = Field(default=None, ge=0)
     max_users: int | None = Field(default=None, ge=1)
     max_guests: int | None = Field(default=None, ge=0)
+    history_days: int | None = Field(
+        default=None, ge=MIN_GUILD_RETENTION_DAYS, le=MAX_GUILD_RETENTION_DAYS
+    )
     status: CommunityStatus | None = None
 
     @field_validator("status")

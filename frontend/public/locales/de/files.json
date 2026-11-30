@@ -305,7 +305,7 @@
     "file": "Datei"
   },
   "versions": {
-    "label": "Versionsverlauf",
+    "label": "Versionen",
     "current": "aktuell",
     "versionLabel": "Version {{number}} · {{date}}",
     "uploadNew": "Neue Version hochladen",

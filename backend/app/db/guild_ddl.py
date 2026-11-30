@@ -81,6 +81,7 @@ from app.db.initiative_rls import (
     render_content_item_fn,
     render_entity_access_fn,
     render_entity_initiative_fn,
+    render_revision_readable_fn,
 )
 from app.db.names import object_name
 from app.db.plugin_rls import (
@@ -520,6 +521,13 @@ _INDEXERS = f"pg_trigger_depth() > 0 OR {IN_POLICY.system}"
 # the log is unchanged: the initiative gate, via the other three policies.
 _WRITTEN_BY: dict[str, dict[str, str]] = {
     "event_outbox": {"INSERT": "pg_trigger_depth() > 0"},
+    # History, the same way: the capture trigger records a change the write
+    # already cleared. Purging an item takes its history, which is the admin's
+    # and the sweep's to do.
+    "revisions": {
+        "INSERT": "pg_trigger_depth() > 0",
+        "DELETE": f"{IN_POLICY.system} OR {IN_POLICY.admin}",
+    },
     # The search index is derived: rows arrive from the refresh trigger as a
     # consequence of a content write that already cleared its own table's gate.
     # The reindex sweep routes as the guild admin, which is the second leg.
@@ -2056,6 +2064,8 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         + render_entity_initiative_fn(tools)
         + "\n"
         + render_content_item_fn(tools)
+        + "\n"
+        + render_revision_readable_fn(tools)
         + "\n"
         + render_resource_frozen_fn(tools)
         + "\n"

@@ -76,6 +76,9 @@ export interface FieldSaveOptions<I, P> {
   sending?: (edit: ItemEdit<I, P>) => void;
   /** Runs when an edit is saved, by Save or by Retry. */
   onSaved?: (edit: ItemEdit<I, P>) => void;
+  /** Runs when an edit is not saved, with why: for a save drawn under no
+   *  field, which says so itself. */
+  onFailed?: (error: unknown, edit: ItemEdit<I, P>) => void;
   /** Whether the answer is another item, which the page moves to (one date
    *  of a repeating event made its own): it is not written over this one. */
   movedTo?: (written: Partial<I>) => boolean;
@@ -332,6 +335,7 @@ export const useItemFieldSave = <I, P>(
       saved = true;
     } catch (failed) {
       setError(failed);
+      options.onFailed?.(failed, edit);
     }
     sending.current -= 1;
     if (sending.current === 0) setState(saved ? "saved" : "error");
