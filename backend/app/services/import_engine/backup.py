@@ -962,14 +962,16 @@ async def _write_community_row(
     install_id: int,
     context: ImportContext,
 ) -> Any:
-    """Write a contact, a calendar or a dashboard of the community's own,
-    with its tags and, for a calendar, its events, and give it to
-    ``install_id``. Who may read it is its sharing's to say, which comes
-    after it (``backup_extras.restore_sharing``). A tool with community rows
-    and no writer here is refused, never written as another tool's row."""
+    """Write a contact, a calendar, a dashboard or a form of the community's
+    own, with its tags and, for a calendar, its events, for a form, its
+    versions and responses, and give it to ``install_id``. Who may read it is
+    its sharing's to say, which comes after it
+    (``backup_extras.restore_sharing``). A tool with community rows and no
+    writer here is refused, never written as another tool's row."""
     from app.models.tenant.calendar import DEFAULT_CALENDAR_COLOR, Calendar
     from app.models.tenant.contact import DETAILS, Contact
     from app.models.tenant.dashboard import Dashboard
+    from app.services.import_engine.importers import form as form_importer
     from app.services.import_engine.importers._base import TagRestore
     from app.services.import_engine.importers.calendar import CalendarImporter
     from app.services.import_engine.importers.dashboard import (
@@ -1016,6 +1018,8 @@ async def _write_community_row(
             listing_uid=listing_uid,
             listing_version=listing_version,
         )
+    elif tool is Tool.form:
+        row = form_importer.new_form(envelope, initiative_id=None, importer=user)
     else:
         raise ImportEngineError(ImportEngineMessages.IMPORT_UNKNOWN_TYPE)
     session.add(row)
@@ -1028,7 +1032,19 @@ async def _write_community_row(
     await give_to_install(
         session, tool, row, install_id=install_id, guild_id=guild_id, grants=[]
     )
-    await TagRestore(session).attach(row, envelope.tags)
+    tags = TagRestore(session)
+    await tags.attach(row, envelope.tags)
+    if tool is Tool.form:
+        await form_importer.write_form_contents(
+            session,
+            row,
+            envelope,
+            importer=user,
+            member_handles=await load_guild_member_handles(session, guild_id=guild_id),
+            context=context,
+            tags=tags,
+            props=None,
+        )
     if tool is Tool.calendar:
         roster = await load_guild_member_handles(session, guild_id=guild_id)
         series_ids: dict[str, int] = {}

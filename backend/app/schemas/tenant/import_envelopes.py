@@ -20,8 +20,10 @@ from typing import Any, Literal, get_args
 
 from pydantic import ConfigDict, Field, model_validator
 
+from app.core.messages import FormMessages
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool, tool_envelope_type
+from app.models.tenant.form import FormAnswersPer
 from app.models.tenant.metadata import MetadataType
 from app.models.tenant.wiki import WikiPageOrder, WikiReadingWidth
 from app.schemas.base import SanitizedBaseModel
@@ -31,6 +33,11 @@ from app.schemas.tenant.contact import (
     ContactEmail,
     ContactPhone,
     ContactWebsite,
+)
+from app.schemas.tenant.form import (
+    DESCRIPTION_LENGTH,
+    MAX_QUESTIONS,
+    FormDraftUpdate,
 )
 
 CURRENT_SCHEMA_VERSION = 1
@@ -51,6 +58,7 @@ DashboardEnvelopeType: Any = envelope_literal(Tool.dashboard)
 PostEnvelopeType: Any = envelope_literal(Tool.post)
 ContactEnvelopeType: Any = envelope_literal(Tool.contact)
 CalendarEnvelopeType: Any = envelope_literal(Tool.calendar)
+FormEnvelopeType: Any = envelope_literal(Tool.form)
 
 
 class _EnvelopeBase(SanitizedBaseModel):
@@ -465,6 +473,98 @@ class CalendarEnvelope(_EnvelopeBase):
     tags: list[str] = []
     properties: list[EnvelopePropertyValue] = []
     events: list[EventEnvelopeItem] = []
+
+
+class FormEnvelopeVersion(FormDraftUpdate):
+    """One published version of a form: its number, when it was published,
+    and its sections as the builder saves a draft, each question with what it
+    asks written in full. Held to the rules the builder's save holds a draft
+    to, since a file is not a trusted source."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    version_number: int = Field(ge=1)
+    published_at: str | None = None
+
+    @model_validator(mode="after")
+    def _shown_on_a_choice(self) -> FormEnvelopeVersion:
+        # A section shown on an answer names a choice question before it, and
+        # options that question offers.
+        asked = {q.key: q.definition for s in self.sections for q in s.questions}
+        for section in self.sections:
+            show = section.show_when
+            if show is None:
+                continue
+            definition = asked.get(show.question)
+            if (
+                definition is None
+                or definition.type
+                not in (MetadataType.select, MetadataType.multi_select)
+                or not set(show.options)
+                <= {option.value for option in definition.options or ()}
+            ):
+                raise ValueError(FormMessages.SHOW_WHEN_INVALID)
+        return self
+
+
+class FormEnvelopeResponse(SanitizedBaseModel):
+    """One person's answers to one version, named by its number.
+
+    The respondent crosses as a handle, like every person in an envelope, and
+    the name to show when nobody answers to it, and what it is about as a ref,
+    as a link's far end is. Each answer is keyed by its question's ``key`` and
+    written in the flat encoding a property value takes. ``submitted_at`` is
+    absent on a draft.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    version_number: int = Field(ge=1)
+    respondent_handle: str | None = None
+    respondent_name: str | None = None
+    #: What the response is about, by the ref it had where it was exported
+    #: (``task:12``, ``initiative:3``).
+    subject_ref: str | None = Field(default=None, max_length=64)
+    submitted_at: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    archived_at: str | None = None
+    answers: dict[str, EnvelopePropertyValue] = Field(
+        default_factory=dict, max_length=MAX_QUESTIONS
+    )
+    tags: list[str] = []
+    properties: list[EnvelopePropertyValue] = []
+
+
+class FormEnvelope(_EnvelopeBase):
+    """A form: what it says, its published versions in number order, and the
+    responses to them. Its draft stays behind, as an unfinished page does.
+
+    Held to the rules a form's create holds it to, since a file is not a
+    trusted source; ``counts_from_version`` is kept as it was.
+    """
+
+    type: FormEnvelopeType
+    name: str = Field(min_length=1, max_length=255)
+    description: str = Field(default="", max_length=DESCRIPTION_LENGTH)
+    one_per_person: bool = True
+    edit_after_submit: bool = False
+    answers_per: FormAnswersPer = FormAnswersPer.item
+    counts_from_version: int = Field(default=1, ge=1)
+    tags: list[str] = []
+    properties: list[EnvelopePropertyValue] = []
+    versions: list[FormEnvelopeVersion] = []
+    responses: list[FormEnvelopeResponse] = []
+
+    @model_validator(mode="after")
+    def _responses_answer_versions(self) -> FormEnvelope:
+        numbers = [version.version_number for version in self.versions]
+        carried = set(numbers)
+        if numbers != sorted(carried):
+            raise ValueError("versions are not in number order, or repeat a number")
+        if any(r.version_number not in carried for r in self.responses):
+            raise ValueError("a response answers a version the form does not carry")
+        return self
 
 
 def tool_envelope(tool: Tool) -> type[_EnvelopeBase]:

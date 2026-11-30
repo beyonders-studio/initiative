@@ -826,6 +826,14 @@ class _ScopeBuilder:
         """Note who the project's envelope names, for the manifest's people."""
         self._record_people(envelope)
 
+    # -- section hooks: forms ----------------------------------------------
+
+    async def _note_respondents(self, form, path: str) -> None:
+        """Note who answered the form, for the manifest's people: a restore
+        places each response through the people step's answer."""
+        for handle, name in form.respondents.values():
+            self._note_person(handle, name)
+
     # -- section hooks: files ----------------------------------------------
 
     def _file_format(self, file) -> str:
@@ -2029,6 +2037,7 @@ _SECTIONS: tuple[BackupSection, ...] = (
     BackupSection(Tool.post, in_reports=False),
     BackupSection(Tool.wiki, in_reports=False, fetch=_fetch_wiki_pages),
     BackupSection(Tool.contact, one_report=True),
+    BackupSection(Tool.form, before_envelope=_ScopeBuilder._note_respondents),
     # A dashboard is a live canvas, not a document, so a report carries its
     # envelope too.
     BackupSection(Tool.dashboard, finish=_ScopeBuilder._record_foreign_dashboards),

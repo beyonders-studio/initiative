@@ -20,6 +20,7 @@ def _report(formats: dict[str, Any]) -> dict[str, Any]:
         {"project": "xlsx"},
         {"calendar": "json"},
         {"contact": "csv"},
+        {"form": "xlsx"},
         {"file": {"lexical": "docx", "sheet": "csv"}},
     ],
 )
@@ -33,6 +34,7 @@ def test_report_formats_a_section_offers_are_accepted(formats):
         # The envelope is what a report falls back to, not a choice for these.
         {"project": "json"},
         {"dashboard": "json"},
+        {"form": "json"},
         # Tools with no report shape are left out of reports entirely.
         {"post": "json"},
         {"wiki": "pdf"},
