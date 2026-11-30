@@ -1,7 +1,8 @@
 /**
  * A form, to fill in: the questions of its current version, each drawn with
  * the input its kind of answer has, and the sections an answer shows. Once
- * the reader has answered, their answers, and Edit where the form allows it.
+ * the reader has answered, their answers under the version they answered,
+ * and Edit where they may change them.
  *
  * Drawn wherever a form is asked for: its own page, an embed in a page, and
  * the dialog (`FormFillInDialog`) a join, an entry form or an RSVP opens.
@@ -13,9 +14,7 @@ import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
-  FormAnswersPer,
   type FormRead,
-  type FormResponseBrief,
   type FormResponseRead,
   type FormSectionRead,
   type FormSubject,
@@ -26,9 +25,8 @@ import { useFileFieldFiles } from "@/components/tools/files/useFileFieldFiles";
 import {
   useCreateFormResponse,
   useForm,
-  useFormResponse,
-  useFormResponses,
   useFormVersion,
+  useMyFormResponse,
   useUpdateFormResponse,
 } from "@/hooks/useForms";
 import { useSearchMembers } from "@/hooks/useUsers";
@@ -62,53 +60,15 @@ export interface FormFillInProps {
   onSubmitted?: (response: FormResponseRead) => void;
 }
 
-/** Whether a response is about `subject`: any of the reader's is, on a form
- *  answered once per person or filled in on its own. */
-const isAbout = (
-  form: FormRead,
-  response: Pick<FormResponseBrief, "subject">,
-  subject: FormSubject | undefined
-) =>
-  form.answers_per === "person" ||
-  (subject === undefined
-    ? response.subject == null
-    : response.subject?.kind === subject.kind && response.subject?.id === subject.id);
-
 export const FormFillIn = ({ formId, subject, onSubmitted }: FormFillInProps) => {
   const { t } = useTranslation("forms");
   const formQuery = useForm(formId);
   const form = formQuery.data;
-  const versionQuery = useFormVersion(formId, form?.current_version_id);
-  const version = versionQuery.data;
-  // The reader's own, about the subject where the form is answered for each
-  // item; one filled in on its own has no subject to ask for.
-  const aboutSubject = subject !== undefined && form?.answers_per !== FormAnswersPer.person;
-  const listQuery = useFormResponses(
-    formId,
-    {
-      mine: true,
-      page_size: 50,
-      ...(aboutSubject ? { subject_kind: subject.kind, subject_id: subject.id } : {}),
-    },
-    { enabled: Boolean(form) }
-  );
-  const mine = useMemo(
-    () =>
-      form
-        ? (listQuery.data?.items ?? []).filter((response) => isAbout(form, response, subject))
-        : [],
-    [form, listQuery.data, subject]
-  );
-  // Their latest answer to the version people fill in now, or the one the
-  // form says is theirs, as the list holds it: read on its own only when the
-  // list does not.
-  const own =
-    form?.my_response && isAbout(form, form.my_response, subject) ? form.my_response : null;
-  const listed =
-    mine.find((response) => response.form_version_id === form?.current_version_id) ??
-    mine.find((response) => response.id === own?.id);
-  const unlisted = useFormResponse(listQuery.data && !listed ? (own?.id ?? null) : null);
-  const latest = listed ?? (own ? (unlisted.data ?? null) : null);
+  const { mine, response: latest, isLoading } = useMyFormResponse(form, subject);
+  // The questions asked now, and the ones the reader's response answered: an
+  // earlier version's, where that still counts.
+  const currentQuery = useFormVersion(formId, form?.current_version_id);
+  const answeredQuery = useFormVersion(formId, latest?.form_version_id);
   const [mode, setMode] = useState<"view" | "edit" | "again">("view");
 
   if (formQuery.isError) {
@@ -118,56 +78,59 @@ export const FormFillIn = ({ formId, subject, onSubmitted }: FormFillInProps) =>
       </p>
     );
   }
-  if (!form || versionQuery.isLoading || listQuery.isLoading || unlisted.isLoading) {
+  if (!form || currentQuery.isLoading || answeredQuery.isLoading || isLoading) {
     return <Skeleton className="h-40 w-full" />;
   }
-  if (form.current_version_id === null || !version) {
+  const current = currentQuery.data;
+  if (form.current_version_id === null || !current) {
     return <p className="text-muted-foreground text-sm">{t("fill.unpublished")}</p>;
   }
 
-  // An archived form takes no answers, and an archived response is sealed.
+  // An archived form takes no answers.
   const archived = form.archived_at !== null;
-  const sealed = latest?.archived_at != null;
+  const answeredOn = answeredQuery.data;
   const earlier = mine.filter((response) => response.id !== latest?.id);
-  const asking =
-    !archived && (latest === null || mode === "again" || (!sealed && !latest.submitted_at));
-  const editing = !archived && !sealed && latest?.submitted_at != null && mode === "edit";
+  const done = (saved: FormResponseRead, submitted: boolean) => {
+    setMode("view");
+    if (submitted) onSubmitted?.(saved);
+  };
 
   return (
     <div className="space-y-6">
-      {archived && !latest ? (
-        <p className="text-muted-foreground text-sm">{t("fill.archived")}</p>
-      ) : asking ? (
+      {!archived && (latest === null || mode === "again") ? (
         <FormResponseEditor
-          key={mode === "again" ? "again" : (latest?.id ?? "new")}
+          key={mode}
           form={form}
-          version={version}
-          response={mode === "again" ? null : latest}
+          version={current}
+          response={null}
           subject={subject}
           onCancel={mode === "again" ? () => setMode("view") : undefined}
-          onSaved={(saved, submitted) => {
-            setMode("view");
-            if (submitted) onSubmitted?.(saved);
-          }}
+          onSaved={done}
         />
-      ) : editing && latest ? (
-        <FormResponseEditor
-          key={`edit-${latest.id}`}
-          form={form}
-          version={version}
-          response={latest}
-          subject={subject}
-          onCancel={() => setMode("view")}
-          onSaved={() => setMode("view")}
-        />
-      ) : latest ? (
-        <Answered
-          form={form}
-          version={version}
-          response={latest}
-          onEdit={() => setMode("edit")}
-          onAnswerAgain={() => setMode("again")}
-        />
+      ) : latest && answeredOn ? (
+        // A draft is finished, and a submitted response edited, where the
+        // server lets the reader change it.
+        latest.can_edit && (!latest.submitted_at || mode === "edit") ? (
+          <FormResponseEditor
+            key={latest.id}
+            form={form}
+            version={answeredOn}
+            response={latest}
+            subject={subject}
+            onCancel={latest.submitted_at ? () => setMode("view") : undefined}
+            onSaved={done}
+          />
+        ) : (
+          <Answered
+            form={form}
+            version={answeredOn}
+            response={latest}
+            onEdit={() => setMode("edit")}
+            onAnswerAgain={() => setMode("again")}
+          />
+        )
+      ) : archived ? (
+        <p className="text-muted-foreground text-sm">{t("fill.archived")}</p>
       ) : null}
 
       {earlier.length > 0 ? <EarlierResponses form={form} responses={earlier} /> : null}
@@ -191,7 +154,6 @@ const Answered = ({
   onAnswerAgain: () => void;
 }) => {
   const { t, i18n } = useTranslation("forms");
-  const open = response.archived_at === null && form.archived_at === null;
   const submitted = response.submitted_at
     ? dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(
         new Date(response.submitted_at)
@@ -207,7 +169,7 @@ const Answered = ({
             : t("states.archived")}
         </p>
         <div className="flex flex-wrap gap-2">
-          {open && form.edit_after_submit ? (
+          {response.can_edit ? (
             <Button type="button" variant="outline" size="sm" onClick={onEdit}>
               <Pencil className="h-4 w-4" />
               {t("fill.edit")}

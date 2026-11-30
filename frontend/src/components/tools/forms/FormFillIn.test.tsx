@@ -17,6 +17,7 @@ import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import {
+  FormAnswersPer,
   type FormResponseWrite,
   type FormVersionRead,
   MetadataType,
@@ -64,14 +65,19 @@ const rsvpForm = () => {
 const show = ({
   form,
   version,
+  earlier = [],
 }: {
   form: ReturnType<typeof buildForm>;
   version: FormVersionRead;
+  /** Versions before it, read by their own ids. */
+  earlier?: FormVersionRead[];
 }) => {
   const sent: FormResponseWrite[] = [];
   server.use(
     communityHttp.get("/forms/:formId", () => HttpResponse.json(form)),
-    communityHttp.get("/forms/:formId/versions/:versionId", () => HttpResponse.json(version)),
+    communityHttp.get("/forms/:formId/versions/:versionId", ({ params }) =>
+      HttpResponse.json(earlier.find((each) => each.id === Number(params.versionId)) ?? version)
+    ),
     communityHttp.post("/forms/:formId/responses", async ({ request }) => {
       const body = (await request.json()) as FormResponseWrite;
       sent.push(body);
@@ -160,6 +166,49 @@ describe("FormFillIn", () => {
 
     expect(await screen.findByText("Ada")).toBeInTheDocument();
     expect(readAlone).toBe(0);
+  });
+
+  it("shows an answer to an earlier version that still counts, not a blank new one", async () => {
+    // Answered once per person on version 1; version 2 went out without
+    // asking again, so that answer still counts.
+    const asked = (id: number, name: string) =>
+      buildFormSection({
+        questions: [buildFormQuestion({ definition: { id, name, type: MetadataType.text } })],
+      });
+    const first = buildFormVersion({ id: 10, form_id: 7, sections: [asked(101, "Your name")] });
+    const second = buildFormVersion({ id: 20, form_id: 7, sections: [asked(201, "Your stall")] });
+    const answer = buildFormResponse({
+      form_id: 7,
+      form_version_id: 10,
+      answers: [buildPropertySummary({ property_id: 101, name: "Your name", value: "Ada" })],
+    });
+    server.use(
+      communityHttp.get("/forms/:formId/responses", () =>
+        HttpResponse.json({
+          items: [answer],
+          total_count: 1,
+          page: 1,
+          page_size: 50,
+          has_next: false,
+          has_prev: false,
+        })
+      )
+    );
+    show({
+      form: buildForm({
+        id: 7,
+        answers_per: FormAnswersPer.person,
+        current_version_id: 20,
+        my_response: answer,
+      }),
+      version: second,
+      earlier: [first],
+    });
+
+    expect(await screen.findByText("Ada")).toBeInTheDocument();
+    expect(screen.getByText("Your name")).toBeInTheDocument();
+    expect(screen.queryByText("Your stall")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument();
   });
 
   it("says plainly when the form has nothing to fill in", async () => {

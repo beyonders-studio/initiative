@@ -55,6 +55,12 @@ export const questionTypes = (initiativeId: number | null): MetadataType[] =>
  *  options picked. */
 export const isChoice = (type: MetadataType): boolean => typeRequiresOptions(type);
 
+/** Whether a response answers its form: submitted, to a version that still
+ *  counts. The form's `my_response` names one only while its version does. */
+export const isAnswered = (
+  response: { submitted_at?: string | null; counts?: boolean } | null | undefined
+): boolean => response?.submitted_at != null && response.counts !== false;
+
 /** A question's definition as the kit's inputs and cells read one. */
 export const questionDefinition = (definition: FormQuestionDefinition): PropertyDefinition => ({
   id: definition.id,

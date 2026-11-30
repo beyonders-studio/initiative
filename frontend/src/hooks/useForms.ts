@@ -33,6 +33,7 @@ import {
   ContentKind,
   type EntryFormRead,
   type EntryFormUpdate,
+  FormAnswersPer,
   type FormDraftUpdate,
   type FormRead,
   type FormResponseRead,
@@ -104,6 +105,47 @@ export const useFormResponse = (responseId: number | null) =>
     ...getReadFormResponseQueryOptions(useActiveCommunityId(), responseId ?? 0),
     enabled: responseId !== null && responseId > 0,
   });
+
+/**
+ * The reader's own responses to `form`, newest first (about `subject` on a
+ * form answered for each item, or about nothing without one; every one on a
+ * form answered once per person), and the one that counts for them, read
+ * whole: on a form answered once per person, the one the form says is theirs,
+ * its newest whose version still counts; otherwise the newest of these whose
+ * version still counts. A draft is theirs to finish, and a version before the
+ * current one is theirs to show. Nothing is read while `form` is undefined.
+ */
+export const useMyFormResponse = (form: FormRead | undefined, subject?: FormSubject) => {
+  const perPerson = form?.answers_per === FormAnswersPer.person;
+  const about = perPerson ? undefined : subject;
+  const list = useFormResponses(
+    form?.id ?? 0,
+    {
+      mine: true,
+      page_size: 50,
+      ...(about ? { subject_kind: about.kind, subject_id: about.id } : {}),
+    },
+    { enabled: form !== undefined }
+  );
+  const mine = useMemo(
+    () =>
+      (list.data?.items ?? []).filter(
+        (response) => perPerson || about !== undefined || response.subject == null
+      ),
+    [list.data, perPerson, about]
+  );
+  const theirs = perPerson
+    ? (form?.my_response ?? null)
+    : (mine.find((response) => response.counts !== false) ?? null);
+  const listed = mine.find((response) => response.id === theirs?.id);
+  // Read on its own only when the list does not hold it.
+  const unlisted = useFormResponse(list.data && theirs && !listed ? theirs.id : null);
+  return {
+    mine,
+    response: listed ?? (theirs ? (unlisted.data ?? null) : null),
+    isLoading: list.isLoading || unlisted.isLoading,
+  };
+};
 
 /** How a version was answered across its submitted responses; held while
  *  there is no version to ask about. */
