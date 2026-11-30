@@ -73,29 +73,52 @@ Open an upload from the list. Pictures, PDFs, video, audio and plain text show r
 
 ## Keep earlier versions of an upload
 
-An upload keeps every version you give it, numbered and dated, so the copy from before somebody "helpfully reorganized" it is one click away.
+An upload keeps every version you give it, numbered and dated, so the copy from before somebody "helpfully reorganized" it is one click away. The versions are in **Version history**, which anyone who can edit the file finds in its **More actions** menu (the three dots beside its name).
 
-To upload a new version (you need to be able to edit the file):
+To upload a new version:
 
 1. Open the file.
-2. Select **Version history**.
+2. Select **More actions**, then **Version history**.
 3. Select **Upload new version**.
 4. Pick the file.
 
 The new one becomes the file, and the old ones stay in the list.
 
-To look at an older version, select **Version history** and pick it. A line at the top says you're looking at an older version, and **Download** saves that one.
+To look at an older version, pick it in **Version history**. A line at the top of the file says you're viewing an older version, and **Download** saves that one. To make it the file again, open that version's menu and select **Restore this version**. The versions after it stay in the list.
 
-To delete a version for good (the file's owner can):
+To delete a version for good (whoever can delete the file can):
 
-1. Select **Version history**.
-2. Select **Delete version** (the bin) beside the version.
-3. Select **Delete version** again to confirm.
+1. Open **Version history**.
+2. Open the menu of the version that says **Uploaded version** with that number.
+3. Select **Delete version** with its number.
+4. Select **Delete version** again to confirm.
 
 Delete the newest one and the one before it becomes the file. The last version left can't be deleted.
 
-![An uploaded Photoshop poster with Version history open, listing three versions under Upload new version, beside Open in new tab and Download](../images/files/uploaded-file.webp#only-light)
-![An uploaded Photoshop poster with Version history open, listing three versions under Upload new version, beside Open in new tab and Download](../images/files/uploaded-file.dark.webp#only-dark)
+!!! screenshot
+    An uploaded file with **Version history** open beside it, listing three uploaded versions under **Upload new version**. Save as `docs/images/files/uploaded-file.webp` and `.dark.webp`.
+
+## Go back to an earlier version of a document, spreadsheet or whiteboard
+
+Every save of a text document, spreadsheet or whiteboard is kept, so the paragraph somebody deleted at 11pm on a Sunday is still there on Monday morning. Anyone who can edit the file can look back through its history. People who can only read it don't see it.
+
+1. Open the file.
+2. Select **More actions**, then **Version history**.
+3. Pick a version.
+
+The file shows that version, read-only, beside the list. Turn on **Show changes** to mark what changed since the version before it: words added and taken out of a document, the cells that changed in a spreadsheet, and the drawings that came, went or changed on a whiteboard. Pick **Current version**, or close the list, to get back to the file as it is.
+
+Edits made close together show as one version, and **Expand** lists the edits inside it. Each version's menu holds the rest:
+
+| Select | What happens |
+|---|---|
+| **Restore this version** | The file goes back to how it was. What it holds now stays in its history as a version of its own, so you can restore that one if you change your mind. |
+| **Make a copy** | A new file starts from that version and opens. |
+| **Name this version** | The version gets a name, and **Only show named versions** finds it again. |
+
+To see every change to one cell of a spreadsheet, right-click the cell and select **Cell history**. It lists who changed it, when, and what it held after.
+
+How far back history goes is up to whoever runs your server.
 
 ## Edit an uploaded Word or Excel file here
 
