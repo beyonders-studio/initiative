@@ -107,3 +107,5 @@ The review lists every plug-in the backup used. A plug-in this community already
 Untick a plug-in and it isn't installed, so whatever it kept is left out of the import and listed as skipped in the report.
 
 A plug-in comes back the way the marketplace installs one, with nothing connected. A backup carries no passwords or keys, so connect it again in its settings, and grant it what it asks for there.
+
+A plug-in from the Initiative project that keeps its data on its own service, such as Hoard, put that data in the backup. Once the import finishes, Initiative hands it back to the plug-in, which writes it into this community. The report lists each of these plug-ins as waiting until the plug-in says it's restored. If it hasn't within a day, it's listed as failed. A plug-in from another publisher keeps its data on that publisher's service, so a backup holds what it kept in Initiative and nothing more.
