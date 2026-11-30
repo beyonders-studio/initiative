@@ -176,6 +176,7 @@ describe("version history with a body", () => {
 });
 
 describe("version history of an uploaded file", () => {
+  // Version 1 was uploaded before the file had a history: no revision names it.
   const UPLOADS: RevisionRead[] = [
     buildRevision({
       id: 31,
@@ -193,31 +194,62 @@ describe("version history of an uploaded file", () => {
       changes: null,
       source_row: { id: 41, file_id: FILE, version_number: 2, original_filename: "b.pdf" },
     }),
-    buildRevision({ id: 20, occurred_at: at(0), editors: [] }),
   ];
   const kept = [
-    { id: 41, version_number: 2, is_current: true },
-    { id: 40, version_number: 1, is_current: false },
+    {
+      id: 41,
+      version_number: 2,
+      is_current: true,
+      created_at: at(2),
+      original_filename: "b.pdf",
+    },
+    {
+      id: 40,
+      version_number: 1,
+      is_current: false,
+      created_at: at(0),
+      original_filename: "a.pdf",
+    },
   ];
 
-  it("uploads at the top, shows the upload a version had, and deletes one for its owner", async () => {
+  it("lists every upload the file keeps: shown, put back and deleted from there", async () => {
     serve(UPLOADS);
     server.use(communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json(kept)));
+    const save = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
-    renderWithProviders(<Page save={vi.fn()} uploads={{ canDelete: true }} />);
+    renderWithProviders(<Page save={save} uploads={{ canDelete: true }} />);
 
     const sheet = await openHistory(user);
     expect(within(sheet).getByRole("button", { name: "Upload new version" })).toBeVisible();
-    const [newest, older] = await versionsIn(sheet);
+    const uploads = await within(sheet).findByRole("list", { name: "Uploaded versions" });
+    const older = await within(uploads).findByRole("button", { name: /Version 1/ });
 
     await user.click(older);
     expect(screen.getByTestId("upload")).toHaveTextContent("40");
     await user.click(older);
+    expect(screen.getByTestId("upload")).toHaveTextContent("current upload");
 
-    const menus = within(sheet).getAllByRole("button", { name: /Options for the version/ });
-    await user.click(menus[0]);
-    expect(await screen.findByRole("menuitem", { name: "Delete version 2" })).toBeVisible();
-    await user.keyboard("{Escape}");
-    expect(newest).toBeInTheDocument();
+    await user.click(within(uploads).getByRole("button", { name: "Options for version 1" }));
+    expect(await screen.findByRole("menuitem", { name: "Delete version 1" })).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "Restore this version" }));
+    await user.click(await screen.findByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ current_version_id: 40 }));
+  });
+
+  it("offers deleting to nobody else, and putting back only an older upload", async () => {
+    serve(UPLOADS);
+    server.use(communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json(kept)));
+    const user = userEvent.setup();
+    renderWithProviders(<Page save={vi.fn()} uploads={{ canDelete: false }} />);
+
+    const sheet = await openHistory(user);
+    const uploads = await within(sheet).findByRole("list", { name: "Uploaded versions" });
+    await within(uploads).findByRole("button", { name: /Version 1/ });
+    expect(
+      within(uploads).queryByRole("button", { name: "Options for version 2" })
+    ).not.toBeInTheDocument();
+    await user.click(within(uploads).getByRole("button", { name: "Options for version 1" }));
+    expect(await screen.findByRole("menuitem", { name: "Restore this version" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: /Delete version/ })).not.toBeInTheDocument();
   });
 });

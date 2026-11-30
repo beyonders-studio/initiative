@@ -88,6 +88,8 @@
     "added": "A téléversé la version {{number}}",
     "removed": "A supprimé la version {{number}}",
     "new": "Téléverser une nouvelle version",
+    "list": "Versions téléversées",
+    "menu": "Options de la version {{number}}",
     "uploaded": "Nouvelle version téléversée",
     "uploadFailed": "Échec du téléversement de la nouvelle version",
     "delete": "Supprimer la version {{number}}",

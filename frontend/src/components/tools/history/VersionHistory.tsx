@@ -5,12 +5,11 @@
  * whoever can change the item reads it, so only they are offered it.
  */
 
-import { Copy, History, MoreHorizontal, RotateCcw, Tag, Trash2 } from "lucide-react";
+import { Copy, History, MoreHorizontal, RotateCcw, Tag } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { RevisionBodyContent } from "@/api/generated/initiativeAPI.schemas";
-import { useFileVersions } from "@/hooks/useFiles";
 import {
   type HistoryItem,
   type SaveFields,
@@ -55,18 +54,10 @@ import { StatusMessage } from "@/ui/status-message";
 import { Switch } from "@/ui/switch";
 
 import { bodyAt, bodySavedSince } from "./bodies";
-import { DeleteUploadDialog, type UploadHistory, UploadNewVersion } from "./Uploads";
+import { UploadedVersions, type UploadHistory } from "./Uploads";
 import { type BodyHistory, type ShownBody, VersionBodyView } from "./VersionBody";
 import { type ColumnLabel, useColumnLabel, VersionChanges, Who } from "./VersionChanges";
-import {
-  changesIn,
-  groupVersions,
-  heldAt,
-  namedVersions,
-  type Upload,
-  type Version,
-  versionOf,
-} from "./versions";
+import { groupVersions, heldAt, namedVersions, type Version, versionOf } from "./versions";
 
 /** The longest name a version takes, as the server takes it. */
 const VERSION_NAME_MAX_LENGTH = 120;
@@ -196,9 +187,8 @@ const HistoryBody = ({
   const naming = useNameVersion(kind, item.id);
   const readBody = useReadVersionBody(kind, item.id);
   const refresh = useRefreshHistory(kind, item.id);
-  // An uploaded file's versions, which say what may still be deleted.
-  const kept = useFileVersions(uploads ? item.id : null).data;
-  const [deleting, setDeleting] = useState<Upload | null>(null);
+  // The uploaded version the page shows, null for the current one.
+  const [viewing, setViewing] = useState<number | null>(null);
   const [namedOnly, setNamedOnly] = useState(false);
   const [chosen, setChosen] = useState<number | null>(null);
   const [restoring, setRestoring] = useState<Version | null>(null);
@@ -226,24 +216,21 @@ const HistoryBody = ({
   const chosenAt = chosen === null ? -1 : versions.findIndex((version) => version.id === chosen);
   const shown = useMemo((): Shown | null => {
     const version = versions[chosenAt];
-    if (!version || version.id === newest) return null;
     const before = versions[chosenAt + 1];
-    // The upload that was the file then, where the file has had another since.
-    const then = uploads
-      ? heldAt(revisions, version, { kind, id: item.id }).fields.current_version_id
-      : undefined;
-    const upload = typeof then === "number" ? then : null;
-    const shownBody: ShownBody | null = body
-      ? {
-          id: version.id,
-          at: version.at,
-          name: version.name,
-          body: bodyAt(revisions, version.id, more),
-          previous: before ? bodyAt(revisions, before.id, more) : more ? "load" : null,
-        }
-      : null;
+    const shownBody: ShownBody | null =
+      body && version && version.id !== newest
+        ? {
+            id: version.id,
+            at: version.at,
+            name: version.name,
+            body: bodyAt(revisions, version.id, more),
+            previous: before ? bodyAt(revisions, before.id, more) : more ? "load" : null,
+          }
+        : null;
+    // An uploaded file shows the upload chosen above its history.
+    const upload = uploads ? viewing : null;
     return shownBody || upload !== null ? { body: shownBody, upload } : null;
-  }, [body, uploads, versions, chosenAt, newest, revisions, more, kind, item.id]);
+  }, [body, uploads, viewing, versions, chosenAt, newest, revisions, more]);
   const shownKey = JSON.stringify(shown);
   // biome-ignore lint/correctness/useExhaustiveDependencies: said again only when what it says changes
   useEffect(() => onShow(shown), [shownKey, onShow]);
@@ -348,15 +335,6 @@ const HistoryBody = ({
                   onName={() => setNamed(version)}
                   onRestore={() => setRestoring(version)}
                   onCopy={body?.copy && !copying ? () => void copy(version) : undefined}
-                  deletable={
-                    uploads?.canDelete
-                      ? changesIn(version.revisions, { kind, id: item.id }).uploads.filter(
-                          (upload) => upload.added && kept?.some((each) => each.id === upload.id)
-                        )
-                      : []
-                  }
-                  // The last version left is the file, and stays.
-                  onDelete={(kept?.length ?? 0) > 1 ? setDeleting : undefined}
                 >
                   <VersionDetail
                     version={version}
@@ -379,9 +357,14 @@ const HistoryBody = ({
   return (
     <>
       {uploads ? (
-        <div className="flex border-b px-5 py-3">
-          <UploadNewVersion fileId={item.id} onUploaded={() => void refresh()} />
-        </div>
+        <UploadedVersions
+          fileId={item.id}
+          canDelete={uploads.canDelete}
+          viewing={viewing}
+          onView={setViewing}
+          onRestore={(versionId) => save({ current_version_id: versionId })}
+          onChanged={() => void refresh()}
+        />
       ) : null}
       <div className="flex items-center justify-between gap-3 border-b px-5 py-3">
         <Label htmlFor={switchId} className="text-sm">
@@ -415,14 +398,6 @@ const HistoryBody = ({
           void confirmRestore();
         }}
       />
-      {uploads ? (
-        <DeleteUploadDialog
-          fileId={item.id}
-          upload={deleting}
-          onClose={() => setDeleting(null)}
-          onDeleted={() => void refresh()}
-        />
-      ) : null}
       <NameDialog
         // Each version opens with its own name in the field.
         key={named?.id ?? "none"}
@@ -449,8 +424,6 @@ const VersionRow = ({
   onName,
   onRestore,
   onCopy,
-  deletable = [],
-  onDelete,
   children,
 }: {
   version: Version;
@@ -461,10 +434,6 @@ const VersionRow = ({
   onRestore: () => void;
   /** Makes a copy of the item as it was then: for an item with a body. */
   onCopy?: () => void;
-  /** The uploaded versions it added that its reader may delete. */
-  deletable?: Upload[];
-  /** Asks to delete one of them, where one may go. */
-  onDelete?: (upload: Upload) => void;
   children: ReactNode;
 }) => {
   const { t, i18n } = useTranslation("history");
@@ -516,17 +485,6 @@ const VersionRow = ({
                 {t("copy.action")}
               </DropdownMenuItem>
             )}
-            {deletable.map((upload) => (
-              <DropdownMenuItem
-                key={upload.id}
-                disabled={!onDelete}
-                className="text-destructive focus:text-destructive"
-                onSelect={() => onDelete?.(upload)}
-              >
-                <Trash2 className="size-4" />
-                {t("upload.delete", { number: upload.number ?? "" })}
-              </DropdownMenuItem>
-            ))}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

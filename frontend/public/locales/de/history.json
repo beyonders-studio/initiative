@@ -88,6 +88,8 @@
     "added": "Hat Version {{number}} hochgeladen",
     "removed": "Hat Version {{number}} gelöscht",
     "new": "Neue Version hochladen",
+    "list": "Hochgeladene Versionen",
+    "menu": "Optionen für Version {{number}}",
     "uploaded": "Neue Version hochgeladen",
     "uploadFailed": "Hochladen der neuen Version fehlgeschlagen",
     "delete": "Version {{number}} löschen",

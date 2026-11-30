@@ -162,6 +162,7 @@ export const cellMarks = (previous: unknown, current: unknown): CellMarks => {
   for (const sheet of new Set([...before.keys(), ...after.keys()])) {
     const was = before.get(sheet) ?? {};
     const is = after.get(sheet) ?? {};
+    const sheetMarks: Record<string, Mark> = {};
     for (const key of new Set([...Object.keys(was), ...Object.keys(is)])) {
       const [from, to] = [was[key], is[key]];
       const mark: Mark | null = isBlank(from)
@@ -173,8 +174,9 @@ export const cellMarks = (previous: unknown, current: unknown): CellMarks => {
           : from === to
             ? null
             : "changed";
-      if (mark) marks[sheet] = { ...marks[sheet], [key]: mark };
+      if (mark) sheetMarks[key] = mark;
     }
+    if (Object.keys(sheetMarks).length) marks[sheet] = sheetMarks;
   }
   return marks;
 };

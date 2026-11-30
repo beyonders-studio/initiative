@@ -132,6 +132,19 @@ describe("a cell's history", () => {
     expect(onCellHistory).toHaveBeenCalledWith({ sheet: "s1", cell: "2:0", label: "A3" });
   });
 
+  it("names the cell right-clicked inside a selection, not the selection's focus", async () => {
+    const onCellHistory = vi.fn();
+    await renderSheet({}, { onCellHistory });
+
+    // A1 to A3 selected, A1 its focus.
+    fireEvent.mouseDown(screen.getAllByText("Test1")[0], { button: 0 });
+    fireEvent.mouseDown(screen.getByText("Test3"), { button: 0, shiftKey: true });
+    fireEvent.contextMenu(screen.getByText("Test2"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Cell history" }));
+
+    expect(onCellHistory).toHaveBeenCalledWith({ sheet: "s1", cell: "1:0", label: "A2" });
+  });
+
   it("is offered nowhere without a way to read it", async () => {
     await renderSheet({});
 

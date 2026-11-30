@@ -774,6 +774,10 @@ export const SpreadsheetFileEditor = ({
   const totalGridWidth = colVirtualizer.getTotalSize();
   const totalGridHeight = rowVirtualizer.getTotalSize();
 
+  // The cell a cell's menu was opened on, which it acts on: inside a
+  // selection, right-clicking leaves the selection's focus where it was.
+  const menuCell = useRef<{ row: number; col: number } | null>(null);
+
   // The cells' event handlers, rebuilt every render so they read current
   // state. Cells call them through ``cellHandlers``, whose identity never
   // changes, so a memoised cell re-renders only when what it draws changes.
@@ -797,6 +801,7 @@ export const SpreadsheetFileEditor = ({
     // Right-click doesn't go through mousedown, so the cell a menu acts on is
     // chosen here, unless it is inside the selection already.
     contextMenu: (r, c) => {
+      menuCell.current = { row: r, col: c };
       focusGrid();
       if (!isInSel(r, c)) selectCell(r, c);
     },
@@ -1158,12 +1163,14 @@ export const SpreadsheetFileEditor = ({
       <CellMenu
         onCellHistory={
           onCellHistory && activeSheetId
-            ? () =>
+            ? () => {
+                const { row, col } = menuCell.current ?? sel.focus;
                 onCellHistory({
                   sheet: activeSheetId,
-                  cell: keyOf(sel.focus.row, sel.focus.col),
-                  label: `${colIndexToLetter(sel.focus.col)}${sel.focus.row + 1}`,
-                })
+                  cell: keyOf(row, col),
+                  label: `${colIndexToLetter(col)}${row + 1}`,
+                });
+              }
             : undefined
         }
       >

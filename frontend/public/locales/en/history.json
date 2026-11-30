@@ -88,6 +88,8 @@
     "added": "Uploaded version {{number}}",
     "removed": "Deleted version {{number}}",
     "new": "Upload new version",
+    "list": "Uploaded versions",
+    "menu": "Options for version {{number}}",
     "uploaded": "New version uploaded",
     "uploadFailed": "Failed to upload new version",
     "delete": "Delete version {{number}}",

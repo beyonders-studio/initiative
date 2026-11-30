@@ -88,6 +88,8 @@
     "added": "Subió la versión {{number}}",
     "removed": "Eliminó la versión {{number}}",
     "new": "Subir nueva versión",
+    "list": "Versiones subidas",
+    "menu": "Opciones de la versión {{number}}",
     "uploaded": "Nueva versión subida",
     "uploadFailed": "No se pudo subir la nueva versión",
     "delete": "Eliminar la versión {{number}}",

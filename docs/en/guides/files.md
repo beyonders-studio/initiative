@@ -84,12 +84,12 @@ To upload a new version:
 
 The new one becomes the file, and the old ones stay in the list.
 
-To look at an older version, pick it in **Version history**. A line at the top of the file says you're viewing an older version, and **Download** saves that one. To make it the file again, open that version's menu and select **Restore this version**. The versions after it stay in the list.
+Every version is listed under **Uploaded versions**, newest first. Pick one to look at it: a line at the top of the file says you're viewing an older version, and **Download** saves that one. Pick it again to go back to the current one. To make an older one the file again, open its menu and select **Restore this version**. The versions after it stay in the list.
 
 To delete a version for good (whoever can delete the file can):
 
 1. Open **Version history**.
-2. Open the menu of the version that says **Uploaded version** with that number.
+2. Under **Uploaded versions**, open that version's menu.
 3. Select **Delete version** with its number.
 4. Select **Delete version** again to confirm.
 
