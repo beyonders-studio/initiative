@@ -74,6 +74,7 @@ from app.schemas.tenant.import_job import (
 from app.schemas.tenant.project_export import ProjectExportPropertyDefinition
 from app.services import audit as audit_service
 from app.services.export.adapters.installed import envelope_type
+from app.services.export.envelope import column_values
 from app.services.import_engine import archive_stamps, backup_extras
 from app.services.import_engine import engine as import_engine
 from app.services.import_engine import limits as import_limits
@@ -984,7 +985,7 @@ async def _write_community_row(
     (``backup_extras.restore_sharing``). A tool with community rows and no
     writer here is refused, never written as another tool's row."""
     from app.models.tenant.calendar import DEFAULT_CALENDAR_COLOR, Calendar
-    from app.models.tenant.contact import DETAILS, Contact
+    from app.models.tenant.contact import Contact
     from app.models.tenant.dashboard import Dashboard
     from app.services.import_engine.importers import form as form_importer
     from app.services.import_engine.importers._base import TagRestore
@@ -1001,7 +1002,7 @@ async def _write_community_row(
             initiative_id=None,
             created_by=user.id,
             created_by_kind=ActorKind.member,
-            **envelope.model_dump(include={"name", "is_organization", *DETAILS}),
+            **column_values(envelope, Contact),
         )
     elif tool is Tool.calendar:
         row = Calendar(

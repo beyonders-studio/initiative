@@ -16,9 +16,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.tools import Tool, tool_envelope_type
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
-from app.models.tenant.contact import DETAILS, Contact
+from app.models.tenant.contact import Contact
 from app.models.tenant.initiative import Initiative, PermissionKey
 from app.schemas.tenant.import_envelopes import ContactEnvelope
+from app.services.export.envelope import column_values
 from app.services.import_engine.context import ImportContext
 from app.services.import_engine.contract import EnvelopeImportResult
 from app.services.import_engine.importers._base import (
@@ -55,7 +56,7 @@ class ContactImporter(NamesPeopleInPassing):
             initiative_id=target_initiative.id,
             created_by=importer.id,
             created_by_kind=ActorKind.member,
-            **env.model_dump(include={"name", "is_organization", *DETAILS}),
+            **column_values(env, Contact),
         )
         session.add(contact)
         await session.flush()

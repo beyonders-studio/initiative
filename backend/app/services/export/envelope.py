@@ -91,6 +91,16 @@ def record(model: type[BaseModel], row: Any, /, **fields: Any) -> dict[str, Any]
     return written
 
 
+def column_values(envelope: BaseModel, model: Any, /, **dump: Any) -> dict[str, Any]:
+    """What ``envelope`` holds of the columns of ``model``'s table, as a row
+    of it takes them: what :func:`record` wrote off one. ``dump`` goes to
+    ``model_dump`` (``exclude``, ``exclude_none``)."""
+    return envelope.model_dump(
+        include=type(envelope).model_fields.keys() & model.__table__.columns.keys(),
+        **dump,
+    )
+
+
 def _child_model(annotation: Any) -> type[BaseModel] | None:
     """The model of a list of envelopes, or ``None`` for any other field."""
     if get_origin(annotation) is not list:

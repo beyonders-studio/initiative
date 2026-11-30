@@ -47,6 +47,7 @@ from app.schemas.tenant.import_envelopes import (
     FormEnvelope,
     FormEnvelopeResponse,
 )
+from app.services.export.envelope import column_values
 from app.services.import_engine.common import (
     decode_property_value,
     handle_key,
@@ -193,16 +194,7 @@ def new_form(env: FormEnvelope, *, initiative_id: int | None, importer: User) ->
         initiative_id=initiative_id,
         created_by=importer.id,
         created_by_kind=ActorKind.member,
-        **env.model_dump(
-            include={
-                "name",
-                "description",
-                "one_per_person",
-                "edit_after_submit",
-                "answers_per",
-                "counts_from_version",
-            }
-        ),
+        **column_values(env, Form),
     )
 
 
