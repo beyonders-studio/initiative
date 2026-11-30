@@ -884,12 +884,27 @@ def _terms(uid: str = PLUGIN_UID, **overrides):
         "listing_uid": uid,
         "access": "entitled",
         "mandatory": False,
-        "meters": [],
+        "meters": {},
         **overrides,
     }
 
 
-MANDATORY_TERMS = {"access": "open", "mandatory": True, "meters": ["runs"]}
+MANDATORY_TERMS = {
+    "access": "open",
+    "mandatory": True,
+    "meters": {"step": 1, "call": 2.5},
+}
+
+#: The platform's own meters: a rate for one model, and one for any other.
+MODEL_RATES = {"input": 3, "cached_input": 0.5, "output": 15}
+PLATFORM_TERMS = {
+    "meters": {
+        "ai": {
+            "default": {"input": 1, "cached_input": 1, "output": 4},
+            "models": {"model-a": MODEL_RATES},
+        }
+    }
+}
 
 
 class TestPackageTerms:
@@ -907,13 +922,13 @@ class TestPackageTerms:
         assert result.ok, result
         paid = await _listing(session, PLUGIN_UID)
         assert paid is not None
-        assert (paid.access, paid.mandatory, paid.meters) == ("entitled", False, [])
+        assert (paid.access, paid.mandatory, paid.meters) == ("entitled", False, {})
         metered = await _listing(session, OTHER_UID)
         assert metered is not None
         assert (metered.access, metered.mandatory, metered.meters) == (
             "open",
             True,
-            ["runs"],
+            {"step": 1, "call": 2.5},
         )
 
     async def test_terms_are_honoured_only_under_the_shipped_root(
@@ -938,7 +953,7 @@ class TestPackageTerms:
         assert result.ok, result
         listing = await _listing(session, PLUGIN_UID)
         assert listing is not None
-        assert (listing.access, listing.mandatory, listing.meters) == (None, False, [])
+        assert (listing.access, listing.mandatory, listing.meters) == (None, False, {})
 
     async def test_a_delegation_with_no_role_file_means_no_terms(
         self, session, repo, trusted
@@ -959,13 +974,17 @@ class TestPackageTerms:
         "bad",
         [
             {"access": "entitled", "mandatory": True},
-            {"access": "entitled", "meters": ["runs"]},
+            {"access": "entitled", "meters": {"step": 1}},
             {"access": "open", "mandatory": False},
-            {"access": "open", "mandatory": False, "meters": ["runs"]},
+            {"access": "open", "mandatory": False, "meters": {"step": 1}},
             {"access": "paid"},
             {"mandatory": "yes"},
-            {"meters": ["Runs"]},
-            {"meters": ["runs", "runs"], "access": "open", "mandatory": True},
+            {**MANDATORY_TERMS, "meters": ["step"]},
+            {**MANDATORY_TERMS, "meters": {"Step": 1}},
+            {**MANDATORY_TERMS, "meters": {"step": -1}},
+            {**MANDATORY_TERMS, "meters": {"step": 1.25}},
+            {**MANDATORY_TERMS, "meters": {"step": True}},
+            {**MANDATORY_TERMS, "meters": {"step": "1"}},
             {"listing_uid": OTHER_UID},
             {"price": 5},
         ],
@@ -1072,3 +1091,124 @@ class TestPackageTerms:
         assert snapshots["acme.tracker"].mandatory is True
         # A listing without terms follows its registration.
         assert snapshots["acme.other"].mandatory is False
+
+    async def test_the_platforms_meters_land_on_the_status_row(
+        self, session, repo, trusted
+    ):
+        from app.services.marketplace import package_terms
+        from app.services.tenant import credits
+
+        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
+        repo.set_terms(package_terms.PLATFORM_TERMS, PLATFORM_TERMS)
+        repo.publish()
+
+        result, _ = await _refresh(session, repo)
+
+        assert result.ok, result
+        status = await _status(session)
+        assert status is not None
+        assert status.platform_meters == PLATFORM_TERMS["meters"]
+        # A model is matched by its exact id; any other takes the default.
+        assert await credits.platform_rates("model-a") == package_terms.rates(
+            MODEL_RATES
+        )
+        assert await credits.platform_rates("model-a-2026") == package_terms.rates(
+            {"input": 1, "cached_input": 1, "output": 4}
+        )
+
+    async def test_platform_meters_with_no_default_rate_no_other_model(
+        self, session, repo, trusted
+    ):
+        from app.services.marketplace import package_terms
+        from app.services.tenant import credits
+
+        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
+        terms = {"meters": {"ai": {"default": None, "models": {"m": MODEL_RATES}}}}
+        repo.set_terms(package_terms.PLATFORM_TERMS, terms)
+        repo.publish()
+
+        await _refresh(session, repo)
+
+        assert await credits.platform_rates("other") is None
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            {"meters": {"ai": {"default": None}}},
+            {"meters": {"ai": {"default": None, "models": {}}, "fire": 1}},
+            {"meters": {"ai": {"default": {"input": 1}, "models": {}}}},
+            {
+                "meters": {
+                    "ai": {"default": None, "models": {"m": {**MODEL_RATES, "x": 1}}}
+                }
+            },
+            {
+                "meters": {
+                    "ai": {
+                        "default": None,
+                        "models": {"m": {**MODEL_RATES, "output": 0.05}},
+                    }
+                }
+            },
+            {"meters": {"ai": {"default": None, "models": {}}}, "price": 1},
+        ],
+    )
+    async def test_platform_meters_out_of_shape_keep_the_ones_held(
+        self, session, repo, trusted, bad
+    ):
+        from app.services.marketplace import package_terms
+
+        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
+        repo.set_terms(package_terms.PLATFORM_TERMS, PLATFORM_TERMS)
+        repo.publish()
+        await _refresh(session, repo)
+
+        repo.set_terms(package_terms.PLATFORM_TERMS, bad)
+        repo.publish()
+        result, _ = await _refresh(session, repo)
+
+        assert [entry.code for entry in result.skipped] == [Codes.TERMS_INVALID]
+        status = await _status(session)
+        assert status is not None
+        assert status.platform_meters == PLATFORM_TERMS["meters"]
+
+    async def test_platform_meters_rate_many_models(self, session, repo, trusted):
+        """The file rates every model by name, so it is read past the size a
+        listing's terms are held to."""
+        from app.services.marketplace import package_terms
+
+        models = {f"model-{n:03}": MODEL_RATES for n in range(120)}
+        terms = {"meters": {"ai": {"default": None, "models": models}}}
+        assert len(json.dumps(terms)) > package_terms.MAX_TERMS_BYTES
+        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
+        repo.set_terms(package_terms.PLATFORM_TERMS, terms)
+        repo.publish()
+
+        result, _ = await _refresh(session, repo)
+
+        assert result.ok, result
+        status = await _status(session)
+        assert status is not None and status.platform_meters is not None
+        assert len(status.platform_meters["ai"]["models"]) == 120
+
+    async def test_platform_meters_go_under_another_root(
+        self, session, repo, trusted, monkeypatch, tmp_path
+    ):
+        from app.services.marketplace import package_terms
+
+        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
+        repo.set_terms(package_terms.PLATFORM_TERMS, PLATFORM_TERMS)
+        repo.publish()
+        await _refresh(session, repo)
+
+        other = TufRepository()
+        monkeypatch.setattr(
+            tuf_registry,
+            "BUILTIN_ROOT_PATH",
+            _write_root(tmp_path / "shipped.json", other.root_bytes()),
+        )
+        monkeypatch.setattr(settings, "MARKETPLACE_REGISTRY_ROOT", str(trusted))
+        await _refresh(session, repo)
+
+        status = await _status(session)
+        assert status is not None and status.platform_meters is None

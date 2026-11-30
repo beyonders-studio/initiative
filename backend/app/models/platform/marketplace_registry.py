@@ -19,6 +19,7 @@ platform-wide, and their only writer is the system engine.
 """
 
 from datetime import UTC, datetime
+from typing import Any
 
 from pydantic import ConfigDict
 from sqlalchemy import (
@@ -128,6 +129,13 @@ class MarketplaceRegistryStatus(SQLModel, table=True):
     # How many listings the last verified repository carried.
     listing_count: int = Field(
         default=0, sa_column=Column(Integer, nullable=False, server_default="0")
+    )
+    # The meters of the work Initiative does itself, as the package signs
+    # them (``entitlements/platform.json``): ``{"ai": {"default", "models"}}``.
+    # NULL while no package names any, which is always under a root other
+    # than the one shipped in the image.
+    platform_meters: dict[str, Any] | None = Field(
+        default=None, sa_column=Column(JSONB)
     )
     updated_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),

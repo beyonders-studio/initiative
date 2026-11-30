@@ -372,6 +372,7 @@
   "AI_MODEL_REQUIRED": "Diese Verbindung hat noch kein Modell. Wähle eines aus der Liste des Anbieters.",
   "AI_BUSY": "Die KI bearbeitet gerade andere Anfragen in dieser Community. Versuche es gleich noch einmal.",
   "AI_OUT_OF_CREDIT": "Das Konto beim KI-Anbieter hat kein Guthaben mehr oder ein Zahlungsproblem. Wer hier die KI verwaltet, kann das beim Anbieter klären.",
+  "AI_NO_CREDITS": "Dieser Community bleiben nicht genug Credits für diese KI-Anfrage.",
   "AI_SPEND_LIMIT_REACHED": "Ein Ausgabelimit des Kontos beim KI-Anbieter ist erreicht. Es endet von selbst, oder wer hier die KI verwaltet, kann es beim Anbieter erhöhen.",
   "AI_RATE_LIMITED": "Der KI-Anbieter erhält gerade zu viele Anfragen. Versuche es gleich noch einmal.",
   "AI_SELECTION_TOO_LONG": "Diese Auswahl ist zu lang, um sie auf einmal zu bearbeiten. Versuche es mit einem kürzeren Teil.",

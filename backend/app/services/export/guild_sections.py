@@ -430,6 +430,8 @@ EXEMPT: dict[str, str] = {
     "plugin_schedule_runs": "operational",
     "timer_marks": "operational",
     "subscription_progress": "operational",
+    "credits": "operational",
+    "credit_spends": "operational",
     # In-flight workflow rather than owned content: a request to join is a
     # question waiting on somebody in THIS instance.
     "initiative_join_requests": "in_flight",

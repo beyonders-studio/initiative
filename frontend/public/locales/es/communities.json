@@ -509,6 +509,18 @@
     "upgrade": "Mejorar",
     "manageBilling": "Gestionar facturación"
   },
+  "creditsPanel": {
+    "title": "Créditos",
+    "thisMonth": "Usados este mes",
+    "extras": "Créditos adicionales",
+    "extrasLeft": "Quedan {{left}}",
+    "bySpender": "Usados este mes por",
+    "platform": "IA",
+    "unlistedPlugin": "Un plug-in que ya no está publicado",
+    "credits_one": "{{formatted}} crédito",
+    "credits_other": "{{formatted}} créditos",
+    "unavailable": "No disponible en este momento"
+  },
   "billingPanel": {
     "title": "Plan",
     "unavailable": "Los detalles de facturación no están disponibles en este momento.",

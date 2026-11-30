@@ -1366,6 +1366,14 @@ _LEDGER_SECTION = """\
 -- ==========================================================================="""
 
 
+#: Ledger tables only a trigger writes: table -> the leg AND'ed into the
+#: system engine's write. ``credits`` changes only as a spend is recorded
+#: (``app.db.credits``).
+_LEDGER_TRIGGER_WRITTEN: dict[str, str] = {
+    "credits": "pg_trigger_depth() > 0",
+}
+
+
 def _ledger_block(table: str, parent: tuple[str, str] | None) -> str:
     """RLS for a ledger table: read through its parent, or by the system engine
     alone where it has none; written by the system engine."""
@@ -1375,11 +1383,14 @@ def _ledger_block(table: str, parent: tuple[str, str] | None) -> str:
         else f"({IN_POLICY.system} OR EXISTS (SELECT 1 FROM {parent[0]}"
         f" WHERE {parent[0]}.id = {table}.{parent[1]}))"
     )
+    write = IN_POLICY.system
+    if table in _LEDGER_TRIGGER_WRITTEN:
+        write = f"({write} AND {_LEDGER_TRIGGER_WRITTEN[table]})"
     return "\n".join(
         [
             f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;",
             f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY;",
-            *_policies(table, "ledger", read, IN_POLICY.system),
+            *_policies(table, "ledger", read, write),
         ]
     )
 
@@ -2403,6 +2414,7 @@ _FREEZE_SECTION = """\
 
 
 def render_guild_rls_ddl(tools: ToolSet) -> str:
+    from app.db.credits import render_credits_ddl
     from app.db.guest_access import render_guest_rls_ddl
     from app.db.holds import render_holds_ddl
     from app.db.moderation_log import render_moderation_log_ddl
@@ -2480,6 +2492,7 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
     out += "\n" + AI_KEY_PRESENT_FN + "\n" + AI_KEY_PRESENT_TRIGGER
     ledgers = [_ledger_block(t, p) for t, p in sorted(LEDGER_TABLES.items())]
     out += "\n\n" + _LEDGER_SECTION + "\n\n" + "\n\n".join(ledgers)
+    out += "\n\n" + render_credits_ddl()
     # The sweep timers' marks: open to whatever write arms a timer, so the
     # plug-in policies below are what keep an install to its triggers.
     out += "\n\n" + "\n".join(_open_lines("timer_marks"))

@@ -1138,8 +1138,9 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             # The operator-set caps / plan label / sign-in entitlement. The system engine
             # is the only writer on the request path: the platform Guilds dashboard runs
             # on SystemSessionDep, and provisioning creates the row with the guild. (The
-            # verified billing path writes its three columns under its own role, which is
-            # granted per column in migration 0178 and so is not listed here.) DELETE
+            # verified billing path writes its columns under its own role, which is
+            # granted per column — 0178, 0532 and, for the community's credits,
+            # 20261130_0632 — and so is not listed here.) DELETE
             # rides the FK cascade off ``guilds``, but the guild-deletion path removes it
             # explicitly too.
             app_admin=DML,
@@ -2463,13 +2464,6 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             plugin_install_base=None,
         ),
     ),
-    # The latest total a plug-in reported per (community, listing, meter, month).
-    # Written by the usage route on the system engine once the installation
-    # token is admitted. No request role reaches it.
-    "plugin_usage": SharedTable(
-        rls=FORCED_NO_POLICY,
-        grants=Grants(app_admin=frozenset({SELECT, INSERT, UPDATE})),
-    ),
     # Who publishes the plug-ins in ``plugin_service_registrations``: one row per
     # public_id prefix, with the switch that stops every plug-in under it. Deployment
     # configuration.
@@ -2766,9 +2760,9 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
     ),
     # The change log billing reads by cursor. Written only by the definer
     # function public.billing_change_row, from the triggers on guilds,
-    # guild_memberships, plugin_installs and plugin_usage, and from the system
-    # engine's storage report: no role holds INSERT, so a row means the fact
-    # happened (20261021_0532).
+    # guild_memberships, plugin_installs and each community's credit_spends
+    # (20261130_0632), and from the system engine's storage report: no role
+    # holds INSERT, so a row means the fact happened (20261021_0532).
     "billing_changes": SharedTable(
         rls=NO_RLS,
         grants=Grants(

@@ -509,6 +509,18 @@
     "upgrade": "Upgrade",
     "manageBilling": "Abrechnung verwalten"
   },
+  "creditsPanel": {
+    "title": "Credits",
+    "thisMonth": "Diesen Monat verbraucht",
+    "extras": "Zusätzliche Credits",
+    "extrasLeft": "{{left}} übrig",
+    "bySpender": "Diesen Monat verbraucht von",
+    "platform": "KI",
+    "unlistedPlugin": "Ein nicht mehr gelistetes Plug-in",
+    "credits_one": "{{formatted}} Credit",
+    "credits_other": "{{formatted}} Credits",
+    "unavailable": "Gerade nicht verfügbar"
+  },
   "billingPanel": {
     "title": "Tarif",
     "unavailable": "Abrechnungsdetails sind gerade nicht verfügbar.",

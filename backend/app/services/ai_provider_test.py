@@ -1,5 +1,6 @@
 """The provider layer: each request shape through its SDK, the pinned egress,
-the reading of a reply, and the mapping of what went wrong.
+the reading of a reply, the mapping of what went wrong, and what a request
+through the platform's own connection spends of the community's credits.
 
 Requests go through the real SDK clients and, for the OpenAI client, the real
 pinning transport; only the transport that would open a socket is replaced,
@@ -10,17 +11,21 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
+from decimal import Decimal
 from unittest.mock import patch
 
 import anthropic
 import httpx2
 import pytest
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import text
 
 from app.core.messages import AIMessages
 from app.schemas.ai_settings import AIProvider
 from app.services import ai_provider, safe_http
 from app.services.ai_provider import AIRequestError, Job, Target
+from app.testing import billing_boundary, create_guild
 
 JOB = Job(purpose="test", max_tokens=1000, timeout=5.0)
 PROMPT = ("Be brief.", "<task>Ship it</task>")
@@ -256,6 +261,16 @@ def _target(provider: AIProvider, **overrides) -> Target:
     )
 
 
+#: What each shape's reply above used, as it is logged: its input apart from
+#: what was read from the cache.
+LOGGED = {
+    AIProvider.anthropic: "input=10 output=5 cached=2",
+    AIProvider.openai: "input=8 output=5 cached=2",
+    AIProvider.groq: "input=10 output=5 cached=0",
+    AIProvider.ollama: "input=10 output=5 cached=0",
+}
+
+
 @pytest.mark.parametrize(
     ("provider", "base_url", "sent_to", "auth", "reply"),
     [
@@ -294,8 +309,8 @@ async def test_each_shape_through_its_sdk(
 ):
     """A request goes where its preset (or the connection) says, with the key,
     the model and no sampling settings; the text is read from where that shape
-    puts it, past any thinking; the usage is logged once; and a refused key
-    reads as a bad key."""
+    puts it, past any thinking; the usage is logged once, its input apart
+    from what the cache answered; and a refused key reads as a bad key."""
     fake = _Provider(monkeypatch, reply=lambda body: reply(" generated text "))
     target = _target(provider, base_url=base_url)
 
@@ -314,7 +329,7 @@ async def test_each_shape_through_its_sdk(
     assert "temperature" not in body
     [line] = [r.getMessage() for r in caplog.records if "AI usage" in r.getMessage()]
     assert "community=7" in line and "purpose=test" in line
-    assert "input=10 output=5" in line
+    assert LOGGED[provider] in line
 
     fake.status = 401
     with _resolves_to(PUBLIC_IP), pytest.raises(AIRequestError) as refused:
@@ -349,7 +364,7 @@ async def test_each_shape_streams_its_answer(monkeypatch, caplog, provider, stre
     assert pieces == ["Hello", " there"]
     assert fake.sent[0][1]["stream"] is True
     [line] = [r.getMessage() for r in caplog.records if "AI usage" in r.getMessage()]
-    assert "input=10 output=5" in line
+    assert LOGGED[provider] in line
     assert ai_provider._in_flight == {}
 
 
@@ -604,3 +619,256 @@ async def test_what_the_account_needs_is_named(
         await ai_provider.complete_text(_target(provider), JOB, PROMPT, guild_id=None)
     assert refused.value.code == code
     assert code in ai_provider.PROVIDER_CODES
+
+
+# --- the community's credits --------------------------------------------------
+
+#: Credits per million tokens: one a token of input, half one of cached input,
+#: two of output.
+RATES = {
+    "input": Decimal(1_000_000),
+    "cached_input": Decimal(500_000),
+    "output": Decimal(2_000_000),
+}
+#: What :data:`PROMPT` is reserved at: its 29 bytes as 29 tokens of input,
+#: and the job's 1000 tokens of output at two credits each.
+RESERVED = 29 + 2 * 1000
+
+
+def _providers_resolve_publicly():
+    """The providers' hosts at a public address; the database's as it is."""
+    real = socket.getaddrinfo
+
+    def resolve(host, *args, **kwargs):
+        if host in ("api.openai.com", "api.groq.com"):
+            return [(2, 0, 0, "", (PUBLIC_IP, 0))]
+        return real(host, *args, **kwargs)
+
+    return patch("app.services.webhook_target_url.socket.getaddrinfo", resolve)
+
+
+async def _community(session, monkeypatch, *, allowance: int | None) -> int:
+    billing_boundary.configure(monkeypatch, managed=True)
+    guild = await create_guild(session)
+    await session.exec(
+        text(
+            "UPDATE guild_administration SET credit_allowance = :a WHERE guild_id = :g"
+        ),
+        params={"a": allowance, "g": guild.id},
+    )
+    await session.commit()
+
+    async def rates(model: str):
+        return RATES if model == "m" else None
+
+    monkeypatch.setattr(ai_provider.credits, "platform_rates", rates)
+    assert guild.id is not None
+    return guild.id
+
+
+async def _spends(session, guild_id: int) -> list[tuple]:
+    rows = (
+        await session.exec(
+            text(
+                "SELECT spender, units, credits, from_allowance, uncovered,"
+                " settled_at IS NOT NULL"
+                f" FROM guild_{guild_id}.credit_spends ORDER BY id"
+            )
+        )
+    ).all()
+    return [tuple(row) for row in rows]
+
+
+@pytest.mark.parametrize(
+    ("provider", "reply", "units", "spent"),
+    [
+        (
+            AIProvider.anthropic,
+            _anthropic_reply,
+            {"input": 10, "cached_input": 2, "output": 5},
+            21,
+        ),
+        (
+            AIProvider.openai,
+            _responses_reply,
+            {"input": 8, "cached_input": 2, "output": 5},
+            19,
+        ),
+        (
+            AIProvider.groq,
+            _chat_reply,
+            {"input": 10, "cached_input": 0, "output": 5},
+            20,
+        ),
+    ],
+)
+async def test_a_platform_request_settles_to_what_the_reply_used(
+    session, monkeypatch, provider, reply, units, spent
+):
+    guild_id = await _community(session, monkeypatch, allowance=RESERVED)
+    _Provider(monkeypatch, reply=lambda body: reply("ok"))
+
+    with _providers_resolve_publicly():
+        await ai_provider.complete_text(
+            _target(provider, spends=True), JOB, PROMPT, guild_id=guild_id
+        )
+
+    assert await _spends(session, guild_id) == [
+        ("platform", units, spent, spent, 0, True)
+    ]
+
+
+async def test_a_request_the_credits_cannot_cover_is_never_sent(session, monkeypatch):
+    guild_id = await _community(session, monkeypatch, allowance=RESERVED - 1)
+    fake = _Provider(monkeypatch, reply=lambda body: _anthropic_reply("ok"))
+
+    with _providers_resolve_publicly(), pytest.raises(AIRequestError) as refused:
+        await ai_provider.complete_text(
+            _target(AIProvider.anthropic, spends=True), JOB, PROMPT, guild_id=guild_id
+        )
+
+    assert (refused.value.code, refused.value.status_code) == (
+        AIMessages.NO_CREDITS,
+        402,
+    )
+    assert fake.sent == []
+    assert await _spends(session, guild_id) == []
+
+
+async def test_a_failed_request_settles_to_nothing(session, monkeypatch):
+    guild_id = await _community(session, monkeypatch, allowance=RESERVED)
+    _Provider(monkeypatch, reply=lambda body: {}, status=500)
+
+    with _providers_resolve_publicly(), pytest.raises(AIRequestError):
+        await ai_provider.complete_text(
+            _target(AIProvider.anthropic, spends=True), JOB, PROMPT, guild_id=guild_id
+        )
+
+    assert await _spends(session, guild_id) == [("platform", {}, 0, 0, 0, True)]
+
+
+@pytest.mark.parametrize(
+    ("target", "billed"),
+    [
+        # The community's own connection: it pays its own provider.
+        ({"spends": False}, True),
+        # A model rated neither by name nor by default.
+        ({"spends": True, "model": "unrated"}, True),
+        # No billing, no pool.
+        ({"spends": True}, False),
+    ],
+)
+async def test_what_spends_nothing(session, monkeypatch, target, billed):
+    guild_id = await _community(session, monkeypatch, allowance=0)
+    if not billed:
+        billing_boundary.configure(monkeypatch, managed=False)
+    _Provider(monkeypatch, reply=lambda body: _anthropic_reply("ok"))
+
+    with _providers_resolve_publicly():
+        await ai_provider.complete_text(
+            _target(AIProvider.anthropic, **target), JOB, PROMPT, guild_id=guild_id
+        )
+
+    assert await _spends(session, guild_id) == []
+
+
+async def test_a_streamed_answer_settles_to_its_counts(session, monkeypatch):
+    guild_id = await _community(session, monkeypatch, allowance=RESERVED)
+    _Provider(monkeypatch, reply=lambda body: _anthropic_stream("Hello", " there"))
+
+    with _providers_resolve_publicly():
+        async for _piece in ai_provider.stream_text(
+            _target(AIProvider.anthropic, spends=True), JOB, PROMPT, guild_id=guild_id
+        ):
+            pass
+
+    assert await _spends(session, guild_id) == [
+        ("platform", {"input": 10, "cached_input": 2, "output": 5}, 21, 21, 0, True)
+    ]
+
+
+async def test_a_reader_who_stops_pays_for_what_was_written(session, monkeypatch):
+    """The provider's counts come at the end. Before then, what was sent and
+    what was written are charged at their bytes: 29 in, and "Hello" as 5
+    out."""
+    guild_id = await _community(session, monkeypatch, allowance=RESERVED)
+    _Provider(monkeypatch, reply=lambda body: _anthropic_stream("Hello", " there"))
+
+    with _providers_resolve_publicly():
+        stream = ai_provider.stream_text(
+            _target(AIProvider.anthropic, spends=True), JOB, PROMPT, guild_id=guild_id
+        )
+        assert await anext(stream) == "Hello"
+        await stream.aclose()
+
+    assert await _spends(session, guild_id) == [
+        ("platform", {"input": 29, "cached_input": 0, "output": 5}, 39, 39, 0, True)
+    ]
+
+
+async def test_what_a_stopped_reader_pays_for_output_is_at_most_its_limit(
+    session, monkeypatch
+):
+    """The provider writes no more than the job's ``max_tokens``, so a reply's
+    bytes past it are not counted: "Hello" stopped under a limit of 3 is 3."""
+    brief = Job(purpose="test", max_tokens=3, timeout=5.0)
+    guild_id = await _community(session, monkeypatch, allowance=RESERVED)
+    _Provider(monkeypatch, reply=lambda body: _anthropic_stream("Hello", " there"))
+
+    with _providers_resolve_publicly():
+        stream = ai_provider.stream_text(
+            _target(AIProvider.anthropic, spends=True), brief, PROMPT, guild_id=guild_id
+        )
+        assert await anext(stream) == "Hello"
+        await stream.aclose()
+
+    [(_, units, *_)] = await _spends(session, guild_id)
+    assert units == {"input": 29, "cached_input": 0, "output": 3}
+
+
+def _replying(usage: dict):
+    """An Anthropic reply that says it used ``usage``."""
+    return lambda body: {**_anthropic_reply("ok"), "usage": usage}
+
+
+async def test_dense_text_is_covered_by_its_reservation(session, monkeypatch):
+    """Text whose tokens are far more than a quarter of its characters is
+    still within the reservation, which counts each byte sent as a token."""
+    dense = ("簡潔に。", "漢字" * 50)
+    brief = Job(purpose="test", max_tokens=10, timeout=5.0)
+    sent = sum(len(part.encode()) for part in dense)
+    guild_id = await _community(session, monkeypatch, allowance=sent + 2 * 10)
+    _Provider(monkeypatch, reply=_replying({"input_tokens": 104, "output_tokens": 5}))
+
+    await ai_provider.complete_text(
+        _target(AIProvider.anthropic, spends=True), brief, dense, guild_id=guild_id
+    )
+
+    assert 104 + 2 * 5 > sum(len(part) for part in dense) / 4 + 2 * 10
+    assert await _spends(session, guild_id) == [
+        ("platform", {"input": 104, "cached_input": 0, "output": 5}, 114, 114, 0, True)
+    ]
+
+
+async def test_a_reply_past_its_reservation_records_the_rest_as_uncovered(
+    session, monkeypatch
+):
+    guild_id = await _community(session, monkeypatch, allowance=10_000)
+    _Provider(monkeypatch, reply=_replying({"input_tokens": 10, "output_tokens": 1500}))
+
+    await ai_provider.complete_text(
+        _target(AIProvider.anthropic, spends=True), JOB, PROMPT, guild_id=guild_id
+    )
+
+    # 10 in and 1500 out come to 3010 credits, past the 2029 reserved: the
+    # reservation is drawn, and the rest is recorded as uncovered.
+    assert await _spends(session, guild_id) == [
+        (
+            "platform",
+            {"input": 10, "cached_input": 0, "output": 1500},
+            3010,
+            RESERVED,
+            3010 - RESERVED,
+            True,
+        )
+    ]
