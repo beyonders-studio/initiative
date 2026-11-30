@@ -102,7 +102,6 @@ class Reservation:
 
     guild_id: int
     id: int
-    credits: int
 
 
 def metered() -> bool:
@@ -278,14 +277,15 @@ async def reserve(
     row, _pool = await _insert(
         guild_id, spender=spender, key=key, units=units, credits=credits, settled=False
     )
-    return Reservation(guild_id=guild_id, id=int(row.id), credits=int(row.credits))
+    return Reservation(guild_id=guild_id, id=int(row.id))
 
 
 async def settle(
     reservation: Reservation, *, units: Mapping[str, int], credits: int
 ) -> None:
-    """Settle a reservation to what the work used: never more than it
-    reserved, and nothing for work that failed."""
+    """Settle a reservation to what the work used, or to nothing for work
+    that failed. It draws no more than it reserved: what the work used past
+    that is recorded as ``uncovered``."""
     async with cohorts.system_session(reservation.guild_id) as session:
         await set_rls_context(session, SystemGuild(reservation.guild_id))
         await session.exec(
@@ -296,7 +296,7 @@ async def settle(
             )
             .values(
                 units=dict(units),
-                credits=min(credits, reservation.credits),
+                credits=credits,
                 settled_at=func.now(),
             )
         )

@@ -36,10 +36,11 @@ from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory
 from app.schemas.tenant.property import PropertySummary
 from app.schemas.tenant.task import TaskRead
 from app.services import compact
-from app.services.ai_provider import CHARS_PER_TOKEN
 from app.services.tenant import activity_feed, task_queries
 from app.services.tenant import relationships as relationships_service
 
+#: Roughly how many characters a token holds, to keep a prompt near its budget.
+CHARS_PER_TOKEN = 4
 _COMMENT_PAGE = 100
 
 #: What a model is told of a task: the fields that describe the work.

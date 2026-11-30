@@ -16,6 +16,7 @@ reserved before it is sent, and settled to what the reply says it used.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import AsyncIterator, Callable, Generator, Mapping
 from contextlib import contextmanager
@@ -139,8 +140,6 @@ MAX_REPLY_BYTES = 8 * 1024 * 1024
 CALLS_PER_COMMUNITY = 4
 _in_flight: dict[int, int] = {}
 
-#: Roughly how many characters a token holds.
-CHARS_PER_TOKEN = 4
 #: The platform AI's rates are credits per this many tokens.
 _RATED_PER = 1_000_000
 
@@ -314,9 +313,13 @@ def _log_usage(target: Target, job: Job, guild_id: int | None, used: Used) -> No
     )
 
 
-def _tokens(text_length: int) -> int:
-    """Roughly how many tokens ``text_length`` characters are, rounded up."""
-    return -(-text_length // CHARS_PER_TOKEN)
+def _sent_bytes(prompt: tuple[str, str], schema: dict | None) -> int:
+    """The most input tokens a request can be: the UTF-8 bytes of everything
+    it sends. A byte-level tokenizer makes no more tokens than bytes."""
+    sent = sum(len(part.encode()) for part in prompt)
+    if schema is not None:
+        sent += len(json.dumps(schema).encode())
+    return sent
 
 
 @dataclass(frozen=True)
@@ -326,18 +329,22 @@ class _Spend:
 
 
 async def _reserve(
-    target: Target, job: Job, prompt: tuple[str, str], guild_id: int | None
+    target: Target,
+    job: Job,
+    prompt: tuple[str, str],
+    guild_id: int | None,
+    schema: dict | None = None,
 ) -> _Spend | None:
     """Reserve the most a request through the platform's connection can use:
-    what it sends, estimated from the text, and the job's room to answer.
-    Nothing spends for the community's own connection, without billing, or
-    for a model the package rates neither by name nor by default."""
+    the bytes it sends as input, and the job's room to answer. Nothing spends
+    for the community's own connection, without billing, or for a model the
+    package rates neither by name nor by default."""
     if not target.spends or guild_id is None or not credits.metered():
         return None
     rates = await credits.platform_rates(target.model or "")
     if rates is None:
         return None
-    units = _used(_tokens(sum(len(part) for part in prompt)), 0, job.max_tokens)
+    units = _used(_sent_bytes(prompt, schema), 0, job.max_tokens)
     try:
         reservation = await credits.reserve(
             guild_id,
@@ -352,9 +359,9 @@ async def _reserve(
 
 
 async def _settle(spend: _Spend | None, used: Used) -> None:
-    """Settle a reservation to what the reply used; nothing for a request
-    that failed. Never fails the request: one left unsettled stays charged
-    at what it reserved."""
+    """Settle a reservation to what the reply used, or to nothing for a
+    request that failed. Never fails the request: one left unsettled stays
+    charged at what it reserved."""
     if spend is None:
         return
     try:
@@ -473,7 +480,7 @@ async def _send(
         raise AIRequestError(AIMessages.MODEL_REQUIRED)
     send = _SENDERS[PRESETS[target.provider].shape]
     with _slot(guild_id):
-        spend = await _reserve(target, job, prompt, guild_id)
+        spend = await _reserve(target, job, prompt, guild_id, schema)
         try:
             text, used = await _sent(send, target, job, prompt, schema)
         except BaseException:
@@ -634,7 +641,7 @@ async def stream_text(
     request is held open until the answer ends or the reader stops reading.
 
     A reader that stops before the provider's counts arrive is charged for
-    what was sent and what was written by then, each estimated from its text.
+    what was sent and what was written by then, each at most its bytes.
     """
     _check(target)
     if not target.model:
@@ -647,7 +654,7 @@ async def stream_text(
         spend = await _reserve(target, job, prompt, guild_id)
         try:
             async for text in stream(target, job, prompt, used):
-                written += len(text)
+                written += len(text.encode())
                 yield text
         except AIRequestError:
             failed = True
@@ -661,9 +668,7 @@ async def stream_text(
             if failed:
                 used = {}
             elif not used:
-                used = _used(
-                    _tokens(sum(len(part) for part in prompt)), 0, _tokens(written)
-                )
+                used = _used(_sent_bytes(prompt, None), 0, written)
             await _settle(spend, used)
     _log_usage(target, job, guild_id, used)
 

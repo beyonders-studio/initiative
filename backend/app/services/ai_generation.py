@@ -33,7 +33,12 @@ from app.schemas.ai_settings import ConnectionScope, ResolvedAISettings
 from app.services import ai_provider
 from app.services import audit as audit_service
 from app.services import fields as fields_registry
-from app.services.ai_context import TaskContext, activity_context, task_context
+from app.services.ai_context import (
+    CHARS_PER_TOKEN,
+    TaskContext,
+    activity_context,
+    task_context,
+)
 from app.services.ai_provider import AIRequestError, Job
 from app.services.ai_settings import record_health, resolve_ai_settings
 from app.services.export.lexical import editor_markdown
@@ -176,7 +181,7 @@ async def summarize(
     markdown = editor_markdown(content, reading=True)
     if not markdown.strip():
         raise AIRequestError(AIMessages.DOCUMENT_EMPTY)
-    read = _fitted(markdown, _SUMMARY_BUDGET * ai_provider.CHARS_PER_TOKEN)
+    read = _fitted(markdown, _SUMMARY_BUDGET * CHARS_PER_TOKEN)
     cut = len(read) < len(markdown)
     prompt = _build_summary_prompt(title, read, cut=cut, locale=user.locale or "en")
     head = [{"cut": {"percent": len(read) * 100 // len(markdown)}}] if cut else []
@@ -262,7 +267,7 @@ async def write(
     :func:`summarize`'s, without a cut: the selection always goes in whole,
     and only the text around it is trimmed to fit). Recorded as sent once the
     selection is known to fit."""
-    room = _WRITING_BUDGET * ai_provider.CHARS_PER_TOKEN - len(request.text)
+    room = _WRITING_BUDGET * CHARS_PER_TOKEN - len(request.text)
     if room < 0:
         raise AIRequestError(AIMessages.SELECTION_TOO_LONG)
     await record_request(session, user=user, guild_id=guild_id, purpose="writing")

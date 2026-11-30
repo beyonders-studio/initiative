@@ -8,7 +8,9 @@ only writer of ``credits``, and applies the spending rules there:
   made after the work: it draws what is left and records the rest as
   ``uncovered``. One inserted unsettled is a reservation: refused when the
   community isn't ``active`` or what is left doesn't cover it, and drawing
-  nothing then. A reservation is settled once, to no more than it reserved.
+  nothing then. A reservation is settled once, to what the work used: what
+  it draws only goes down, and what the work used past the reservation is
+  ``uncovered``.
 - **What is left.** The allowance is drawn first, then the extras. A NULL
   allowance is unlimited. What is left of the allowance is the allowance less
   what this period drew from it, so raising it mid-month adds the difference
@@ -102,13 +104,12 @@ BEGIN
     END IF;
     IF TG_OP = 'UPDATE' THEN
         IF OLD.settled_at IS NOT NULL OR NEW.settled_at IS NULL
-           OR NEW.credits > OLD.credits
            OR NEW.key IS DISTINCT FROM OLD.key
            OR NEW.spender IS DISTINCT FROM OLD.spender
            OR NEW.period IS DISTINCT FROM OLD.period
            OR NEW.created_at IS DISTINCT FROM OLD.created_at
         THEN
-            RAISE EXCEPTION 'a reservation is settled once, to no more than it held'
+            RAISE EXCEPTION 'a reservation is settled once'
                 USING ERRCODE = '42501';
         END IF;
         v_old_credits := OLD.credits;
@@ -153,14 +154,14 @@ BEGIN
         v_used := v_used + NEW.from_allowance;
         v_extras_used := v_extras_used + NEW.from_extras;
     ELSE
-        v_back := OLD.credits - NEW.credits;
+        v_back := OLD.credits - least(NEW.credits, OLD.credits);
         v_back_extras := least(v_back, OLD.from_extras);
         IF OLD.period = v_period THEN
             v_back_allowance := least(v_back - v_back_extras, OLD.from_allowance);
         END IF;
         NEW.from_extras := OLD.from_extras - v_back_extras;
         NEW.from_allowance := OLD.from_allowance - v_back_allowance;
-        NEW.uncovered := OLD.uncovered;
+        NEW.uncovered := OLD.uncovered + greatest(NEW.credits - OLD.credits, 0);
         v_used := v_used - v_back_allowance;
         v_extras_used := v_extras_used - v_back_extras;
     END IF;

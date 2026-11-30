@@ -106,11 +106,11 @@ async def test_a_null_allowance_is_unlimited(session):
     guild_id = await _community(session, allowance=None)
 
     spent, pool = await _record(guild_id, 1_000_000, "a")
-    reserved = await _reserve(guild_id, 10**12, "b")
+    await _reserve(guild_id, 10**12, "b")
 
     assert (spent.from_allowance, spent.uncovered) == (1_000_000, 0)
     assert pool.remaining is None
-    assert reserved.credits == 10**12
+    assert (await _spends(session, guild_id))[1] == ("b", 10**12, 10**12, 0, 0, False)
 
 
 async def test_moving_the_allowance_mid_month(session):
@@ -145,8 +145,8 @@ async def test_a_reservation_the_pool_cannot_cover_draws_nothing(session):
 
     assert await _spends(session, guild_id) == []
     assert (await credits.read_pool(guild_id)).remaining == 5
-    covered = await _reserve(guild_id, 5, "b")
-    assert covered.credits == 5
+    await _reserve(guild_id, 5, "b")
+    assert await _spends(session, guild_id) == [("b", 5, 4, 1, 0, False)]
 
 
 async def test_a_community_that_is_not_active_reserves_nothing(session):
@@ -175,19 +175,21 @@ async def test_a_settle_puts_back_the_extras_first(session):
     assert (pool.used, pool.extras_left) == (3, 10)
 
 
-async def test_a_reservation_settles_once_and_never_up(session, role_session):
+async def test_a_reservation_settles_once_drawing_no_more_than_it_held(
+    session, role_session
+):
+    """What the work used past the reservation is recorded, as uncovered."""
     guild_id = await _community(session, allowance=10)
     reservation = await _reserve(guild_id, 5, "a")
 
-    # The service holds a settle to what was reserved.
     await credits.settle(reservation, units={"output": 9}, credits=9)
-    assert await _spends(session, guild_id) == [("a", 5, 5, 0, 0, True)]
 
+    assert await _spends(session, guild_id) == [("a", 9, 5, 0, 4, True)]
+    assert (await credits.read_pool(guild_id)).used == 5
     second = await _reserve(guild_id, 5, "b")
     s = await role_session("app_admin")
     await set_rls_context(s, SystemGuild(guild_id))
     for statement in (
-        "UPDATE credit_spends SET credits = 6, settled_at = now() WHERE key = 'b'",
         "UPDATE credit_spends SET credits = 1 WHERE key = 'b'",
         "UPDATE credit_spends SET credits = 1, settled_at = now() WHERE key = 'a'",
         "DELETE FROM credit_spends WHERE key = 'b'",

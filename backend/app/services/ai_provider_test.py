@@ -630,9 +630,9 @@ RATES = {
     "cached_input": Decimal(500_000),
     "output": Decimal(2_000_000),
 }
-#: What :data:`PROMPT` is reserved at: its 29 characters as 8 tokens of input,
+#: What :data:`PROMPT` is reserved at: its 29 bytes as 29 tokens of input,
 #: and the job's 1000 tokens of output at two credits each.
-RESERVED = 8 + 2 * 1000
+RESERVED = 29 + 2 * 1000
 
 
 def _providers_resolve_publicly():
@@ -670,7 +670,8 @@ async def _spends(session, guild_id: int) -> list[tuple]:
     rows = (
         await session.exec(
             text(
-                "SELECT spender, units, credits, settled_at IS NOT NULL"
+                "SELECT spender, units, credits, from_allowance, uncovered,"
+                " settled_at IS NOT NULL"
                 f" FROM guild_{guild_id}.credit_spends ORDER BY id"
             )
         )
@@ -712,7 +713,9 @@ async def test_a_platform_request_settles_to_what_the_reply_used(
             _target(provider, spends=True), JOB, PROMPT, guild_id=guild_id
         )
 
-    assert await _spends(session, guild_id) == [("platform", units, spent, True)]
+    assert await _spends(session, guild_id) == [
+        ("platform", units, spent, spent, 0, True)
+    ]
 
 
 async def test_a_request_the_credits_cannot_cover_is_never_sent(session, monkeypatch):
@@ -741,7 +744,7 @@ async def test_a_failed_request_settles_to_nothing(session, monkeypatch):
             _target(AIProvider.anthropic, spends=True), JOB, PROMPT, guild_id=guild_id
         )
 
-    assert await _spends(session, guild_id) == [("platform", {}, 0, True)]
+    assert await _spends(session, guild_id) == [("platform", {}, 0, 0, 0, True)]
 
 
 @pytest.mark.parametrize(
@@ -780,14 +783,14 @@ async def test_a_streamed_answer_settles_to_its_counts(session, monkeypatch):
             pass
 
     assert await _spends(session, guild_id) == [
-        ("platform", {"input": 10, "cached_input": 2, "output": 5}, 21, True)
+        ("platform", {"input": 10, "cached_input": 2, "output": 5}, 21, 21, 0, True)
     ]
 
 
 async def test_a_reader_who_stops_pays_for_what_was_written(session, monkeypatch):
     """The provider's counts come at the end. Before then, what was sent and
-    what was written are estimated from their text: 8 tokens in, and "Hello"
-    as 2 out."""
+    what was written are charged at their bytes: 29 in, and "Hello" as 5
+    out."""
     guild_id = await _community(session, monkeypatch, allowance=RESERVED)
     _Provider(monkeypatch, reply=lambda body: _anthropic_stream("Hello", " there"))
 
@@ -799,5 +802,53 @@ async def test_a_reader_who_stops_pays_for_what_was_written(session, monkeypatch
         await stream.aclose()
 
     assert await _spends(session, guild_id) == [
-        ("platform", {"input": 8, "cached_input": 0, "output": 2}, 12, True)
+        ("platform", {"input": 29, "cached_input": 0, "output": 5}, 39, 39, 0, True)
+    ]
+
+
+def _replying(usage: dict):
+    """An Anthropic reply that says it used ``usage``."""
+    return lambda body: {**_anthropic_reply("ok"), "usage": usage}
+
+
+async def test_dense_text_is_covered_by_its_reservation(session, monkeypatch):
+    """Text whose tokens are far more than a quarter of its characters is
+    still within the reservation, which counts each byte sent as a token."""
+    dense = ("簡潔に。", "漢字" * 50)
+    brief = Job(purpose="test", max_tokens=10, timeout=5.0)
+    sent = sum(len(part.encode()) for part in dense)
+    guild_id = await _community(session, monkeypatch, allowance=sent + 2 * 10)
+    _Provider(monkeypatch, reply=_replying({"input_tokens": 104, "output_tokens": 5}))
+
+    await ai_provider.complete_text(
+        _target(AIProvider.anthropic, spends=True), brief, dense, guild_id=guild_id
+    )
+
+    assert 104 + 2 * 5 > sum(len(part) for part in dense) / 4 + 2 * 10
+    assert await _spends(session, guild_id) == [
+        ("platform", {"input": 104, "cached_input": 0, "output": 5}, 114, 114, 0, True)
+    ]
+
+
+async def test_a_reply_past_its_reservation_records_the_rest_as_uncovered(
+    session, monkeypatch
+):
+    guild_id = await _community(session, monkeypatch, allowance=10_000)
+    _Provider(monkeypatch, reply=_replying({"input_tokens": 10, "output_tokens": 1500}))
+
+    await ai_provider.complete_text(
+        _target(AIProvider.anthropic, spends=True), JOB, PROMPT, guild_id=guild_id
+    )
+
+    # 10 in and 1500 out come to 3010 credits, past the 2029 reserved: the
+    # reservation is drawn, and the rest is recorded as uncovered.
+    assert await _spends(session, guild_id) == [
+        (
+            "platform",
+            {"input": 10, "cached_input": 0, "output": 1500},
+            3010,
+            RESERVED,
+            3010 - RESERVED,
+            True,
+        )
     ]
