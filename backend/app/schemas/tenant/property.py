@@ -23,6 +23,8 @@ from app.schemas.platform.user import PluginPerson
 # Cap on the number of property predicates accepted by list endpoints.
 # Bounds the per-request subquery count against the value table.
 MAX_PROPERTY_FILTERS = 5
+#: How many definitions one request deletes, merges or previews deleting.
+MAX_BULK_DEFINITIONS = 100
 
 _SLUG_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_\-]*$"
 _HEX_COLOR_PATTERN = r"^#[0-9A-Fa-f]{6}$"
@@ -230,7 +232,18 @@ class PropertyDefinitionBulkDelete(SanitizedBaseModel):
     """Definitions of one initiative to delete together, or none of them."""
 
     initiative_id: int
-    ids: list[int] = Field(..., min_length=1, max_length=100)
+    ids: list[int] = Field(..., min_length=1, max_length=MAX_BULK_DEFINITIONS)
+
+
+class PropertyDeletePreview(SanitizedBaseModel):
+    """What deleting some definitions would change beyond their values."""
+
+    #: How many saved views filter on one of them, and lose those filters:
+    #: the presets of the initiative's lists, the task lists embedded in its
+    #: documents the reader can open, and every view anybody in the community
+    #: keeps of one of its lists. A number only: which views they are, and
+    #: whose, is not said.
+    saved_views: int
 
 
 class PropertyDefinitionPromote(SanitizedBaseModel):
@@ -238,7 +251,7 @@ class PropertyDefinitionPromote(SanitizedBaseModel):
     collections, merged into one of its metadata, named ``name``."""
 
     initiative_id: int
-    ids: list[int] = Field(..., min_length=1, max_length=100)
+    ids: list[int] = Field(..., min_length=1, max_length=MAX_BULK_DEFINITIONS)
     name: str = Field(..., min_length=1, max_length=100)
 
     @field_validator("name")
