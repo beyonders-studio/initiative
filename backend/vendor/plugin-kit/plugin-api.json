@@ -4,8 +4,8 @@
     "title": "Initiative plug-in API",
     "version": "11.2.0",
     "x-initiative-source": {
-      "version": "0.79.2",
-      "commit": "421760e9bedd7e2bdc3e2d7cc5323027a1c19ab9"
+      "version": "0.80.2",
+      "commit": "eb8a7daff777f5ec523ee29d21e1ca1e9ccbde8d"
     }
   },
   "servers": [
@@ -67,6 +67,7 @@
             "contacts:read",
             "dashboards:read",
             "files:read",
+            "forms:read",
             "initiatives:read",
             "posts:read",
             "projects:read",
@@ -130,6 +131,7 @@
             "contacts:read",
             "dashboards:read",
             "files:read",
+            "forms:read",
             "initiatives:read",
             "posts:read",
             "projects:read",
@@ -1980,6 +1982,293 @@
           }
         },
         "x-plugin-scope": "contacts:write",
+        "parameters": [
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/forms/": {
+      "get": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "List Forms",
+        "description": "List forms visible to the current user (guild admins see all).\n\n``scope=community`` narrows to the community's own forms, the ones the\ncommunity forms plug-in holds, belonging to no initiative.",
+        "operationId": "list_forms",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:read",
+        "parameters": [
+          {
+            "name": "initiative_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Initiative Id"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "community",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Full-text match over the form's name and introduction, through the same index the search page reads.",
+              "title": "Search"
+            },
+            "description": "Full-text match over the form's name and introduction, through the same index the search page reads."
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Order by one of: name, initiative, updated_at. Omit for by name.",
+              "title": "Sort By"
+            },
+            "description": "Order by one of: name, initiative, updated_at. Omit for by name."
+          },
+          {
+            "name": "sort_dir",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "asc (default) or desc.",
+              "title": "Sort Dir"
+            },
+            "description": "asc (default) or desc."
+          },
+          {
+            "name": "tag_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only forms carrying any of these tags.",
+              "title": "Tag Ids"
+            },
+            "description": "Only forms carrying any of these tags."
+          },
+          {
+            "name": "property_filters",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request.",
+              "title": "Property Filters"
+            },
+            "description": "JSON-encoded list of property-value filters, e.g. `[{\"property_id\": 12, \"op\": \"eq\", \"value\": \"live\"}]`. Maximum 5 conditions per request."
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows.",
+              "title": "Archived"
+            },
+            "description": "true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 0,
+              "default": 100,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Create Form",
+        "description": "Create a form, with an empty draft for its first questions.\n\nIn an initiative it needs that initiative's forms switch on and the\n``create_forms`` permission (or guild admin), and its maker owns it. With\n``initiative_id`` omitted it is one of the community's forms: it needs the\n``community_forms`` surface and the community forms plug-in, whose install\nowns it.",
+        "operationId": "create_form",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:write",
         "parameters": [
           {
             "name": "session_token",
@@ -6347,6 +6636,1071 @@
         ]
       }
     },
+    "/forms/{form_id}": {
+      "get": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Read Form",
+        "operationId": "read_form",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:read",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Update Form",
+        "description": "Change a form's name, introduction or how it takes its answers.",
+        "operationId": "update_form",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:write",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/forms/{form_id}/versions": {
+      "get": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "List Form Versions",
+        "description": "Every published version, newest first, with who published it and\nwhen; the draft above them for whoever may write the form.",
+        "operationId": "list_form_versions",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormVersionList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:read",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/forms/{form_id}/versions/{version_id}": {
+      "get": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Read Form Version",
+        "description": "One version's questions, as they were asked.",
+        "operationId": "read_form_version",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormVersionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:read",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/forms/{form_id}/draft": {
+      "post": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Start Form Draft",
+        "description": "Start the draft from a published version, in place of any draft the\nform has: \"Edit from this version\".",
+        "operationId": "start_form_draft",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormDraftStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormVersionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:write",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Save Form Draft",
+        "description": "Save the draft whole, as the builder holds it. The first edit after a\npublish starts the draft from the current version.",
+        "operationId": "save_form_draft",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormDraftUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormVersionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:write",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Discard Form Draft",
+        "description": "Throw the draft away; the current version is untouched.",
+        "operationId": "discard_form_draft",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:write",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/forms/{form_id}/publish": {
+      "post": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Publish Form",
+        "description": "Number the draft and make it the version people fill in. With\n``ask_again``, responses to earlier versions stop counting.",
+        "operationId": "publish_form",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormPublish"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormVersionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:write",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/forms/{form_id}/responses": {
+      "get": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "List Form Responses",
+        "description": "Responses the reader can read, newest first: every one for whoever may\nwrite the form, their own and those about what they read otherwise.\n``version_id`` narrows to one version's, ``mine`` to the reader's own,\nand ``subject_kind`` with ``subject_id`` to those about one item (what\nthe item page's form part shows).",
+        "operationId": "list_form_responses",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormResponseList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:read",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only the reader's own.",
+              "default": false,
+              "title": "Mine"
+            },
+            "description": "Only the reader's own."
+          },
+          {
+            "name": "subject_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only those about this kind.",
+              "title": "Subject Kind"
+            },
+            "description": "Only those about this kind."
+          },
+          {
+            "name": "subject_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only those about this one, of ``subject_kind``.",
+              "title": "Subject Id"
+            },
+            "description": "Only those about this one, of ``subject_kind``."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Create Form Response",
+        "description": "Answer the form's current version, as the person writing. A draft\nsaves whatever is filled in; ``submit`` is refused while a required\nquestion is empty.",
+        "operationId": "create_form_response",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormResponseWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormResponseRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:write",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/forms/{form_id}/summary": {
+      "get": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Summarize Form",
+        "description": "How a version was answered across the submitted responses: the current\nversion unless ``version_id`` names another. Needs write on the form.",
+        "operationId": "summarize_form",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormAnswerSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:read",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/form-responses/{response_id}": {
+      "get": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Read Form Response",
+        "description": "One response by its own id, which is all a link to it, a mention or a\nstored notification names.",
+        "operationId": "read_form_response",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormResponseRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:read",
+        "parameters": [
+          {
+            "name": "response_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Response Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Update Form Response",
+        "description": "Change your own answers, held to the version they answered: the\nanswers named, and the ones ``removed`` names taken away. ``submit``\nsends a draft, refused while a required question is empty. A submitted\nresponse changes only on a form that lets people edit after submitting,\nor once a writer sends it back. What it is about never changes.\n\n``tag_ids`` alone is the form's writers' to send, on anyone's response.",
+        "operationId": "update_form_response",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormResponseWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormResponseRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:write",
+        "parameters": [
+          {
+            "name": "response_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Response Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/form-responses/{response_id}/reopen": {
+      "post": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Reopen Form Response",
+        "description": "Send a submitted response back to its respondent as a draft, to\ncorrect it. Needs write on the form.",
+        "operationId": "reopen_form_response",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormResponseRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:write",
+        "parameters": [
+          {
+            "name": "response_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Response Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
     "/plugin-tools/{kind}": {
       "get": {
         "tags": [
@@ -6421,7 +7775,7 @@
           "plugin-tools"
         ],
         "summary": "List Plugin Tool Rows",
-        "description": "A page of a tool plug-in's rows: its tool's in an initiative, or an\nitem's under the row it sits in, in their order.",
+        "description": "A page of a tool plug-in's rows: its tool's in an initiative, or an\nitem's under the row it sits in, in their order, each with what its card\npreviews of its items where ``include_preview`` asks.",
         "operationId": "list_plugin_tool_rows",
         "security": [
           {
@@ -6513,6 +7867,84 @@
             "description": "List archived rows instead"
           },
           {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows whose text matches, read from the index the search page reads.",
+              "title": "Search"
+            },
+            "description": "Only rows whose text matches, read from the index the search page reads."
+          },
+          {
+            "name": "tag_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows carrying any of these tags",
+              "title": "Tag Ids"
+            },
+            "description": "Only rows carrying any of these tags"
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A declared field, or name, created_at or updated_at, to list them by in place of their own order",
+              "title": "Sort By"
+            },
+            "description": "A declared field, or name, created_at or updated_at, to list them by in place of their own order"
+          },
+          {
+            "name": "sort_dir",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortDir",
+              "default": "asc"
+            }
+          },
+          {
+            "name": "include_preview",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also send each row's first items of each item table under it, read for the whole page at once.",
+              "default": false,
+              "title": "Include Preview"
+            },
+            "description": "Also send each row's first items of each item table under it, read for the whole page at once."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -6558,7 +7990,7 @@
           "plugin-tools"
         ],
         "summary": "Create Plugin Tool Row",
-        "description": "Add a row: of the tool, in an initiative where its switch is on and the\ncaller's role may create it, shared as ``grants`` says; or of an item,\nunder a row of the tool the caller may change. Fields left out start at\ntheir defaults.",
+        "description": "Add a row: of the tool, in an initiative where its switch is on and the\ncaller's role may create it, shared as ``grants`` says; or of an item,\nunder a row of the tool the caller may change, tagged with ``tag_ids``.\nFields left out start at their defaults.",
         "operationId": "create_plugin_tool_row",
         "security": [
           {
@@ -6711,7 +8143,7 @@
           "plugin-tools"
         ],
         "summary": "Update Plugin Tool Row",
-        "description": "Change a row: its name, its place and the fields sent. A counter is\nheld to its bounds.",
+        "description": "Change a row: its name, its place, its tags and the fields sent. A\ncounter is held to its bounds.",
         "operationId": "update_plugin_tool_row",
         "security": [
           {
@@ -8730,6 +10162,104 @@
         ]
       }
     },
+    "/forms/{form_id}/grants": {
+      "put": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Set Form Grants",
+        "description": "Replace the form's entire sharing state in one call — the body is the\nfull list of grants (all-initiative-members / per-user / per-role). Every\nnon-owner grant is rebuilt from it; the owner is always preserved.\n\nAnyone the new sharing no longer lets open the form is taken off\nwhatever in it names them.",
+        "operationId": "set_form_grants",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ResourceGrantSchema"
+                },
+                "title": "Grants"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "sharing:write",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "note",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 1000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A note to each person the new sharing lets in.",
+              "title": "Note"
+            },
+            "description": "A note to each person the new sharing lets in."
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
     "/projects/{project_id}/duplicate": {
       "post": {
         "tags": [
@@ -9222,13 +10752,95 @@
         ]
       }
     },
+    "/forms/{form_id}/duplicate": {
+      "post": {
+        "tags": [
+          "forms"
+        ],
+        "summary": "Duplicate Form",
+        "description": "Copy it, with everything inside it, into an initiative: its own unless the body names another. Read is enough to copy a template; anything else needs write. The copy is shared as its source is while it stays in the same initiative, and carries the tags its maker may set: an installed plug-in's copy carries them only when it holds the scope to tag.",
+        "operationId": "duplicate_form",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ToolDuplicateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "forms:write",
+        "parameters": [
+          {
+            "name": "form_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Form Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
     "/search/suggest": {
       "get": {
         "tags": [
           "search"
         ],
         "summary": "Suggest Community",
-        "description": "Titles for the command palette — a way to reach one thing quickly.\n\nTakes the same ``types`` as the search itself, so the palette and the\nresults page can be narrowed to the same slice of the guild.\n\nAn installed plug-in is answered the kinds among ``types`` (the default scope\nwhen omitted) whose read scope it holds, in the initiatives it is placed\nin, and only what it could read through the tools themselves. Asking only\nfor kinds it holds no read scope for is 403 (``PLUGIN_SCOPE_REQUIRED``).",
+        "description": "Titles for a picker — a way to name one thing quickly. Matches the\ntitle alone: a picker names a thing, and the search finds what is written\ninside it.\n\nTakes the same ``types`` as the search itself, so a picker can be narrowed\nto the same slice of the guild as the results page.\n\nAn installed plug-in is answered the kinds among ``types`` (the default scope\nwhen omitted) whose read scope it holds, in the initiatives it is placed\nin, and only what it could read through the tools themselves. Asking only\nfor kinds it holds no read scope for is 403 (``PLUGIN_SCOPE_REQUIRED``).",
         "operationId": "suggest_community",
         "security": [
           {
@@ -9269,6 +10881,7 @@
             "contacts:read",
             "dashboards:read",
             "files:read",
+            "forms:read",
             "posts:read",
             "projects:read",
             "tags:read",
@@ -9304,10 +10917,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly.",
+              "description": "Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly.",
               "title": "Types"
             },
-            "description": "Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly."
+            "description": "Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly."
           },
           {
             "name": "initiative_id",
@@ -9439,6 +11052,7 @@
             "contacts:read",
             "dashboards:read",
             "files:read",
+            "forms:read",
             "posts:read",
             "projects:read",
             "properties:read",
@@ -9630,6 +11244,7 @@
             "contacts:read",
             "dashboards:read",
             "files:read",
+            "forms:read",
             "posts:read",
             "projects:read",
             "properties:read",
@@ -9671,7 +11286,7 @@
           "property-definitions"
         ],
         "summary": "Delete Property Definitions",
-        "description": "Delete several of the initiative's definitions at once, with every\nvalue of each: all of them, or, when any may not be removed as deleting it\nalone asks, none.",
+        "description": "Delete several of the initiative's definitions at once, with every\nvalue of each and every saved filter's conditions on each: all of them,\nor, when any may not be removed as deleting it alone asks, none.",
         "operationId": "delete_property_definitions",
         "security": [
           {
@@ -9737,7 +11352,7 @@
           "property-definitions"
         ],
         "summary": "Promote Property Definitions",
-        "description": "Merge properties of one type, from the initiative's projects and\ncollections, into one of its metadata named ``name``, answering it.\n\nIt is the initiative's metadata of that name and type if there is one, or\na new one. Its options gain theirs, their values move to it, every layout\nshowing one of them shows it instead, and they are deleted, in one\ntransaction (``metadata_service.promote``). It asks to remove each of them\nas deleting it alone does, and to define the initiative's metadata, as\nmaking one does; an installed plug-in also needs ``properties:write``.",
+        "description": "Merge properties of one type, from the initiative's projects and\ncollections, into one of its metadata named ``name``, answering it.\n\nIt is the initiative's metadata of that name and type if there is one, or\na new one. Its options gain theirs, their values move to it, every layout\nshowing one of them shows it instead, every saved filter on one of them\nfilters on it, and they are deleted, in one transaction\n(``metadata_service.promote``); the filters the request may not write\nfollow once it commits, before it answers. It asks to remove each of them\nas deleting it alone does, and to define the initiative's metadata, as\nmaking one does; an installed plug-in also needs ``properties:write``.",
         "operationId": "promote_property_definitions",
         "security": [
           {
@@ -9890,7 +11505,7 @@
           "property-definitions"
         ],
         "summary": "Delete Property Definition",
-        "description": "Delete a property definition. Cascades to remove all attached values.\nA project's or a collection's metadata is removed by whoever may define\nit.",
+        "description": "Delete a property definition. Cascades to remove all attached values,\nand every saved filter's conditions on it go with it\n(``saved_filters.follow``). A project's or a collection's metadata is\nremoved by whoever may define it.",
         "operationId": "delete_property_definition",
         "security": [
           {
@@ -10007,6 +11622,8 @@
             "contact": "contacts:write",
             "dashboard": "dashboards:write",
             "file": "files:write",
+            "form": "forms:write",
+            "form_response": "forms:write",
             "post": "posts:write",
             "project": "projects:write",
             "task": "projects:write",
@@ -10095,6 +11712,8 @@
             "contact": "contacts:write",
             "dashboard": "dashboards:write",
             "file": "files:write",
+            "form": "forms:write",
+            "form_response": "forms:write",
             "post": "posts:write",
             "project": "projects:write",
             "task": "projects:write",
@@ -15083,6 +16702,17 @@
               }
             ],
             "title": "Is Template"
+          },
+          "current_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Id"
           }
         },
         "type": "object",
@@ -15263,6 +16893,1423 @@
         ],
         "title": "FilterOp",
         "description": "Comparison operators for filter conditions.\n\nNegation is handled by the ``negate`` flag on FilterCondition,\nnot by separate operators."
+      },
+      "FormAnswerSummary": {
+        "properties": {
+          "form_version_id": {
+            "type": "integer",
+            "title": "Form Version Id"
+          },
+          "responses": {
+            "type": "integer",
+            "title": "Responses"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/FormQuestionAnswers"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "form_version_id",
+          "responses",
+          "questions"
+        ],
+        "title": "FormAnswerSummary"
+      },
+      "FormAnswersPer": {
+        "type": "string",
+        "enum": [
+          "item",
+          "person"
+        ],
+        "title": "FormAnswersPer",
+        "description": "What satisfies something that depends on a form: the builder's\n**Answers** setting."
+      },
+      "FormCreate": {
+        "properties": {
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyValueInput"
+            },
+            "type": "array",
+            "title": "Properties"
+          },
+          "one_per_person": {
+            "type": "boolean",
+            "title": "One Per Person",
+            "default": true
+          },
+          "edit_after_submit": {
+            "type": "boolean",
+            "title": "Edit After Submit",
+            "default": false
+          },
+          "answers_per": {
+            "$ref": "#/components/schemas/FormAnswersPer",
+            "default": "item"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Description",
+            "default": "",
+            "x-mentions": "markdown",
+            "description": "A person is mentioned as `@[](<reference>)`, by your reference for them, with no name: read who they are from the members search (`members:read`). Write a mention the same way. A stored file comes without its path: `![alt]()`, `[name]()`."
+          },
+          "initiative_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative Id"
+          },
+          "tag_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Ids"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceGrantSchema"
+            },
+            "type": "array",
+            "title": "Grants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "FormCreate"
+      },
+      "FormDraftStart": {
+        "properties": {
+          "from_version_id": {
+            "type": "integer",
+            "title": "From Version Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_version_id"
+        ],
+        "title": "FormDraftStart",
+        "description": "Start the draft from a published version rather than the current one."
+      },
+      "FormDraftUpdate": {
+        "properties": {
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/FormSectionDraft"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Sections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sections"
+        ],
+        "title": "FormDraftUpdate",
+        "description": "The whole draft, as the builder holds it. A question keeps its key\nfrom version to version; one the draft no longer has goes."
+      },
+      "FormListResponse": {
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "has_next": {
+            "type": "boolean",
+            "title": "Has Next"
+          },
+          "has_prev": {
+            "type": "boolean",
+            "title": "Has Prev"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FormSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_count",
+          "page",
+          "page_size",
+          "has_next",
+          "has_prev",
+          "items"
+        ],
+        "title": "FormListResponse"
+      },
+      "FormOptionCount": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "FormOptionCount"
+      },
+      "FormPublish": {
+        "properties": {
+          "ask_again": {
+            "type": "boolean",
+            "title": "Ask Again",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "FormPublish"
+      },
+      "FormQuestionAnswers": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "property_id": {
+            "type": "integer",
+            "title": "Property Id"
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/FormOptionCount"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "property_id",
+          "answered"
+        ],
+        "title": "FormQuestionAnswers",
+        "description": "How one question was answered across the responses: a count per option\nfor a choice, checkbox or scale question, and of answers for the rest."
+      },
+      "FormQuestionDefinition": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "type": {
+            "$ref": "#/components/schemas/MetadataType"
+          },
+          "position": {
+            "type": "number",
+            "title": "Position",
+            "default": 0
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PropertyOption"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrencyCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CounterSettings-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "id"
+        ],
+        "title": "FormQuestionDefinition",
+        "description": "What a question asks: the property its version owns. Its ``name`` is\nthe question as written."
+      },
+      "FormQuestionDraft": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": false
+          },
+          "help": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Help",
+            "default": ""
+          },
+          "definition": {
+            "$ref": "#/components/schemas/PropertyDefinitionBase"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "definition"
+        ],
+        "title": "FormQuestionDraft",
+        "description": "One question as the builder saves it: what it asks, written in full."
+      },
+      "FormQuestionRead": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "help": {
+            "type": "string",
+            "title": "Help"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/FormQuestionDefinition"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "required",
+          "help",
+          "definition"
+        ],
+        "title": "FormQuestionRead"
+      },
+      "FormRead": {
+        "properties": {
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-identity": "person"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_by_kind": {
+            "$ref": "#/components/schemas/ActorKind"
+          },
+          "created_by_install": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Install"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "can": {
+            "$ref": "#/components/schemas/ToolCan"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "community_id": {
+            "title": "Community Id",
+            "type": "string",
+            "x-identity": "community"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "comments_enabled": {
+            "type": "boolean",
+            "title": "Comments Enabled",
+            "default": true
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagSummary"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/PropertySummary"
+            },
+            "type": "array",
+            "title": "Properties"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceGrantSchema"
+            },
+            "type": "array",
+            "title": "Grants"
+          },
+          "one_per_person": {
+            "type": "boolean",
+            "title": "One Per Person",
+            "default": true
+          },
+          "edit_after_submit": {
+            "type": "boolean",
+            "title": "Edit After Submit",
+            "default": false
+          },
+          "answers_per": {
+            "$ref": "#/components/schemas/FormAnswersPer",
+            "default": "item"
+          },
+          "initiative_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": "",
+            "x-mentions": "markdown",
+            "description": "A person is mentioned as `@[](<reference>)`, by your reference for them, with no name: read who they are from the members search (`members:read`). Write a mention the same way. A stored file comes without its path: `![alt]()`, `[name]()`."
+          },
+          "counts_from_version": {
+            "type": "integer",
+            "title": "Counts From Version",
+            "default": 1
+          },
+          "current_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Id"
+          },
+          "current_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Number"
+          },
+          "draft_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Version Id"
+          },
+          "my_response": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormResponseBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "response_count": {
+            "type": "integer",
+            "title": "Response Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_by",
+          "created_by_kind",
+          "created_by_install",
+          "archived_at",
+          "can",
+          "id",
+          "community_id",
+          "created_at",
+          "updated_at",
+          "comments_enabled",
+          "tags",
+          "properties",
+          "grants",
+          "one_per_person",
+          "edit_after_submit",
+          "answers_per",
+          "initiative_id",
+          "name",
+          "description",
+          "counts_from_version",
+          "current_version_id",
+          "current_version_number",
+          "draft_version_id",
+          "my_response",
+          "response_count"
+        ],
+        "title": "FormRead"
+      },
+      "FormResponseBrief": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "form_version_id": {
+            "type": "integer",
+            "title": "Form Version Id"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "form_version_id"
+        ],
+        "title": "FormResponseBrief"
+      },
+      "FormResponseList": {
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "has_next": {
+            "type": "boolean",
+            "title": "Has Next"
+          },
+          "has_prev": {
+            "type": "boolean",
+            "title": "Has Prev"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FormResponseRead"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_count",
+          "page",
+          "page_size",
+          "has_next",
+          "has_prev",
+          "items"
+        ],
+        "title": "FormResponseList"
+      },
+      "FormResponseRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "form_id": {
+            "type": "integer",
+            "title": "Form Id"
+          },
+          "form_version_id": {
+            "type": "integer",
+            "title": "Form Version Id"
+          },
+          "version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Number"
+          },
+          "respondent_id": {
+            "title": "Respondent Id",
+            "type": "string",
+            "x-identity": "person"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "counts": {
+            "type": "boolean",
+            "title": "Counts",
+            "default": true
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/PropertySummary"
+            },
+            "type": "array",
+            "title": "Answers"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/PropertySummary"
+            },
+            "type": "array",
+            "title": "Properties"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagSummary"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "form_id",
+          "form_version_id",
+          "respondent_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FormResponseRead"
+      },
+      "FormResponseWrite": {
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyValueInput"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Answers"
+          },
+          "removed": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Removed"
+          },
+          "submit": {
+            "type": "boolean",
+            "title": "Submit",
+            "default": false
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tag_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Ids"
+          }
+        },
+        "type": "object",
+        "title": "FormResponseWrite",
+        "description": "Answers to a form. A draft saves whatever is filled in; ``submit``\nis refused while a required question is empty."
+      },
+      "FormSectionDraft": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Title",
+            "default": ""
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Description",
+            "default": "",
+            "x-mentions": "markdown",
+            "description": "A person is mentioned as `@[](<reference>)`, by your reference for them, with no name: read who they are from the members search (`members:read`). Write a mention the same way. A stored file comes without its path: `![alt]()`, `[name]()`."
+          },
+          "show_when": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormShowWhen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/FormQuestionDraft"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "FormSectionDraft"
+      },
+      "FormSectionRead": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "x-mentions": "markdown",
+            "description": "A person is mentioned as `@[](<reference>)`, by your reference for them, with no name: read who they are from the members search (`members:read`). Write a mention the same way. A stored file comes without its path: `![alt]()`, `[name]()`."
+          },
+          "show_when": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormShowWhen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/FormQuestionRead"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "description",
+          "questions"
+        ],
+        "title": "FormSectionRead"
+      },
+      "FormShowWhen": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Question"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "options"
+        ],
+        "title": "FormShowWhen",
+        "description": "Show a section only when a choice question, in a section before it,\nwas answered with one of ``options``."
+      },
+      "FormSubject": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Kind"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "FormSubject",
+        "description": "What a response is about: the item it was filled in from."
+      },
+      "FormSummary": {
+        "properties": {
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-identity": "person"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_by_kind": {
+            "$ref": "#/components/schemas/ActorKind"
+          },
+          "created_by_install": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Install"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "can": {
+            "$ref": "#/components/schemas/ToolCan"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "community_id": {
+            "title": "Community Id",
+            "type": "string",
+            "x-identity": "community"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "comments_enabled": {
+            "type": "boolean",
+            "title": "Comments Enabled",
+            "default": true
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagSummary"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/PropertySummary"
+            },
+            "type": "array",
+            "title": "Properties"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceGrantSchema"
+            },
+            "type": "array",
+            "title": "Grants"
+          },
+          "one_per_person": {
+            "type": "boolean",
+            "title": "One Per Person",
+            "default": true
+          },
+          "edit_after_submit": {
+            "type": "boolean",
+            "title": "Edit After Submit",
+            "default": false
+          },
+          "answers_per": {
+            "$ref": "#/components/schemas/FormAnswersPer",
+            "default": "item"
+          },
+          "initiative_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": "",
+            "x-mentions": "markdown",
+            "description": "A person is mentioned as `@[](<reference>)`, by your reference for them, with no name: read who they are from the members search (`members:read`). Write a mention the same way. A stored file comes without its path: `![alt]()`, `[name]()`."
+          },
+          "counts_from_version": {
+            "type": "integer",
+            "title": "Counts From Version",
+            "default": 1
+          },
+          "current_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Id"
+          },
+          "current_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Number"
+          },
+          "draft_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Version Id"
+          },
+          "my_response": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormResponseBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "response_count": {
+            "type": "integer",
+            "title": "Response Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_by",
+          "created_by_kind",
+          "created_by_install",
+          "archived_at",
+          "can",
+          "id",
+          "community_id",
+          "created_at",
+          "updated_at",
+          "comments_enabled",
+          "tags",
+          "properties",
+          "grants",
+          "one_per_person",
+          "edit_after_submit",
+          "answers_per",
+          "initiative_id",
+          "name",
+          "description",
+          "counts_from_version",
+          "current_version_id",
+          "current_version_number",
+          "draft_version_id",
+          "my_response",
+          "response_count"
+        ],
+        "title": "FormSummary"
+      },
+      "FormUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000,
+                "x-mentions": "markdown",
+                "description": "A person is mentioned as `@[](<reference>)`, by your reference for them, with no name: read who they are from the members search (`members:read`). Write a mention the same way. A stored file comes without its path: `![alt]()`, `[name]()`."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "one_per_person": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Per Person"
+          },
+          "edit_after_submit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit After Submit"
+          },
+          "answers_per": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormAnswersPer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "FormUpdate"
+      },
+      "FormVersionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FormVersionSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "FormVersionList"
+      },
+      "FormVersionRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "form_id": {
+            "type": "integer",
+            "title": "Form Id"
+          },
+          "version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Number"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "published_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-identity": "person"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "response_count": {
+            "type": "integer",
+            "title": "Response Count",
+            "default": 0
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/FormSectionRead"
+            },
+            "type": "array",
+            "title": "Sections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "form_id",
+          "created_at",
+          "updated_at",
+          "sections"
+        ],
+        "title": "FormVersionRead"
+      },
+      "FormVersionSummary": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "form_id": {
+            "type": "integer",
+            "title": "Form Id"
+          },
+          "version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Number"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "published_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-identity": "person"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "response_count": {
+            "type": "integer",
+            "title": "Response Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "form_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FormVersionSummary"
       },
       "GroupRead": {
         "properties": {
@@ -15986,13 +19033,12 @@
           "currency": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/CurrencyCode"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Currency"
+            ]
           },
           "counter": {
             "anyOf": [
@@ -16135,6 +19181,13 @@
             },
             "type": "array",
             "title": "Actions"
+          },
+          "export_formats": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Export Formats"
           }
         },
         "type": "object",
@@ -16146,10 +19199,11 @@
           "icon",
           "fields",
           "items",
-          "actions"
+          "actions",
+          "export_formats"
         ],
         "title": "PluginToolRead",
-        "description": "A tool plug-in's tool as it declares it: its names, its own rows'\nfields, its items and its actions. Its layouts are the app's to draw."
+        "description": "A tool plug-in's tool as it declares it: its names, its own rows'\nfields, its items and its actions, and the formats its rows export in.\nIts layouts are the app's to draw."
       },
       "PluginToolRowCreate": {
         "properties": {
@@ -16244,6 +19298,14 @@
             },
             "type": "array",
             "title": "Grants"
+          },
+          "tag_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Tag Ids"
           }
         },
         "type": "object",
@@ -16431,6 +19493,13 @@
             "type": "array",
             "title": "Grants"
           },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagSummary"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -16440,6 +19509,23 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "$ref": "#/components/schemas/PluginToolRowRead"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview"
           }
         },
         "type": "object",
@@ -16460,8 +19546,10 @@
           "people",
           "comments_enabled",
           "grants",
+          "tags",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "preview"
         ],
         "title": "PluginToolRowRead",
         "description": "One row of a tool plug-in's tool or of one of its items."
@@ -16537,6 +19625,21 @@
               }
             ],
             "title": "Position"
+          },
+          "tag_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Ids"
           }
         },
         "type": "object",
@@ -17811,6 +20914,76 @@
         "type": "object",
         "title": "ProjectUpdate"
       },
+      "PropertyDefinitionBase": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "type": {
+            "$ref": "#/components/schemas/MetadataType"
+          },
+          "position": {
+            "type": "number",
+            "title": "Position",
+            "default": 0
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PropertyOption"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrencyCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CounterSettings-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "PropertyDefinitionBase"
+      },
       "PropertyDefinitionBulkDelete": {
         "properties": {
           "initiative_id": {
@@ -18729,7 +21902,7 @@
           "title"
         ],
         "title": "SearchSuggestion",
-        "description": "A jump-to target for the command palette: enough to render and route."
+        "description": "A jump-to target for a picker: enough to render and route."
       },
       "SortDir": {
         "type": "string",
@@ -20594,7 +23767,8 @@
           "dashboard",
           "post",
           "wiki",
-          "contact"
+          "contact",
+          "form"
         ],
         "title": "Tool"
       },
