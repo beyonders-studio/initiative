@@ -46,6 +46,9 @@ class ImportContext:
     #: ``(file ref, wiki ref, page slug)``: the wiki's own importer knows
     #: its pages by slug, and the file is applied before the wiki is.
     placements: list[tuple[str, str, str]] = field(default_factory=list)
+    #: The initiatives the job wrote into, by the id each had where it was
+    #: exported: what a plug-in's placements and rules name.
+    initiatives: dict[int, int] = field(default_factory=dict)
     #: Whether what is being imported was exported from this community on this
     #: server. A reference to something the export did not carry still names
     #: the thing it named then, so it keeps pointing at it rather than being

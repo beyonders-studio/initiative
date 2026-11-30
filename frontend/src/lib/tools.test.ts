@@ -437,13 +437,19 @@ describe("tool imports", () => {
   // spreadsheet of contacts) and the adapter key for an export. Both are
   // derived from the enum, so both label sets are too — a key
   // that matches no source renders as its own raw key in the UI, which is how
-  // `initiative-calendar-events` survived a calendar rename unnoticed.
+  // `initiative-calendar-events` survived a calendar rename unnoticed. A
+  // restore's report labels its plug-ins' line from the same set.
   it("labels every import source in every locale", async () => {
     const { BULK_EXPORT_TOOLS, toolEnvelopeType } = await import("./tools");
     for (const locale of locales) {
       const file = await import(`../../public/locales/${locale}/imports.json`);
       const labels = (file.default ?? file).table.source as Record<string, string>;
-      const expected = ["backup", "contacts-csv", ...BULK_EXPORT_TOOLS.map(toolEnvelopeType)];
+      const expected = [
+        "backup",
+        "contacts-csv",
+        "initiative-plugin",
+        ...BULK_EXPORT_TOOLS.map(toolEnvelopeType),
+      ];
       expect(Object.keys(labels).sort(), `${locale}/imports.json table.source`).toEqual(
         expected.sort()
       );

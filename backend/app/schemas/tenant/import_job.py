@@ -165,6 +165,21 @@ class BackupPlanPerson(SanitizedBaseModel):
     suggested_user_id: int | None = None
 
 
+class BackupPlanPlugin(SanitizedBaseModel):
+    """A plug-in the backup used, as the confirm step offers it: one the
+    community has already is restored into as it is, and one it lacks is
+    installed where the seat ticks it."""
+
+    listing_uid: str
+    name: str
+    plugin_kind: str
+    listing_version: str
+    installed: bool = False
+    #: Why the community cannot install it now, as a message code: its
+    #: marketplace does not offer it, or its plan does not allow it.
+    unavailable: str | None = None
+
+
 class AtlassianPlanProperty(SanitizedBaseModel):
     """One property the import would create, for the review step's list."""
 
@@ -297,6 +312,8 @@ class BackupImportPlan(SanitizedBaseModel):
     # people step asks about. Empty for a backup taken before people were
     # inventoried, and for one that quotes nobody.
     people: list[BackupPlanPerson] = []
+    #: The plug-ins it used, in the order its manifest lists them.
+    plugins: list[BackupPlanPlugin] = []
     # Only on a bundle this server fetched from an Atlassian site.
     atlassian: AtlassianFetchSummary | None = None
 

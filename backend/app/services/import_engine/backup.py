@@ -77,6 +77,7 @@ from app.services.export.adapters.installed import envelope_type
 from app.services.import_engine import archive_stamps, backup_extras
 from app.services.import_engine import engine as import_engine
 from app.services.import_engine import limits as import_limits
+from app.services.import_engine import plugins as import_plugins
 from app.services.import_engine.archive_assets import (
     ArchiveAsset,
     remove_written,
@@ -366,6 +367,7 @@ def plan_backup(
         skipped=[s.model_dump(mode="json") for s in manifest.skipped],
         unknown_types=unknown_types,
         people=people,
+        plugins=import_plugins.plan(manifest),
     )
 
 
@@ -402,6 +404,7 @@ async def stage_backup_job(
         member_ids_by_handle=roster,
         tools=routed_tools(session),
     )
+    await import_plugins.offer(session, plan.plugins, guild_id=guild_id)
     await import_engine.count_active_jobs_locked(session, user=user)
     if payload_ref is None:
         assert isinstance(payload, Path)
@@ -469,6 +472,7 @@ async def apply_backup(
     anchor: datetime | None = None,
     join: list[int] | None = None,
     restore_community: bool = False,
+    install_plugins: Any = None,
 ) -> BackupImportResult:
     """Restore a backup zip into new initiatives, as ``user``, on the
     worker's creator-routed session. Flushes and COMMITS per chunk (the
@@ -488,7 +492,9 @@ async def apply_backup(
     it had been exported today (a repeat by its own rule, :func:`shift_dates`).
     ``join`` names members of the community who join every initiative the
     bundle creates, as members, where everything the bundle made is shared with
-    the initiative's members to edit."""
+    the initiative's members to edit. ``install_plugins`` names the listings
+    of the plug-ins the backup used that the confirm ticked to install where
+    the community lacks them (:mod:`.plugins`)."""
     from app.api.deps import establish_guild_access
     from app.models.platform.guild import CommunityRole
     from app.services.import_engine.importers import importers_for
@@ -568,6 +574,21 @@ async def apply_backup(
             ),
         )
 
+        # The plug-ins it used, before anything that is theirs: a tool
+        # plug-in's rows, its community's rows and the defaults that name it.
+        folders = await asyncio.to_thread(
+            import_plugins.read_folders, archive, manifest, max_json_bytes
+        )
+        if folders:
+            await establish_guild_access(session, user, guild_id, on_behalf=True)
+            await import_plugins.install_ticked(
+                session,
+                user=user,
+                guild_id=guild_id,
+                folders=folders,
+                ticked=import_plugins.ticked_listings(install_plugins),
+            )
+
         # The community's own files first: the tags the content names, and
         # what every initiative it makes starts from.
         sections = await asyncio.to_thread(
@@ -617,12 +638,20 @@ async def apply_backup(
                     "name": initiative.name,
                 }
             )
-            # A new initiative has no tool plug-in placed in it. Those whose
-            # content the bundle holds are placed there where the person
-            # restoring may place them, and their entries are skipped where not.
+            context.initiatives[mi.id] = int(initiative.id or 0)
+            # A new initiative has no plug-in placed in it. Those the archive
+            # had placed there, and the tool plug-ins whose content the bundle
+            # holds, are placed there where the person restoring may place
+            # them, and their entries are skipped where not.
             unplaced = (
-                await _place_tool_plugins(
-                    session, user, guild_id, initiative.id, entries_here, include
+                await _place_plugins(
+                    session,
+                    user,
+                    guild_id,
+                    initiative.id,
+                    entries_here,
+                    include,
+                    placed=import_plugins.placed_in(folders, mi.id),
                 )
                 if mi.target_initiative_id is None
                 else set()
@@ -683,11 +712,7 @@ async def apply_backup(
                         created=created,
                     )
                 )
-                result.entries.append(outcome)
-                bucket = result.per_tool.setdefault(
-                    entry.tool, {"created": 0, "failed": 0, "skipped": 0}
-                )
-                bucket[outcome.status] += 1
+                _report(result, outcome)
                 if heartbeat is not None:
                     await heartbeat()
             # An archive written before sharing was carried shares what it
@@ -714,8 +739,16 @@ async def apply_backup(
             heartbeat=heartbeat,
         )
 
-        # Everything is in the database; now the names can become edges.
+        # Everything is in the database: what each plug-in kept goes on the
+        # rows it became, and the names can become edges.
         await establish_guild_access(session, user, guild_id, on_behalf=True)
+        await import_plugins.apply_records(
+            session, guild_id=guild_id, folders=folders, context=context
+        )
+        for each in folders:
+            for outcome in (each.outcome, *each.unread):
+                if outcome is not None:
+                    _report(result, outcome)
         resolution = await context.links.resolve(session, created_by=user.id)
         result.links_created = resolution.created
         result.links_unresolved = resolution.unresolved
@@ -801,7 +834,7 @@ async def _apply_community_rows(
             max_json_bytes=max_json_bytes,
             shift_days=shift_days,
         )
-        _report(result, entry, outcome)
+        _report(result, outcome)
         if heartbeat is not None:
             await heartbeat()
     for entry in files:
@@ -819,18 +852,16 @@ async def _apply_community_rows(
             max_json_bytes=max_json_bytes,
             shift_days=shift_days,
         )
-        _report(result, entry, outcome)
+        _report(result, outcome)
         if heartbeat is not None:
             await heartbeat()
     await session.commit()
 
 
-def _report(
-    result: BackupImportResult, entry: ManifestEntry, outcome: EntryResult
-) -> None:
+def _report(result: BackupImportResult, outcome: EntryResult) -> None:
     result.entries.append(outcome)
     bucket = result.per_tool.setdefault(
-        entry.tool, {"created": 0, "failed": 0, "skipped": 0}
+        outcome.tool, {"created": 0, "failed": 0, "skipped": 0}
     )
     bucket[outcome.status] += 1
 
@@ -1012,19 +1043,22 @@ async def _write_community_row(
     return row
 
 
-async def _place_tool_plugins(
+async def _place_plugins(
     session: AsyncSession,
     user: User,
     guild_id: int,
     initiative_id: int,
     entries: list[ManifestEntry],
     include: dict[str, bool] | None,
+    *,
+    placed: set[str],
 ) -> set[str]:
-    """Place each tool plug-in whose content ``entries`` hold in the
-    initiative a restore just made, where ``user`` may set where a plug-in is
-    placed: the seat, writing, while the deployment leaves plug-ins open to the
-    community, as the plug-in's placement setting asks. Answers the envelope
-    types left unplaced: all of them where ``user`` may not.
+    """Place each plug-in the archive had placed in the initiative a restore
+    just made (``placed``, by listing), and each tool plug-in whose content
+    ``entries`` hold, where ``user`` may set where a plug-in is placed: the
+    seat, writing, while the deployment leaves plug-ins open to the community,
+    as the plug-in's placement setting asks. Answers the envelope types left
+    unplaced: all of them where ``user`` may not.
 
     The seat's own routing writes the placements, and the restore's is taken
     back after, its standing counting the tools placed."""
@@ -1040,7 +1074,7 @@ async def _place_tool_plugins(
             for entry in entries
         )
     }
-    if not held:
+    if not held and not placed:
         return set()
     try:
         seat = await establish_guild_access(
@@ -1055,7 +1089,7 @@ async def _place_tool_plugins(
         and SURFACE_PLUGINS not in seat.closed_surfaces
     )
     if may_place:
-        uids = {tool.listing_uid for tool in held.values()}
+        uids = {tool.listing_uid for tool in held.values()} | placed
         plugins = await session.exec(
             select(GuildPlugin).where(col(GuildPlugin.listing_uid).in_(uids))
         )
