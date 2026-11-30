@@ -388,18 +388,20 @@ _PRIVATE_INITIATIVE_READ = (
 )
 
 #: Columns the community decides rather than whoever else writes the row: per
-#: table, the trigger function that holds them, and for each column the part
-#: of administering the community whose holders change it
-#: (:func:`app.db.initiative_rls.administration`). An initiative's managers
-#: don't say whether new members join it or whether it is archived, and only
-#: the community's administrators change its settings.
-COMMUNITY_COLUMNS: dict[str, tuple[str, dict[str, AdminSurface]]] = {
+#: table, the trigger function that holds them, each column with the part of
+#: administering the community whose holders change it
+#: (:func:`app.db.initiative_rls.administration`), and whether making or
+#: removing a row is held too, its columns counted from or to their defaults.
+#: An initiative's managers don't say whether new members join it or whether
+#: it is archived; only the community's administrators set its settings.
+COMMUNITY_COLUMNS: dict[str, tuple[str, dict[str, AdminSurface], bool]] = {
     "initiatives": (
         "fn_initiative_community_columns",
         {
             "auto_join": AdminSurface.initiatives,
             "archived_at": AdminSurface.initiatives,
         },
+        False,
     ),
     "guild_settings": (
         "fn_guild_settings_community_columns",
@@ -409,33 +411,43 @@ COMMUNITY_COLUMNS: dict[str, tuple[str, dict[str, AdminSurface]]] = {
             "entry_form_window_hours": AdminSurface.members,
             "entry_form_set_at": AdminSurface.members,
         },
+        True,
     ),
 }
 
 
 def _community_columns_block(
-    table: str, function: str, columns: dict[str, AdminSurface]
+    table: str, function: str, columns: dict[str, AdminSurface], whole_row: bool
 ) -> str:
+    from sqlmodel import SQLModel
+
+    def default(column: str) -> str:
+        server = SQLModel.metadata.tables[table].c[column].server_default
+        arg = getattr(server, "arg", None)
+        return "NULL" if arg is None else str(getattr(arg, "text", arg))
+
     checks = "\n".join(
-        # A foreign key clears a column whose row is gone, as a trigger of
-        # its own.
-        f"""    IF NEW.{column} IS DISTINCT FROM OLD.{column}
-       AND NOT (NEW.{column} IS NULL AND pg_trigger_depth() > 1)
+        f"""    IF (CASE TG_OP WHEN 'DELETE' THEN {default(column)} ELSE NEW.{column} END)
+       IS DISTINCT FROM (CASE TG_OP WHEN 'INSERT' THEN {default(column)} ELSE OLD.{column} END)
+       -- A foreign key clears a column whose row is gone, as a trigger of
+       -- its own.
+       AND NOT (TG_OP = 'UPDATE' AND NEW.{column} IS NULL AND pg_trigger_depth() > 1)
        AND NOT {administration(surface)} THEN
         RAISE EXCEPTION 'the community decides this' USING ERRCODE = '42501';
     END IF;"""
         for column, surface in columns.items()
     )
+    events = f"UPDATE OF {', '.join(columns)}"
     return f"""
 CREATE OR REPLACE FUNCTION public.{function}() RETURNS trigger
     LANGUAGE plpgsql AS $community_columns$
 BEGIN
 {checks}
-    RETURN NEW;
+    RETURN COALESCE(NEW, OLD);
 END;
 $community_columns$;
 CREATE OR REPLACE TRIGGER tr_{table}_community_columns
-    BEFORE UPDATE OF {", ".join(columns)} ON {table}
+    BEFORE {f"INSERT OR {events} OR DELETE" if whole_row else events} ON {table}
     FOR EACH ROW EXECUTE FUNCTION public.{function}();"""
 
 
@@ -2096,8 +2108,12 @@ def _forms_block() -> str:
                 "answers",
                 reader,
                 writer,
+                # On a published version of its own form.
                 insert=(
-                    f"(({_RESPONDENT} AND {_published('form_version_id')})"
+                    f"(({_RESPONDENT} AND EXISTS (SELECT 1 FROM form_versions fv"
+                    " WHERE fv.id = form_responses.form_version_id"
+                    " AND fv.form_id = form_responses.form_id"
+                    " AND fv.published_at IS NOT NULL))"
                     f" OR ({gucs.IMPORTING}) IS TRUE)"
                 ),
                 restrictive=True,
@@ -2432,8 +2448,8 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         out += "\n\n" + _GUILD_LEVEL_SECTION + "\n\n" + "\n\n".join(guards)
     managed = [_managed_block(t, e) for t, e in sorted(MANAGED_TABLES.items())]
     managed += [
-        _community_columns_block(table, function, columns)
-        for table, (function, columns) in sorted(COMMUNITY_COLUMNS.items())
+        _community_columns_block(table, *guard)
+        for table, guard in sorted(COMMUNITY_COLUMNS.items())
     ]
     out += "\n\n" + _MANAGED_SECTION + "\n\n" + "\n\n".join(managed)
     own_rows = [_own_row_block(t, c) for t, c in sorted(OWN_ROW_TABLES.items())]

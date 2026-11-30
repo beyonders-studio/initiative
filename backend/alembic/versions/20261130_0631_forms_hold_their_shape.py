@@ -2,9 +2,6 @@
 
 In ``guild_template`` and every ``guild_<id>``:
 
-* a response answers a version of its own form: ``form_responses``
-  (``form_version_id``, ``form_id``) references ``form_versions`` (``id``,
-  ``form_id``), in place of the version alone;
 * ``initiative_join_requests.response_id`` is indexed, as the policy that
   reads a request's answer looks it up by response;
 * ``ix_form_responses_form_id`` and ``ix_form_versions_form_id`` go: the
@@ -33,20 +30,6 @@ def upgrade() -> None:
 
 
 def _apply_upgrade() -> None:
-    op.create_unique_constraint(
-        "uq_form_versions_form", "form_versions", ["id", "form_id"]
-    )
-    op.drop_constraint(
-        "form_responses_form_version_id_fkey", "form_responses", type_="foreignkey"
-    )
-    op.create_foreign_key(
-        "form_responses_version_of_form_fkey",
-        "form_responses",
-        "form_versions",
-        ["form_version_id", "form_id"],
-        ["id", "form_id"],
-        ondelete="CASCADE",
-    )
     op.create_index(
         "ix_initiative_join_requests_response_id",
         "initiative_join_requests",
@@ -67,15 +50,3 @@ def _apply_downgrade() -> None:
         "ix_initiative_join_requests_response_id",
         table_name="initiative_join_requests",
     )
-    op.drop_constraint(
-        "form_responses_version_of_form_fkey", "form_responses", type_="foreignkey"
-    )
-    op.create_foreign_key(
-        "form_responses_form_version_id_fkey",
-        "form_responses",
-        "form_versions",
-        ["form_version_id"],
-        ["id"],
-        ondelete="CASCADE",
-    )
-    op.drop_constraint("uq_form_versions_form", "form_versions", type_="unique")

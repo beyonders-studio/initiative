@@ -7328,7 +7328,6 @@ export interface FormResponseRead {
   created_at: string;
   updated_at: string;
   counts?: boolean;
-  can_edit?: boolean;
   answers?: PropertySummary[];
   properties?: PropertySummary[];
   tags?: TagSummary[];
@@ -7381,7 +7380,6 @@ export interface FormVersionSummary {
   published_by?: number | null;
   created_at: string;
   updated_at: string;
-  counts?: boolean;
   response_count?: number;
 }
 
@@ -7397,7 +7395,6 @@ export interface FormVersionRead {
   published_by?: number | null;
   created_at: string;
   updated_at: string;
-  counts?: boolean;
   response_count?: number;
   sections: FormSectionRead[];
 }

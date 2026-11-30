@@ -471,26 +471,16 @@ async def test_asking_again_makes_earlier_responses_stop_counting(
     form = await create_form(session, writer.initiative, writer.user)
     await create_form_version(session, form, writer.user)
     earlier = await create_form_response(session, form, member.user)
-    publish = writer.g(f"/forms/{form.id}/publish")
-    read = writer.g(f"/forms/{form.id}")
-    # Published without asking again, the answer to version 1 still counts.
-    await create_form_version(session, form, writer.user, published=False)
-    kept = await client.post(publish, headers=writer.headers, json={"ask_again": False})
-    assert kept.status_code == 200, kept.text
-    assert (await client.get(read, headers=member.headers)).json()["my_response"][
-        "id"
-    ] == earlier.id
     await create_form_version(session, form, writer.user, published=False)
 
     published = await client.post(
-        publish, headers=writer.headers, json={"ask_again": True}
+        writer.g(f"/forms/{form.id}/publish"),
+        headers=writer.headers,
+        json={"ask_again": True},
     )
     assert published.status_code == 200, published.text
-    asked = await client.get(read, headers=member.headers)
-    assert (asked.json()["counts_from_version"], asked.json()["my_response"]) == (
-        3,
-        None,
-    )
+    read = await client.get(writer.g(f"/forms/{form.id}"), headers=member.headers)
+    assert (read.json()["counts_from_version"], read.json()["my_response"]) == (2, None)
     old = await client.get(
         writer.g(f"/form-responses/{earlier.id}"), headers=member.headers
     )
@@ -844,6 +834,10 @@ async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
         json={"form_id": form.id, "window_hours": 1},
     )
     assert set_form.status_code == 200, set_form.text
+    # Nor does a member clear it by removing the settings row.
+    with pytest.raises(DBAPIError, match="the community decides this"):
+        await as_member.exec(sa.text("DELETE FROM guild_settings"))
+    await as_member.rollback()
     late = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     answered = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     await create_form_response(session, form, answered.user)

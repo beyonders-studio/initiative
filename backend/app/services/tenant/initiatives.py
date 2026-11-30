@@ -1108,10 +1108,7 @@ async def list_join_requests(
         else []
     )
     answers = {
-        read.id: read
-        for read in await forms_service.read_responses(
-            session, responses, routed_context(session).user_id
-        )
+        read.id: read for read in await forms_service.read_responses(session, responses)
     }
     return [
         InitiativeJoinRequestRead(
