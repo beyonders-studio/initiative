@@ -1,5 +1,5 @@
-"""Entitlement statements and usage totals: what a community holds of a plug-in
-whose listing a package names terms for, and what the plug-in reports it used.
+"""Entitlement statements: what a community holds of a plug-in whose listing a
+package names terms for.
 
 Neutral vocabulary throughout. The **issuer** (this deployment's billing
 service, on its signed boundary) sends a **statement** per (community,
@@ -10,9 +10,9 @@ exactly as sent, hands it to the installed plug-in as the ``entitlement`` hook
 way. It never re-signs or rewrites one: the plug-in verifies the issuer's
 signature with the issuer's key, which reaches it from the deployment. The
 version and values kept beside it are read from the claims for this
-deployment's own use: the install gate and the delivery's dedup. A plug-in
-reports **usage** as a period's cumulative total for a meter its terms name,
-and the total is passed on to the issuer.
+deployment's own use: the install gate and the delivery's dedup. What a
+plug-in spends is recorded in the community's credits
+(:mod:`app.services.tenant.credits`).
 
 Only a listing with terms takes part (:func:`listing_terms`): its
 ``access`` comes from the package serving it, under the root shipped in the
@@ -23,7 +23,7 @@ holding an *active* statement. A statement is active unless its values carry
 ``active`` as a boolean that is false: an issuer that states ``active`` decides
 by it, and any statement from one that does not counts.
 
-Everything here runs on the system engine: neither table has a request-path
+Everything here runs on the system engine: the table has no request-path
 grant, and every caller has authenticated whoever it acts for first.
 """
 
@@ -46,12 +46,12 @@ from app.db import session as db_session
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.marketplace import ACCESS_ENTITLED, MarketplaceListing
-from app.models.platform.plugin_entitlement import PluginEntitlement, PluginUsage
+from app.models.platform.plugin_entitlement import PluginEntitlement
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.plugin_hook_delivery import PluginHookDelivery
 from app.services.marketplace import registration_lookup
 from app.services.marketplace.catalog import REGISTRY_SOURCE
-from app.services.marketplace.package_terms import ListingTerms
+from app.services.marketplace.package_terms import ListingTerms, rates
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,6 @@ __all__ = [
     "REASON_TERM_FULL",
     "Statement",
     "StoredStatement",
-    "UsageOutcome",
     "action_url",
     "after_install",
     "deliver_entitlement",
@@ -69,7 +68,6 @@ __all__ = [
     "gated_listings",
     "listing_terms",
     "read_statement",
-    "record_usage",
     "statement_active",
     "statement_reason",
     "statements_for",
@@ -142,7 +140,7 @@ def _terms(listing: MarketplaceListing) -> ListingTerms | None:
     return ListingTerms(
         access=listing.access,
         mandatory=bool(listing.mandatory),
-        meters=tuple(listing.meters or ()),
+        meters=rates(listing.meters or {}),
     )
 
 
@@ -306,70 +304,6 @@ async def store_statement(
         held_version = held.version if held is not None else version
         await session.rollback()
     return StoredStatement(version=held_version, applied=False)
-
-
-# --- usage ----------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class UsageOutcome:
-    """What a usage report did: the total held, or that it was lower than the
-    one held for the period (``decreased``)."""
-
-    quantity: int
-    decreased: bool = False
-
-
-async def record_usage(
-    guild_id: int,
-    listing_uid: str,
-    *,
-    meter: str,
-    period: str,
-    quantity: int,
-    as_of: datetime,
-) -> UsageOutcome:
-    """Keep a period's total for one meter, and pass it on to the issuer.
-
-    A total lower than the one held is refused (``decreased``) and changes
-    nothing; an equal or higher one is kept and forwarded. The caller has
-    checked the meter against the listing's terms.
-    """
-    now = datetime.now(UTC)
-    insert = pg_insert(PluginUsage).values(
-        guild_id=guild_id,
-        listing_uid=listing_uid,
-        meter=meter,
-        period=period,
-        quantity=quantity,
-        as_of=as_of,
-        updated_at=now,
-    )
-    upsert = insert.on_conflict_do_update(
-        index_elements=[
-            PluginUsage.guild_id,
-            PluginUsage.listing_uid,
-            PluginUsage.meter,
-            PluginUsage.period,
-        ],
-        set_={
-            "quantity": insert.excluded.quantity,
-            "as_of": insert.excluded.as_of,
-            "updated_at": insert.excluded.updated_at,
-        },
-        where=col(PluginUsage.quantity) <= insert.excluded.quantity,
-    ).returning(PluginUsage.quantity)
-    async with db_session.SystemSessionLocal() as session:
-        written = (await session.exec(upsert)).first()
-        if written is None:
-            held = await session.get(
-                PluginUsage, (guild_id, listing_uid, meter, period)
-            )
-            held_quantity = held.quantity if held is not None else quantity
-            await session.rollback()
-            return UsageOutcome(quantity=held_quantity, decreased=True)
-        await session.commit()
-    return UsageOutcome(quantity=quantity)
 
 
 # --- delivery ---------------------------------------------------------------------------
