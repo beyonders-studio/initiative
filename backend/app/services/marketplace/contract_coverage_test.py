@@ -628,6 +628,7 @@ def maximal_tool_manifest() -> dict:
                     "params": ["start"],
                     "write": '{"set": {"count": params.start}}',
                     "confirm": {"en": "Reset it?"},
+                    "icon": "rotate-ccw",
                 }
             ],
         },
