@@ -337,8 +337,9 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "list_form_responses": (
         "A form's responses the caller may read, newest first, each with its "
-        "answers by question. Whoever may edit the form reads every one; "
-        "anybody else their own. Narrow with `version_id`, `mine`, or "
+        "answers by question and who gave them. Whoever may edit the form reads "
+        "every one; anybody else their own and those about an item they can "
+        "open. Narrow with `version_id`, `mine`, or "
         "`subject_kind` and `subject_id` for the responses about one item."
     ),
     "read_form_response": "Read one response to a form by id, with its answers.",

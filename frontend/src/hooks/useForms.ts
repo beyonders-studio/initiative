@@ -144,9 +144,7 @@ export const formResponseSaves = (formId: number) => {
       patch: (communityId, id, patch) => updateFormResponse(communityId, id, patch),
       properties: ContentKind.form_response,
       lists: () => formChanged(formId),
-      itself: (id) => ({
-        communityExact: [`${RESPONSES_PATH}/${id}`],
-      }),
+      itself: q.formResponse,
     };
     responseSaves.set(formId, kind);
   }

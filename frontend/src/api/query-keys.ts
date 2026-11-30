@@ -516,6 +516,12 @@ const wikiPages = (wikiId: number): Spec => ({
 /** One page's own read. */
 const wikiPage = (pageId: number): Spec => ({ communityExact: [`/api/v1/wiki-pages/${pageId}`] });
 
+/** One response's own read, by its id (`/form-responses/{id}`), which names
+ *  no form. */
+const formResponse = (responseId: number): Spec => ({
+  communityExact: [`/api/v1/form-responses/${responseId}`],
+});
+
 // ── References (community) ───────────────────────────────────────────────────
 
 /** Every chip, link and embed answer about one thing. `useSmartChips` keeps
@@ -768,6 +774,7 @@ export const q = {
   layouts,
   wiki,
   wikiPage,
+  formResponse,
   wikiPages,
 };
 
