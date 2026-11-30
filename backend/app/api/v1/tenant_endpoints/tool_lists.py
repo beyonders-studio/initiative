@@ -43,7 +43,7 @@ from typing import Annotated, Any, Literal, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
-from sqlalchemy import and_, any_, func, literal, select, union_all
+from sqlalchemy import and_, any_, false, func, literal, select, union_all
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -74,6 +74,7 @@ from app.core.tool_set import ToolRecord, ToolSet
 from app.core.tools import Tool
 from app.db.query import (
     apply_filters,
+    build_filter_clause,
     build_paginated_response,
     iter_leaf_conditions,
     parse_conditions,
@@ -219,17 +220,19 @@ def search_param(description: str | None = _ROW_SEARCH_DESCRIPTION) -> ListParam
     return ListParam("search", str | None, Query(default=None, description=description))
 
 
-def sort_by_param(description: str = _TOOL_SORT_DESCRIPTION) -> ListParam:
-    """A tool's order, which also takes every column its conditions take that
-    orders (:func:`condition_fields`)."""
+def sort_by_param(
+    description: str = _TOOL_SORT_DESCRIPTION, *, columns: bool = True
+) -> ListParam:
+    """A list's order. A tool's own list also takes every column its
+    conditions take that orders (:func:`condition_fields`); ``columns=False``
+    is for a list that orders by its named keys alone."""
+    if columns:
+        description = (
+            f"{description} Also any column this list's conditions take that "
+            "orders, such as a date."
+        )
     return ListParam(
-        "sort_by",
-        str | None,
-        Query(
-            default=None,
-            description=f"{description} Also any column this list's conditions "
-            "take that orders, such as a date.",
-        ),
+        "sort_by", str | None, Query(default=None, description=description)
     )
 
 
@@ -529,10 +532,23 @@ def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
         select(spec.model.id),
         spec.model,
         parsed,
-        allowed_fields={name: field.column for name, field in fields.items()},
+        allowed_fields={
+            name: _matching(field.column) for name, field in fields.items()
+        },
         allowed_ops=ops,
     ).whereclause
     return [] if narrowed is None else [narrowed]
+
+
+def _matching(column: Any) -> Callable[[FilterOp, Any], Any]:
+    """One column's clause for a condition: an empty ``in_`` matches no row."""
+
+    def clause(op: FilterOp, value: Any) -> Any:
+        if op is FilterOp.in_ and not value:
+            return false()
+        return build_filter_clause(column, op, value)
+
+    return clause
 
 
 async def list_conditions(spec: ToolListSpec, req: ListRequest) -> list:

@@ -132,6 +132,13 @@ async def test_conditions_narrow_by_the_columns_the_list_returns(
     names = await _names(client, a, path, conditions=json.dumps(window))
     assert sorted(names) == ["Recent", "Today"]
 
+    # An empty set matches no row, and its negation every row.
+    none = [{"field": "id", "op": "in_", "value": []}]
+    assert await _names(client, a, path, conditions=json.dumps(none)) == []
+    every = [{**none[0], "negate": True}]
+    names = await _names(client, a, path, conditions=json.dumps(every))
+    assert sorted(names) == ["Old", "Recent", "Today"]
+
     for refused in (
         [{"field": "nothing", "op": "eq", "value": 1}],
         # A column of the row the list does not return.
