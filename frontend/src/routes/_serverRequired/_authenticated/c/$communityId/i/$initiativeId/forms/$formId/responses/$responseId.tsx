@@ -19,7 +19,7 @@ export const Route = createFileRoute(
     // and reports a failure.
     void Promise.all([
       queryClient.ensureQueryData(getReadFormQueryOptions(communityId, formId)),
-      queryClient.ensureQueryData(getReadFormResponseQueryOptions(communityId, formId, responseId)),
+      queryClient.ensureQueryData(getReadFormResponseQueryOptions(communityId, responseId)),
     ]).catch(() => {});
   },
   component: FormResponsePage,
