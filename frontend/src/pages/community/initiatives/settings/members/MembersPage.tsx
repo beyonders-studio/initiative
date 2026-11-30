@@ -132,9 +132,7 @@ const JoinRequests = ({ initiativeId, empty }: { initiativeId: number; empty?: R
         resolveRequest.mutate({ initiativeId, requestId: request.id, approved })
       }
       answers={(request) =>
-        request.response_id !== null && request.response_form_id !== null ? (
-          <JoinRequestAnswers formId={request.response_form_id} responseId={request.response_id} />
-        ) : null
+        request.response ? <JoinRequestAnswers response={request.response} /> : null
       }
       empty={empty}
     />

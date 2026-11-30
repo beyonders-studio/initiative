@@ -7080,14 +7080,14 @@ export interface FormOptionCount {
 }
 
 /**
- * How one question was answered across the responses: a count per option
- * for a choice, checkbox or scale question, and of answers for the rest.
+ * How one question was answered across the responses: a count of
+ * answers, and per option for a choice, checkbox or scale question.
  */
 export interface FormQuestionAnswers {
   key: string;
   property_id: number;
   answered: number;
-  options?: FormOptionCount[];
+  options?: FormOptionCount[] | null;
 }
 
 export interface FormAnswerSummary {
@@ -7328,6 +7328,7 @@ export interface FormResponseRead {
   created_at: string;
   updated_at: string;
   counts?: boolean;
+  can_edit?: boolean;
   answers?: PropertySummary[];
   properties?: PropertySummary[];
   tags?: TagSummary[];
@@ -7380,6 +7381,7 @@ export interface FormVersionSummary {
   published_by?: number | null;
   created_at: string;
   updated_at: string;
+  counts?: boolean;
   response_count?: number;
 }
 
@@ -7395,6 +7397,7 @@ export interface FormVersionRead {
   published_by?: number | null;
   created_at: string;
   updated_at: string;
+  counts?: boolean;
   response_count?: number;
   sections: FormSectionRead[];
 }
@@ -7936,8 +7939,7 @@ export interface InitiativeJoinRequestRead {
   user: UserSummary;
   status: JoinRequestStatus;
   message: string | null;
-  response_id: number | null;
-  response_form_id: number | null;
+  response: FormResponseRead | null;
   created_at: string;
   resolved_at: string | null;
   resolved_by: number | null;

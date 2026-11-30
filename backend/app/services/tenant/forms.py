@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, exists, func
+from sqlalchemy import Integer, Text, and_, delete, exists, func, or_, union_all
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import selectinload, undefer
 from sqlmodel import col, select
@@ -28,17 +28,19 @@ from app.core.relationships import RelationshipType
 from app.core.tools import CONTENT_KINDS, Tool
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.authorization import standing_arg
+from app.db.blocking import asks, counting, open_expr
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.session import routed_guild_id
 from app.models.tenant.form import Form, FormAnswersPer, FormResponse, FormVersion
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.metadata import (
-    PLUGIN_ONLY_TYPES,
+    CHOICE_TYPES,
     MetadataDefinition,
     MetadataType,
     MetadataValue,
 )
 from app.models.tenant.relationship import EntityRelationship
+from app.models.tenant.resource_grant import ResourceGrant
 from app.schemas.tenant.form import (
     FormDraftUpdate,
     FormQuestion,
@@ -59,14 +61,8 @@ from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import tags as tags_service
 
-#: The kinds of answer a form cannot hold: a plug-in's own.
-_NOT_ASKED = PLUGIN_ONLY_TYPES
-
 #: What a response is never about: a form, or another response.
 _NOT_SUBJECTS = frozenset({Tool.form.value, "form_response"})
-
-#: The question types a section may be shown on, by the options picked.
-_CHOICES = frozenset({MetadataType.select, MetadataType.multi_select})
 
 #: The question types the summary counts per option.
 _COUNTED = frozenset(
@@ -200,27 +196,30 @@ async def response_counts(
 
 
 async def own_responses(
-    session: AsyncSession,
-    user_id: int | None,
-    current: dict[int, tuple[int, int]],
+    session: AsyncSession, user_id: int | None, form_ids: Sequence[int]
 ) -> dict[int, FormResponse]:
-    """The reader's own latest response to each form's current version."""
-    versions = [version_id for version_id, _ in current.values()]
-    if user_id is None or not versions:
+    """The reader's own newest response to each form whose version still
+    counts: their answer, or the draft of one."""
+    if user_id is None or not form_ids:
         return {}
     rows = await session.exec(
         select(FormResponse)
+        .join(Form, col(Form.id) == FormResponse.form_id)
+        .join(FormVersion, col(FormVersion.id) == FormResponse.form_version_id)
         .where(
-            col(FormResponse.form_version_id).in_(versions),
+            col(FormResponse.form_id).in_(form_ids),
             FormResponse.respondent_id == user_id,
             col(FormResponse.deleted_at).is_(None),
+            col(FormVersion.version_number) >= Form.counts_from_version,
         )
-        .order_by(col(FormResponse.created_at).desc(), col(FormResponse.id).desc())
+        .ext(distinct_on(FormResponse.form_id))
+        .order_by(
+            FormResponse.form_id,
+            col(FormResponse.created_at).desc(),
+            col(FormResponse.id).desc(),
+        )
     )
-    found: dict[int, FormResponse] = {}
-    for response in rows.all():
-        found.setdefault(response.form_id, response)
-    return found
+    return {response.form_id: response for response in rows.all()}
 
 
 async def reader_fields(
@@ -233,7 +232,7 @@ async def reader_fields(
     current = await current_versions(session, ids)
     draft = await drafts(session, ids)
     counts = await response_counts(session, ids)
-    own = await own_responses(session, user_id, current)
+    own = await own_responses(session, user_id, ids)
     fields: dict[int, dict[str, Any]] = {}
     for form_id in ids:
         version = current.get(form_id)
@@ -282,13 +281,30 @@ async def get_version(
     return version
 
 
+async def current_version_or_none(
+    session: AsyncSession, form_id: int
+) -> FormVersion | None:
+    """The form's published version with the highest number, if it has one."""
+    return (
+        await session.exec(
+            select(FormVersion)
+            .where(
+                FormVersion.form_id == form_id,
+                col(FormVersion.published_at).is_not(None),
+            )
+            .order_by(col(FormVersion.version_number).desc())
+            .limit(1)
+        )
+    ).first()
+
+
 async def current_version(session: AsyncSession, form: Form) -> FormVersion:
     """The version a response answers now; refused before the first Publish."""
     assert form.id is not None
-    current = (await current_versions(session, [form.id])).get(form.id)
-    if current is None:
+    version = await current_version_or_none(session, form.id)
+    if version is None:
         raise refusal(FormMessages.NOT_PUBLISHED, status.HTTP_409_CONFLICT)
-    return await get_version(session, form.id, current[0])
+    return version
 
 
 async def _definitions(
@@ -315,7 +331,8 @@ async def versions_of(session: AsyncSession, form_id: int) -> list[FormVersionSu
     writer) at the top, each with how many of its responses they can read."""
     versions = (
         await session.exec(
-            select(FormVersion)
+            select(FormVersion, _counts)
+            .join(Form, col(Form.id) == FormVersion.form_id)
             .where(FormVersion.form_id == form_id)
             .order_by(
                 col(FormVersion.version_number).desc().nulls_first(),
@@ -337,10 +354,22 @@ async def versions_of(session: AsyncSession, form_id: int) -> list[FormVersionSu
     )
     return [
         FormVersionSummary.model_validate(
-            {**_version_fields(v), "response_count": counts.get(v.id, 0)}
+            {
+                **_version_fields(v),
+                "counts": still_counts,
+                "response_count": counts.get(v.id, 0),
+            }
         )
-        for v in versions
+        for v, still_counts in versions
     ]
+
+
+#: Whether a version's responses still count: it is published, and at or
+#: above the number the form counts from. Read beside the version, its form
+#: joined.
+_counts = func.coalesce(
+    col(FormVersion.version_number) >= Form.counts_from_version, False
+).label("counts")
 
 
 def _version_fields(version: FormVersion) -> dict[str, Any]:
@@ -367,6 +396,14 @@ async def read_version(session: AsyncSession, version: FormVersion) -> FormVersi
             )
         )
     ).one()
+    still_counts = (
+        await session.exec(
+            select(_counts)
+            .select_from(FormVersion)
+            .join(Form, col(Form.id) == FormVersion.form_id)
+            .where(FormVersion.id == version.id)
+        )
+    ).one()
     sections = [
         FormSectionRead(
             key=section.key,
@@ -389,7 +426,10 @@ async def read_version(session: AsyncSession, version: FormVersion) -> FormVersi
         for section in sections_of(version)
     ]
     return FormVersionRead(
-        **_version_fields(version), response_count=count, sections=sections
+        **_version_fields(version),
+        counts=still_counts,
+        response_count=count,
+        sections=sections,
     )
 
 
@@ -418,9 +458,7 @@ async def start_draft(
         await session.delete(existing)
         await session.flush()
     if from_version is None:
-        current = (await current_versions(session, [form.id])).get(form.id)
-        if current is not None:
-            from_version = await get_version(session, form.id, current[0])
+        from_version = await current_version_or_none(session, form.id)
     draft = FormVersion(form_id=form.id, questions=[])
     session.add(draft)
     await session.flush()
@@ -488,11 +526,9 @@ async def save_draft(
     for section in update.sections:
         for question in section.questions:
             spec = question.definition
-            if spec.type in _NOT_ASKED or (
-                # A file answer is one of the form's initiative's files, and a
-                # community form has no initiative to keep one in.
-                spec.type is MetadataType.file and form.initiative_id is None
-            ):
+            # A file answer is one of the form's initiative's files, and a
+            # community form has no initiative to keep one in.
+            if spec.type is MetadataType.file and form.initiative_id is None:
                 raise refusal(FormMessages.QUESTION_TYPE_INVALID)
             fields = spec.model_dump(exclude={"position"}, mode="json")
             defn = definitions.get(held.get(question.key, -1))
@@ -555,7 +591,7 @@ def _check_shown_on(
         )
         if (
             defn is None
-            or defn.type not in _CHOICES
+            or defn.type not in CHOICE_TYPES
             or not set(show.options) <= offered
         ):
             raise refusal(FormMessages.SHOW_WHEN_INVALID)
@@ -628,15 +664,12 @@ def _shown(section: FormSection, answers: dict[str, Any]) -> bool:
     return bool(picked & set(show.options))
 
 
-def _empty(value: Any) -> bool:
-    return value is None or value == "" or value == [] or value is False
-
-
-async def require_answered(
-    session: AsyncSession, response: FormResponse, version: FormVersion
+async def settle_answers(
+    session: AsyncSession, response: FormResponse, form: Form, version: FormVersion
 ) -> None:
-    """Refuse a submit while a required question of a section the answers
-    show is empty."""
+    """At submit: refuse while a required question of a section the answers
+    show is empty, and take away the answers in sections they no longer show.
+    A section shown on an answer in a hidden section is hidden with it."""
     assert response.id is not None
     summaries = (
         await metadata_service.summaries_by_id(
@@ -644,18 +677,22 @@ async def require_answered(
         )
     ).get(response.id, [])
     by_property = {summary.property_id: summary.value for summary in summaries}
-    sections = sections_of(version)
-    answers = {
-        question.key: by_property.get(question.property_id)
-        for section in sections
-        for question in section.questions
-    }
-    for section in sections:
-        if not _shown(section, answers):
-            continue
+    answers: dict[str, Any] = {}
+    hidden: list[int] = []
+    for section in sections_of(version):
+        shown = _shown(section, answers)
         for question in section.questions:
-            if question.required and _empty(answers.get(question.key)):
+            value = by_property.get(question.property_id)
+            if not shown:
+                if question.property_id in by_property:
+                    hidden.append(question.property_id)
+                continue
+            answers[question.key] = value
+            if question.required and (
+                metadata_service.is_empty_value(value) or value is False
+            ):
                 raise refusal(FormMessages.REQUIRED_UNANSWERED)
+    await write_answers(session, response, form, [], hidden)
 
 
 def subject_of(response: FormResponse) -> FormSubject | None:
@@ -743,9 +780,9 @@ async def counting_response(
     user_id: int,
     subject: FormSubject | None,
 ) -> FormResponse | None:
-    """``user_id``'s newest submitted response to ``form`` that still counts,
-    about ``subject``; on a form answered once per person, any of theirs,
-    whatever it is about."""
+    """``user_id``'s newest response that answers ``form``
+    (:func:`app.db.blocking.counting`), about ``subject``; on a form answered
+    once per person, any of theirs, whatever it is about."""
     about = (
         ()
         if form.answers_per is FormAnswersPer.person
@@ -761,13 +798,11 @@ async def counting_response(
     return (
         await session.exec(
             select(FormResponse)
-            .join(FormVersion, col(FormVersion.id) == FormResponse.form_version_id)
+            .join(Form, col(Form.id) == FormResponse.form_id)
             .where(
+                *counting(Form.__table__, FormResponse.__table__),  # type: ignore[arg-type]
                 FormResponse.form_id == form.id,
                 FormResponse.respondent_id == user_id,
-                col(FormResponse.submitted_at).is_not(None),
-                col(FormResponse.deleted_at).is_(None),
-                col(FormVersion.version_number) >= form.counts_from_version,
                 *about,
             )
             .order_by(col(FormResponse.created_at).desc())
@@ -775,27 +810,55 @@ async def counting_response(
     ).first()
 
 
-async def join_form(session: AsyncSession, form_id: int | None) -> Form | None:
-    """The join form an initiative asks, or the community's entry form, when
-    there is one to answer: one the reader can open, published and not
-    archived. A form that takes no answers, or is out of the reader's reach,
-    asks nothing."""
+def everyone_reads(form_id: Any) -> Any:
+    """Whether the form's sharing reaches every member of the community,
+    which is what lets it ask anybody on the way in."""
+    return exists().where(
+        ResourceGrant.resource_type == Tool.form,
+        ResourceGrant.resource_id == form_id,
+        col(ResourceGrant.all_initiative_members).is_(True),
+        col(ResourceGrant.plugin_install_id).is_(None),
+    )
+
+
+async def asking_form(session: AsyncSession, form_id: int | None) -> Form | None:
+    """The form ``form_id`` names, when it asks the reader anything: one they
+    can open that :func:`app.db.blocking.asks`."""
     if form_id is None:
         return None
-    form = await get_form(session, form_id)
-    if form is None or form.archived_at is not None:
-        return None
-    return form if await current_versions(session, [form_id]) else None
+    return (
+        await session.exec(
+            select(Form).where(Form.id == form_id, asks(Form.__table__))  # type: ignore[arg-type]
+        )
+    ).first()
+
+
+async def require_askable(session: AsyncSession, form_id: int) -> None:
+    """Refuse asking ``form_id`` on the way in (an initiative's join form, the
+    community's entry form) unless it is a community form that asks something
+    and that everyone in the community, and so whoever sets it, can open."""
+    found = (
+        await session.exec(
+            select(Form.id).where(
+                Form.id == form_id,
+                col(Form.initiative_id).is_(None),
+                asks(Form.__table__),  # type: ignore[arg-type]
+                everyone_reads(Form.id),
+            )
+        )
+    ).first()
+    if found is None:
+        raise refusal(FormMessages.ASKED_FORM_INVALID)
 
 
 async def join_response(
     session: AsyncSession, initiative: Initiative, user_id: int
 ) -> int | None:
-    """The response ``user_id`` joins ``initiative`` with: their own,
-    submitted and counting, about the initiative unless the form is answered
-    once per person. ``None`` when it asks no form; refused when it asks one
-    they have not answered."""
-    form = await join_form(session, initiative.join_form_id)
+    """The response ``user_id`` joins ``initiative`` with: their own, that
+    answers its join form, about the initiative unless the form is answered
+    once per person. ``None`` when it asks no form; refused, naming the form,
+    when it asks one they have not answered."""
+    form = await asking_form(session, initiative.join_form_id)
     if form is None:
         return None
     assert initiative.id is not None
@@ -803,77 +866,65 @@ async def join_response(
         session, form, user_id, FormSubject(kind="initiative", id=initiative.id)
     )
     if response is None:
-        raise refusal(FormMessages.JOIN_FORM_UNANSWERED, status.HTTP_409_CONFLICT)
+        raise CodedError(
+            FormMessages.JOIN_FORM_UNANSWERED,
+            status.HTTP_409_CONFLICT,
+            params={"form_id": form.id, "subject_id": initiative.id},
+        )
     return response.id
 
 
-async def require_join_form(
-    session: AsyncSession, form_id: int, *, auto_join: bool
-) -> None:
-    """Refuse setting ``form_id`` as a join form unless it is a community form
-    the person setting it can open, published and not archived, on an
-    initiative that does not auto-join."""
-    if auto_join:
-        raise refusal(FormMessages.AUTO_JOIN_WITH_FORM, status.HTTP_400_BAD_REQUEST)
-    form = await join_form(session, form_id)
-    if form is None or form.initiative_id is not None:
-        raise refusal(FormMessages.JOIN_FORM_INVALID)
-
-
-async def forms_needed_by(
-    session: AsyncSession, kind: str, entity_id: int
-) -> list[Form]:
-    """The forms ``(kind, entity_id)`` depends on that are there to answer:
-    the far ends of its live ``depends_on`` edges the reader can open,
-    published and not archived."""
-    edge = EntityRelationship
-    return list(
-        (
-            await session.exec(
-                select(Form)
-                .join(edge, col(edge.target_id) == Form.id)
-                .where(
-                    edge.source_type == kind,
-                    edge.source_id == entity_id,
-                    edge.target_type == Tool.form.value,
-                    edge.relationship_type == RelationshipType.depends_on.value,
-                    col(edge.removed_at).is_(None),
-                    col(Form.archived_at).is_(None),
-                    exists().where(
-                        FormVersion.form_id == Form.id,
-                        col(FormVersion.published_at).is_not(None),
-                    ),
-                )
-                .order_by(Form.id)
-            )
-        ).all()
-    )
-
-
 async def require_answered_before_rsvp(
-    session: AsyncSession, event_ids: Sequence[int], user_id: int
+    session: AsyncSession, event_ids: Sequence[int]
 ) -> None:
     """Refuse going to, or maybe going to, an event that depends on a form
-    until ``user_id`` has answered it: about the event that needs it (an
+    until the reader has answered it, as the blockers read it
+    (:func:`app.db.blocking.open_expr`): about the event that needs it (an
     occurrence, or the series it is part of), or once, as the form's
     **Answers** setting says. The refusal names the form and that event. Only
     a form holds an answer back; anything else an event depends on shows as a
     blocker and asks nothing."""
-    for event_id in dict.fromkeys(event_ids):
-        subject = FormSubject(kind="calendar_event", id=event_id)
-        for form in await forms_needed_by(session, "calendar_event", event_id):
-            if await counting_response(session, form, user_id, subject) is None:
-                raise CodedError(
-                    FormMessages.REQUIRED_TO_RSVP,
-                    status.HTTP_409_CONFLICT,
-                    params={"form_id": form.id, "subject_id": event_id},
+    ids = list(dict.fromkeys(event_ids))
+    edge = EntityRelationship.__table__
+    forms = Form.__table__
+    near = (edge.c.source_type, edge.c.source_id)  # type: ignore[attr-defined]
+    held = dict(
+        (
+            await session.exec(
+                select(edge.c.source_id, func.min(forms.c.id))  # type: ignore[attr-defined]
+                .select_from(edge.join(forms, forms.c.id == edge.c.target_id))  # type: ignore[attr-defined]
+                .where(
+                    edge.c.source_type == "calendar_event",  # type: ignore[attr-defined]
+                    edge.c.source_id.in_(ids),  # type: ignore[attr-defined]
+                    edge.c.target_type == Tool.form.value,  # type: ignore[attr-defined]
+                    edge.c.relationship_type  # type: ignore[attr-defined]
+                    == RelationshipType.depends_on.value,
+                    edge.c.removed_at.is_(None),  # type: ignore[attr-defined]
+                    open_expr(forms, near).is_(True),  # type: ignore[arg-type]
                 )
+                .group_by(edge.c.source_id)  # type: ignore[attr-defined]
+            )
+        ).all()
+    )
+    for event_id in ids:
+        if event_id in held:
+            raise CodedError(
+                FormMessages.REQUIRED_TO_RSVP,
+                status.HTTP_409_CONFLICT,
+                params={"form_id": held[event_id], "subject_id": event_id},
+            )
+
+
+def editable(form: Form, response: FormResponse) -> bool:
+    """Whether a response's answers may change: a draft, or a submitted one
+    when the form lets people edit after submitting."""
+    return response.submitted_at is None or form.edit_after_submit
 
 
 def require_editable(form: Form, response: FormResponse) -> None:
     """Refuse a change to a submitted response unless the form lets people
     edit after submitting; a writer's Reopen sends it back otherwise."""
-    if response.submitted_at is not None and not form.edit_after_submit:
+    if not editable(form, response):
         raise refusal(FormMessages.SUBMITTED, status.HTTP_409_CONFLICT)
 
 
@@ -899,92 +950,143 @@ async def write_answers(
 
 
 async def read_responses(
-    session: AsyncSession, form: Form, responses: Sequence[FormResponse]
+    session: AsyncSession, responses: Sequence[FormResponse], user_id: int | None
 ) -> list[FormResponseRead]:
-    """Responses with their answers and properties, and whether each still
-    counts."""
+    """Responses with their answers and properties, whether each still
+    counts, and whether ``user_id`` may change its answers."""
     ids = [r.id for r in responses if r.id is not None]
     answers = await metadata_service.summaries_by_id(
         session, "form_response", ids, answers=True
     )
     properties = await metadata_service.summaries_by_id(session, "form_response", ids)
     await tags_service.annotate_tags(session, responses)
-    numbers = dict(
-        (
+    versions = {
+        version_id: (number, form)
+        for version_id, number, form in (
             await session.exec(
-                select(FormVersion.id, FormVersion.version_number).where(
-                    col(FormVersion.id).in_({r.form_version_id for r in responses})
-                )
+                select(FormVersion.id, FormVersion.version_number, Form)
+                .join(Form, col(Form.id) == FormVersion.form_id)
+                .where(col(FormVersion.id).in_({r.form_version_id for r in responses}))
             )
         ).all()
-    )
-    return [
-        FormResponseRead(
+    }
+
+    def read(r: FormResponse) -> FormResponseRead:
+        number, form = versions.get(r.form_version_id, (None, None))
+        return FormResponseRead(
             id=r.id,  # type: ignore[arg-type]
             form_id=r.form_id,
             form_version_id=r.form_version_id,
-            version_number=numbers.get(r.form_version_id),
+            version_number=number,
             respondent_id=r.respondent_id,
             subject=subject_of(r),
             submitted_at=r.submitted_at,
             archived_at=r.archived_at,
             created_at=r.created_at,
             updated_at=r.updated_at,
-            counts=(numbers.get(r.form_version_id) or 0) >= form.counts_from_version,
+            counts=form is None or (number or 0) >= form.counts_from_version,
+            can_edit=(
+                form is not None
+                and r.respondent_id == user_id
+                and r.archived_at is None
+                and form.archived_at is None
+                and editable(form, r)
+            ),
             answers=answers.get(r.id, []),  # type: ignore[arg-type]
             properties=properties.get(r.id, []),  # type: ignore[arg-type]
             tags=annotated_tags(r),
         )
-        for r in responses
-    ]
+
+    return [read(r) for r in responses]
+
+
+#: How the summary names an option a question of each counted type was
+#: answered with; a multi-select's are its picks, one by one.
+_OPTION = {
+    MetadataType.select: MetadataValue.value_text,
+    MetadataType.checkbox: func.cast(MetadataValue.value_boolean, Text),
+    MetadataType.scale: func.cast(func.cast(MetadataValue.value_number, Integer), Text),
+}
 
 
 async def summarize(
     session: AsyncSession, version: FormVersion
-) -> tuple[int, list[tuple[FormQuestion, int, dict[str, int]]]]:
+) -> tuple[int, list[tuple[FormQuestion, int, dict[str, int] | None]]]:
     """How the version's questions were answered across the submitted
-    responses the reader can read: answers per question, and per option for a
-    choice or checkbox question."""
+    responses the reader can read: answers per question, and per option for
+    a choice, checkbox or scale question (``None`` for the rest)."""
     assert version.id is not None
-    responses = select(FormResponse.id).where(
+    submitted = select(FormResponse.id).where(
         FormResponse.form_version_id == version.id,
         col(FormResponse.submitted_at).is_not(None),
         col(FormResponse.deleted_at).is_(None),
     )
     total = (
-        await session.exec(select(func.count()).select_from(responses.subquery()))
+        await session.exec(select(func.count()).select_from(submitted.subquery()))
     ).one()
     definitions = await _definitions(session, [version.id])
-    values = (
-        await session.exec(
-            select(MetadataValue).where(
-                MetadataValue.entity_type == "form_response",
-                col(MetadataValue.entity_id).in_(responses),
-                col(MetadataValue.property_id).in_(list(definitions)),
-            )
+    value = MetadataValue
+    on = (
+        value.entity_type == "form_response",
+        col(value.entity_id).in_(submitted),
+    )
+    answered: dict[int, int] = {}
+    if definitions:
+        answered = dict(
+            (
+                await session.exec(
+                    select(value.property_id, func.count())
+                    .where(
+                        *on,
+                        or_(
+                            *(
+                                and_(
+                                    value.property_id == defn.id,
+                                    metadata_service.value_present(defn.type),
+                                )
+                                for defn in definitions.values()
+                            )
+                        ),
+                    )
+                    .group_by(value.property_id)
+                )
+            ).all()
         )
-    ).all()
-    answered: dict[int, int] = defaultdict(int)
-    options: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for value in values:
-        defn = definitions[value.property_id]
-        answered[value.property_id] += 1
-        if defn.type is MetadataType.checkbox:
-            options[value.property_id][str(bool(value.value_boolean)).lower()] += 1
-        elif defn.type is MetadataType.select and value.value_text is not None:
-            options[value.property_id][value.value_text] += 1
-        elif defn.type is MetadataType.multi_select:
-            for picked in value.value_json or []:
-                options[value.property_id][str(picked)] += 1
-        elif defn.type is MetadataType.scale and value.value_number is not None:
-            options[value.property_id][str(int(value.value_number))] += 1
+    by_type: dict[MetadataType, list[int]] = defaultdict(list)
+    for defn in definitions.values():
+        by_type[defn.type].append(defn.id)  # type: ignore[arg-type]
+    picks = [
+        select(value.property_id, column.label("option")).where(
+            *on, col(value.property_id).in_(by_type[kind]), column.is_not(None)
+        )
+        for kind, column in _OPTION.items()
+        if by_type[kind]
+    ]
+    if by_type[MetadataType.multi_select]:
+        picks.append(
+            select(
+                value.property_id,
+                func.jsonb_array_elements_text(value.value_json).label("option"),
+            ).where(*on, col(value.property_id).in_(by_type[MetadataType.multi_select]))
+        )
+    options: dict[int, dict[str, int]] = defaultdict(dict)
+    if picks:
+        each = union_all(*picks).subquery()
+        for property_id, option, count in (
+            await session.exec(
+                select(each.c.property_id, each.c.option, func.count()).group_by(
+                    each.c.property_id, each.c.option
+                )
+            )
+        ).all():
+            options[property_id][option] = count
     summary = [
         (
             question,
-            answered[question.property_id],
-            dict(options[question.property_id])
+            answered.get(question.property_id, 0),
+            options[question.property_id]
             if definitions[question.property_id].type in _COUNTED
-            else {},
+            else None,
         )
         for section in sections_of(version)
         for question in section.questions

@@ -146,6 +146,9 @@ class FormVersionSummary(SanitizedBaseModel):
     published_by: PersonId | None = None
     created_at: datetime
     updated_at: datetime
+    #: Its responses still count: it is published, and a later Publish has
+    #: not asked people again.
+    counts: bool = False
     #: How many responses answered it, for a reader of every response; their
     #: own otherwise.
     response_count: int = 0
@@ -223,7 +226,8 @@ class FormSummary(FormSettings, ToolSummaryBase[ToolCan]):
     current_version_number: int | None = None
     #: The draft, for a reader who may write the form.
     draft_version_id: int | None = None
-    #: The reader's own latest response to the current version.
+    #: The reader's own newest response that still counts: their answer, or
+    #: the draft of one.
     my_response: FormResponseBrief | None = None
     #: Responses the reader can read: every one for a writer, their own
     #: otherwise.
@@ -266,8 +270,13 @@ class FormResponseRead(SanitizedBaseModel):
     archived_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
-    #: It answered a version people are no longer asked to have answered.
+    #: It answered a version that still counts; false once a later Publish
+    #: asked people again.
     counts: bool = True
+    #: The reader may change its answers: their own, neither it nor its form
+    #: archived, and a draft or on a form that lets people edit after
+    #: submitting.
+    can_edit: bool = False
     answers: list[PropertySummary] = Field(default_factory=list)
     #: Initiative properties a writer keeps on it, beside the answers.
     properties: list[PropertySummary] = Field(default_factory=list)
@@ -284,13 +293,14 @@ class FormOptionCount(SanitizedBaseModel):
 
 
 class FormQuestionAnswers(SanitizedBaseModel):
-    """How one question was answered across the responses: a count per option
-    for a choice, checkbox or scale question, and of answers for the rest."""
+    """How one question was answered across the responses: a count of
+    answers, and per option for a choice, checkbox or scale question."""
 
     key: str
     property_id: int
     answered: int
-    options: list[FormOptionCount] = Field(default_factory=list)
+    #: ``None`` for a question that isn't counted per option.
+    options: list[FormOptionCount] | None = None
 
 
 class FormAnswerSummary(SanitizedBaseModel):
