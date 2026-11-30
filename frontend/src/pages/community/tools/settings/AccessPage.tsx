@@ -12,10 +12,10 @@ import { useTranslation } from "react-i18next";
 
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ShareRequestsCard } from "@/components/access/ShareRequests";
-import { SharingSettings } from "@/components/access/SharingSettings";
 import { SettingsPermissionRequired } from "@/components/settings/SettingsPermissionRequired";
 import { Card, CardContent, CardDescription, CardHeader } from "@/ui/card";
 
+import { SharingSettings } from "./SharingSettings";
 import { useToolSettings } from "./ToolSettingsContext";
 
 export const AccessPage = () => {
