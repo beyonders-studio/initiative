@@ -489,6 +489,61 @@ describe("initiative settings sections", () => {
     );
   });
 
+  it("says how many saved views filter on what a delete takes, before it is confirmed", async () => {
+    stubInitiative();
+    const asked: number[][] = [];
+    const deleted: string[] = [];
+    server.use(
+      communityHttp.get("/property-definitions/by-owner", () =>
+        HttpResponse.json({
+          groups: [
+            buildPropertyGroup({
+              definitions: [
+                buildPropertyDefinition({ id: 1, name: "Next service", type: "date" }),
+                buildPropertyDefinition({ id: 2, name: "Device type" }),
+              ],
+            }),
+          ],
+        })
+      ),
+      communityHttp.get("/property-definitions/delete-preview", ({ request }) => {
+        const ids = new URL(request.url).searchParams.getAll("ids").map(Number);
+        asked.push(ids);
+        return HttpResponse.json({ saved_views: ids.length === 1 ? 3 : 1 });
+      }),
+      communityHttp.delete("/property-definitions/:definitionId", ({ params }) => {
+        deleted.push(String(params.definitionId));
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const user = userEvent.setup();
+
+    renderSection(PropertiesPage, "properties");
+
+    const row = (await screen.findByRole("cell", { name: "Next service" })).closest("tr");
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "Delete metadata" }));
+    const single = await screen.findByRole("alertdialog");
+    expect(
+      await within(single).findByText(
+        /3 saved views filter on this field; their filters on it will be removed\./
+      )
+    ).toBeInTheDocument();
+    expect(asked).toEqual([[1]]);
+    await user.click(within(single).getByRole("button", { name: "Delete metadata" }));
+    await waitFor(() => expect(deleted).toEqual(["1"]));
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Next service" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Device type" }));
+    const toolbar = screen.getByRole("toolbar", { name: "2 selected" });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete" }));
+    expect(
+      await within(await screen.findByRole("alertdialog")).findByText(
+        /1 saved view filters on these fields; its filters on them will be removed\./
+      )
+    ).toBeInTheDocument();
+    expect(asked.at(-1)).toEqual([1, 2]);
+  });
+
   it("serves the export wizard at /settings/export", async () => {
     stubInitiative();
 

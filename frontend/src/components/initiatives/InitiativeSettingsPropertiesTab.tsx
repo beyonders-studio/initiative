@@ -15,6 +15,7 @@ import {
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import {
   useCreateProperty,
+  useDeletePreview,
   useDeleteProperties,
   useDeleteProperty,
   usePromoteProperties,
@@ -439,6 +440,31 @@ const PropertyDialog = ({
   );
 };
 
+/** What a delete's confirmation says: what goes with the fields, and how many
+ *  saved views lose their filters on them, once that is known. */
+const DeleteBody = ({
+  body,
+  savedViews,
+  fields = 1,
+}: {
+  body: string;
+  savedViews: number | undefined;
+  /** How many fields are deleted. */
+  fields?: number;
+}) => {
+  const { t } = useTranslation(PROPERTY_NAMESPACES);
+  const sentence =
+    fields === 1
+      ? "properties:manager.deleteSavedViews"
+      : "properties:manager.bulkDeleteSavedViews";
+  return (
+    <>
+      {body}
+      {savedViews ? <> {t(sentence, { count: savedViews })}</> : null}
+    </>
+  );
+};
+
 /** Deleting `definition`, with every value of it, once asked; closed while
  *  none is given. */
 const PropertyDeleteDialog = ({
@@ -451,6 +477,7 @@ const PropertyDeleteDialog = ({
   const { t } = useTranslation(PROPERTY_NAMESPACES);
   const words = propertyWords(definition);
   const deleteMutation = useDeleteProperty();
+  const preview = useDeletePreview(definition?.initiative_id, definition ? [definition.id] : []);
   const handleConfirm = async () => {
     if (!definition) return;
     try {
@@ -468,10 +495,12 @@ const PropertyDeleteDialog = ({
         if (!next) onClose();
       }}
       title={t(words.deleteTitle)}
-      description={t(words.deleteBody)}
+      description={<DeleteBody body={t(words.deleteBody)} savedViews={preview.data?.saved_views} />}
       confirmLabel={t(words.delete)}
       onConfirm={() => void handleConfirm()}
       isLoading={deleteMutation.isPending}
+      // Said before it is confirmed: held while the count is asked for.
+      confirmDisabled={preview.isLoading}
       destructive
     />
   );
@@ -918,6 +947,10 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
   const chosen = groups.flatMap((group) =>
     group.definitions.filter((definition) => selected.has(definition.id))
   );
+  const bulkPreview = useDeletePreview(
+    initiativeId,
+    askingDelete ? chosen.map((definition) => definition.id) : []
+  );
   const promotable =
     chosen.length > 0 &&
     chosen.every(
@@ -1068,10 +1101,17 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
         open={askingDelete}
         onOpenChange={setAskingDelete}
         title={t("properties:manager.bulkDeleteTitle", { count: chosen.length })}
-        description={t("properties:manager.bulkDeleteBody")}
+        description={
+          <DeleteBody
+            body={t("properties:manager.bulkDeleteBody")}
+            savedViews={bulkPreview.data?.saved_views}
+            fields={chosen.length}
+          />
+        }
         confirmLabel={t("common:delete")}
         onConfirm={() => void handleDeleteSelected()}
         isLoading={deleteMany.isPending}
+        confirmDisabled={bulkPreview.isLoading}
         destructive
       />
       <PromoteDialog

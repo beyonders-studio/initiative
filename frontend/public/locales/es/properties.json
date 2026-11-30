@@ -99,6 +99,8 @@
     "delete": "Eliminar metadatos",
     "deleteConfirmTitle": "¿Eliminar estos metadatos?",
     "deleteConfirmBody": "Se eliminarán junto con todos los valores que tengan en esta iniciativa.",
+    "deleteSavedViews_one": "{{count}} vista guardada filtra por este campo; se le quitará ese filtro.",
+    "deleteSavedViews_other": "{{count}} vistas guardadas filtran por este campo; se les quitarán esos filtros.",
     "orphanedWarning": "{{count}} valores existentes hacen referencia a opciones eliminadas. Se mostrarán como 'Opción desconocida' hasta que se actualicen.",
     "createError": "No se pudo crear",
     "updateError": "No se pudo guardar el cambio",
@@ -127,6 +129,8 @@
     "bulkDeleteTitle_one": "¿Eliminar {{count}} campo?",
     "bulkDeleteTitle_other": "¿Eliminar {{count}} campos?",
     "bulkDeleteBody": "Cada uno se elimina con todos sus valores.",
+    "bulkDeleteSavedViews_one": "{{count}} vista guardada filtra por estos campos; se le quitarán esos filtros.",
+    "bulkDeleteSavedViews_other": "{{count}} vistas guardadas filtran por estos campos; se les quitarán esos filtros.",
     "bulkDeleted_one": "{{count}} campo eliminado",
     "bulkDeleted_other": "{{count}} campos eliminados",
     "bulkDeleteError": "No se pudieron eliminar"
