@@ -27,14 +27,27 @@ import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsTabsNav } from "@/components/settings/SettingsTabsNav";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import type { GrantsChange } from "@/hooks/toolHooks";
-import { useInstanceLayouts } from "@/hooks/useToolLayouts";
+import { instanceTarget, useToolLayouts } from "@/hooks/useToolLayouts";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { INSTANCE_LAYOUT_TOOLS, toolDetailRoute, toolSettingsSectionRoute } from "@/lib/tools";
+import {
+  toolLayoutTarget,
+  toolPluginListRoute,
+  toolPluginRowRoute,
+  toolPluginSettingsRoute,
+  toolText,
+} from "@/lib/toolPlugins";
+import {
+  INSTANCE_LAYOUT_TOOLS,
+  isBuiltInTool,
+  toolDetailRoute,
+  toolSettingsSectionRoute,
+} from "@/lib/tools";
 import { SettingsPaneSkeleton } from "@/ui/page-skeletons";
 
 import { canUseArchiveCard } from "./ToolArchiveCard";
 import { canUseDuplicateCard } from "./ToolDuplicateCard";
 import {
+  type SettingsPlugin,
   type ToolExportOptions,
   type ToolMutation,
   type ToolSettingsEntity,
@@ -44,7 +57,10 @@ import {
 export type { ToolMutation, ToolSettingsEntity };
 
 export interface ToolSettingsLayoutProps {
-  tool: Tool;
+  /** A built-in tool, or a tool plug-in's kind. */
+  tool: string;
+  /** Set for a tool plug-in's own row. */
+  plugin?: SettingsPlugin;
   entity: ToolSettingsEntity | undefined;
   isLoading: boolean;
   isError: boolean;
@@ -77,6 +93,7 @@ export interface ToolSettingsLayoutProps {
 
 export const ToolSettingsLayout = ({
   tool,
+  plugin,
   entity,
   isLoading,
   isError,
@@ -89,13 +106,22 @@ export const ToolSettingsLayout = ({
   exportOptions,
   extraTabs = [],
 }: ToolSettingsLayoutProps) => {
-  const { t } = useTranslation(["common", "nav", "access", "layouts"]);
+  const { t, i18n } = useTranslation(["common", "nav", "access", "layouts"]);
   const gp = useCommunityPath();
   // A tool that lays out its own items offers its layouts to whoever may
-  // change them; the server says who on the set.
-  const layouts = useInstanceLayouts(
-    tool,
-    INSTANCE_LAYOUT_TOOLS.has(tool) ? (entity?.id ?? null) : null
+  // change them; the server says who on the set. A tool plug-in's row lays
+  // out the items under it.
+  const items = plugin?.table.items[0];
+  const layouts = useToolLayouts(
+    !entity
+      ? null
+      : plugin
+        ? items
+          ? toolLayoutTarget(items, entity.initiative_id ?? 0, entity.id)
+          : null
+        : isBuiltInTool(tool) && INSTANCE_LAYOUT_TOOLS.has(tool)
+          ? instanceTarget(tool, entity.id)
+          : null
   ).data;
 
   if (isLoading) {
@@ -112,7 +138,16 @@ export const ToolSettingsLayout = ({
   }
 
   const sectionPath = (section: string) =>
-    gp(toolSettingsSectionRoute(tool, entity.initiative_id, entity.id, section));
+    gp(
+      plugin
+        ? toolPluginSettingsRoute(
+            entity.initiative_id ?? 0,
+            tool,
+            entity.id,
+            section === "details" ? undefined : section
+          )
+        : toolSettingsSectionRoute(tool as Tool, entity.initiative_id, entity.id, section)
+    );
 
   const tabs = [
     { value: "details", label: t("common:toolSettings.tabDetails"), path: sectionPath("details") },
@@ -153,9 +188,24 @@ export const ToolSettingsLayout = ({
   return (
     <div className="space-y-6">
       <ToolPageHeader
-        tool={tool}
+        tool={
+          plugin
+            ? {
+                kind: tool,
+                label: toolText(plugin.tool.name, i18n.language),
+                to: toolPluginListRoute(entity.initiative_id ?? 0, plugin.tool.kind),
+              }
+            : (tool as Tool)
+        }
         initiativeId={entity.initiative_id}
-        trail={[{ label: entity.name, to: toolDetailRoute(tool, entity.initiative_id, entity.id) }]}
+        trail={[
+          {
+            label: entity.name,
+            to: plugin
+              ? toolPluginRowRoute(entity.initiative_id ?? 0, tool, entity.id)
+              : toolDetailRoute(tool as Tool, entity.initiative_id, entity.id),
+          },
+        ]}
         title={t("common:toolSettings.title")}
       />
 
@@ -164,6 +214,7 @@ export const ToolSettingsLayout = ({
       <ToolSettingsProvider
         value={{
           tool,
+          plugin,
           entity,
           update,
           template,

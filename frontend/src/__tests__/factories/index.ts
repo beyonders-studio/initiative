@@ -109,7 +109,6 @@ export {
 export { buildSavedLayoutSet, buildToolLayoutSet } from "./toolLayout.factory";
 export {
   buildToolPlugin,
-  buildToolRow,
   buildToolRowRead,
   resetCounter as resetToolPluginCounter,
   shelfDefinition,

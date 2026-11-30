@@ -20,17 +20,17 @@ import {
   ContentKind,
   type PropertySummary,
   type TagSummary,
-  type Tool,
   type ToolCan,
 } from "@/api/generated/initiativeAPI.schemas";
 import { TagBadge, TagPicker } from "@/components/tags";
-import { type ArchivableType, useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
+import { useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
 import { itemSaves } from "@/hooks/useFieldSave";
 import { propertySaves } from "@/hooks/useProperties";
 import { usePropertyEnv } from "@/hooks/usePropertyEnv";
 import { useSetToolTags } from "@/hooks/useToolTags";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
+import { isBuiltInTool } from "@/lib/tools";
 import { PropertiesField } from "@/ui/layouts/fieldEditors";
 import { cn } from "@/ui/lib/utils";
 import { ownProperties } from "@/ui/properties/propertyHelpers";
@@ -56,16 +56,18 @@ export interface ToolChestTemplate {
 }
 
 /** A kind inside a tool that keeps its own status, tags and properties (a
- *  collection, in Files): what it is archived as, and how its properties and
- *  tags are saved. */
+ *  collection, in Files), or a tool plug-in's row: what it is archived as,
+ *  and how its properties and tags are saved. Without `properties` it holds
+ *  none, and the strip shows none. */
 export interface ToolChestKind {
-  archivable: ArchivableType;
-  properties: (typeof propertySaves)[ContentKind];
+  archivable: string;
+  properties?: (typeof propertySaves)[ContentKind];
   saveTags: (tagIds: number[]) => Promise<unknown>;
 }
 
 export interface ToolChestProps {
-  tool: Tool;
+  /** A built-in tool, or a tool plug-in's kind, which gives its `kind`. */
+  tool: string;
   entity: ToolChestEntity;
   /** Adds Template to the status, for a tool that can be one. */
   template?: ToolChestTemplate;
@@ -98,7 +100,12 @@ export const ToolChest = ({ tool, entity, template, kind, children }: ToolChestP
   const setToolTags = useSetToolTags(tool);
   const canEdit = entity.can.edit;
   // Definitions belong to an initiative, so a community-level tool has none.
-  const hasProperties = entity.initiative_id !== null;
+  const propertySave = kind
+    ? kind.properties
+    : isBuiltInTool(tool)
+      ? propertySaves[ContentKind[tool]]
+      : undefined;
+  const hasProperties = entity.initiative_id !== null && propertySave !== undefined;
   const propertyCount = ownProperties(entity.properties ?? []).length;
   const propertyEnv = usePropertyEnv({
     initiativeId: entity.initiative_id,
@@ -120,7 +127,7 @@ export const ToolChest = ({ tool, entity, template, kind, children }: ToolChestP
           >
             <ToolChestSegment label={t("toolChest.status")}>
               <ToolStatus
-                archivable={kind?.archivable ?? (tool as ArchivableType)}
+                archivable={kind?.archivable ?? tool}
                 entity={entity}
                 template={template}
               />
@@ -179,10 +186,10 @@ export const ToolChest = ({ tool, entity, template, kind, children }: ToolChestP
           </button>
         ) : null}
       </div>
-      {hasProperties && propertiesOpen ? (
+      {propertySave && hasProperties && propertiesOpen ? (
         <div className="border-t py-3 pr-[var(--chest-gutter-right,1rem)] pl-[var(--chest-gutter,1rem)]">
           <PropertiesField
-            saves={itemSaves(kind?.properties ?? propertySaves[ContentKind[tool]], entity.id)}
+            saves={itemSaves(propertySave, entity.id)}
             env={propertyEnv}
             id={entity.id}
             properties={entity.properties ?? []}
@@ -225,7 +232,7 @@ const ToolStatus = ({
   entity,
   template,
 }: {
-  archivable: ArchivableType;
+  archivable: string;
   entity: ToolChestEntity;
   template?: ToolChestTemplate;
 }) => {

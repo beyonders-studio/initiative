@@ -2,6 +2,7 @@ import { Fragment, memo, type ReactNode, useMemo } from "react";
 
 import type { ItemsProps, PropertySummary } from "@/api/generated/initiativeAPI.schemas";
 import { getContrastingTextColor } from "@/ui/lib/contrast";
+import { numberFormat } from "@/ui/lib/intl";
 import { cn } from "@/ui/lib/utils";
 import { nonEmptyPropertySummaries } from "@/ui/properties/propertyHelpers";
 
@@ -89,7 +90,7 @@ const renderChildren = <I,>(
     <Fragment key={index}>{renderNode(child, item, view, parts)}</Fragment>
   ));
 
-const renderField = <I,>(
+export const renderField = <I,>(
   field: FieldDef<I>,
   value: unknown,
   item: I,
@@ -267,16 +268,27 @@ export const tintOf = <I,>(
     : undefined;
 };
 
-/** Drawn in `color`, its words legible on it. */
-const tinted = (color: string) => ({
-  backgroundColor: color,
-  color: getContrastingTextColor(color),
+/** Drawn in `color`, its words legible on it, or in the card's own colours
+ *  where it has none. Lists draw a tinted card's frame in it. */
+export const tinted = (color: string | undefined) => ({
+  backgroundColor: color ?? "hsl(var(--card))",
+  color: (color && getContrastingTextColor(color)) ?? "hsl(var(--card-foreground))",
 });
 
-/** The first items of one of an item's item tables, each a line of the
- *  fields the part names, drawn in its own colour where the part says. Each
- *  field keeps its own width, spread across the line; where they do not fit
- *  side by side, the next drops beneath the one before. */
+/** A field's value as words alone: a number formatted, an option by its
+ *  label, words as they are. Null for anything else. */
+const valueText = (value: unknown): string | null => {
+  const plain = plainValue(value);
+  if (typeof plain === "number") return numberFormat().format(plain);
+  if (typeof plain !== "string") return null;
+  const options = (value as Partial<PropertySummary> | null)?.options;
+  return options?.find((option) => option.value === plain)?.label ?? plain;
+};
+
+/** The first items of one of an item's item tables, each a small tile in its
+ *  own colour where the part says: the first field the part names as its
+ *  caption, the rest large beneath it, each its value alone. Nothing in a
+ *  tile is a link or a button: the card it sits on is the link. */
 const ItemsPreview = <I,>({
   props,
   item,
@@ -288,55 +300,39 @@ const ItemsPreview = <I,>({
 }) => {
   const preview = view.env.itemPreview?.(item, props.item, props.limit);
   if (!preview?.items.length) return null;
-  const lines: LayoutContext<unknown> = {
-    fields: preview.fields,
-    variant: view.variant,
-    env: preview.env,
-    oneLine: true,
+  const [caption, ...rest] = props.fields;
+  const text = (id: string | undefined, child: unknown) => {
+    const field = id === undefined ? undefined : preview.fields.get(id);
+    return field ? valueText(field.value(child)) : null;
   };
   return (
-    <ul className="w-full min-w-0 space-y-1">
-      {preview.items.slice(0, props.limit).map((child, index) => {
-        const color = tintOf(props.tint, child, preview.fields);
-        return (
-          <li
-            // Keyed by place: the items keep their own order.
-            key={index}
-            className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-sm bg-muted px-1.5 py-0.5 text-xs *:w-auto"
-            style={color ? tinted(color) : undefined}
-          >
-            {props.fields.map((id) => {
-              const field = preview.fields.get(id);
-              return field ? (
-                <Fragment key={id}>{renderField(field, field.value(child), child, lines)}</Fragment>
-              ) : null;
-            })}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="grid grid-cols-2 gap-1.5">
+      {preview.items.slice(0, props.limit).map((child, index) => (
+        <div
+          // Keyed by place: the items keep their own order.
+          key={index}
+          className="flex min-w-0 flex-col justify-between rounded-lg border px-2.5 py-1.5"
+          style={tinted(tintOf(props.tint, child, preview.fields))}
+        >
+          <span className="truncate text-xs opacity-80">{text(caption, child)}</span>
+          {rest.map((id) => (
+            <span key={id} className="font-semibold text-xl tabular-nums leading-tight">
+              {text(id, child)}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 };
 
 const PARTS = {
   ...LAYOUT_PARTS,
-  // The board draws the card's frame, which carries the drag and the measuring;
-  // the card lays out what is inside it, in the colour its `tint` field holds,
-  // each part on a line of its own.
-  card: <I,>(node: LayoutNode, item: I, view: LayoutContext<I>, parts: Parts<I>) => {
-    const color = tintOf(node.props?.tint, item, view.fields);
-    const children = renderChildren(node, item, view, parts);
-    return color ? (
-      <div
-        className="flex w-full min-w-0 flex-col items-start gap-1 rounded-md p-2"
-        style={tinted(color)}
-      >
-        {children}
-      </div>
-    ) : (
-      children
-    );
-  },
+  // The board or the list draws the card's frame, which carries the drag,
+  // the measuring and the colour its `tint` field holds (`tintOf`); the card
+  // lays out what is inside it, each part on a line of its own.
+  card: <I,>(node: LayoutNode, item: I, view: LayoutContext<I>, parts: Parts<I>) =>
+    renderChildren(node, item, view, parts),
   // A row's first items of one of its item tables.
   items: <I,>(node: LayoutNode, item: I, view: LayoutContext<I>) =>
     node.props ? (

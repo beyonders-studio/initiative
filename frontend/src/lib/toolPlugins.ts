@@ -100,7 +100,7 @@ const toolIcons = new Map<string, LucideIcon>();
 /** A tool's icon by the name it declares, drawn once it has loaded (taking
  *  its room until then), or the puzzle piece for a name the app does not
  *  have or an icon that does not load. One component per name, so a redraw keeps it. */
-const toolPluginIcon = (name: string): LucideIcon => {
+export const toolPluginIcon = (name: string): LucideIcon => {
   const load = TOOL_PLUGIN_ICONS[name];
   if (!load) return Puzzle;
   const known = toolIcons.get(name);
@@ -138,7 +138,7 @@ export type ToolFieldDecl = PluginToolFieldRead;
 
 /** One way a table's rows are listed: a grid or a masonry wall of its card,
  *  or a table of its columns, with its looks and its presets. */
-type ToolListLayout = ListLayoutDefinition & { kind: "grid" | "masonry" | "table" };
+type ToolListLayout = ListLayoutDefinition & { kind: "grid" | "masonry" | "rows" | "table" };
 
 /** What one table draws: the lists its rows are listed in, the first the one
  *  a person starts on, and one row's page. */
@@ -342,19 +342,38 @@ export const toolLayoutTarget = (
     ? { tool: kind, initiative_id: initiativeId }
     : { tool: kind, tool_id: parentId };
 
+/** A layout's part, as far as the fields it places go. */
+type Placing = { type?: string; props?: { field?: unknown } | null; children?: readonly unknown[] };
+
+/** The first of `table`'s text fields `parts` place, depth first: what reads
+ *  as the description wherever every tool shows one (its card, its page's
+ *  header, its settings). `parts` are a stored or declared layout's. */
+export const describingField = (
+  table: ToolTable,
+  parts: readonly unknown[]
+): ToolFieldDecl | null => {
+  for (const part of parts as readonly Placing[]) {
+    const field =
+      part.type === "field"
+        ? table.fields.find((each) => each.key === part.props?.field && each.kind === "text")
+        : undefined;
+    if (field) return field;
+    const inside = describingField(table, part.children ?? []);
+    if (inside) return inside;
+  }
+  return null;
+};
+
 // --- Rows -------------------------------------------------------------------
 
-/** A row of a plug-in's table, the tool's own or an item's, as the kit draws
- *  an item. Its rows hold none of the initiative's properties. */
-export type ToolRow = PluginToolRowRead & { properties: PropertySummary[] };
+/** A row of a plug-in's table, the tool's own or an item's, as it is read and
+ *  as the kit draws an item, with its values of the initiative's properties. */
+export type ToolRow = PluginToolRowRead;
 
 /** A change to a row as one field's save sends it: an update, or a step of
  *  one counter field, which the server takes from what the field holds when
  *  it lands, so two people stepping it at once both count. */
 export type ToolRowChange = PluginToolRowUpdate | { step: PluginToolStep };
-
-/** A row as read, drawn as an item. */
-export const toolRow = (read: PluginToolRowRead): ToolRow => ({ ...read, properties: [] });
 
 /** What a row holds for one of its declared fields: a person by id, any other
  *  kind as its value. */

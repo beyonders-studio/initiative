@@ -21,7 +21,6 @@ import {
   toolOfKind,
   toolPluginListRoute,
   toolPluginRowRoute,
-  toolRow,
   toolText,
 } from "@/lib/toolPlugins";
 import { toolViewParams } from "@/lib/tools";
@@ -34,12 +33,14 @@ import { StatusMessage } from "@/ui/status-message";
 
 import { ItemRows } from "./ItemRows";
 import { RowActions } from "./RowActions";
+import { ToolInstancePage } from "./ToolInstancePage";
 import { type ToolRowContext, toolDetail } from "./toolDetail";
 
 /**
- * One row of a tool plug-in, the tool's own or an item's, on its own page: its
- * table's detail layout, then the rows of each item table under it, each as
- * that table's list layout draws them.
+ * One row of a tool plug-in on its own page: the tool's own as every tool's
+ * page is drawn (`ToolInstancePage`); an item's as its table's detail layout
+ * lays it out, then the rows of each item table under it, each as that
+ * table's list layout draws them.
  */
 export function ToolPluginRowPage() {
   const { t, i18n } = useTranslation("plugins");
@@ -54,7 +55,7 @@ export function ToolPluginRowPage() {
   const installs = useCommunityPlugins({ select: selectInstalledTools });
   const found = installs.data ? toolOfKind(installs.data, kind) : null;
   const query = usePluginToolRow(kind, rowId);
-  const row = useMemo(() => (query.data ? toolRow(query.data) : null), [query.data]);
+  const row = query.data ?? null;
   const table = found?.table;
   const detail = useMemo(
     () => (table ? toolDetail(table, i18n.language) : null),
@@ -139,6 +140,7 @@ export function ToolPluginRowPage() {
   }
 
   const { tool } = found;
+  if (table.parent === null) return <ToolInstancePage tool={tool} table={table} row={row} />;
   // The row it is an item of, by its name, which its crumb leads back to.
   const parent =
     row.parent_id !== null && table.parent

@@ -14,9 +14,11 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsPermissionRequired } from "@/components/settings/SettingsPermissionRequired";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
+import { toolPluginListRoute } from "@/lib/toolPlugins";
 import { toolListRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
@@ -31,7 +33,7 @@ export const AdvancedPage = () => {
   const { t } = useTranslation("common");
   const router = useRouter();
   const gp = useCommunityPath();
-  const { tool, entity, remove } = useToolSettings();
+  const { tool, plugin, entity, remove } = useToolSettings();
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
@@ -46,7 +48,13 @@ export const AdvancedPage = () => {
         setDeleteDialogOpen(false);
         // Back to the tool's tab in the initiative this entity belonged to, or
         // to the community's own list for a community-level one (a plug-in's calendar).
-        router.navigate({ to: gp(toolListRoute(tool, entity.initiative_id ?? null)) });
+        router.navigate({
+          to: gp(
+            plugin
+              ? toolPluginListRoute(entity.initiative_id ?? 0, tool)
+              : toolListRoute(tool as Tool, entity.initiative_id ?? null)
+          ),
+        });
       },
     });
   };

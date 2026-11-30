@@ -10,16 +10,20 @@ import {
   buildPropertySummary,
   buildShareRequest,
   buildTagSummary,
+  buildToolPlugin,
   initiativeCan,
   ownerCan,
   readerCan,
   resetFactories,
+  shelfDefinition,
+  TOOL_PLUGIN_UID,
   writerCan,
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { describingField, selectInstalledTools, toolOfKind } from "@/lib/toolPlugins";
 import { PostReactionsField } from "@/pages/community/tools/posts/PostReactionsField";
 
 import { AccessPage } from "./AccessPage";
@@ -27,6 +31,7 @@ import { AdvancedPage } from "./AdvancedPage";
 import { DetailsPage } from "./DetailsPage";
 import {
   type ToolMutation,
+  type ToolSettingsContextValue,
   type ToolSettingsEntity,
   ToolSettingsProvider,
 } from "./ToolSettingsContext";
@@ -71,8 +76,9 @@ const noopMutation = () => ({ mutate: vi.fn(), isPending: false });
 const renderSection = (
   Section: React.ComponentType,
   entity: ToolSettingsEntity,
-  tool: Tool = Tool.contact,
-  template?: ToolMutation<{ is_template: boolean }>
+  tool: string = Tool.contact,
+  template?: ToolMutation<{ is_template: boolean }>,
+  more: Partial<ToolSettingsContextValue> = {}
 ) =>
   renderPage(() => (
     <ToolSettingsProvider
@@ -82,6 +88,7 @@ const renderSection = (
         template,
         setGrants: noopMutation(),
         remove: noopMutation(),
+        ...more,
       }}
     >
       <Section />
@@ -200,6 +207,35 @@ describe("DetailsPage properties", () => {
 
     await screen.findByRole("switch", { name: "Enable comments" });
     expect(screen.queryByText("Metadata")).not.toBeInTheDocument();
+  });
+
+  it("describes a tool plug-in's row by the text field its page places, beside its metadata", async () => {
+    resetFactories();
+    const shelf = `shelf.${TOOL_PLUGIN_UID.toLowerCase()}`;
+    const definition = shelfDefinition();
+    // Its page names what it is about under its name.
+    definition.tool.layouts.detail.header[0]?.children.push({
+      type: "field",
+      props: { field: "about" },
+    });
+    const found = toolOfKind(
+      selectInstalledTools({ items: [buildToolPlugin({ definition })] }),
+      shelf
+    );
+    if (!found) throw new Error("the shelf is not installed");
+    renderSection(DetailsPage, buildEntity({ description: "Long ones" }), shelf, undefined, {
+      update: noopMutation(),
+      plugin: {
+        tool: found.tool,
+        table: found.table,
+        description: describingField(found.table, found.table.layouts.detail.header ?? []),
+      },
+    });
+
+    expect(await screen.findByDisplayValue("Long ones")).toBeInTheDocument();
+    expect(screen.getByText("About")).toBeInTheDocument();
+    expect(screen.queryByText("Description")).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Metadata" })).toBeInTheDocument();
   });
 });
 

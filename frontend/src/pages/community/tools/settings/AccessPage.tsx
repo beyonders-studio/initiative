@@ -10,6 +10,7 @@
 
 import { useTranslation } from "react-i18next";
 
+import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ShareRequestsCard } from "@/components/access/ShareRequests";
 import { SharingSettings } from "@/components/access/SharingSettings";
 import { SettingsPermissionRequired } from "@/components/settings/SettingsPermissionRequired";
@@ -27,7 +28,7 @@ export const AccessPage = () => {
 
   return (
     <div className="space-y-6">
-      {entity.can.share ? <ShareRequestsCard tool={tool} entityId={entity.id} /> : null}
+      {entity.can.share ? <ShareRequestsCard tool={tool as Tool} entityId={entity.id} /> : null}
       <Card>
         <CardHeader>
           <CardDescription>{t("share.settingsDescription")}</CardDescription>

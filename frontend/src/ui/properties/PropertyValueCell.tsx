@@ -227,19 +227,13 @@ const StepButton = ({
 );
 
 /**
- * A counter between the buttons that step it. A step shows at once, and the
+ * A listed counter's count and its step: a step shows at once, and the
  * server's answer once the last one lands, until the list reads it again.
  */
-const SteppedCounter = ({
-  summary,
-  display,
-  onStep,
-}: {
-  summary: PropertySummary;
-  display: FieldDisplay;
-  onStep: (up: boolean) => Promise<PropertySummary[]>;
-}) => {
-  const { t } = useTranslation("properties");
+export const useSteppedCount = (
+  summary: PropertySummary,
+  onStep: (up: boolean) => Promise<PropertySummary[]>
+) => {
   const settings = counterSettings(summary.counter);
   const held = counterCount(summary.counter, summary.value);
   const [shown, setShown] = useState<number | null>(null);
@@ -264,6 +258,21 @@ const SteppedCounter = ({
       }
     );
   };
+  return { count, settings, step };
+};
+
+/** A counter between the buttons that step it, as a list draws it. */
+const SteppedCounter = ({
+  summary,
+  display,
+  onStep,
+}: {
+  summary: PropertySummary;
+  display: FieldDisplay;
+  onStep: (up: boolean) => Promise<PropertySummary[]>;
+}) => {
+  const { t } = useTranslation("properties");
+  const { count, settings, step } = useSteppedCount(summary, onStep);
   return (
     <span className="inline-flex items-center gap-1.5">
       <StepButton

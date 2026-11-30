@@ -9,7 +9,7 @@ import { type LucideIcon, Puzzle } from "lucide-react";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 
-import { buildToolPlugin, buildToolRow, TOOL_PLUGIN_UID } from "@/__tests__/factories";
+import { buildToolPlugin, buildToolRowRead, TOOL_PLUGIN_UID } from "@/__tests__/factories";
 import contract from "@/contract/manifest.contract.json";
 
 import { fieldSummary, installedTool, installedTools, TOOL_PLUGIN_ICONS } from "./toolPlugins";
@@ -58,7 +58,7 @@ describe("fieldSummary", () => {
       `book.${TOOL_PLUGIN_UID.toLowerCase()}`
     );
     const status = book?.fields.find((field) => field.key === "status");
-    const summary = status ? fieldSummary(status, buildToolRow(), "de") : null;
+    const summary = status ? fieldSummary(status, buildToolRowRead(), "de") : null;
     expect(summary?.options?.map((option) => option.label)).toEqual(["Ungelesen", "Gelesen"]);
   });
 });

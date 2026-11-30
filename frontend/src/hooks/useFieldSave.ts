@@ -18,7 +18,6 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
-  ContentKind,
   PropertySummary,
   PropertyValuesSetRequest,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -46,9 +45,9 @@ export interface FieldSaveKind<I, P> {
   readKey: (communityId: number, id: number) => QueryKey;
   /** Sends a patch, answering with the item as the server now holds it. */
   patch: (communityId: number, id: number, patch: P) => Promise<Partial<I>>;
-  /** Where its properties are set; none for a kind whose rows hold none, which
-   *  nothing then sets them on. */
-  properties?: ContentKind;
+  /** Where its properties are set, by kind, a tool plug-in's included; none
+   *  for a kind whose rows hold none, which nothing then sets them on. */
+  properties?: string;
   /** Sets its properties where they are not set as a target's: a file's
    *  values of a collection's metadata, which are the collection's. */
   setProperties?: (

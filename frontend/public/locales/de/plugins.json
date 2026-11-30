@@ -368,12 +368,12 @@
       "createdBy": "Hinzugefügt von",
       "updatedAt": "Zuletzt geändert"
     },
-    "create": "Neu: {{name}}",
+    "create": "{{name}} erstellen",
     "loadError": "Diese konnten nicht geladen werden.",
     "installsLoadError": "Die Tools dieser Community konnten nicht geladen werden.",
     "empty": "Hier ist noch nichts.",
     "emptyBody": "Füge den ersten Eintrag hinzu, um loszulegen.",
-    "createFirst": "Ersten Eintrag hinzufügen",
+    "createFirst": "{{name}} erstellen",
     "noMatches": "Nichts hier entspricht deinen Filtern.",
     "notFound": "Das gibt es hier nicht",
     "notFoundBody": "Es wurde vielleicht entfernt, oder das Tool, zu dem es gehört, ist in dieser Community nicht installiert.",
@@ -403,10 +403,26 @@
       "lists": {
         "grid": "Jeder Eintrag als Karte, in gleichmäßigen Reihen.",
         "masonry": "Jeder Eintrag als Karte, jede so hoch, wie sie ist.",
-        "table": "Jeder Eintrag als Zeile, seine Felder in Spalten."
+        "table": "Jeder Eintrag als Zeile, seine Felder in Spalten.",
+        "rows": "Jedes als Karte, eine unter der anderen."
       }
     },
-    "accessSettings": "Zugriffseinstellungen"
+    "accessSettings": "Zugriffseinstellungen",
+    "item": {
+      "add": "{{name}} hinzufügen",
+      "edit": "{{name}} bearbeiten",
+      "remove": "{{name}} entfernen",
+      "removeConfirm": "{{name}} kommt in den Papierkorb, mit allem darunter.",
+      "more": "Weitere Aktionen",
+      "dragToReorder": "Zum Umsortieren ziehen",
+      "fullScreen": "Im Vollbild öffnen"
+    },
+    "page": {
+      "sort": "Sortieren",
+      "showAs": "Als {{view}} zeigen",
+      "emptyTitle": "In {{name}} ist noch nichts",
+      "emptyBody": "Füge das erste hinzu."
+    }
   },
   "filters": {
     "searchLabel": "Name oder Text",

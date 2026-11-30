@@ -614,13 +614,17 @@ export const toolDetailQuery = (tool: Tool, communityId: number, id: number) => 
  * The new one is in that tool's lists, so they refetch.
  */
 export const useDuplicateTool = (
-  tool: Tool,
+  /** A built-in tool, or a tool plug-in's kind. */
+  tool: string,
   options?: MutationOpts<Duplicated, { id: number; data: ToolDuplicateRequest }>
 ) =>
   useCommunityMutation<Duplicated, { id: number; data: ToolDuplicateRequest }>(
     {
-      mutationFn: (communityId, { id, data }) => TOOL_HOOKS[tool].duplicate(communityId, id, data),
-      invalidate: () => invalidate(q.toolList(tool)),
+      mutationFn: (communityId, { id, data }) =>
+        isBuiltInTool(tool)
+          ? TOOL_HOOKS[tool].duplicate(communityId, id, data)
+          : duplicatePluginToolRow(communityId, tool, id, data),
+      invalidate: () => invalidate(listsOf(tool)),
       errorKey: "common:toolSettings.duplicate.error",
     },
     options

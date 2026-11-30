@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import { FileText, LayoutList as LayoutsIcon, Plus } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,8 +15,6 @@ import {
   type ToolTable,
   toolLayoutTarget,
   toolPluginLayoutsRoute,
-  toolPluginRowRoute,
-  toolRow,
   toolText,
 } from "@/lib/toolPlugins";
 import { type ToolView, toolViewParams } from "@/lib/tools";
@@ -80,8 +77,20 @@ export const useToolLists = (
   );
   const active = presets.find((preset) => sameJson(preset.sorting, listView.sorting)) ?? null;
   const configurable = table && layouts.data?.can_configure ? layouts.data : null;
+  const sorts = presets.map((preset) => ({
+    slug: preset.slug,
+    name: presetName(preset, t as TranslateFn, i18n.language),
+  }));
+  const pick = (slug: string) => {
+    const picked = presets.find((preset) => preset.slug === slug);
+    if (picked) listView.setSorting(picked.sorting);
+  };
   return {
     list,
+    /** Its presets as plain choices, for a menu of its own. */
+    sorts,
+    activeSort: active?.slug ?? null,
+    pickSort: pick,
     view:
       lists.length > 1 && list
         ? {
@@ -98,15 +107,9 @@ export const useToolLists = (
     presetSelect:
       presets.length > 0 ? (
         <ToolPresetSelect
-          presets={presets.map((preset) => ({
-            slug: preset.slug,
-            name: presetName(preset, t as TranslateFn, i18n.language),
-          }))}
+          presets={sorts}
           activeSlug={active?.slug ?? null}
-          onSelect={(slug) => {
-            const picked = presets.find((preset) => preset.slug === slug);
-            if (picked) listView.setSorting(picked.sorting);
-          }}
+          onSelect={pick}
           label={t("projects:presets.label")}
           placeholder={t("projects:presets.placeholder")}
         />
@@ -139,67 +142,73 @@ export const useToolLists = (
 
 /**
  * The rows of an item table under one row, on that row's page: every one of
- * them, in the list this person picked of those it declares, sorted by the
- * preset they picked, and adding one. Its archived rows are a view of their
- * own, as every tool's are.
+ * them or its archived ones, in the list this person picked of those it
+ * declares, sorted by the preset they picked; and adding one, which stays on
+ * the page. With no table, the hooks it calls read nothing.
  */
-export const ItemRows = ({
+export const useItems = (
+  table: ToolTable | null,
+  initiativeId: number,
+  parentId: number,
+  canCreate: boolean
+) => {
+  const communityId = useActiveCommunityId();
+  const kind = table?.kind ?? "";
+  const [view, setView] = useState<ToolView>("active");
+  const rows = usePluginToolRows(
+    { kind, items: table?.items ?? [] },
+    { parent_id: parentId, ...toolViewParams(kind, view) },
+    { enabled: table !== null }
+  );
+  // How many are put away, so the way to them shows only where there are any.
+  const archived = usePluginToolRows(
+    { kind, items: [] },
+    { parent_id: parentId, ...toolViewParams(kind, "archived"), page_size: 1 },
+    { enabled: table !== null }
+  );
+  const [adding, setAdding] = useState(false);
+  const listView = useListView(
+    useMemo(
+      () => layoutViewSpec(communityId, viewKey("tool", kind, parentId), () => undefined),
+      [communityId, kind, parentId]
+    )
+  );
+  return {
+    table,
+    initiativeId,
+    parentId,
+    view,
+    setView,
+    rows,
+    archivedCount: archived.data?.total_count ?? 0,
+    // Nothing is made into the archive.
+    canAdd: canCreate && view !== "archived",
+    adding,
+    setAdding,
+    listView,
+    lists: useToolLists(table, initiativeId, parentId, listView),
+  };
+};
+
+type Items = ReturnType<typeof useItems>;
+
+/** An item table's rows as `items` reads them, `empty` where there are none
+ *  to show, and its add dialog. */
+export const ItemList = ({
   tool,
   table,
-  initiativeId,
-  parentId,
-  canCreate,
-  heading,
+  items,
+  empty,
 }: {
   tool: InstalledTool;
   table: ToolTable;
-  initiativeId: number;
-  parentId: number;
-  canCreate: boolean;
-  /** What its control row is headed with. */
-  heading?: ReactNode;
+  items: Items;
+  empty: ReactNode;
 }) => {
-  const { t, i18n } = useTranslation(["plugins", "common"]);
-  const gp = useCommunityPath();
-  const communityId = useActiveCommunityId();
-  const navigate = useNavigate();
-  const [view, setView] = useState<ToolView>("active");
-  const rows = usePluginToolRows(table, {
-    parent_id: parentId,
-    ...toolViewParams(table.kind, view),
-  });
-  const [adding, setAdding] = useState(false);
-  // Nothing is made into the archive.
-  const canAdd = canCreate && view !== "archived";
-  const listView = useListView(
-    useMemo(
-      () => layoutViewSpec(communityId, viewKey("tool", table.kind, parentId), () => undefined),
-      [communityId, table.kind, parentId]
-    )
-  );
-  const lists = useToolLists(table, initiativeId, parentId, listView);
-
+  const { t } = useTranslation(["plugins", "common"]);
+  const { rows, lists, listView } = items;
   return (
-    <div className="space-y-4">
-      <ToolListToolbar
-        heading={heading}
-        leading={
-          <div className="flex items-center gap-2">
-            <ToolViewFilter tool={table.kind} value={view} onChange={setView} />
-            {lists.presetSelect}
-          </div>
-        }
-        view={lists.view}
-        menuItems={lists.menuItem}
-        trailing={
-          canAdd ? (
-            <Button size="sm" onClick={() => setAdding(true)}>
-              <Plus className="h-4 w-4" />
-              {t("tool.create", { name: toolText(table.name, i18n.language) })}
-            </Button>
-          ) : null
-        }
-      />
+    <>
       {rows.isLoading ? (
         <SkeletonRegion>
           <CardGridSkeleton count={3} />
@@ -207,36 +216,96 @@ export const ItemRows = ({
       ) : rows.isError || !rows.data ? (
         <StatusMessage title={t("tool.loadError")} onRetry={() => void rows.refetch()} />
       ) : rows.data.items.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground text-sm">
-          {view === "archived" ? t("common:toolIndex.emptyArchivedBody") : t("tool.empty")}
-        </p>
+        items.view === "archived" ? (
+          <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground text-sm">
+            {t("common:toolIndex.emptyArchivedBody")}
+          </p>
+        ) : (
+          empty
+        )
       ) : (
         lists.list && (
           <ToolRows
             tool={tool}
             table={table}
             list={lists.list}
-            rows={rows.data.items.map(toolRow)}
-            initiativeId={initiativeId}
+            rows={rows.data.items}
+            initiativeId={items.initiativeId}
             sorting={listView.sorting}
             onSortingChange={listView.setSorting}
           />
         )
       )}
       {lists.dialog}
-      {canCreate ? (
+      {items.canAdd ? (
         <AddToolRowDialog
-          open={adding}
-          onOpenChange={setAdding}
+          open={items.adding}
+          onOpenChange={items.setAdding}
           table={table}
-          initiativeId={initiativeId}
-          parentId={parentId}
-          onAdded={(made) => {
-            setAdding(false);
-            void navigate({ to: gp(toolPluginRowRoute(initiativeId, table.kind, made.id)) });
-          }}
+          initiativeId={items.initiativeId}
+          parentId={items.parentId}
+          onAdded={() => items.setAdding(false)}
         />
       ) : null}
+    </>
+  );
+};
+
+/** The way to an item table's archived rows and back, where it has any. */
+export const ArchivedItems = ({ items }: { items: Items }) =>
+  items.table && (items.archivedCount > 0 || items.view === "archived") ? (
+    <ToolViewFilter tool={items.table.kind} value={items.view} onChange={items.setView} />
+  ) : null;
+
+/**
+ * An item table's rows under a row that is itself an item, with the control
+ * row every tool's list has above them.
+ */
+export const ItemRows = ({
+  tool,
+  table,
+  initiativeId,
+  parentId,
+  canCreate,
+}: {
+  tool: InstalledTool;
+  table: ToolTable;
+  initiativeId: number;
+  parentId: number;
+  canCreate: boolean;
+}) => {
+  const { t, i18n } = useTranslation("plugins");
+  const items = useItems(table, initiativeId, parentId, canCreate);
+  return (
+    <div className="space-y-4">
+      <ToolListToolbar
+        leading={
+          <div className="flex items-center gap-2">
+            <ToolViewFilter tool={table.kind} value={items.view} onChange={items.setView} />
+            {items.lists.presetSelect}
+          </div>
+        }
+        view={items.lists.view}
+        menuItems={items.lists.menuItem}
+        trailing={
+          items.canAdd ? (
+            <Button size="sm" onClick={() => items.setAdding(true)}>
+              <Plus className="h-4 w-4" />
+              {t("tool.item.add", { name: toolText(table.name, i18n.language) })}
+            </Button>
+          ) : null
+        }
+      />
+      <ItemList
+        tool={tool}
+        table={table}
+        items={items}
+        empty={
+          <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground text-sm">
+            {t("tool.empty")}
+          </p>
+        }
+      />
     </div>
   );
 };

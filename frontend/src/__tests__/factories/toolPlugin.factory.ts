@@ -3,7 +3,6 @@ import {
   type CommunityPluginRead,
   type PluginToolRowRead,
 } from "@/api/generated/initiativeAPI.schemas";
-import { type ToolRow, toolRow } from "@/lib/toolPlugins";
 
 import { writerCan } from "./can";
 
@@ -167,13 +166,10 @@ export function buildToolRowRead(overrides: Partial<PluginToolRowRead> = {}): Pl
     comments_enabled: true,
     grants: [],
     tags: [],
+    properties: [],
     created_at: "2026-11-01T00:00:00.000Z",
     updated_at: "2026-11-02T00:00:00.000Z",
     preview: null,
     ...overrides,
   };
 }
-
-/** A row of a tool plug-in's table, as the kit draws it. */
-export const buildToolRow = (overrides: Partial<PluginToolRowRead> = {}): ToolRow =>
-  toolRow(buildToolRowRead(overrides));

@@ -4,8 +4,8 @@ import {
   Clock,
   Kanban,
   LayoutGrid,
+  List,
   type LucideIcon,
-  Rows3,
   Table,
 } from "lucide-react";
 
@@ -26,6 +26,6 @@ export const listLayoutLooks: Record<ListLayoutReadKind, LayoutLook> = {
   calendar: { icon: Calendar, labelKey: "layouts:lists.calendar" },
   masonry: { icon: MasonryIcon, labelKey: "layouts:lists.masonry" },
   grid: { icon: LayoutGrid, labelKey: "layouts:lists.grid" },
-  rows: { icon: Rows3, labelKey: "layouts:lists.rows" },
+  rows: { icon: List, labelKey: "layouts:lists.rows" },
   timeline: { icon: Clock, labelKey: "layouts:lists.timeline" },
 };
