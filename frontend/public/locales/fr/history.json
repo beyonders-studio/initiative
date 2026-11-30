@@ -1,0 +1,138 @@
+{
+  "title": "Historique des versions",
+  "open": "Historique des versions",
+  "description": "Voyez ce qui a changé et qui l'a changé. Les modifications faites à la suite apparaissent comme une seule version.",
+  "namedOnly": "Afficher seulement les versions nommées",
+  "current": "Version actuelle",
+  "versionMenu": "Options de la version de {{time}}",
+  "loadError": "Impossible de charger l'historique de cet élément.",
+  "empty": "Pas encore de versions",
+  "emptyHelp": "Chaque modification faite à partir de maintenant est gardée ici.",
+  "namedEmpty": "Aucune version nommée",
+  "namedEmptyHelp": "Nommez une version depuis son menu pour la retrouver.",
+  "expand_one": "Déplier {{count}} modification",
+  "expand_other": "Déplier {{count}} modifications",
+  "collapse_one": "Replier",
+  "collapse_other": "Replier",
+  "who": {
+    "community": "La communauté"
+  },
+  "name": {
+    "action": "Nommer cette version",
+    "rename": "Renommer cette version",
+    "help": "Nommez une version pour la retrouver. Laissez le nom vide pour le retirer.",
+    "label": "Nom",
+    "saved": "Version nommée",
+    "cleared": "Nom retiré",
+    "error": "Impossible de nommer cette version."
+  },
+  "restore": {
+    "action": "Restaurer cette version",
+    "title": "Restaurer cette version ?",
+    "description": "Remet l'élément tel qu'il était le {{time}}. Ce qu'il contient maintenant reste dans son historique comme une version à part.",
+    "upload": "La version {{number}} redevient la version actuelle du fichier. Les versions suivantes sont gardées.",
+    "confirm": "Restaurer",
+    "restoring": "Restauration…",
+    "done": "Version restaurée",
+    "nothing": "L'élément contient déjà ce que contenait cette version.",
+    "partly": "Restaurée, mais {{parts}} ne sont pas revenus en arrière.",
+    "failed": "{{parts}} ne sont pas revenus en arrière.",
+    "refused": "La modification a été refusée.",
+    "parts": {
+      "fields": "les champs",
+      "people": "les personnes",
+      "properties": "les propriétés",
+      "tags": "les étiquettes"
+    }
+  },
+  "change": {
+    "created": "L'a créé",
+    "other": "A fait d'autres modifications",
+    "none": "Rien de visible n'a changé ici.",
+    "archived": "L'a archivé",
+    "unarchived": "L'a sorti des archives",
+    "trashed": "L'a mis à la corbeille",
+    "restored": "L'a restauré depuis la corbeille",
+    "published": "L'a publié",
+    "unpublished": "L'a remis en brouillon"
+  },
+  "filed": {
+    "tag": {
+      "added": "A ajouté l'étiquette <thing></thing>",
+      "removed": "A retiré l'étiquette <thing></thing>"
+    },
+    "link": {
+      "added": "A lié <thing></thing>",
+      "removed": "A délié <thing></thing>"
+    },
+    "task_assignees": {
+      "added": "A assigné <thing></thing>",
+      "removed": "A désassigné <thing></thing>"
+    },
+    "calendar_event_attendees": {
+      "added": "A ajouté <thing></thing> aux participants",
+      "removed": "A retiré <thing></thing> des participants"
+    },
+    "collectionFile": {
+      "added": "A ajouté <thing></thing>",
+      "removed": "A retiré <thing></thing>"
+    },
+    "inCollection": {
+      "added": "Ajouté à <thing></thing>",
+      "removed": "Retiré de <thing></thing>"
+    }
+  },
+  "upload": {
+    "added": "A téléversé la version {{number}}",
+    "removed": "A supprimé la version {{number}}"
+  },
+  "value": {
+    "none": "Aucun",
+    "changed": "Modifié",
+    "unknown": "N'existe plus",
+    "picture": "Image",
+    "fileVersion": "Version {{number}}",
+    "aProperty": "Une propriété",
+    "before": "Avant",
+    "after": "Après",
+    "became": "est devenu"
+  },
+  "fields": {
+    "name": "Nom",
+    "icon": "Icône",
+    "color": "Couleur",
+    "location": "Lieu",
+    "start_at": "Début",
+    "end_at": "Fin",
+    "all_day": "Toute la journée",
+    "rsvp_open": "Réponses",
+    "recurrence": "Répéter",
+    "recurrence_strategy": "Se répète",
+    "recurrence_limit": "Se répète jusqu'à",
+    "checklist": "Liste de contrôle",
+    "calendar_id": "Calendrier",
+    "end_date": "Date de fin",
+    "body": "Texte",
+    "reactions_enabled": "Réactions",
+    "comments_enabled": "Commentaires",
+    "comments_locked_at": "Commentaires verrouillés",
+    "scheduled_for": "Programmation",
+    "pinned_at": "Épinglé",
+    "pin_expires_at": "Épinglé jusqu'au",
+    "featured_image_url": "Image",
+    "is_template": "Modèle",
+    "current_version_id": "Version actuelle",
+    "slug": "Adresse",
+    "parent_page_id": "Page parente",
+    "is_organization": "Organisation",
+    "emails": "E-mail",
+    "phones": "Téléphone",
+    "addresses": "Adresse postale",
+    "websites": "Site web",
+    "definition": "Widgets",
+    "config": "Réglages",
+    "view_mode": "Vue",
+    "cover_file_id": "Couverture",
+    "deleted_at": "Dans la corbeille"
+  }
+}

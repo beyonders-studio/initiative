@@ -1,0 +1,138 @@
+{
+  "title": "Versionsverlauf",
+  "open": "Versionsverlauf",
+  "description": "Sieh, was sich geändert hat und wer es geändert hat. Änderungen kurz nacheinander erscheinen als eine Version.",
+  "namedOnly": "Nur benannte Versionen zeigen",
+  "current": "Aktuelle Version",
+  "versionMenu": "Optionen für die Version von {{time}}",
+  "loadError": "Der Verlauf dieses Eintrags konnte nicht geladen werden.",
+  "empty": "Noch keine Versionen",
+  "emptyHelp": "Jede Änderung ab jetzt wird hier aufbewahrt.",
+  "namedEmpty": "Keine benannten Versionen",
+  "namedEmptyHelp": "Benenne eine Version über ihr Menü, um sie wiederzufinden.",
+  "expand_one": "{{count}} Änderung aufklappen",
+  "expand_other": "{{count}} Änderungen aufklappen",
+  "collapse_one": "Zuklappen",
+  "collapse_other": "Zuklappen",
+  "who": {
+    "community": "Die Community"
+  },
+  "name": {
+    "action": "Diese Version benennen",
+    "rename": "Diese Version umbenennen",
+    "help": "Benenne eine Version, um sie wiederzufinden. Lass den Namen leer, um ihn zu entfernen.",
+    "label": "Name",
+    "saved": "Version benannt",
+    "cleared": "Name entfernt",
+    "error": "Diese Version konnte nicht benannt werden."
+  },
+  "restore": {
+    "action": "Diese Version wiederherstellen",
+    "title": "Diese Version wiederherstellen?",
+    "description": "Setzt den Eintrag auf den Stand von {{time}} zurück. Was er jetzt enthält, bleibt als eigene Version im Verlauf.",
+    "upload": "Version {{number}} wird wieder die aktuelle Version der Datei. Die späteren Versionen bleiben erhalten.",
+    "confirm": "Wiederherstellen",
+    "restoring": "Wird wiederhergestellt…",
+    "done": "Version wiederhergestellt",
+    "nothing": "Der Eintrag enthält bereits, was diese Version enthielt.",
+    "partly": "Wiederhergestellt, aber {{parts}} wurden nicht zurückgesetzt.",
+    "failed": "{{parts}} wurden nicht zurückgesetzt.",
+    "refused": "Die Änderung wurde abgelehnt.",
+    "parts": {
+      "fields": "die Felder",
+      "people": "die Personen",
+      "properties": "die Eigenschaften",
+      "tags": "die Tags"
+    }
+  },
+  "change": {
+    "created": "Hat es erstellt",
+    "other": "Hat weitere Änderungen vorgenommen",
+    "none": "Hier hat sich nichts Sichtbares geändert.",
+    "archived": "Hat es archiviert",
+    "unarchived": "Hat es aus dem Archiv geholt",
+    "trashed": "Hat es in den Papierkorb verschoben",
+    "restored": "Hat es aus dem Papierkorb wiederhergestellt",
+    "published": "Hat es veröffentlicht",
+    "unpublished": "Hat es wieder zum Entwurf gemacht"
+  },
+  "filed": {
+    "tag": {
+      "added": "Hat das Tag <thing></thing> hinzugefügt",
+      "removed": "Hat das Tag <thing></thing> entfernt"
+    },
+    "link": {
+      "added": "Hat <thing></thing> verknüpft",
+      "removed": "Hat die Verknüpfung mit <thing></thing> gelöst"
+    },
+    "task_assignees": {
+      "added": "Hat <thing></thing> zugewiesen",
+      "removed": "Hat die Zuweisung von <thing></thing> aufgehoben"
+    },
+    "calendar_event_attendees": {
+      "added": "Hat <thing></thing> zu den Teilnehmenden hinzugefügt",
+      "removed": "Hat <thing></thing> von den Teilnehmenden entfernt"
+    },
+    "collectionFile": {
+      "added": "Hat <thing></thing> hinzugefügt",
+      "removed": "Hat <thing></thing> herausgenommen"
+    },
+    "inCollection": {
+      "added": "Zu <thing></thing> hinzugefügt",
+      "removed": "Aus <thing></thing> herausgenommen"
+    }
+  },
+  "upload": {
+    "added": "Hat Version {{number}} hochgeladen",
+    "removed": "Hat Version {{number}} gelöscht"
+  },
+  "value": {
+    "none": "Keine",
+    "changed": "Geändert",
+    "unknown": "Nicht mehr vorhanden",
+    "picture": "Bild",
+    "fileVersion": "Version {{number}}",
+    "aProperty": "Eine Eigenschaft",
+    "before": "Vorher",
+    "after": "Nachher",
+    "became": "wurde zu"
+  },
+  "fields": {
+    "name": "Name",
+    "icon": "Symbol",
+    "color": "Farbe",
+    "location": "Ort",
+    "start_at": "Beginn",
+    "end_at": "Ende",
+    "all_day": "Ganztägig",
+    "rsvp_open": "Zusagen",
+    "recurrence": "Wiederholen",
+    "recurrence_strategy": "Wiederholt sich",
+    "recurrence_limit": "Wiederholt sich bis zu",
+    "checklist": "Checkliste",
+    "calendar_id": "Kalender",
+    "end_date": "Enddatum",
+    "body": "Text",
+    "reactions_enabled": "Reaktionen",
+    "comments_enabled": "Kommentare",
+    "comments_locked_at": "Kommentare gesperrt",
+    "scheduled_for": "Zeitplan",
+    "pinned_at": "Angeheftet",
+    "pin_expires_at": "Angeheftet bis",
+    "featured_image_url": "Bild",
+    "is_template": "Vorlage",
+    "current_version_id": "Aktuelle Version",
+    "slug": "Adresse",
+    "parent_page_id": "Übergeordnete Seite",
+    "is_organization": "Organisation",
+    "emails": "E-Mail",
+    "phones": "Telefon",
+    "addresses": "Adresse",
+    "websites": "Website",
+    "definition": "Widgets",
+    "config": "Einstellungen",
+    "view_mode": "Ansicht",
+    "cover_file_id": "Titelbild",
+    "deleted_at": "Im Papierkorb"
+  }
+}

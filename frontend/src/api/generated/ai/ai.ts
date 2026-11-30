@@ -12,7 +12,13 @@ import type {
   UseMutationResult,
 } from "@tanstack/react-query";
 
-import type { AIStreamEvent, AIWriteRequest, HTTPValidationError } from "../initiativeAPI.schemas";
+import type {
+  AIQueryRequest,
+  AIQueryResponse,
+  AIStreamEvent,
+  AIWriteRequest,
+  HTTPValidationError,
+} from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType, BodyType } from "../../mutator";
@@ -106,4 +112,97 @@ export const useWriteWithAi = <TError = ErrorType<HTTPValidationError>, TContext
   TContext
 > => {
   return useMutation(getWriteWithAiMutationOptions(options), queryClient);
+};
+/**
+ * A dashboard widget's statement, written from what it should show and
+ * checked as the widget's own check would check it.
+ * @summary Write Query With Ai
+ */
+export const writeQueryWithAi = (
+  communityId: number,
+  aIQueryRequest: BodyType<AIQueryRequest>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<AIQueryResponse>(
+    {
+      url: `/api/v1/c/${communityId}/ai/query`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: aIQueryRequest,
+      signal,
+    },
+    options
+  );
+};
+
+export const getWriteQueryWithAiMutationKey = () => ["writeQueryWithAi"] as const;
+
+export const getWriteQueryWithAiMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof writeQueryWithAi>>,
+    TError,
+    WriteQueryWithAiMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof writeQueryWithAi>>,
+  TError,
+  WriteQueryWithAiMutationVariables,
+  TContext
+> => {
+  const mutationKey = getWriteQueryWithAiMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof writeQueryWithAi>>,
+    WriteQueryWithAiMutationVariables
+  > = (props) => {
+    const { communityId, data } = props ?? {};
+
+    return writeQueryWithAi(communityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type WriteQueryWithAiMutationResult = NonNullable<
+  Awaited<ReturnType<typeof writeQueryWithAi>>
+>;
+export type WriteQueryWithAiMutationBody = BodyType<AIQueryRequest>;
+export type WriteQueryWithAiMutationError = ErrorType<HTTPValidationError>;
+export type WriteQueryWithAiMutationVariables = {
+  communityId: number;
+  data: BodyType<AIQueryRequest>;
+};
+
+/**
+ * @summary Write Query With Ai
+ */
+export const useWriteQueryWithAi = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof writeQueryWithAi>>,
+      TError,
+      WriteQueryWithAiMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof writeQueryWithAi>>,
+  TError,
+  WriteQueryWithAiMutationVariables,
+  TContext
+> => {
+  return useMutation(getWriteQueryWithAiMutationOptions(options), queryClient);
 };

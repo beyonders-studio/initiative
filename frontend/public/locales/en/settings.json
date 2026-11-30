@@ -1381,7 +1381,10 @@
         "error": "Could not save that answer."
       },
       "setInBilling": "Billing sets this community's limits and features.",
-      "changeInBilling": "Change in billing"
+      "changeInBilling": "Change in billing",
+      "historyLabel": "History kept (days)",
+      "historyHelp": "How long this community keeps each item's version history. Left blank, it keeps the server's figure from Platform settings › Community.",
+      "historyPlaceholder": "Server's figure"
     },
     "unlimited": "No limit",
     "restore": {
@@ -2039,7 +2042,14 @@
     "exportCooldownSavedNone": "Communities can export without waiting.",
     "noLimit": "No limit",
     "noWait": "No wait",
-    "exportCooldownTitle": "Time between exports"
+    "exportCooldownTitle": "Time between exports",
+    "history": {
+      "title": "Keeping item history",
+      "description": "How long each item's version history is kept, in a community whose plan gives it no figure of its own. Changes older than this are let go, except on an item the platform holds.",
+      "label": "Keep history for (days)",
+      "saved_one": "Item history is kept for {{count}} day.",
+      "saved_other": "Item history is kept for {{count}} days."
+    }
   },
   "account": {
     "passwordTitle": "Password",

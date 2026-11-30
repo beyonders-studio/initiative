@@ -21,6 +21,7 @@ vi.mock("@/lib/uploadUrl", () => ({
 
 const uploadMutate = vi.fn();
 const deleteMutate = vi.fn();
+const restoreMutate = vi.fn();
 const putThumbnail = vi.fn();
 const convertMutate = vi.fn();
 const frame = new Blob(["frame"], { type: "image/webp" });
@@ -39,6 +40,7 @@ vi.mock("@/hooks/useFiles", () => ({
   useFileVersions: () => ({ data: mockVersions }),
   useUploadFileVersion: () => ({ mutate: uploadMutate, isPending: false }),
   useDeleteFileVersion: () => ({ mutate: deleteMutate, isPending: false }),
+  useRestoreFileVersion: () => ({ mutate: restoreMutate, isPending: false }),
   usePutVideoThumbnail: () => ({ mutate: putThumbnail }),
   useConvertFile: () => ({ mutate: convertMutate, isPending: false }),
 }));
@@ -91,7 +93,7 @@ describe("UploadedFileViewer version controls", () => {
     "offers upload only to a writer, and delete to nobody without the right (writer: %s)",
     async (canEdit, upload) => {
       renderViewer({ canEdit, canDeleteVersions: false });
-      await userEvent.click(screen.getByRole("button", { name: /version history/i }));
+      await userEvent.click(screen.getByRole("button", { name: /^versions$/i }));
       expect(Boolean(screen.queryByText(/upload new version/i))).toBe(upload);
       expect(screen.queryByRole("button", { name: /delete version/i })).not.toBeInTheDocument();
     }
@@ -99,7 +101,7 @@ describe("UploadedFileViewer version controls", () => {
 
   it("lets the owner delete a non-last version", async () => {
     renderViewer({ canEdit: true, canDeleteVersions: true });
-    await userEvent.click(screen.getByRole("button", { name: /version history/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^versions$/i }));
     const deleteButtons = screen.getAllByRole("button", { name: /delete version/i });
     expect(deleteButtons.length).toBe(2);
     expect(deleteButtons[0]).toBeEnabled();
@@ -108,13 +110,35 @@ describe("UploadedFileViewer version controls", () => {
   it("disables delete when only one version exists", async () => {
     mockVersions = [buildVersion({ id: 2, version_number: 1, is_current: true })];
     renderViewer({ canEdit: true, canDeleteVersions: true });
-    await userEvent.click(screen.getByRole("button", { name: /version history/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^versions$/i }));
     expect(screen.getByRole("button", { name: /delete version/i })).toBeDisabled();
+  });
+
+  it("restores an older version for an editor, and offers it to nobody else", async () => {
+    restoreMutate.mockClear();
+    renderViewer({ canEdit: true, canDeleteVersions: true });
+    await userEvent.click(screen.getByRole("button", { name: /^versions$/i }));
+    const restores = screen.getAllByRole("button", { name: /restore this version/i });
+    // Only the version that is not current.
+    expect(restores).toHaveLength(1);
+    await userEvent.click(restores[0]);
+    await userEvent.click(await screen.findByRole("button", { name: /^restore$/i }));
+    const older = mockVersions.find((version) => !version.is_current);
+    expect(restoreMutate).toHaveBeenCalledWith(
+      { current_version_id: older?.id },
+      expect.anything()
+    );
+  });
+
+  it("offers no restore to somebody who can only read the file", async () => {
+    renderViewer({ canEdit: false, canDeleteVersions: false });
+    await userEvent.click(screen.getByRole("button", { name: /^versions$/i }));
+    expect(screen.queryByRole("button", { name: /restore this version/i })).toBeNull();
   });
 
   it("switches the viewer to an older version and shows the notice", async () => {
     renderViewer({ canEdit: true, canDeleteVersions: true });
-    await userEvent.click(screen.getByRole("button", { name: /version history/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^versions$/i }));
     await userEvent.click(screen.getByRole("button", { name: /version 1/i }));
     await waitFor(() => expect(screen.getByText(/viewing an older version/i)).toBeInTheDocument());
   });
@@ -193,7 +217,7 @@ describe("UploadedFileViewer media", () => {
       fileUrl: "/uploads/take-2.mp3",
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /version history/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^versions$/i }));
     await userEvent.click(screen.getByRole("button", { name: /version 1/i }));
 
     await waitFor(() =>

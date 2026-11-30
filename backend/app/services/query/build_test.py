@@ -163,6 +163,87 @@ def test_a_running_total_needs_a_grouping_and_a_total(columns, code):
     assert refused.value.code == getattr(QueryMessages, code)
 
 
+def test_count_unique_counts_the_different_values():
+    sql, _ = build_and_resolve(
+        QuerySpec(
+            dataset="tasks",
+            columns=(Column(field="project_id", aggregate="count_distinct"),),
+        )
+    )
+    assert sql == (
+        "SELECT count(DISTINCT project_id) AS project_id_count_distinct FROM tasks"
+    )
+
+
+class TestAskingOfEachGroup:
+    """A condition on a count or total is asked of each group, after it is
+    counted, so it repeats the aggregate rather than naming the column."""
+
+    columns = (
+        Column(field="priority"),
+        Column(field="*", aggregate="count"),
+        Column(field="project_id", aggregate="count_distinct", alias="projects"),
+    )
+
+    def ask(self, *having) -> str:
+        sql, _ = build_and_resolve(
+            QuerySpec(
+                dataset="tasks",
+                columns=self.columns,
+                group_by=("priority",),
+                having=having,
+            )
+        )
+        return sql
+
+    def test_a_condition_on_a_count_repeats_the_count(self):
+        sql = self.ask(Condition(field="count", op=FilterOp.gt, value=5))
+        assert sql.endswith("GROUP BY 1 HAVING count(*) > 5 ORDER BY 1 ASC NULLS LAST")
+
+    def test_conditions_bracket_as_rows_do(self):
+        sql = self.ask(
+            Group(
+                logic="or",
+                conditions=(
+                    Condition(field="count", op=FilterOp.lt, value=2, negate=True),
+                    Condition(field="projects", op=FilterOp.gte, value=3),
+                ),
+            )
+        )
+        assert "HAVING NOT count(*) < 2 OR count(DISTINCT project_id) >= 3" in sql
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            # Shown as it is, which every row of the group shares.
+            "priority",
+            # Not in the statement at all.
+            "title",
+        ],
+    )
+    def test_only_a_count_or_total_is_asked_of_a_group(self, field):
+        with pytest.raises(QueryError) as refused:
+            self.ask(Condition(field=field, value=1))
+        assert refused.value.code == QueryMessages.UNKNOWN_FIELD
+
+    def test_a_running_total_is_not_asked_of_a_group(self):
+        """A running total is a window over the groups, which no group
+        condition can read."""
+        with pytest.raises(QueryError) as refused:
+            build(
+                QuerySpec(
+                    dataset="tasks",
+                    columns=(
+                        Column(field="due_date", bucket="month"),
+                        Column(field="*", aggregate="count", running=True),
+                    ),
+                    group_by=("due_date",),
+                    having=(Condition(field="running_count", value=1),),
+                )
+            )
+        assert refused.value.code == QueryMessages.UNKNOWN_FIELD
+
+
 @pytest.mark.parametrize(
     "value",
     [
@@ -256,6 +337,16 @@ class TestWhatItRefuses:
                 )
             )
         assert refused.value.code == QueryMessages.UNKNOWN_FIELD
+
+    def test_count_unique_with_nothing_to_count(self):
+        with pytest.raises(QueryError) as refused:
+            build(
+                QuerySpec(
+                    dataset="tasks",
+                    columns=(Column(field="*", aggregate="count_distinct"),),
+                )
+            )
+        assert refused.value.code == QueryMessages.UNSUPPORTED_SYNTAX
 
     def test_a_statement_with_nothing_in_it(self):
         with pytest.raises(QueryError):

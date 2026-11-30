@@ -4,7 +4,7 @@ icon: lucide/sparkles
 
 # AI features
 
-Initiative has optional AI help for the dull parts: drafting a task description, breaking a task into steps, summarizing a long document, catching you up on what happened while you were away, and tidying the sentence you've rewritten four times.
+Initiative has optional AI help for the dull parts: drafting a task description, breaking a task into steps, summarizing a long document, catching you up on what happened while you were away, writing a dashboard's query, and tidying the sentence you've rewritten four times.
 
 It's off unless somebody deliberately switches it on, and it only runs when you press a button. Nothing writes itself while you're making coffee. If you don't see the sparkle buttons below, AI isn't on in your community, and everything else in Initiative works exactly the same without it.
 
@@ -60,9 +60,15 @@ To have AI keep going from where your cursor is, type `/`, pick **Continue writi
 
 Nothing in the document changes until you pick. Only your selection and the text around it are sent. If somebody else edits the same sentence while the suggestion is being written, **Replace** steps aside so it doesn't flatten their change; **Insert below** still works, and the two of you can sort it out from there.
 
+## Have AI write a dashboard query
+
+On a dashboard you can change, open a widget's **Configure**, type what it should show into the box above **Build** and **SQL**, and select **Write query**. [Dashboards](../guides/dashboards.md#have-ai-write-the-query) walks through the rest.
+
+AI is sent the names of your community's tables and their columns, what you typed, and any SQL already in the box. It writes the query from those names alone, without reading any of your data. Before you see the query, Initiative checks it the way the SQL box does, and hands any problem back to AI to fix.
+
 ## What gets sent to the AI provider { #the-privacy-bit-which-is-genuinely-worth-reading }
 
-AI features work by sending text to whichever provider your community uses: a task with its comments and linked tasks, a document, the changes for Catch me up. Only things you can open yourself are ever sent. That text leaves your server and goes to that company, under its terms.
+AI features work by sending text to whichever provider your community uses: a task with its comments and linked tasks, a document, the changes for Catch me up, your question about a dashboard. Only things you can open yourself are ever sent. That text leaves your server and goes to that company, under its terms.
 
 This is the one place in Initiative where your work deliberately goes somewhere else, so here it is plainly:
 

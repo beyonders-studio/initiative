@@ -1,15 +1,17 @@
-"""The property value validator and the property-filter parser."""
+"""The property value validator, the property-filter parser and compiler."""
 
 from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.dialects import postgresql
 
 from app.models.tenant.metadata import MetadataDefinition, MetadataType
 from app.schemas.query import FilterOp
 from app.services.tenant.metadata import (
     _validate_value_for_type,
+    build_property_filter_clauses,
     parse_property_filters,
 )
 
@@ -133,3 +135,36 @@ def test_malformed_property_filters_are_refused(raw, match):
     ``properties_surface_test``."""
     with pytest.raises(ValueError, match=match):
         parse_property_filters(raw)
+
+
+def _sql(clause) -> str:
+    return str(
+        clause.compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '[{"property_id": 9, "op": "eq", "value": "x"}]',
+        '[{"property_id": 9, "op": "is_null"}]',
+        '[{"property_id": 9, "op": "is_null", "value": false}]',
+    ],
+    ids=["eq", "is_null", "is_not_null"],
+)
+def test_a_filter_on_a_property_not_loaded_matches_nothing(raw):
+    """Not loaded is not there, or not shown to the reader: either way a
+    clause no row satisfies, kept beside the others rather than dropped."""
+    known = _make_definition(MetadataType.text)
+    known.id = 1
+    parsed = parse_property_filters(raw) + parse_property_filters(
+        '[{"property_id": 1, "op": "eq", "value": "x"}]'
+    )
+
+    clauses = build_property_filter_clauses("task", parsed, {1: known})
+
+    assert len(clauses) == 2
+    assert _sql(clauses[0]) == "CAST(NULL AS BOOLEAN)"
+    assert "property_id = 1" in _sql(clauses[1])

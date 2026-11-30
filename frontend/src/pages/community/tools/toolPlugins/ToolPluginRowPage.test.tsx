@@ -329,14 +329,15 @@ describe("a tool plug-in's row and its items", () => {
   const ARCHIVED = "2026-11-03T00:00:00Z";
 
   // A book is shared as its tool is, so it has no access settings of its own;
-  // its page's layout places no actions, so they head the page.
+  // its page's layout places no actions, so they head the page. Whoever can
+  // change a row reads its history.
   it.each<[string, string, ToolCan, string | null, string[], string, string]>([
     [
       "the shelf's owner everything",
       shelf,
       ownerCan(),
       null,
-      ["Access settings", "Archive", "Delete"],
+      ["Access settings", "Version history", "Archive", "Delete"],
       "Delete",
       `DELETE plugin-tools/${shelf}/5`,
     ],
@@ -345,7 +346,7 @@ describe("a tool plug-in's row and its items", () => {
       shelf,
       ownerCan({ share: false, delete: false }),
       null,
-      ["Archive"],
+      ["Version history", "Archive"],
       "Archive",
       `POST archive/${shelf}/5`,
     ],
@@ -363,7 +364,7 @@ describe("a tool plug-in's row and its items", () => {
       book,
       ownerCan(),
       null,
-      ["Archive", "Delete"],
+      ["Version history", "Archive", "Delete"],
       "Archive",
       `POST archive/${book}/8`,
     ],

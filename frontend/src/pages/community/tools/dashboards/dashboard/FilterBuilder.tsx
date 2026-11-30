@@ -67,6 +67,8 @@ export interface FilterBuilderProps {
   defaults: readonly FilterLeaf[];
   /** Whether the fields are still on their way. */
   loading: boolean;
+  /** What it says with nothing in it, when that is not "every row". */
+  emptyText?: string;
 }
 
 /** The value control a field starts empty at: a list for a picker that takes
@@ -187,6 +189,7 @@ export function FilterBuilder({
   fields,
   defaults,
   loading,
+  emptyText,
 }: FilterBuilderProps) {
   const { t } = useTranslation(["dashboards", "tasks", "common"]);
 
@@ -296,7 +299,9 @@ export function FilterBuilder({
       )}
 
       {rows.length === 0 && lifecycle.every((choice) => choice === "include") && (
-        <p className="text-muted-foreground text-xs">{t("dashboards:filterBuilder.empty")}</p>
+        <p className="text-muted-foreground text-xs">
+          {emptyText ?? t("dashboards:filterBuilder.empty")}
+        </p>
       )}
 
       {rows.length > 1 && (
@@ -718,6 +723,7 @@ function ValueControl({
   return (
     <Input
       className="h-8"
+      type={spec?.kind === "number" ? "number" : undefined}
       value={typeof leaf.value === "string" ? leaf.value : ""}
       placeholder={t("dashboards:filterBuilder.chooseValue")}
       onChange={(event) => onChange(event.target.value)}

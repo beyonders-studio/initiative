@@ -2,17 +2,19 @@ import { useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ModerationMenu } from "@/components/moderation/ModerationMenu";
 import { ReportButton } from "@/components/moderation/ReportButton";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
+import { useFieldRestore } from "@/hooks/useHistory";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { useRecordOpen } from "@/hooks/usePersonalItems";
-import { usePost, useUpdatePost } from "@/hooks/usePosts";
+import { POST_SAVES, usePost, useUpdatePost } from "@/hooks/usePosts";
 import { useRouteId } from "@/hooks/useRouteId";
 import { sharedTarget, useToolLayouts } from "@/hooks/useToolLayouts";
 import { useCommunityPath } from "@/lib/communityUrl";
@@ -21,7 +23,12 @@ import { POST_DETAIL } from "@/lib/layouts/postLayout";
 import { toast } from "@/lib/mascotToast";
 import { toolListRoute, toolSettingsRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/ui/dropdown-menu";
 import { DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
 import type { StoredRegions } from "@/ui/layouts/detailLayout";
 import { detailLayoutOf } from "@/ui/layouts/layoutSet";
@@ -59,6 +66,14 @@ export function PostPage() {
   // Every notice in the initiative shares one layout.
   const layouts = useToolLayouts(post ? sharedTarget(Tool.post, post.initiative_id) : null);
   const pluginActions = usePluginMenuActions("post", postId ?? 0, post?.initiative_id);
+  const restore = useFieldRestore(POST_SAVES, postId ?? 0);
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.post,
+    item: post ?? { id: postId ?? 0 },
+    canEdit,
+    initiativeId: post?.initiative_id ?? null,
+    save: restore,
+  });
 
   if (postId === null || postQuery.isError) {
     return (
@@ -104,7 +119,7 @@ export function PostPage() {
                 communityId={post.community_id}
                 onGone={() => void navigate({ to: gp(toolListRoute(Tool.post, initiativeId)) })}
               />
-              {pluginActions.items.length > 0 ? (
+              {history.item || pluginActions.items.length > 0 ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -116,7 +131,13 @@ export function PostPage() {
                       <MoreHorizontal className="h-4 w-4" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">{pluginActions.items}</DropdownMenuContent>
+                  <DropdownMenuContent align="end">
+                    {history.item}
+                    {history.item && pluginActions.items.length > 0 ? (
+                      <DropdownMenuSeparator />
+                    ) : null}
+                    {pluginActions.items}
+                  </DropdownMenuContent>
                 </DropdownMenu>
               ) : null}
             </div>
@@ -136,6 +157,7 @@ export function PostPage() {
         <Skeleton className="h-40 w-full" />
       )}
       {pluginActions.dialog}
+      {history.sheet}
     </div>
   );
 }

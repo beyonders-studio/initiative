@@ -89,6 +89,9 @@ _NAMED: dict[str, GuestAccess] = {
     "search_entries": GuestAccess.write,
     # The change log, written by the capture trigger on what they write.
     "event_outbox": GuestAccess.insert,
+    # History, read where they edit (the table's policies decide), and kept
+    # by the capture trigger on what they write.
+    "revisions": GuestAccess.write,
     # The collections the files given to them are in, seen through those files.
     "collections": GuestAccess.read,
     "collection_files": GuestAccess.read,

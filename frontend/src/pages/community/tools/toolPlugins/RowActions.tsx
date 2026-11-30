@@ -13,8 +13,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SharingSettings } from "@/components/access/SharingSettings";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
+import { useFieldRestore } from "@/hooks/useHistory";
 import {
+  pluginToolRowSaves,
   useDeletePluginToolRow,
   useRunPluginToolAction,
   useSetPluginToolRowGrants,
@@ -133,7 +136,37 @@ export const RowActions = ({
   const canShare = !isItem && row.can.share;
   const canArchive = archived ? row.can.unarchive || row.can.edit : row.can.edit;
   const canDelete = isItem ? row.can.contribute : row.can.delete;
-  if (declared.length === 0 && !canShare && !canArchive && !canDelete) return null;
+  // Its history names its declared fields as the plug-in does, and puts them
+  // back as a change to them.
+  const fields = new Map(table.fields.map((field) => [field.key, field]));
+  const restore = useFieldRestore(
+    pluginToolRowSaves(table.kind),
+    row.id,
+    ({ name: restored, tag_ids, ...columns }) => ({
+      ...(typeof restored === "string" ? { name: restored } : {}),
+      ...(Array.isArray(tag_ids) ? { tag_ids: tag_ids as number[] } : {}),
+      ...fieldChanges(
+        Object.entries(columns).flatMap(([key, value]) => {
+          const field = fields.get(key);
+          return field ? [[field, value] as const] : [];
+        })
+      ),
+    })
+  );
+  const history = useVersionHistoryMenu({
+    kind: table.kind,
+    item: row,
+    canEdit: row.can.edit,
+    initiativeId: row.initiative_id,
+    save: restore,
+    label: (column) => {
+      const field = fields.get(column);
+      return field ? toolText(field.name, language) : undefined;
+    },
+  });
+  if (declared.length === 0 && !canShare && !canArchive && !canDelete && !history.item) {
+    return null;
+  }
 
   const params = (asking?.params ?? []).flatMap((key) =>
     table.fields.filter((field) => field.key === key)
@@ -186,7 +219,7 @@ export const RowActions = ({
               {toolText(action.name, language)}
             </DropdownMenuItem>
           ))}
-          {declared.length > 0 && (canShare || canArchive || canDelete) ? (
+          {declared.length > 0 && (canShare || canArchive || canDelete || history.item) ? (
             <DropdownMenuSeparator />
           ) : null}
           {canShare ? (
@@ -195,6 +228,7 @@ export const RowActions = ({
               {t("tool.accessSettings")}
             </DropdownMenuItem>
           ) : null}
+          {history.item}
           {canArchive ? (
             <DropdownMenuItem
               disabled={toggleArchive.isPending}
@@ -220,6 +254,7 @@ export const RowActions = ({
         </DropdownMenuContent>
       </DropdownMenu>
       {canShare ? <AccessDialog open={sharing} onOpenChange={setSharing} row={row} /> : null}
+      {history.sheet}
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}

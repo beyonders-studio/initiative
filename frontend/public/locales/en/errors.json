@@ -882,6 +882,7 @@
     "attendees": "Attendees"
   },
   "CUSTOM_ROLE_NOT_FOUND": "That role doesn't exist any more.",
+  "REVISION_NOT_FOUND": "That version isn't in this item's history any more.",
   "CUSTOM_ROLE_NAME_TAKEN": "Another role already has that name.",
   "CUSTOM_ROLE_BEYOND_YOURS": "You can only make or give a role with what you can do yourself.",
   "CUSTOM_ROLE_WIDENS_AN_ADMIN": "Taking this role off gives an admin everything back, so only an admin who can do everything can do it.",

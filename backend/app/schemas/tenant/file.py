@@ -62,6 +62,9 @@ class FileUpdate(SanitizedBaseModel):
     content_version: str | None = None
     featured_image_url: str | None = None
     is_template: bool | None = None
+    #: One of an uploaded file's versions, to show again: restoring an
+    #: earlier version, with the later ones kept.
+    current_version_id: int | None = None
 
 
 class FileSummary(FileBase, ToolSummaryBase[ToolCan]):

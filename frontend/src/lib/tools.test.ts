@@ -27,6 +27,7 @@ import {
   eventRoute,
   initiativeRoute,
   NO_RELATIONS_PANEL,
+  PARENT_TOOL,
   SHARED_LAYOUT_TOOLS,
   SIDEBAR_TOOLS,
   singularOf,
@@ -81,6 +82,21 @@ const toolsWithRelationsPanel = (): Set<string> => {
     }
     // An item's detail draws its links for the tool it is opened in.
     for (const [, tool] of source.matchAll(/canOpen: \{ tool: Tool\.(\w+)/g)) found.add(tool);
+  }
+  return found;
+};
+
+/** Which tools offer a version history in an item's own menu, for the tool
+ *  itself or a kind inside it: the kind each `useVersionHistoryMenu` is for. */
+const toolsWithHistory = (): Set<string> => {
+  const parents = PARENT_TOOL as Partial<Record<string, string>>;
+  const found = new Set<string>();
+  for (const source of Object.values(componentSources)) {
+    for (const [, kind] of source.matchAll(
+      /useVersionHistoryMenu\(\{[^}]*?kind: ContentKind\.(\w+)/gs
+    )) {
+      found.add(parents[kind] ?? kind);
+    }
   }
   return found;
 };
@@ -344,6 +360,16 @@ describe("tool relations", () => {
     for (const tool of NO_RELATIONS_PANEL) {
       expect(wired.has(tool), `${tool} opted out of relations but renders a panel`).toBe(false);
     }
+  });
+});
+
+describe("tool history", () => {
+  it("every tool offers its version history in an item's menu", () => {
+    // History is a default surface, like relations: whoever can edit a tool's
+    // items reads what changed and puts a version back, on every tool.
+    const wired = toolsWithHistory();
+    const missing = TOOLS.filter((tool) => !wired.has(tool));
+    expect(missing, `no version history wired for ${missing.join(", ")}`).toEqual([]);
   });
 });
 

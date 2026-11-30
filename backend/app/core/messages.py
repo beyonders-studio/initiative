@@ -2119,6 +2119,13 @@ class ViewPreferenceMessages:
     VIEW_KEPT_IN_THE_COMMUNITY = "VIEW_KEPT_IN_THE_COMMUNITY"
 
 
+class HistoryMessages:
+    """An item's history."""
+
+    #: The item has no such revision, or none its reader may see.
+    REVISION_NOT_FOUND = "REVISION_NOT_FOUND"
+
+
 class CustomRoleMessages:
     """A community's custom roles."""
 
