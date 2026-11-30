@@ -76,8 +76,8 @@ from app.services.tenant.collaboration import (
     content_version,
     current_content,
     keep_after_commit,
+    saved_state,
     versioned,
-    written_into,
 )
 
 router = APIRouter(route_class=ActorRoute)
@@ -635,12 +635,17 @@ async def update_wiki_page(
         # No room is live, so this edit is the newest thing about the page:
         # its stored Yjs state has it written in, and the next session opens
         # on it.
-        page.yjs_state = await written_into(
+        page.yjs_state = await saved_state(
             body_states.LEXICAL, page.yjs_state, page.content
         )
-        keep_after_commit(
-            session, guild_context.guild_id, SearchEntityType.wiki_page.value, page.id
-        )
+        if page.yjs_state is not None:
+            keep_after_commit(
+                session,
+                guild_context.guild_id,
+                SearchEntityType.wiki_page.value,
+                page.id,
+                page.yjs_state,
+            )
 
     if data:
         page.updated_at = datetime.now(UTC)

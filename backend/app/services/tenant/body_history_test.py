@@ -14,7 +14,12 @@ from app.db import cohorts, post_commit
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.revision import Revision
 from app.services.tenant import revisions as revisions_service
-from app.services.tenant.collaboration import collaboration_manager
+from app.services.tenant.body_states import LEXICAL
+from app.services.tenant.collaboration import (
+    collaboration_manager,
+    record_save,
+    written_into,
+)
 from app.services.tenant.expiry import Expiring
 from app.services.tenant.files_spreadsheet import normalize_spreadsheet_content
 from app.testing import (
@@ -209,4 +214,34 @@ async def test_a_cells_history_lists_each_change_to_it(client, session, acting_u
     assert [(c["value"], c["editors"]) for c in listed.json()] == [
         ("Lease", [owner.user.id]),
         ("Rent", [owner.user.id]),
+    ]
+
+
+async def test_a_write_keeps_what_it_stored_whatever_came_after(
+    client, session, acting_user
+):
+    """A write outside any room keeps the state it stored, even where a later
+    write stored over it before its history recorded; one whose state the
+    history already holds keeps nothing."""
+    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    doc = await create_file(
+        session, owner.initiative, owner.user, content=lexical_body("first")
+    )
+    one = await LEXICAL.bootstrap(lexical_body("one"))
+    two = await written_into(LEXICAL, one, lexical_body("two"))
+    assert two is not None
+    for state in (one, two, one):
+        await record_save(
+            owner.guild.id,
+            FILE,
+            doc.id,
+            state,
+            editors=[owner.user.id],
+            install_id=None,
+        )
+
+    edits = await _edits(client, owner, doc.id)
+    assert [_words(await _body(client, owner, doc.id, r["id"])) for r in edits] == [
+        "two",
+        "one",
     ]

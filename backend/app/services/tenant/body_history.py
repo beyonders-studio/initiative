@@ -23,12 +23,13 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
-from pycrdt import Doc, get_state, get_update, merge_updates
+from pycrdt import Doc, Snapshot, get_state, get_update, merge_updates
 from sqlalchemy import Row, func, insert, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.search import SearchEntityType
+from app.db.soft_delete_filter import select_including_deleted
 from app.models.tenant.revision import Revision
 from app.services.tenant import body_states
 from app.services.tenant.collaborative_resources import resource_for
@@ -83,7 +84,8 @@ async def record(
     ``state``, made by ``editors`` (none for the community's own rewrite).
 
     Called with the body's row locked, so two saves of one body record in
-    the order they stored. Nothing is kept for a body that is gone."""
+    the order they stored. Nothing is kept for a body that is gone, or for a
+    save that holds nothing its history does not."""
     spec = resource_for(kind)
     found = await spec.load(session, item_id, guild_id)
     if found is None:
@@ -92,6 +94,9 @@ async def record(
     body, whole = state, True
     if chain:
         held = merge_updates(*(body for _, body in chain))
+        if _snapshot(merge_updates(held, state)) == _snapshot(held):
+            # What it holds is kept already: a later save recorded first.
+            return
         change = get_update(state, get_state(held))
         if sum(len(body) for _, body in chain[1:]) + len(change) <= len(state):
             body, whole = change, False
@@ -180,30 +185,47 @@ async def cell_history(
 
 async def keep_whole(session: AsyncSession, cutoff: datetime) -> None:
     """Make each body's oldest revision kept past ``cutoff`` its whole state,
-    so it still reads once the ones before it are let go."""
-    oldest = (
-        select(
-            Revision.item_kind,
-            Revision.item_id,
-            func.min(Revision.id).label("id"),
-        )
-        .where(col(Revision.body).is_not(None), col(Revision.occurred_at) >= cutoff)
-        .group_by(col(Revision.item_kind), col(Revision.item_id))
-        .subquery()
-    )
-    partial = (
+    so it still reads once the ones before it are let go.
+
+    Each body's row is held while its revision is chosen, as a save holds it
+    while it records, and stays held until the sweep commits, having let the
+    older ones go: no save records against revisions about to go."""
+    expiring = (
         await session.exec(
-            select(Revision.id, Revision.item_kind, Revision.item_id)
-            .join(oldest, col(Revision.id) == oldest.c.id)
-            .where(~col(Revision.whole))
+            select(Revision.item_kind, Revision.item_id)
+            .where(col(Revision.body).is_not(None), col(Revision.occurred_at) < cutoff)
+            .distinct()
+            .order_by(col(Revision.item_kind), col(Revision.item_id))
         )
     ).all()
-    for revision_id, kind, item_id in partial:
-        chain = await _chain(session, kind, item_id, revision_id)
-        if not chain:
-            continue
+    for kind, item_id in expiring:
+        spec = resource_for(kind)
         await session.exec(
-            update(Revision)
-            .where(col(Revision.id) == revision_id)
-            .values(body=merge_updates(*(body for _, body in chain)), whole=True)
+            select_including_deleted(spec.model.id)
+            .where(spec.model.id == item_id)
+            .with_for_update()
         )
+        oldest = (
+            await session.exec(
+                select(Revision.id, Revision.whole)
+                .where(*_of_body(kind, item_id), col(Revision.occurred_at) >= cutoff)
+                .order_by(col(Revision.id))
+                .limit(1)
+            )
+        ).first()
+        if oldest is None or oldest[1]:
+            continue
+        chain = await _chain(session, kind, item_id, oldest[0])
+        if chain:
+            await session.exec(
+                update(Revision)
+                .where(col(Revision.id) == oldest[0])
+                .values(body=merge_updates(*(body for _, body in chain)), whole=True)
+            )
+
+
+def _snapshot(update: bytes) -> bytes:
+    """What a Yjs update holds, its items and its deletions, comparably."""
+    doc = Doc()
+    doc.apply_update(update)
+    return Snapshot.from_doc(doc).encode()
