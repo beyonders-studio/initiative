@@ -131,6 +131,7 @@
     "bulkDeleteBody": "Chacun est supprimé avec toutes ses valeurs.",
     "bulkDeleteSavedViews_one": "{{count}} vue enregistrée filtre sur ces champs ; ces filtres en seront retirés.",
     "bulkDeleteSavedViews_other": "{{count}} vues enregistrées filtrent sur ces champs ; ces filtres en seront retirés.",
+    "deletePreviewError": "Impossible de vérifier quelles vues enregistrées filtrent dessus.",
     "bulkDeleted_one": "{{count}} champ supprimé",
     "bulkDeleted_other": "{{count}} champs supprimés",
     "bulkDeleteError": "Impossible de les supprimer"

@@ -544,6 +544,48 @@ describe("initiative settings sections", () => {
     expect(asked.at(-1)).toEqual([1, 2]);
   });
 
+  it("holds a delete while the saved-view count is missing, and asks again on request", async () => {
+    stubInitiative();
+    let failing = true;
+    server.use(
+      communityHttp.get("/property-definitions/by-owner", () =>
+        HttpResponse.json({
+          groups: [
+            buildPropertyGroup({
+              definitions: [buildPropertyDefinition({ id: 1, name: "Next service", type: "date" })],
+            }),
+          ],
+        })
+      ),
+      communityHttp.get("/property-definitions/delete-preview", () =>
+        failing ? new HttpResponse(null, { status: 503 }) : HttpResponse.json({ saved_views: 2 })
+      )
+    );
+    const user = userEvent.setup();
+
+    renderSection(PropertiesPage, "properties");
+
+    const row = (await screen.findByRole("cell", { name: "Next service" })).closest("tr");
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "Delete metadata" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      await within(dialog).findByText(/We couldn't check which saved views filter on this\./)
+    ).toBeInTheDocument();
+    // No count, so no delete: nobody deletes without being told what changes.
+    expect(within(dialog).getByRole("button", { name: "Delete metadata" })).toBeDisabled();
+
+    failing = false;
+    await user.click(within(dialog).getByRole("button", { name: "Try again" }));
+    expect(
+      await within(dialog).findByText(
+        /2 saved views filter on this field; their filters on it will be removed\./
+      )
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Delete metadata" })).toBeEnabled()
+    );
+  });
+
   it("serves the export wizard at /settings/export", async () => {
     stubInitiative();
 

@@ -131,6 +131,7 @@
     "bulkDeleteBody": "Each goes with every value set for it.",
     "bulkDeleteSavedViews_one": "{{count}} saved view filters on these fields; its filters on them will be removed.",
     "bulkDeleteSavedViews_other": "{{count}} saved views filter on these fields; their filters on them will be removed.",
+    "deletePreviewError": "We couldn't check which saved views filter on this.",
     "bulkDeleted_one": "Deleted {{count}} field",
     "bulkDeleted_other": "Deleted {{count}} fields",
     "bulkDeleteError": "Couldn't delete them"

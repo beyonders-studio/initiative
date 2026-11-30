@@ -440,15 +440,24 @@ const PropertyDialog = ({
   );
 };
 
+type DeletePreview = ReturnType<typeof useDeletePreview>;
+
+/** Whether a delete may be confirmed: once the count for exactly what is being
+ *  deleted has come back. Not while it loads or reloads (a count kept from an
+ *  earlier ask may be for other fields), and not after it failed, so nobody
+ *  deletes without being told which saved views it changes. */
+const previewSettled = (preview: DeletePreview) => preview.isSuccess && !preview.isFetching;
+
 /** What a delete's confirmation says: what goes with the fields, and how many
- *  saved views lose their filters on them, once that is known. */
+ *  saved views lose their filters on them, once that is known, or that it
+ *  could not be found out, with a way to ask again. */
 const DeleteBody = ({
   body,
-  savedViews,
+  preview,
   fields = 1,
 }: {
   body: string;
-  savedViews: number | undefined;
+  preview: DeletePreview;
   /** How many fields are deleted. */
   fields?: number;
 }) => {
@@ -457,10 +466,27 @@ const DeleteBody = ({
     fields === 1
       ? "properties:manager.deleteSavedViews"
       : "properties:manager.bulkDeleteSavedViews";
+  const savedViews = previewSettled(preview) ? preview.data?.saved_views : undefined;
+  const failed = preview.isError && !preview.isFetching;
   return (
     <>
       {body}
       {savedViews ? <> {t(sentence, { count: savedViews })}</> : null}
+      {failed ? (
+        <>
+          {" "}
+          {t("properties:manager.deletePreviewError")}{" "}
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            onClick={() => void preview.refetch()}
+          >
+            {t("common:tryAgain")}
+          </Button>
+        </>
+      ) : null}
     </>
   );
 };
@@ -495,12 +521,12 @@ const PropertyDeleteDialog = ({
         if (!next) onClose();
       }}
       title={t(words.deleteTitle)}
-      description={<DeleteBody body={t(words.deleteBody)} savedViews={preview.data?.saved_views} />}
+      description={<DeleteBody body={t(words.deleteBody)} preview={preview} />}
       confirmLabel={t(words.delete)}
       onConfirm={() => void handleConfirm()}
       isLoading={deleteMutation.isPending}
-      // Said before it is confirmed: held while the count is asked for.
-      confirmDisabled={preview.isLoading}
+      // Said before it is confirmed: held until the count has come back.
+      confirmDisabled={!previewSettled(preview)}
       destructive
     />
   );
@@ -1104,14 +1130,14 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
         description={
           <DeleteBody
             body={t("properties:manager.bulkDeleteBody")}
-            savedViews={bulkPreview.data?.saved_views}
+            preview={bulkPreview}
             fields={chosen.length}
           />
         }
         confirmLabel={t("common:delete")}
         onConfirm={() => void handleDeleteSelected()}
         isLoading={deleteMany.isPending}
-        confirmDisabled={bulkPreview.isLoading}
+        confirmDisabled={!previewSettled(bulkPreview)}
         destructive
       />
       <PromoteDialog

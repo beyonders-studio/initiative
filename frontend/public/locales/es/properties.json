@@ -131,6 +131,7 @@
     "bulkDeleteBody": "Cada uno se elimina con todos sus valores.",
     "bulkDeleteSavedViews_one": "{{count}} vista guardada filtra por estos campos; se le quitarán esos filtros.",
     "bulkDeleteSavedViews_other": "{{count}} vistas guardadas filtran por estos campos; se les quitarán esos filtros.",
+    "deletePreviewError": "No pudimos comprobar qué vistas guardadas filtran por esto.",
     "bulkDeleted_one": "{{count}} campo eliminado",
     "bulkDeleted_other": "{{count}} campos eliminados",
     "bulkDeleteError": "No se pudieron eliminar"

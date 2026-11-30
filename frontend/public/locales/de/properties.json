@@ -131,6 +131,7 @@
     "bulkDeleteBody": "Mit jedem Feld werden alle seine Werte gelöscht.",
     "bulkDeleteSavedViews_one": "{{count}} gespeicherte Ansicht filtert nach diesen Feldern; diese Filter werden daraus entfernt.",
     "bulkDeleteSavedViews_other": "{{count}} gespeicherte Ansichten filtern nach diesen Feldern; diese Filter werden daraus entfernt.",
+    "deletePreviewError": "Wir konnten nicht prüfen, welche gespeicherten Ansichten danach filtern.",
     "bulkDeleted_one": "{{count}} Feld gelöscht",
     "bulkDeleted_other": "{{count}} Felder gelöscht",
     "bulkDeleteError": "Konnte sie nicht löschen"
