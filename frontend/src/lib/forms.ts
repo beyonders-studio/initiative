@@ -55,15 +55,6 @@ export const questionTypes = (initiativeId: number | null): MetadataType[] =>
  *  options picked. */
 export const isChoice = (type: MetadataType): boolean => typeRequiresOptions(type);
 
-/** The questions the summary counts per option; the rest are counted as
- *  answered or not. */
-export const COUNTED_TYPES: ReadonlySet<MetadataType> = new Set<MetadataType>([
-  MetadataType.select,
-  MetadataType.multi_select,
-  MetadataType.checkbox,
-  MetadataType.scale,
-]);
-
 /** A question's definition as the kit's inputs and cells read one. */
 export const questionDefinition = (definition: FormQuestionDefinition): PropertyDefinition => ({
   id: definition.id,

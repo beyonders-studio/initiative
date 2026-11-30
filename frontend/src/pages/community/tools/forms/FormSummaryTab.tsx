@@ -8,7 +8,6 @@ import {
   MetadataType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useFormSummary, useFormVersion } from "@/hooks/useForms";
-import { COUNTED_TYPES } from "@/lib/forms";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 import { numberFormat } from "@/ui/lib/intl";
 import { Progress } from "@/ui/progress";
@@ -91,7 +90,7 @@ export const FormSummaryTab = ({ form }: { form: FormRead }) => {
                   {t("summary.answered", { count: answered, total })}
                 </CardDescription>
               </CardHeader>
-              {COUNTED_TYPES.has(question.definition.type) ? (
+              {answers?.options != null ? (
                 <CardContent>
                   <ul className="space-y-3" aria-label={question.definition.name}>
                     {optionLines(question, answers, box).map((line) => {
