@@ -22,25 +22,35 @@ Like the log, the people and the plug-in are weak references, and so are the
 stamped initiative and tool: the scope the change was made in, which the read
 policy asks as well as the item's scope now, so an item that moves takes none
 of what it said before with it.
+
+A body (a document, a spreadsheet, a whiteboard, a wiki page) is not a column
+the trigger can compare: its saves write revisions of their own
+(``app.services.tenant.body_history``), each holding in ``body`` the Yjs update
+since the body's previous revision, or its whole state where ``whole`` says so.
+Merging a body's revisions from its last whole state gives the body as it was.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
+    false,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.orm import deferred
 from sqlmodel import Field, SQLModel
 
 from app.core.tools import CONTENT_KINDS
@@ -49,6 +59,12 @@ from app.db.registry_checks import FROM_REGISTRY, listed
 
 def _kind_check(kinds: Iterable[str]) -> str:
     return f"item_kind IN ({listed(kinds)})"
+
+
+#: A body's change. Deferred so a page of history loads none of it; what
+#: renders a body asks for it with ``undefer``, and a read through anything
+#: that did not raises instead of loading it.
+_BODY = Column(LargeBinary, nullable=True)
 
 
 class Revision(SQLModel, table=True):
@@ -64,6 +80,9 @@ class Revision(SQLModel, table=True):
         # The expiry sweep's cut.
         Index("ix_revisions_occurred_at", "occurred_at"),
     )
+    __mapper_args__: ClassVar[dict[str, Any]] = {
+        "properties": {"body": deferred(_BODY, raiseload=True)}
+    }
 
     id: int | None = Field(
         default=None,
@@ -110,3 +129,13 @@ class Revision(SQLModel, table=True):
 
     #: A named version's name, set by an editor on the version's last revision.
     name: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+
+    #: For a body saved: the Yjs update since the body's previous revision.
+    body: bytes | None = Field(default=None, sa_column=_BODY)
+    #: Whether ``body`` is the body's whole state rather than an update: the
+    #: first one kept, one after the item moved, and one where the updates
+    #: since the last whole state add up to more than the state.
+    whole: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=false()),
+    )

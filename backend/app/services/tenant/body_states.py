@@ -394,6 +394,15 @@ def _sync(target: Map, wanted: dict) -> None:
             target[key] = value
 
 
+def cell_of(doc: Doc, sheet_id: str, cell: str) -> Any:
+    """What one cell of a spreadsheet's Yjs document holds, as its content
+    reads it: ``None`` for an empty cell, or one holding no plain value."""
+    container = doc.get(_SHEETS, type=Map).get(sheet_id)
+    cells = container.get("cells") if isinstance(container, Map) else None
+    value = cells.get(cell) if isinstance(cells, Map) else None
+    return _js(value) if isinstance(value, (str, int, float, bool)) else None
+
+
 LEXICAL: BodyState = _Lexical()
 WHITEBOARD: BodyState = _Whiteboard()
 SPREADSHEET: BodyState = _Spreadsheet()

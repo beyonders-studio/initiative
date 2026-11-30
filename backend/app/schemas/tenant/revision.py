@@ -38,8 +38,10 @@ class RevisionRead(SanitizedBaseModel):
     source: str
     source_id: int | None = None
     #: What happened to that row: ``created``, ``updated`` or ``deleted``; or,
-    #: for the item itself, ``trashed``, ``restored``, ``archived`` or
-    #: ``unarchived``, whose columns ``changes`` leaves out.
+    #: for the item itself, ``trashed``, ``restored``, ``archived``,
+    #: ``unarchived``, ``published`` or ``unpublished``, whose columns
+    #: ``changes`` leaves out; or ``edited`` for a save of its body, which
+    #: reads back whole (``GET /history/{kind}/{id}/{revision}/body``).
     action: str
     changes: dict[str, Any] | None = None
     source_row: dict[str, Any] | None = None
@@ -58,6 +60,26 @@ class RevisionPage(SanitizedBaseModel):
     #: every change names a column the item no longer has is passed over,
     #: and a page can hold nothing else.
     next_before: int | None = None
+
+
+class RevisionBody(SanitizedBaseModel):
+    """An item's body as it was at one of its revisions, in the shape the
+    item's own read gives it."""
+
+    content: dict[str, Any]
+
+
+class CellChange(SanitizedBaseModel):
+    """A revision of a spreadsheet that changed one of its cells, and what the
+    cell held after it: ``null`` for an empty cell."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    id: int
+    occurred_at: datetime
+    editors: list[int]
+    install_id: int | None = None
+    value: str | int | float | bool | None = None
 
 
 class RevisionNameUpdate(SanitizedBaseModel):

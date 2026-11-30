@@ -105,6 +105,7 @@ from app.services.tenant.collaboration import (
     collaboration_manager,
     content_version,
     current_content,
+    keep_after_commit,
     versioned,
     written_into,
 )
@@ -833,6 +834,9 @@ async def update_file(
         if body is not None:
             await session.refresh(file, ["yjs_state"])
             file.yjs_state = await written_into(body, file.yjs_state, file.content)
+            keep_after_commit(
+                session, guild_context.guild_id, SearchEntityType.file.value, file.id
+            )
         else:
             file.yjs_state = None
         content_updated = True

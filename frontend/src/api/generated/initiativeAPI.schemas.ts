@@ -2641,6 +2641,18 @@ export const CategoryGroup = {
 } as const;
 
 /**
+ * A revision of a spreadsheet that changed one of its cells, and what the
+ * cell held after it: ``null`` for an empty cell.
+ */
+export interface CellChange {
+  id: number;
+  occurred_at: string;
+  editors: number[];
+  install_id: number | null;
+  value: string | number | boolean | null;
+}
+
+/**
  * One parsed ``## [version] - date`` section of CHANGELOG.md.
  */
 export interface ChangelogEntry {
@@ -11480,6 +11492,16 @@ export interface RestoreResponse {
   restored: boolean;
 }
 
+export type RevisionBodyContent = { [key: string]: unknown };
+
+/**
+ * An item's body as it was at one of its revisions, in the shape the
+ * item's own read gives it.
+ */
+export interface RevisionBody {
+  content: RevisionBodyContent;
+}
+
 /**
  * Name a version, or clear its name with ``null``.
  */
@@ -14884,6 +14906,11 @@ export type ReadHistoryParams = {
    * @maximum 200
    */
   limit?: number;
+};
+
+export type ReadCellHistoryParams = {
+  sheet: string;
+  cell: string;
 };
 
 export type ListUsersParams = {

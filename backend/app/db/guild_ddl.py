@@ -525,7 +525,8 @@ _WRITTEN_BY: dict[str, dict[str, str]] = {
     # already cleared. Purging an item takes its history, which is the admin's
     # and the sweep's to do.
     "revisions": {
-        "INSERT": "pg_trigger_depth() > 0",
+        # The capture trigger, and a body's save on the system engine.
+        "INSERT": f"pg_trigger_depth() > 0 OR {IN_POLICY.system}",
         "DELETE": f"{IN_POLICY.system} OR {IN_POLICY.admin}",
     },
     # The search index is derived: rows arrive from the refresh trigger as a

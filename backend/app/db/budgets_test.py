@@ -45,8 +45,9 @@ pytestmark = pytest.mark.budget
 #: Postgres keeps them until the table changes, so a pooled connection holds one
 #: of these for every community it has served. 5.77 MB on 2026-11-20, 232 KB of
 #: it the test tool plug-in's two tables; 5.83 MB on 2026-11-29, with 16 KB for
-#: ``revisions``, the least a table's policies take.
-POLICY_MEMORY_PER_COMMUNITY = 5_968 * 1024
+#: ``revisions``, the least a table's policies take, and 8 KB more for a body's
+#: save writing its history there on the system engine.
+POLICY_MEMORY_PER_COMMUNITY = 5_976 * 1024
 
 #: The same for one table. 264 KB (``metadata_values``) on 2026-10-27.
 POLICY_MEMORY_PER_TABLE = 280 * 1024

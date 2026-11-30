@@ -75,6 +75,7 @@ from app.services.tenant.collaboration import (
     collaboration_manager,
     content_version,
     current_content,
+    keep_after_commit,
     versioned,
     written_into,
 )
@@ -636,6 +637,9 @@ async def update_wiki_page(
         # on it.
         page.yjs_state = await written_into(
             body_states.LEXICAL, page.yjs_state, page.content
+        )
+        keep_after_commit(
+            session, guild_context.guild_id, SearchEntityType.wiki_page.value, page.id
         )
 
     if data:
