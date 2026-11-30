@@ -6,30 +6,42 @@ read by the form's writers alone; filling a form in, with required questions
 and sections shown on an answer; one response from each person; who reads a
 response (its respondent and the form's writers, in lists, by id, and through
 search); who changes one, the lock once submitted, and sending one back;
-asking people again; the summary; responses about an item; tags on a
-response; and community forms, which the community forms plug-in holds.
+asking people again; the summary; community forms, which the community forms
+plug-in holds; an initiative's join form and who answers its join requests;
+the community's entry form; a form an event's going waits on; and forms and
+responses as blockers.
 """
+
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
 from httpx2 import AsyncClient
 from sqlalchemy.exc import DBAPIError
+from sqlmodel import select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import FormMessages, KindMessages
+from app.core.relationships import RelationshipType
 from app.core.tools import Tool
-from app.models.platform.guild import CommunityRole
+from app.models.platform.guild import CommunityRole, GuildMembership
+from app.models.tenant.guild_setting import GuildSetting
 from app.models.tenant.metadata import MetadataType
+from app.services.tenant import entry_forms
 from app.testing import (
+    create_calendar,
+    create_calendar_event,
     create_form,
     create_form_response,
     create_form_version,
     create_guild_plugin,
     create_project,
+    create_relationship,
     create_resource_grant,
     create_tag,
     create_task,
     grant_role_permission,
+    route_session_to_guild,
 )
 
 _CHOICES = [
@@ -584,6 +596,283 @@ async def test_a_response_about_an_item_reads_to_whoever_reads_the_item(
     )
     assert refused.status_code == 422
     assert refused.json()["detail"] == FormMessages.SUBJECT_INVALID
+
+
+async def _community_form(session: AsyncSession, initiative, maker, **overrides):
+    """A community form every member reads, with one published version.
+    ``initiative`` only routes the session into its community."""
+    form = await create_form(
+        session, initiative, maker, initiative_id=None, **overrides
+    )
+    await create_form_version(session, form, maker)
+    return form
+
+
+async def test_an_initiative_asks_its_join_form_before_anyone_joins(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    joiner = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    form = await _community_form(
+        session, admin.initiative, admin.user, name="About you"
+    )
+    initiative = admin.initiative.id
+
+    with_auto_join = await client.patch(
+        admin.g(f"/initiatives/{initiative}"),
+        headers=admin.headers,
+        json={"join_policy": "open", "auto_join": True, "join_form_id": form.id},
+    )
+    assert with_auto_join.status_code == 400
+    assert with_auto_join.json()["detail"] == FormMessages.AUTO_JOIN_WITH_FORM
+    set_form = await client.patch(
+        admin.g(f"/initiatives/{initiative}"),
+        headers=admin.headers,
+        json={"join_policy": "open", "join_form_id": form.id},
+    )
+    assert set_form.status_code == 200, set_form.text
+    assert set_form.json()["join_form_id"] == form.id
+
+    refused = await client.post(
+        admin.g(f"/initiatives/{initiative}/join"), headers=joiner.headers
+    )
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == FormMessages.JOIN_FORM_UNANSWERED
+
+    answered = await client.post(
+        admin.g(f"/forms/{form.id}/responses"),
+        headers=joiner.headers,
+        json={"submit": True, "subject": {"kind": "initiative", "id": initiative}},
+    )
+    assert answered.status_code == 201, answered.text
+    joined = await client.post(
+        admin.g(f"/initiatives/{initiative}/join"), headers=joiner.headers
+    )
+    assert joined.status_code == 200, joined.text
+
+
+async def test_a_role_given_join_requests_answers_them_and_reads_their_answers(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """The join request carries its answer; whoever answers the queue reads
+    it, a role given the permission among them, and nobody else does."""
+    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    reviewer = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=manager.guild,
+        initiative=manager.initiative,
+        initiative_role="member",
+    )
+    knocker = await acting_user(guild_role=CommunityRole.member, guild=manager.guild)
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=manager.guild)
+    form = await _community_form(session, manager.initiative, admin.user)
+    initiative = manager.initiative.id
+    await client.patch(
+        manager.g(f"/initiatives/{initiative}"),
+        headers=manager.headers,
+        json={"join_policy": "request", "join_form_id": form.id},
+    )
+    requests = manager.g(f"/initiatives/{initiative}/join-requests")
+
+    unanswered = await client.post(requests, headers=knocker.headers, json={})
+    assert unanswered.json()["detail"] == FormMessages.JOIN_FORM_UNANSWERED
+    response = await client.post(
+        manager.g(f"/forms/{form.id}/responses"),
+        headers=knocker.headers,
+        json={"submit": True, "subject": {"kind": "initiative", "id": initiative}},
+    )
+    response_id = response.json()["id"]
+    asked = await client.post(requests, headers=knocker.headers, json={})
+    assert asked.status_code == 201, asked.text
+    assert asked.json()["response_id"] == response_id
+    assert asked.json()["response_form_id"] == form.id
+    answer = manager.g(f"/forms/{form.id}/responses/{response_id}")
+
+    assert (await client.get(requests, headers=reviewer.headers)).status_code == 403
+    assert (await client.get(answer, headers=reviewer.headers)).status_code == 404
+    assert (await client.get(answer, headers=manager.headers)).status_code == 200
+
+    initiative_url = manager.g(f"/initiatives/{initiative}")
+    read = await client.get(initiative_url, headers=reviewer.headers)
+    assert read.json()["can"]["answer_join_requests"] is False
+    await grant_role_permission(session, manager.initiative, "join_requests_resolve")
+    read = await client.get(initiative_url, headers=reviewer.headers)
+    assert read.json()["can"]["answer_join_requests"] is True
+    queue = await client.get(requests, headers=reviewer.headers)
+    assert [r["response_id"] for r in queue.json()] == [response_id]
+    assert (await client.get(answer, headers=reviewer.headers)).status_code == 200
+    approved = await client.post(
+        f"{requests}/{asked.json()['id']}/approve", headers=reviewer.headers
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+
+
+async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Only people who joined after it was set are asked; one who answered,
+    in any version, stays, and the rest are removed once the window ends."""
+    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    early = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    form = await _community_form(session, admin.initiative, admin.user)
+    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    assert (
+        await client.put(
+            member.g("/entry-form/"),
+            headers=member.headers,
+            json={"form_id": form.id},
+        )
+    ).status_code == 403
+    set_form = await client.put(
+        admin.g("/entry-form/"),
+        headers=admin.headers,
+        json={"form_id": form.id, "window_hours": 1},
+    )
+    assert set_form.status_code == 200, set_form.text
+    late = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    answered = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    await create_form_response(session, form, answered.user)
+
+    owed = await client.get(late.g("/entry-form/"), headers=late.headers)
+    assert owed.json()["owed"]["form_id"] == form.id
+    for kept in (early, answered):
+        read = await client.get(kept.g("/entry-form/"), headers=kept.headers)
+        assert read.json()["owed"] is None
+
+    # The window passes.
+    now = datetime.now(UTC)
+    guild_id = admin.guild.id
+    await route_session_to_guild(session, guild_id)
+    await session.exec(
+        update(GuildSetting).values(entry_form_set_at=now - timedelta(hours=3))
+    )
+    for actor, hours in ((early, 4), (late, 2), (answered, 2), (member, 4)):
+        await session.exec(
+            update(GuildMembership)
+            .where(
+                GuildMembership.guild_id == guild_id,
+                GuildMembership.user_id == actor.user.id,
+            )
+            .values(joined_at=now - timedelta(hours=hours))
+        )
+    await session.commit()
+    await route_session_to_guild(session, guild_id)
+    assert await entry_forms.bounce(session, guild_id) is None
+
+    members = set(
+        (
+            await session.exec(
+                select(GuildMembership.user_id).where(
+                    GuildMembership.guild_id == guild_id
+                )
+            )
+        ).all()
+    )
+    assert late.user.id not in members
+    assert {early.user.id, answered.user.id, member.user.id} <= members
+
+
+async def test_going_to_an_event_that_depends_on_a_form_takes_an_answer_first(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    writer, member, _ = await _team(session, acting_user)
+    calendar = await create_calendar(session, writer.initiative, writer.user)
+    event = await create_calendar_event(session, calendar, writer.user)
+    form = await create_form(session, writer.initiative, writer.user)
+    await create_form_version(session, form, writer.user)
+    await create_relationship(
+        session,
+        writer.guild,
+        source=("calendar_event", event.id),
+        target=("form", form.id),
+        relationship_type=RelationshipType.depends_on,
+    )
+    rsvp = writer.g(f"/calendar-events/{event.id}/rsvp")
+
+    going = await client.patch(
+        rsvp, headers=member.headers, json={"rsvp_status": "accepted"}
+    )
+    assert going.status_code == 409
+    assert going.json()["detail"] == FormMessages.REQUIRED_TO_RSVP
+    declined = await client.patch(
+        rsvp, headers=member.headers, json={"rsvp_status": "declined"}
+    )
+    assert declined.status_code == 200, declined.text
+
+    answered = await client.post(
+        writer.g(f"/forms/{form.id}/responses"),
+        headers=member.headers,
+        json={"submit": True, "subject": {"kind": "calendar_event", "id": event.id}},
+    )
+    assert answered.status_code == 201, answered.text
+    assert (
+        await client.patch(
+            rsvp, headers=member.headers, json={"rsvp_status": "accepted"}
+        )
+    ).status_code == 200
+
+
+async def test_a_form_and_a_response_hold_work_back_until_answered(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """For each item, a form holds a task until anybody answers about it;
+    once per person, until the reader has answered. A response holds work
+    until it is submitted."""
+    writer, first, second = await _team(session, acting_user)
+    project = await create_project(session, writer.initiative, writer.user)
+    await create_resource_grant(session, project, all_initiative_members=True)
+    task = await create_task(session, project)
+    other = await create_task(session, project)
+    form = await create_form(session, writer.initiative, writer.user)
+    await create_form_version(session, form, writer.user)
+    for source, target in (
+        (("task", task.id), ("form", form.id)),
+        (("task", other.id), ("form", form.id)),
+    ):
+        await create_relationship(
+            session,
+            writer.guild,
+            source=source,
+            target=target,
+            relationship_type=RelationshipType.depends_on,
+        )
+
+    async def blocked(actor, task_id: int) -> int:
+        read = await client.get(writer.g(f"/tasks/{task_id}"), headers=actor.headers)
+        assert read.status_code == 200, read.text
+        return read.json()["blocked_by_open_count"]
+
+    assert await blocked(writer, task.id) == 1
+    await create_form_response(
+        session, form, first.user, subject_kind="task", subject_id=task.id
+    )
+    assert (await blocked(writer, task.id), await blocked(writer, other.id)) == (0, 1)
+
+    await client.patch(
+        writer.g(f"/forms/{form.id}"),
+        headers=writer.headers,
+        json={"answers_per": "person"},
+    )
+    assert (await blocked(writer, other.id), await blocked(first, other.id)) == (1, 0)
+
+    draft = await create_form_response(session, form, second.user, submitted=False)
+    waiting = await create_task(session, project)
+    await create_relationship(
+        session,
+        writer.guild,
+        source=("task", waiting.id),
+        target=("form_response", draft.id),
+        relationship_type=RelationshipType.depends_on,
+    )
+    assert await blocked(second, waiting.id) == 1
+    submitted = await client.patch(
+        writer.g(f"/forms/{form.id}/responses/{draft.id}"),
+        headers=second.headers,
+        json={"submit": True},
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert await blocked(second, waiting.id) == 0
 
 
 async def test_writers_tag_responses_and_each_person_lists_their_own(

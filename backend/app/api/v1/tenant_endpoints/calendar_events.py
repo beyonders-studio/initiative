@@ -65,6 +65,7 @@ from app.services.permissions import Action
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import calendar_events as events_service
 from app.services.tenant import calendar_occurrences as occurrences_service
+from app.services.tenant import forms as forms_service
 from app.services.tenant import (
     ical_service,
     overwrites,
@@ -1093,9 +1094,14 @@ async def update_rsvp(
     the event. An occurrence's own row carries its series' setting.
 
     An answer is for one event: a repeating event is answered one occurrence
-    at a time, named by ``occurrence``."""
+    at a time, named by ``occurrence``. Going or maybe going to an event that
+    depends on a form takes the reader's own answer to it first."""
     event = await resource_access.load_child(session, CalendarEvent, event_id)
     answer = rsvp_in.rsvp_status
+    if answer in (RSVPStatus.accepted, RSVPStatus.tentative):
+        await forms_service.require_answered_before_rsvp(
+            session, cast(int, event.series_id or event.id), current_user.id
+        )
     join = event.rsvp_open or permissions_service.allows(
         event.calendar, Action.contribute
     )
