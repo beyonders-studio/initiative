@@ -13,6 +13,7 @@ import pytest
 from sqlmodel import col, select
 
 from app.core.config import settings
+from app.core.messages import ImportEngineMessages
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool
 from app.core.user_display import handle_of
@@ -446,7 +447,7 @@ async def kitchen(client, acting_user, session, tmp_path):
         ]
     )
     await session.commit()
-    # And a form of its own, which the cook has answered.
+    # And a form of its own, which the cook answered to join the kitchen.
     await route_session_to_guild(session, guild.id)
     intake = Form(
         initiative_id=None,
@@ -469,13 +470,29 @@ async def kitchen(client, acting_user, session, tmp_path):
     asked = await create_form_version(session, intake, a.user)
     (question,) = asked.questions[0]["questions"]
     await create_form_response(
-        session, intake, cook, version=asked, answers={question["property_id"]: "Rye"}
+        session,
+        intake,
+        cook,
+        version=asked,
+        answers={question["property_id"]: "Rye"},
+        subject_kind="initiative",
+        subject_id=initiative.id,
     )
-    # Which the kitchen asks before anyone joins it.
+    # Which the kitchen asks before anyone joins it, and its notices' readers
+    # fill in.
     await route_session_to_guild(session, guild.id)
     kitchen_initiative = await session.get(Initiative, a.initiative.id)
     kitchen_initiative.join_form_id = intake.id
     session.add(kitchen_initiative)
+    session.add(
+        ToolLayout(
+            initiative_id=initiative.id,
+            tool="post",
+            tool_id=None,
+            kind="post",
+            definition={"side": [{"type": "form", "props": {"form": intake.id}}]},
+        )
+    )
     await session.commit()
     await route_session_to_guild(session, guild.id)
     source = await session.get(Guild, guild.id)
@@ -530,10 +547,13 @@ async def _restore(
     guild_id: int,
     user_id: int,
     bundle: Path,
+    *,
+    refused: tuple[tuple[str, str], ...] = (),
     **params,
 ) -> tuple[Initiative, dict]:
     """The bundle restored by a queued job, the initiative it made, and the
-    job's result."""
+    job's result. The entries ``refused`` names, as ``(tool, error)``, fail;
+    no other does."""
     await route_session_to_guild(session, guild_id)
     job = await stage_backup_job(
         session,
@@ -552,7 +572,7 @@ async def _restore(
     job = await session.get(DataJob, job_id)
     assert job is not None and job.status == DataJobStatus.done, job.error
     failed = [e for e in job.result["entries"] if e["status"] == "failed"]
-    assert not failed, failed
+    assert [(e["tool"], e["error"]) for e in failed] == list(refused), failed
     (restored,) = job.result["initiatives"]
     initiative = await session.get(Initiative, restored["initiative_id"])
     assert initiative is not None
@@ -998,7 +1018,8 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
     """A calendar, a contact, a dashboard and a form of the community's own,
     outside every initiative, come back as what they were, into the plug-ins
     that hold them here, shared as they were; the form with its version and
-    the cook's answers."""
+    the cook's answers, about the initiative they asked to join, and asked by
+    that initiative and on its notices."""
     a = kitchen["a"]
     guild = await _second_community(session, kitchen)
     plugins = await _install_community_tools(
@@ -1060,7 +1081,17 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
     assert asked.version_number == 1 and asked.published_at is not None
     answered = await _one(session, FormResponse, FormResponse.form_id == intake.id)
     assert answered.respondent_id == kitchen["cook"]
+    assert (answered.subject_kind, answered.subject_id) == ("initiative", restored.id)
     assert restored.join_form_id == intake.id
+    notices = await _one(
+        session,
+        ToolLayout,
+        ToolLayout.initiative_id == restored.id,
+        ToolLayout.tool == "post",
+    )
+    assert notices.definition["side"] == [
+        {"type": "form", "props": {"form": intake.id}}
+    ]
     assert [
         (summary.name, summary.value)
         for summary in (
@@ -1075,6 +1106,49 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
             select(Calendar).where(Calendar.name == "Across the kitchen")
         )
     ).first()
+
+
+async def test_a_community_form_asking_for_a_file_is_refused(
+    kitchen, session, tmp_path
+):
+    """A community form has no initiative to keep a file in, so the builder
+    asks it for none, and a backup whose community form asks for one fails
+    that form, as a malformed one does; the rest comes back."""
+    a = kitchen["a"]
+    guild = await _second_community(session, kitchen)
+    await _install_community_tools(
+        session, await session.get(Guild, guild), await session.get(User, a)
+    )
+    bundle = tmp_path / "asks-for-a-file.zip"
+    with (
+        zipfile.ZipFile(kitchen["bundle"]) as source,
+        zipfile.ZipFile(bundle, "w") as copy,
+    ):
+        (form_path,) = [
+            entry["path"]
+            for entry in json.loads(source.read("manifest.json"))["entries"]
+            if entry["tool"] == "form" and entry.get("initiative_id") is None
+        ]
+        for member in source.infolist():
+            data = source.read(member)
+            if member.filename == form_path:
+                envelope = json.loads(data)
+                envelope["versions"][0]["sections"][0]["questions"].append(
+                    {"key": "menu", "definition": {"name": "Menu", "type": "file"}}
+                )
+                data = json.dumps(envelope).encode()
+            copy.writestr(member, data)
+
+    restored, _ = await _restore(
+        session,
+        guild,
+        a,
+        bundle,
+        refused=(("form", ImportEngineMessages.IMPORT_INVALID_ENVELOPE),),
+    )
+
+    assert restored.join_form_id is None
+    assert not (await session.exec(select(Form))).all()
 
 
 async def test_archived_work_comes_back_archived_with_what_is_in_it(
