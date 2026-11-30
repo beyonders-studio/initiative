@@ -19,6 +19,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api.deps import _load_guild_context
 from app.core.audit_events import AuditEventType
 from app.core.messages import AccessGrantMessages, GuildMessages
+from app.core.rules import SURFACE_AI_CONNECTIONS, SetBy
 from app.models.platform.access_grant import (
     AccessGrant,
     AccessGrantPurpose,
@@ -26,6 +27,7 @@ from app.models.platform.access_grant import (
 )
 from app.models.platform.guild import CommunityRole, GuildMembership
 from app.models.platform.user import UserRole
+from app.services.platform import rules
 from app.testing import (
     create_guild,
     create_user,
@@ -79,6 +81,19 @@ async def _live_settings_grant(
 
 def _ai_url(guild_id: int) -> str:
     return f"/api/v1/c/{guild_id}/settings{AI_SETTINGS}"
+
+
+async def _allow_own_ai(session: AsyncSession, guild_id: int) -> None:
+    """Let the community set up AI connections of its own, which the
+    deployment closes until it says otherwise."""
+    await rules.put(
+        session,
+        SURFACE_AI_CONNECTIONS,
+        True,
+        guild_id=guild_id,
+        set_by=SetBy.deployment,
+    )
+    await session.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -188,6 +203,7 @@ async def test_support_read_grant_cannot_write_guild_settings(
     """The seat's rung admits them to read; changing a connection asks for a
     read_write content grant beside it, so a read grant is refused by name."""
     admin = await acting_user(guild_role=CommunityRole.admin)
+    await _allow_own_ai(session, admin.guild.id)
 
     support = await create_user(session, role=UserRole.support)
     await _live_grant(session, user=support, guild=admin.guild, level="read")
@@ -212,6 +228,7 @@ async def test_support_read_write_grant_writes_guild_settings(
     guild_<id>_support role has DML on guild_ai_connections; a read grant on
     _ro does not)."""
     admin = await acting_user(guild_role=CommunityRole.admin)
+    await _allow_own_ai(session, admin.guild.id)
 
     support = await create_user(session, role=UserRole.support)
     await _live_grant(session, user=support, guild=admin.guild, level="read_write")

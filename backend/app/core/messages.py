@@ -1103,6 +1103,9 @@ class ImportEngineMessages:
     #: A tool plug-in's content restored into a new initiative its plug-in
     #: could not be placed in.
     IMPORT_TOOL_NOT_PLACED = "IMPORT_TOOL_NOT_PLACED"
+    #: A plug-in a backup used that the community does not have and the
+    #: restore was not asked to install, so what it kept was left out.
+    IMPORT_PLUGIN_NOT_INSTALLED = "IMPORT_PLUGIN_NOT_INSTALLED"
     #: A zip that does not hold exactly one export at its top level.
     IMPORT_ARCHIVE_NO_ENVELOPE = "IMPORT_ARCHIVE_NO_ENVELOPE"
     #: An export of a different tool than the one it was imported from.

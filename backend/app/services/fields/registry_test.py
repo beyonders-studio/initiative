@@ -149,11 +149,21 @@ class TestVirtualFields:
         assert "project_id IN" in sql
         assert "initiative_id IN" in sql
 
-    def test_an_unknown_or_malformed_property_contributes_nothing(self):
+    def test_an_unknown_or_malformed_property_matches_nothing(self):
+        """SQL's unknown, which holds for no row, negated or not."""
         resolve = allowed_fields("tasks", _ctx())["property_values"]
-        assert resolve(FilterOp.eq, {"property_id": 1, "value": "x"}) is None
-        assert resolve(FilterOp.eq, "not a dict") is None
-        assert resolve(FilterOp.eq, {"property_id": "abc"}) is None
+        for op, value in (
+            (FilterOp.eq, {"property_id": 1, "value": "x"}),
+            (FilterOp.is_null, {"property_id": 1, "value": True}),
+            (FilterOp.eq, "not a dict"),
+            (FilterOp.eq, {"property_id": "abc"}),
+        ):
+            assert _sql(resolve(op, value)) == "CAST(NULL AS BOOLEAN)"
+
+    def test_a_plugin_field_the_reader_is_not_drawn_matches_nothing(self):
+        resolve = allowed_fields("tasks", _ctx())["plugin_values"]
+        for value in ({"field": "plugin:1:key", "value": "x"}, "not a dict"):
+            assert _sql(resolve(FilterOp.eq, value)) == "CAST(NULL AS BOOLEAN)"
 
 
 #: The orderings a caller relies on. Ordering is read off the column's type,

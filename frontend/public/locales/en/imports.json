@@ -79,6 +79,10 @@
       "skipped_one": "{{count}} item was left out of this backup by its exporter",
       "skipped_other": "{{count}} items were left out of this backup by its exporter",
       "unknownTypes": "Unknown content types will be skipped: {{types}}",
+      "pluginsTitle": "Plug-ins it used",
+      "pluginsHint": "Ticked plug-ins are installed here first, as from the marketplace. What an unticked one held is left out.",
+      "pluginInstalled": "Already installed",
+      "pluginUnavailable": "Can't be installed here",
       "note": "Each initiative in the backup is created fresh — nothing existing is changed. The import runs in the background."
     },
     "people": {
@@ -305,6 +309,7 @@
       "initiative-wiki": "Wiki",
       "initiative-contact": "Contact",
       "initiative-dashboard": "Dashboard",
+      "initiative-plugin": "Plug-in",
       "contacts-csv": "Contacts from a spreadsheet"
     },
     "cancel": "Cancel",

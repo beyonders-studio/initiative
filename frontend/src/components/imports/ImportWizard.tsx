@@ -50,6 +50,7 @@ import {
   AtlassianFetchingStep,
   AtlassianReviewSummary,
 } from "./AtlassianImportSteps";
+import { BackupPluginsStep, installableByDefault, type PlanPlugin } from "./BackupPluginsStep";
 import { ContactColumnsStep } from "./ContactColumnsStep";
 import { ImportPeopleStep, type PlanPerson } from "./ImportPeopleStep";
 import { ImportReport } from "./ImportReport";
@@ -196,6 +197,8 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
   // Source handle → the account picked for it. Seeded from the plan's exact
   // matches; a handle left out of it stays unmapped on purpose.
   const [peopleMap, setPeopleMap] = useState<Record<string, number | null>>({});
+  // The plug-ins the backup used that are ticked to install here.
+  const [installPlugins, setInstallPlugins] = useState<Set<string>>(new Set());
 
   const uploadMutation = useUploadBackup();
   const confirmMutation = useConfirmImport();
@@ -243,6 +246,7 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
       setPickError(null);
       setStagedJob(null);
       setPeopleMap({});
+      setInstallPlugins(new Set());
       setJiraConnection(null);
       setJiraJobId(null);
       setExcludedProperties(new Set());
@@ -265,7 +269,9 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
   // arrives. Only the suggestions: a person the server could not match is
   // left blank for somebody to answer.
   useEffect(() => {
-    const suggested = (stagedJob?.plan as { people?: PlanPerson[] } | null)?.people;
+    const staged = stagedJob?.plan as { people?: PlanPerson[]; plugins?: PlanPlugin[] } | null;
+    setInstallPlugins(installableByDefault(staged?.plugins ?? []));
+    const suggested = staged?.people;
     if (!suggested) {
       return;
     }
@@ -519,6 +525,7 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
         data: {
           ...(Object.keys(mapped).length > 0 ? { people_map: mapped } : {}),
           ...(excludedProperties.size > 0 ? { exclude_properties: [...excludedProperties] } : {}),
+          ...(installPlugins.size > 0 ? { install_plugins: [...installPlugins] } : {}),
         },
       });
       // From here the apply is an ordinary job the progress view watches.
@@ -560,6 +567,7 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
         skipped?: unknown[];
         unknown_types?: string[];
         people?: PlanPerson[];
+        plugins?: PlanPlugin[];
       }
     | null
     | undefined;
@@ -917,6 +925,13 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
               </div>
             ))}
           </div>
+          {(plan.plugins?.length ?? 0) > 0 && (
+            <BackupPluginsStep
+              plugins={plan.plugins ?? []}
+              value={installPlugins}
+              onChange={setInstallPlugins}
+            />
+          )}
           {(plan.skipped?.length ?? 0) > 0 && (
             <p className="flex items-start gap-2 text-muted-foreground text-xs">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />

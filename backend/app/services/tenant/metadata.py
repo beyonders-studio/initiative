@@ -51,10 +51,12 @@ from fastapi import HTTPException, status
 from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 from pydantic_core import PydanticCustomError
 from sqlalchemy import (
+    Boolean,
     Integer,
     Table,
     and_,
     any_,
+    cast,
     column,
     exists,
     func,
@@ -62,6 +64,7 @@ from sqlalchemy import (
     literal,
     literal_column,
     not_,
+    null,
     or_,
     true,
     tuple_,
@@ -1741,19 +1744,36 @@ def build_single_property_clause(
     return _value_on(target, parent_id, property_id, predicate)
 
 
+def unknown_property_clause() -> Any:
+    """What a condition on a property the reader cannot see, or one that does
+    not exist, compiles to: SQL's unknown, which no row satisfies, negated or
+    not.
+
+    A list keeps a row only when its filter holds whatever that condition would
+    say, so an all-of filter holding one returns nothing, and an any-of filter
+    still returns what its other conditions match. The two cases read the same:
+    which definitions a reader is shown is decided when they are loaded, by the
+    table's policies, and a filter answers alike for every id it cannot use.
+    """
+    return cast(null(), Boolean)
+
+
 def build_property_filter_clauses(
     target: str,
     conditions: Sequence[ParsedPropertyFilter],
     defs_map: dict[int, MetadataDefinition],
 ) -> list[Any]:
     """The WHERE-clause list for a set of parsed property filters on
-    ``target`` rows. Unknown / inaccessible property ids are skipped: RLS on
-    ``property_definitions`` decided visibility when ``defs_map`` was loaded.
+    ``target`` rows, ALL-of. A condition on a property id ``defs_map`` lacks
+    (none such, or one the reader is not shown: the policies on the
+    definitions decided when ``defs_map`` was loaded) matches nothing
+    (:func:`unknown_property_clause`), so the list does too.
     """
     clauses: list[Any] = []
     for cond in conditions:
         defn = defs_map.get(cond.property_id)
         if defn is None:
+            clauses.append(unknown_property_clause())
             continue
         clause = build_single_property_clause(
             target, cond.property_id, cond.op, cond.value, defn
@@ -2729,6 +2749,123 @@ async def write(
 _WRITE_BATCH = 500
 
 
+async def kept_on(
+    session: AsyncSession,
+    install_ids: Collection[int],
+    items: Mapping[str, Collection[int]],
+    handle: Callable[[int], str | None],
+) -> dict[int, dict[str, dict[int, dict[str, Any]]]]:
+    """What each install keeps on ``items`` (ids by item kind), as it wrote
+    them (:func:`assembled`), by install, kind and item: what a backup
+    carries. A person a value names is given by ``handle``."""
+    from app.db.query import ids_in
+
+    people = _People(takes=_ROW_IDS.takes, gives=handle)
+    kept: dict[int, dict[str, dict[int, dict[str, Any]]]] = {}
+    for kind in ITEM_KINDS:
+        ids = items.get(kind)
+        if not ids or not install_ids:
+            continue
+        rows = await session.exec(
+            select(MetadataDefinition, MetadataValue)
+            .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
+            .where(
+                col(MetadataDefinition.install_id).in_(list(install_ids)),
+                MetadataValue.entity_type == kind,
+                ids_in(MetadataValue.entity_id, ids),
+            )
+            .order_by(*NEWEST_FIRST)
+        )
+        held: dict[int, list[tuple[MetadataDefinition, MetadataValue]]] = defaultdict(
+            list
+        )
+        for defn, row in rows.all():
+            held[int(defn.install_id or 0)].append((defn, row))
+        for install_id, found in held.items():
+            kept.setdefault(install_id, {})[kind] = {
+                entity_id: values
+                for (_, entity_id), values in sorted(_grouped(found, people).items())
+            }
+    return kept
+
+
+async def restore_kept(
+    session: AsyncSession,
+    install_id: int,
+    kind: str,
+    entity_id: int,
+    values: Any,
+    *,
+    fields: Any,
+    person: Callable[[str], int | None],
+) -> int:
+    """Put back what a backup carried of the install's values on one item a
+    restore wrote (:func:`kept_on`), on the community's system session: the
+    item held to its caps and each value to its definition, as the install's
+    pinned ``fields`` declare it, as :func:`write` holds them. ``person``
+    places a handle a value names. A value its definition refuses, or naming
+    nobody here, is left out. Answers how many keys were written."""
+    if kind not in ITEM_KINDS or not isinstance(values, dict):
+        return 0
+    try:
+        given = change(values=values).values
+    except PluginChannelError:
+        return 0
+    keys = sorted(key for key, value in given.items() if value is not None)
+    size = sum(
+        _size(one)
+        for key in keys
+        for one in (given[key] if isinstance(given[key], list) else [given[key]])
+    )
+    if not keys or len(keys) > ITEM_KEYS or size > ITEM_BYTES:
+        return 0
+
+    def takes(value: Any) -> int:
+        user_id = person(value) if isinstance(value, str) else None
+        if user_id is None:
+            raise _invalid()
+        return user_id
+
+    people = _People(takes=takes, gives=_ROW_IDS.gives)
+    definitions = await _defined(session, install_id, keys, fields)
+    now = datetime.now(UTC)
+    rows: list[dict[str, Any]] = []
+    for key in keys:
+        defn, value = definitions[key], given[key]
+        if defn.list and not (isinstance(value, list) and all(map(_is_element, value))):
+            continue
+        try:
+            made = (
+                [
+                    (element["ref"], _stored(defn, element, people, element=True))
+                    for element in value
+                ]
+                if defn.list
+                else [("", _stored(defn, value, people))]
+            )
+        except PluginChannelError:
+            continue
+        rows.extend(
+            {
+                "entity_type": kind,
+                "entity_id": entity_id,
+                "property_id": defn.id,
+                "ref": ref,
+                **cols,
+                "created_at": now,
+                "updated_at": now,
+            }
+            for ref, cols in made
+        )
+    for start in range(0, len(rows), _WRITE_BATCH):
+        await session.exec(
+            pg_insert(MetadataValue)
+            .values(rows[start : start + _WRITE_BATCH])
+            .on_conflict_do_nothing()
+        )
+    return len({row["property_id"] for row in rows})
+
+
 def _matching(defn: MetadataDefinition, value: str) -> Any:
     """The rows of ``defn`` that hold ``value``: a list's element by its
     ``ref``, and any other value by its text, a number or a boolean as JSON
@@ -3271,9 +3408,10 @@ async def filter_fields(
 ) -> dict[str, FilterField]:
     """Of these ``plugin:<install>:<key>`` ids, the fields the reader may filter
     tasks by: those declared on tasks by an install that is on, where
-    :func:`summaries_by_id` would draw them. A filter on any other narrows
-    nothing, so it tells nobody which tasks hold a value they are not drawn.
-    An installed plug-in and a guest are drawn none."""
+    :func:`summaries_by_id` would draw them. A filter on any other matches no
+    task, as one on a property the reader cannot see does
+    (:func:`unknown_property_clause`), so it tells nobody which tasks hold a
+    value they are not drawn. An installed plug-in and a guest are drawn none."""
     from app.schemas.tenant.tool_layout import PLUGIN_FIELD_PREFIX
 
     context = guild_context(session)
@@ -3340,8 +3478,9 @@ def filter_clause(
     rows of its definition, which a list's element each answers alone, on a
     task in an initiative where the reader is drawn the field. With
     ``facet``, one of the facets of the field's states, a value is compared by
-    the key it names for that facet. ``None`` when the value cannot be
-    compared."""
+    the key it names for that facet. A facet the field does not declare
+    matches nothing, as an unknown field does; ``None`` when the value cannot
+    be compared."""
     defn = field.definition
     form: Any
     by = defn.type
@@ -3353,7 +3492,7 @@ def filter_clause(
     elif isinstance(facet, str) and facet in field.facets:
         form, by = col(MetadataValue.state)[facet].astext, MetadataType.text
     else:
-        return None
+        return unknown_property_clause()
 
     def held(*where: Any) -> Any:
         return and_(

@@ -1369,7 +1369,8 @@ class TestShownValues:
         """By the value's number, and by whether there is one; by any element
         of a list, and by the key an element names for a facet of the field's
         states. For a reader not drawn the field, and by a facet the field does
-        not declare, the filter narrows nothing."""
+        not declare, the filter matches nothing, as one on a property the
+        reader cannot see does."""
         installed, member, task = await _shown_board(
             client, session, acting_user, role_session
         )
@@ -1424,18 +1425,17 @@ class TestShownValues:
         assert await listed("gt", 200) == set()
         assert await listed("is_null", True) == {other.id}
         assert await listed("is_null", False) == {task.id}
-        assert await listed("eq", 123, viewer) == {task.id, other.id}
+        assert await listed("eq", 123, viewer) == set()
+        assert await listed("is_null", True, viewer) == set()
         assert await listed("eq", pulls[0]["url"], field=listing) == {task.id}
         assert await listed("eq", "merged", field=listing, facet="status") == {task.id}
         assert await listed("in_", ["open"], field=listing, facet="status") == set()
         assert await listed("is_null", True, field=listing, facet="status") == {
             other.id
         }
-        assert await listed("eq", "merged", field=listing, facet="colour") == {
-            task.id,
-            other.id,
-        }
-        # Nor does an ordinary property filter reach the plug-in's values.
+        assert await listed("eq", "merged", field=listing, facet="colour") == set()
+        # Nor does an ordinary property filter reach the plug-in's values: to
+        # it the plug-in's field is a property it does not know.
         issue_id = (
             await session.exec(
                 select(MetadataDefinition.id).where(
@@ -1454,10 +1454,11 @@ class TestShownValues:
                 },
             ]
         )
-        unfiltered = await client.get(
+        unreached = await client.get(
             member.g(f"/tasks/?conditions={conditions}"), headers=member.headers
         )
-        assert {row["id"] for row in unfiltered.json()["items"]} == {task.id, other.id}
+        assert unreached.status_code == 200, unreached.text
+        assert unreached.json()["items"] == []
 
     async def test_a_value_is_kept_in_its_types_column(
         self, client: AsyncClient, session: AsyncSession, acting_user, role_session
