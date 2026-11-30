@@ -134,7 +134,7 @@ GUEST_TRIGGER_INSERTS: frozenset[str] = frozenset({"resource_grants"})
 GUEST_POLICY_READS: dict[str, tuple[str, ...]] = {
     "plugin_placements": ("install_id", "initiative_id"),
     # A form response's read policy asks whether a join request names it.
-    "initiative_join_requests": ("response_id", "initiative_id"),
+    "initiative_join_requests": ("response_id",),
 }
 
 _P = IN_POLICY

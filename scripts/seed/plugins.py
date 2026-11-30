@@ -328,6 +328,9 @@ async def _table_request(c: Community, install: GuildPlugin) -> None:
     version.published_at = NOW - timedelta(days=10)
     version.published_by = admin.id
     c.session.add(version)
+    # Published before anyone answers it: a response goes in on a published
+    # version.
+    await c.session.flush()
     for days, (name, answers) in enumerate(spec["responses"]):
         person = c.users[name]
         response = FormResponse(

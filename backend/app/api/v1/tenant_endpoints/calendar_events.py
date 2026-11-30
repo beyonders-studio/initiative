@@ -1102,7 +1102,6 @@ async def update_rsvp(
         await forms_service.require_answered_before_rsvp(
             session,
             [cast(int, event.id), cast(int, event.series_id or event.id)],
-            current_user.id,
         )
     join = event.rsvp_open or permissions_service.allows(
         event.calendar, Action.contribute

@@ -185,10 +185,7 @@ class FormVersion(CreatedByMixin, table=True):
     id: int | None = Field(default=None, primary_key=True)
     form_id: int = Field(
         sa_column=Column(
-            Integer,
-            ForeignKey("forms.id", ondelete="CASCADE"),
-            nullable=False,
-            index=True,
+            Integer, ForeignKey("forms.id", ondelete="CASCADE"), nullable=False
         ),
     )
     #: Given at Publish; NULL while it is the draft.
@@ -235,10 +232,7 @@ class FormResponse(
     id: int | None = Field(default=None, primary_key=True)
     form_id: int = Field(
         sa_column=Column(
-            Integer,
-            ForeignKey("forms.id", ondelete="CASCADE"),
-            nullable=False,
-            index=True,
+            Integer, ForeignKey("forms.id", ondelete="CASCADE"), nullable=False
         ),
     )
     form_version_id: int = Field(

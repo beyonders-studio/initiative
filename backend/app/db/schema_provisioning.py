@@ -739,9 +739,8 @@ PLUGIN_ROLE_MACHINERY_READS: dict[str, tuple[str, ...]] = {
     # (``soft_delete.trash``), and the row's id, which tells "no settings row
     # yet" from "keep it forever".
     "guild_settings": ("id", "retention_days"),
-    # A form response's read policy asks whether a join request names it, for
-    # whoever answers that initiative's requests.
-    "initiative_join_requests": ("response_id", "initiative_id"),
+    # A form response's read policy asks whether a join request names it.
+    "initiative_join_requests": ("response_id",),
     "resource_grants": (),
     "tool_layouts": ("initiative_id", "tool", "tool_id", "kind", "definition"),
 }

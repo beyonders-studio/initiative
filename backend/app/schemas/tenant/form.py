@@ -266,7 +266,8 @@ class FormResponseRead(SanitizedBaseModel):
     archived_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
-    #: It answered a version people are no longer asked to have answered.
+    #: It answered a version that still counts; false once a later Publish
+    #: asked people again.
     counts: bool = True
     answers: list[PropertySummary] = Field(default_factory=list)
     #: Initiative properties a writer keeps on it, beside the answers.
@@ -284,13 +285,14 @@ class FormOptionCount(SanitizedBaseModel):
 
 
 class FormQuestionAnswers(SanitizedBaseModel):
-    """How one question was answered across the responses: a count per option
-    for a choice, checkbox or scale question, and of answers for the rest."""
+    """How one question was answered across the responses: a count of
+    answers, and per option for a choice, checkbox or scale question."""
 
     key: str
     property_id: int
     answered: int
-    options: list[FormOptionCount] = Field(default_factory=list)
+    #: ``None`` for a question that isn't counted per option.
+    options: list[FormOptionCount] | None = None
 
 
 class FormAnswerSummary(SanitizedBaseModel):
