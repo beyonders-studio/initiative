@@ -70,10 +70,12 @@ from app.db.initiative_rls import (
     INITIATIVE_SCOPED_TABLES,
     InitiativePath,
     NamedPerson,
+    administration,
     comment_parents,
     dac_asks_at_write,
     governing_walk,
     initiative_of,
+    join_handler,
     managed_write,
     named_people,
     paths_for,
@@ -109,7 +111,7 @@ from app.db.tenancy import (
 from app.models.platform.guild import AdminSurface, CommunityRole
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.batched_notice import BatchedNoticeKind
-from app.models.tenant.initiative import JOIN_REQUESTS_KEY, InitiativeJoinPolicy
+from app.models.tenant.initiative import InitiativeJoinPolicy
 from app.models.tenant.resource_grant import ResourceAccessLevel
 
 # Hard delete = purge, and only a guild admin may purge (the interactive endpoint
@@ -371,8 +373,7 @@ _MANAGED_SECTION = """\
 -- system engine.
 -- tr_initiatives_community_columns: whether new members of the community join
 -- an initiative (auto_join) and whether it is archived are the community's to
--- say, not the initiative's managers': only a holder of the initiatives
--- surface, or the system engine, changes them.
+-- say, not the initiative's managers' (COMMUNITY_COLUMNS).
 -- ==========================================================================="""
 
 #: Who reads a private initiative's row. Its members and sharees come from
@@ -386,41 +387,97 @@ _PRIVATE_INITIATIVE_READ = (
     " OR initiatives.id = ANY ((SELECT reader_initiatives())::integer[]))"
 )
 
-#: The columns of an initiative the community decides rather than its managers.
-INITIATIVE_COMMUNITY_COLUMNS: tuple[str, ...] = ("auto_join", "archived_at")
+#: Columns the community decides rather than whoever else writes the row: per
+#: table, the trigger function that holds them, and for each column the part
+#: of administering the community whose holders change it
+#: (:func:`app.db.initiative_rls.administration`). An initiative's managers
+#: don't say whether new members join it or whether it is archived, and only
+#: the community's administrators change its settings.
+COMMUNITY_COLUMNS: dict[str, tuple[str, dict[str, AdminSurface]]] = {
+    "initiatives": (
+        "fn_initiative_community_columns",
+        {
+            "auto_join": AdminSurface.initiatives,
+            "archived_at": AdminSurface.initiatives,
+        },
+    ),
+    "guild_settings": (
+        "fn_guild_settings_community_columns",
+        {
+            "retention_days": AdminSurface.profile,
+            "entry_form_id": AdminSurface.members,
+            "entry_form_window_hours": AdminSurface.members,
+            "entry_form_set_at": AdminSurface.members,
+        },
+    ),
+}
 
-_INITIATIVE_COMMUNITY_COLUMNS_FN = f"""
-CREATE OR REPLACE FUNCTION public.fn_initiative_community_columns() RETURNS trigger
+
+def _community_columns_block(
+    table: str, function: str, columns: dict[str, AdminSurface]
+) -> str:
+    checks = "\n".join(
+        # A foreign key clears a column whose row is gone, as a trigger of
+        # its own.
+        f"""    IF NEW.{column} IS DISTINCT FROM OLD.{column}
+       AND NOT (NEW.{column} IS NULL AND pg_trigger_depth() > 1)
+       AND NOT {administration(surface)} THEN
+        RAISE EXCEPTION 'the community decides this' USING ERRCODE = '42501';
+    END IF;"""
+        for column, surface in columns.items()
+    )
+    return f"""
+CREATE OR REPLACE FUNCTION public.{function}() RETURNS trigger
     LANGUAGE plpgsql AS $community_columns$
 BEGIN
-    IF ({" OR ".join(f"NEW.{c} IS DISTINCT FROM OLD.{c}" for c in INITIATIVE_COMMUNITY_COLUMNS)})
-       AND NOT ({IN_POLICY.system} OR {IN_POLICY.holds(AdminSurface.initiatives)}) THEN
-        RAISE EXCEPTION 'the community decides this' USING ERRCODE = '42501';
-    END IF;
+{checks}
     RETURN NEW;
 END;
 $community_columns$;
-"""
+CREATE OR REPLACE TRIGGER tr_{table}_community_columns
+    BEFORE UPDATE OF {", ".join(columns)} ON {table}
+    FOR EACH ROW EXECUTE FUNCTION public.{function}();"""
 
 
-#: A member's own row into an initiative that is open to join — the self-join
-#: route. Names the community's members (``app.current_guild_id`` is set for a
-#: membership routing and for nothing else) and the initiative's policy.
-_SELF_JOIN_LEG = (
-    f"(user_id = {gucs.USER_ID.once}"
-    f" AND {gucs.GUILD_ID.once} IS NOT NULL"
-    " AND EXISTS (SELECT 1 FROM initiatives i WHERE i.id = initiative_id"
-    f" AND i.join_policy = '{InitiativeJoinPolicy.open.value}' AND i.deleted_at IS NULL))"
-)
+def _self_join_leg() -> str:
+    """A member's own row into an initiative that is open to join, once they
+    have answered its join form as the blockers read a form
+    (``app.db.blocking``) — the self-join route. Names the community's members
+    (``app.current_guild_id`` is set for a membership routing and for nothing
+    else) and the initiative's policy."""
+    import sqlalchemy as sa
+    from sqlmodel import SQLModel
 
+    from app.db.blocking import OPEN_FOR
 
-def join_handler(initiative_expr: str) -> str:
-    """Who answers an initiative's join requests: whoever manages it, and a
-    role given the permission (``JOIN_REQUESTS_KEY``)."""
+    forms = SQLModel.metadata.tables["forms"].alias("f")
+    initiative = SQLModel.metadata.tables["initiatives"].alias("i")
+    asking = sa.exists(
+        sa.select(1)
+        .select_from(forms)
+        .where(
+            forms.c["id"] == initiative.c["join_form_id"],
+            OPEN_FOR["forms"](
+                forms, (sa.literal("initiative"), initiative.c["id"])
+            ).is_(True),
+        )
+    )
+    joinable = sa.exists(
+        sa.select(1)
+        .select_from(initiative)
+        .where(
+            initiative.c["id"] == sa.literal_column("initiative_id"),
+            initiative.c["join_policy"] == InitiativeJoinPolicy.open.value,
+            initiative.c["deleted_at"].is_(None),
+            ~asking,
+        )
+    )
+    compiled = joinable.compile(
+        dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+    )
     return (
-        f"({managed_write(initiative_expr)} OR initiative_role_permits("
-        f"{initiative_expr}, {gucs.USER_ID.once}, '{JOIN_REQUESTS_KEY}', false,"
-        f" {STANDING}))"
+        f"(user_id = {gucs.USER_ID.once}"
+        f" AND {gucs.GUILD_ID.once} IS NOT NULL AND {compiled})"
     )
 
 
@@ -451,8 +508,7 @@ $join_approved$;
 #: A membership the person approving a join request writes for its requester,
 #: on a role that manages nothing: a holder of the permission approves.
 _APPROVED_JOIN_LEG = (
-    f"(initiative_role_permits(initiative_id, {gucs.USER_ID.once},"
-    f" '{JOIN_REQUESTS_KEY}', false, {STANDING})"
+    f"({join_handler('initiative_id')}"
     " AND join_approved(initiative_id, user_id, role_id))"
 )
 
@@ -463,7 +519,7 @@ def _managed_block(table: str, initiative_expr: str) -> str:
     purge guard and trash-read policies beside these."""
     pred = managed_write(initiative_expr)
     insert_pred = (
-        f"({pred} OR {_SELF_JOIN_LEG} OR {_APPROVED_JOIN_LEG})"
+        f"({pred} OR {_self_join_leg()} OR {_APPROVED_JOIN_LEG})"
         if table == "initiative_members"
         else pred
     )
@@ -498,13 +554,6 @@ def _managed_block(table: str, initiative_expr: str) -> str:
             (
                 "CREATE POLICY private_initiative_read ON initiatives AS RESTRICTIVE"
                 f" FOR SELECT USING ({_PRIVATE_INITIATIVE_READ});"
-            ),
-            _INITIATIVE_COMMUNITY_COLUMNS_FN,
-            (
-                "CREATE OR REPLACE TRIGGER tr_initiatives_community_columns"
-                f" BEFORE UPDATE OF {', '.join(INITIATIVE_COMMUNITY_COLUMNS)}"
-                " ON initiatives FOR EACH ROW"
-                " EXECUTE FUNCTION public.fn_initiative_community_columns();"
             ),
         ]
     return "\n".join(lines)
@@ -1822,23 +1871,43 @@ DRAFTS: dict[str, str] = {
 }
 
 
+def _parent_writer(table: str, tool: Tool, parent: str) -> str:
+    """Whoever may write the ``tool`` row (in ``parent``) a ``table`` row
+    belongs to by its ``<tool>_id``."""
+    return (
+        f"EXISTS (SELECT 1 FROM {parent} p WHERE p.id = {table}.{tool.value}_id"
+        f" AND resource_access('{tool.value}', p.id, {_PLUGIN_MEMBER},"
+        f" p.initiative_id, true, {STANDING}))"
+    )
+
+
+#: Who reads a row while it is a draft (:data:`DRAFTS`): whoever may write it,
+#: or the tool row it belongs to, under the policy named beside it.
+_DRAFT_READERS: dict[str, tuple[str, str]] = {
+    "posts": (
+        "published_read",
+        (
+            f"resource_access('post', posts.id, {_PLUGIN_MEMBER},"
+            f" posts.initiative_id, true, {STANDING})"
+        ),
+    ),
+    "wiki_pages": ("finished_read", _parent_writer("wiki_pages", Tool.wiki, "wikis")),
+    "form_versions": (
+        "published_read",
+        _parent_writer("form_versions", Tool.form, "forms"),
+    ),
+}
+
+
 def _draft_block() -> str:
     return "\n".join(
-        [
-            "DROP POLICY IF EXISTS published_read ON posts;",
-            "CREATE POLICY published_read ON posts AS RESTRICTIVE FOR SELECT",
-            (
-                f"  USING (NOT ({DRAFTS['posts']}) OR resource_access('post', posts.id,"
-                f" {_PLUGIN_MEMBER}, posts.initiative_id, true, {STANDING}));"
-            ),
-            "DROP POLICY IF EXISTS finished_read ON wiki_pages;",
-            "CREATE POLICY finished_read ON wiki_pages AS RESTRICTIVE FOR SELECT",
-            (
-                f"  USING (NOT ({DRAFTS['wiki_pages']}) OR EXISTS (SELECT 1 FROM wikis w"
-                " WHERE w.id = wiki_pages.wiki_id AND resource_access('wiki', w.id,"
-                f" {_PLUGIN_MEMBER}, w.initiative_id, true, {STANDING})));"
-            ),
-        ]
+        line
+        for table, (name, reader) in _DRAFT_READERS.items()
+        for line in (
+            f"DROP POLICY IF EXISTS {name} ON {table};",
+            f"CREATE POLICY {name} ON {table} AS RESTRICTIVE FOR SELECT",
+            f"  USING (NOT ({DRAFTS[table]}) OR {reader});",
+        )
     )
 
 
@@ -1894,9 +1963,12 @@ def answers_reader(row: str) -> str:
         f"({row}.subject_kind IS NOT NULL AND entity_access({row}.subject_kind,"
         f" {row}.subject_id, false, false, {STANDING}))"
     )
+    # The request's own read policy decides who reads it: its asker, and
+    # whoever answers the initiative's join requests. A request names only its
+    # asker's answer to the join form (``fn_join_request_answer``).
     joining = (
         "EXISTS (SELECT 1 FROM initiative_join_requests jr"
-        f" WHERE jr.response_id = {row}.id AND {join_handler('jr.initiative_id')})"
+        f" WHERE jr.response_id = {row}.id)"
     )
     return f"({answers_writer(row)} OR {about} OR {joining})"
 
@@ -1930,6 +2002,35 @@ BEGIN
     RAISE EXCEPTION 'only its respondent changes a response' USING ERRCODE = '42501';
 END;
 $response_owner$;
+"""
+
+
+_JOIN_REQUEST_ANSWER_FN = f"""
+CREATE OR REPLACE FUNCTION public.fn_join_request_answer() RETURNS trigger
+    LANGUAGE plpgsql AS $join_answer$
+BEGIN
+    IF {IN_POLICY.system} OR ({gucs.IMPORTING}) IS TRUE THEN
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE' AND (
+        (NEW.user_id, NEW.initiative_id) IS DISTINCT FROM (OLD.user_id, OLD.initiative_id)
+        OR (NEW.response_id IS NOT NULL
+            AND NEW.response_id IS DISTINCT FROM OLD.response_id)
+    ) THEN
+        RAISE EXCEPTION 'a join request keeps who asked and what they answered'
+            USING ERRCODE = '42501';
+    END IF;
+    IF TG_OP = 'INSERT' AND NEW.response_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM form_responses r JOIN initiatives i ON i.id = NEW.initiative_id
+         WHERE r.id = NEW.response_id AND r.respondent_id = NEW.user_id
+           AND r.form_id = i.join_form_id
+    ) THEN
+        RAISE EXCEPTION 'a join request carries its asker''s answer to the join form'
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+END;
+$join_answer$;
 """
 
 
@@ -1978,18 +2079,27 @@ def _forms_block() -> str:
     writer = answers_writer("form_responses")
     return "\n".join(
         [
-            "DROP POLICY IF EXISTS published_read ON form_versions;",
-            "CREATE POLICY published_read ON form_versions AS RESTRICTIVE FOR SELECT",
+            "DROP POLICY IF EXISTS published_kept ON form_versions;",
             (
-                f"  USING (NOT ({DRAFTS['form_versions']})"
-                f" OR {_form_writer('form_versions')});"
+                "CREATE POLICY published_kept ON form_versions AS RESTRICTIVE"
+                f" FOR DELETE USING (published_at IS NULL OR {_PUBLISHED_EXEMPT});"
+            ),
+            _JOIN_REQUEST_ANSWER_FN,
+            (
+                "CREATE OR REPLACE TRIGGER tr_initiative_join_requests_answer"
+                " BEFORE INSERT OR UPDATE OF user_id, initiative_id, response_id"
+                " ON initiative_join_requests FOR EACH ROW"
+                " EXECUTE FUNCTION public.fn_join_request_answer();"
             ),
             *_policies(
                 "form_responses",
                 "answers",
                 reader,
                 writer,
-                insert=f"({_RESPONDENT} OR ({gucs.IMPORTING}) IS TRUE)",
+                insert=(
+                    f"(({_RESPONDENT} AND {_published('form_version_id')})"
+                    f" OR ({gucs.IMPORTING}) IS TRUE)"
+                ),
                 restrictive=True,
             ),
             _ANSWERS_OWNER_GUARD_FN,
@@ -2005,9 +2115,18 @@ def _forms_block() -> str:
                 " EXECUTE FUNCTION public.fn_form_version_published();"
             ),
             _PUBLISHED_QUESTION_FN,
+            # Only a question a version owns, before or after, is checked.
             (
                 "CREATE OR REPLACE TRIGGER tr_metadata_definitions_published"
-                " BEFORE INSERT OR UPDATE ON metadata_definitions FOR EACH ROW"
+                " BEFORE UPDATE ON metadata_definitions FOR EACH ROW"
+                " WHEN (OLD.form_version_id IS NOT NULL"
+                " OR NEW.form_version_id IS NOT NULL)"
+                " EXECUTE FUNCTION public.fn_form_question_published();"
+            ),
+            (
+                "CREATE OR REPLACE TRIGGER tr_metadata_definitions_published_insert"
+                " BEFORE INSERT ON metadata_definitions FOR EACH ROW"
+                " WHEN (NEW.form_version_id IS NOT NULL)"
                 " EXECUTE FUNCTION public.fn_form_question_published();"
             ),
         ]
@@ -2094,8 +2213,10 @@ def _definitions_block() -> str:
             "DROP POLICY IF EXISTS definition_removal ON metadata_definitions;",
             (
                 "CREATE POLICY definition_removal ON metadata_definitions AS RESTRICTIVE"
-                f" FOR DELETE USING (NOT ({_INITIATIVE_FIELD})"
-                f" OR {_sets_up('initiative_id')});"
+                f" FOR DELETE USING ((NOT ({_INITIATIVE_FIELD})"
+                f" OR {_sets_up('initiative_id')})"
+                " AND (form_version_id IS NULL"
+                f" OR NOT {_published('form_version_id')} OR {_PUBLISHED_EXEMPT}));"
             ),
             _DEFINITION_RESHAPE_FN,
             (
@@ -2310,6 +2431,10 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
     if guards:
         out += "\n\n" + _GUILD_LEVEL_SECTION + "\n\n" + "\n\n".join(guards)
     managed = [_managed_block(t, e) for t, e in sorted(MANAGED_TABLES.items())]
+    managed += [
+        _community_columns_block(table, function, columns)
+        for table, (function, columns) in sorted(COMMUNITY_COLUMNS.items())
+    ]
     out += "\n\n" + _MANAGED_SECTION + "\n\n" + "\n\n".join(managed)
     own_rows = [_own_row_block(t, c) for t, c in sorted(OWN_ROW_TABLES.items())]
     if own_rows:

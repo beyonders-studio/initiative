@@ -64,7 +64,6 @@ from app.models.platform.access_grant import (
 )
 from app.models.platform.guild import AdminSurface, CommunityRole, community_surface
 from app.models.platform.user import UserRole
-from app.models.tenant.initiative import JOIN_REQUESTS_KEY
 from app.models.tenant.resource_grant import (
     RESOURCE_LEVEL_LADDER,
     WRITE_LEVELS,
@@ -1424,10 +1423,12 @@ def _initiative_tool_actions(tools: ToolSet) -> str:
 #: - ``roster``: read who is in it — a member (a guest in it included), a
 #:   community admin or a grantee; not a guest given items in it.
 #: - ``answer_join_requests``: answer its join requests and read the join
-#:   form's answers they carry — whoever manages it, or a role given the
-#:   permission.
+#:   form's answers they carry — ``initiative_rls.join_handler``: whoever
+#:   manages it, or a role given the permission.
 #: - ``view:<tool>`` and ``create:<tool>`` per tool.
 def _initiative_actions(tools: ToolSet) -> str:
+    from app.db.initiative_rls import join_handler
+
     return f"""\
 CREATE OR REPLACE FUNCTION initiative_actions(p_initiative_id integer, p_user_id integer, p_st standing)
  RETURNS text[]
@@ -1455,8 +1456,7 @@ BEGIN
     IF NOT {_B.guest} AND initiative_full_access(p_initiative_id, true, p_st) THEN
         v_actions := v_actions || 'moderate'::text;
     END IF;
-    IF 'manage' = ANY (v_actions) OR (NOT {_B.guest} AND initiative_role_permits(
-           p_initiative_id, p_user_id, '{JOIN_REQUESTS_KEY}', false, p_st)) THEN
+    IF {in_body(join_handler("p_initiative_id"))} THEN
         v_actions := v_actions || 'answer_join_requests'::text;
     END IF;
     IF {_B.system} OR {_B.admin} OR {_B.pam_any}
