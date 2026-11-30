@@ -565,13 +565,34 @@ class OwnPart(_Strict):
     props: OwnPartProps | None = Field(default=None, exclude_if=_unset)
 
 
+#: How a form part names its form among the keys a layout requires.
+FORM_PART_PREFIX = "form:"
+
+
+class FormPartProps(_Strict):
+    #: The form the item's people fill in about it.
+    form: int = Field(gt=0)
+    #: A person adding the item fills the form in, and the item shows it as
+    #: missing until it has a response that counts.
+    required: bool | None = Field(default=None, exclude_if=_unset)
+
+
+class FormPart(_Strict):
+    """A form, filled in about the item: the item's responses to it, and Fill
+    in for a reader of the form."""
+
+    type: Literal["form"]
+    props: FormPartProps
+
+
 DetailPart = Annotated[
     DetailStackPart
     | SectionPart
     | DetailFieldPart
     | PropertiesPart
     | PluginPart
-    | OwnPart,
+    | OwnPart
+    | FormPart,
     Field(discriminator="type"),
 ]
 

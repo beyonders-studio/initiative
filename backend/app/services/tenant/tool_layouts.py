@@ -51,6 +51,7 @@ from app.models.tenant.tool_layout import ToolLayout
 from app.schemas.tenant.tool_layout import (
     ASSIGNEE_ME,
     ASSIGNEE_NONE,
+    FORM_PART_PREFIX,
     MAX_PLUGIN_PARTS,
     PLUGIN_FIELD_PREFIX,
     PROPERTY_FIELD_PREFIX,
@@ -99,6 +100,7 @@ DETAIL_PARTS: dict[str, frozenset[str]] = {
     "task": _LAYOUT_PARTS
     | {
         "plugin",
+        "form",
         "status",
         "dates",
         "byline",
@@ -113,6 +115,7 @@ DETAIL_PARTS: dict[str, frozenset[str]] = {
     "post": _LAYOUT_PARTS
     | {
         "plugin",
+        "form",
         "byline",
         "schedule",
         "body",
@@ -123,7 +126,7 @@ DETAIL_PARTS: dict[str, frozenset[str]] = {
     },
     #: A file opened from a collection: its own fields, which it does not
     #: edit, and the collection's fields and the initiative's properties.
-    "file": _LAYOUT_PARTS,
+    "file": _LAYOUT_PARTS | {"form"},
 }
 
 #: The built-in fields each kind of detail edits.
@@ -164,10 +167,13 @@ def required_keys(definition: Mapping[str, Any]) -> list[str]:
                 continue
             props = node.get("props") or {}
             if props.get("required"):
+                kind = node.get("type")
                 found.append(
                     str(props.get("field"))
-                    if node.get("type") == "field"
-                    else str(node.get("type"))
+                    if kind == "field"
+                    else f"{FORM_PART_PREFIX}{props.get('form')}"
+                    if kind == "form"
+                    else str(kind)
                 )
             walk(node.get("children"))
 
@@ -177,6 +183,8 @@ def required_keys(definition: Mapping[str, Any]) -> list[str]:
 
 
 def _requireable(kind: str, key: str) -> bool:
+    if key.startswith(FORM_PART_PREFIX):
+        return "form" in DETAIL_PARTS.get(kind, ())
     return kind in REQUIREABLE and (
         key in REQUIREABLE[kind] or key.startswith(PROPERTY_FIELD_PREFIX)
     )

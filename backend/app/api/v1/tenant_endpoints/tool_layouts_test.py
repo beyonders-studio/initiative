@@ -900,6 +900,8 @@ def _detail(kind: str, *side: dict[str, Any]) -> dict[str, Any]:
         ("project", _detail("task", {"type": "rsvp"})),
         ("project", _detail("task", _field("location"))),
         ("project", _detail("calendar_event")),
+        # An event depends on its form instead: one page serves every event.
+        ("calendar", _detail("calendar_event", {"type": "form", "props": {"form": 1}})),
     ],
     ids=[
         "a task's part on an event",
@@ -907,6 +909,7 @@ def _detail(kind: str, *side: dict[str, Any]) -> dict[str, Any]:
         "an event's part on a task",
         "an event's field on a task",
         "an event's detail on a project",
+        "a form on an event",
     ],
 )
 async def test_a_detail_draws_only_what_its_kind_has(
@@ -949,6 +952,8 @@ async def test_a_shared_tool_lays_out_its_detail(client: AsyncClient, acting_use
         _field("tags"),
         _field("property:12"),
         _plugin_part(3),
+        # A form each notice's readers fill in about it, required.
+        {"type": "form", "props": {"form": 4, "required": True}},
     )
 
     for tool, payload in (("calendar", event), ("post", notice)):
