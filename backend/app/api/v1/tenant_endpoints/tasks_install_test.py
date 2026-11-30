@@ -9,7 +9,7 @@ install's own references.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -221,6 +221,61 @@ async def test_lists_with_the_filters_a_scan_sends(
         )
         assert refused.status_code == 422, (named, refused.text)
         assert refused.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
+
+
+async def test_lists_the_projects_ending_in_a_scans_window(
+    client, session, acting_user, role_session
+):
+    """A project scan asks for one window of end dates, in their order, as a
+    person can; a person it filters by is named by its own reference."""
+    await lift_person_and_guild_ids(session)
+    installed = await install_plugin(session, acting_user, role_session, granted=READ)
+    for name, ends in (
+        ("Later", date(2026, 3, 2)),
+        ("Ends", date(2026, 1, 20)),
+        ("Open", None),
+        ("First", date(2026, 1, 2)),
+    ):
+        project = await create_project(
+            session, installed.placed, installed.seat.user, name=name, end_date=ends
+        )
+        await create_resource_grant(session, project, all_initiative_members=True)
+    headers = install_headers(installed, READ)
+    window = [
+        {"field": "end_date", "op": "gte", "value": "2026-01-01"},
+        {"field": "end_date", "op": "lt", "value": "2026-02-01"},
+    ]
+
+    async def scan(asking: dict, conditions: list) -> Any:
+        return await client.get(
+            guild_url(installed.guild.id, "/projects/"),
+            headers=asking,
+            params={
+                "conditions": json.dumps(conditions),
+                "sort_by": "end_date",
+                "page_size": 100,
+            },
+        )
+
+    for asking in (headers, installed.seat.headers):
+        listed = await scan(asking, window)
+        assert listed.status_code == 200, listed.text
+        assert [p["name"] for p in listed.json()["items"]] == ["First", "Ends"]
+
+    listed = await scan(headers, window)
+    assert_names_nobody(listed.text, [installed.seat.user.id, installed.guild.id])
+    seat_ref = listed.json()["items"][0]["created_by"]
+    assert isinstance(seat_ref, str)
+    by_author = await scan(
+        headers, [*window, {"field": "created_by", "op": "in_", "value": [seat_ref]}]
+    )
+    assert by_author.status_code == 200, by_author.text
+    assert [p["name"] for p in by_author.json()["items"]] == ["First", "Ends"]
+    by_row_id = await scan(
+        headers, [{"field": "created_by", "op": "eq", "value": installed.seat.user.id}]
+    )
+    assert by_row_id.status_code == 422, by_row_id.text
+    assert by_row_id.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
 
 
 # ---------------------------------------------------------------------------

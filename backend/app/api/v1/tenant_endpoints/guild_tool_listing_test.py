@@ -12,11 +12,13 @@ hand: a search that only reached the twenty rows already fetched would pass a
 weaker test than the one the guild home needs.
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx2 import AsyncClient
 
+from app.core.messages import QueryMessages
 from app.models.platform.guild import CommunityRole
 from app.testing import (
     create_calendar,
@@ -100,3 +102,45 @@ async def test_search_and_sort_answer_over_the_whole_set(
     ]
     names = await _names(client, a, path, sort_by="whatever", sort_dir="sideways")
     assert sorted(names) == ["Mike", "Zulu", "alpha"]
+
+
+@pytest.mark.parametrize("path,factory", TOOL_LISTS)
+async def test_conditions_narrow_by_the_columns_the_list_returns(
+    client: AsyncClient, session, acting_user, path, factory
+):
+    """Every list takes ``conditions`` on the columns it returns, with the
+    operators each column's type takes. A field it does not return, or an
+    operator its type does not take, is refused rather than skipped."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    now = datetime.now(UTC)
+    for name, age in (("Old", 30), ("Recent", 2), ("Today", 0)):
+        await factory(
+            session,
+            a.initiative,
+            a.user,
+            name=name,
+            updated_at=now - timedelta(days=age),
+        )
+    window = [
+        {
+            "field": "updated_at",
+            "op": "gte",
+            "value": (now - timedelta(days=10)).isoformat(),
+        }
+    ]
+
+    names = await _names(client, a, path, conditions=json.dumps(window))
+    assert sorted(names) == ["Recent", "Today"]
+
+    for refused in (
+        [{"field": "nothing", "op": "eq", "value": 1}],
+        # A column of the row the list does not return.
+        [{"field": "deleted_at", "op": "is_null", "value": True}],
+        # An operator text does not take, inside a group.
+        [{"logic": "or", "conditions": [{"field": "name", "op": "gt", "value": "M"}]}],
+    ):
+        response = await client.get(
+            a.g(path), headers=a.headers, params={"conditions": json.dumps(refused)}
+        )
+        assert response.status_code == 400, (refused, response.text)
+        assert response.json()["detail"] == QueryMessages.INVALID_CONDITIONS

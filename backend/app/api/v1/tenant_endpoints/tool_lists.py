@@ -39,7 +39,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
 from functools import cache, partial
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
@@ -67,11 +67,17 @@ from app.api.v1.tenant_endpoints import posts as posts_endpoints
 from app.api.v1.tenant_endpoints import projects as projects_endpoints
 from app.api.v1.tenant_endpoints import wikis as wikis_endpoints
 from app.core.file_types import FileKind, FileType
+from app.core.identity_boundary import PersonId, filter_people
 from app.core.messages import QueryMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tool_set import ToolRecord, ToolSet
 from app.core.tools import Tool
-from app.db.query import build_paginated_response
+from app.db.query import (
+    apply_filters,
+    build_paginated_response,
+    iter_leaf_conditions,
+    parse_conditions,
+)
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.collection import Collection, CollectionFile
@@ -84,6 +90,7 @@ from app.models.tenant.post import Post
 from app.models.tenant.project import Project
 from app.models.tenant.wiki import Wiki
 from app.schemas.kinds import require_kind
+from app.schemas.query import FilterOp
 from app.schemas.tenant.calendar import (
     CalendarListResponse,
     CalendarRead,
@@ -123,6 +130,8 @@ from app.schemas.tenant.wiki import (
     WikiRead,
     WikiSummary,
 )
+from app.services import fields as fields_registry
+from app.services.fields.spec import FieldSpec
 from app.services.permissions import Action
 from app.services.tenant import archive as archive_service
 from app.services.tenant import calendars as calendars_service
@@ -210,9 +219,17 @@ def search_param(description: str | None = _ROW_SEARCH_DESCRIPTION) -> ListParam
     return ListParam("search", str | None, Query(default=None, description=description))
 
 
-def sort_by_param(description: str | None = _TOOL_SORT_DESCRIPTION) -> ListParam:
+def sort_by_param(description: str = _TOOL_SORT_DESCRIPTION) -> ListParam:
+    """A tool's order, which also takes every column its conditions take that
+    orders (:func:`condition_fields`)."""
     return ListParam(
-        "sort_by", str | None, Query(default=None, description=description)
+        "sort_by",
+        str | None,
+        Query(
+            default=None,
+            description=f"{description} Also any column this list's conditions "
+            "take that orders, such as a date.",
+        ),
     )
 
 
@@ -247,6 +264,26 @@ def _property_filters() -> ListParam:
                 '`[{"property_id": 12, "op": "eq", "value": "live"}]`. '
                 f"Maximum {metadata_service.MAX_PROPERTY_FILTERS} "
                 "conditions per request."
+            ),
+        ),
+    )
+
+
+def _conditions() -> ListParam:
+    """Every tool's list narrows by its own columns too, the ones it returns
+    (:func:`condition_fields`) — ALL-of, as the task list's conditions are."""
+    return ListParam(
+        "conditions",
+        str | None,
+        Query(
+            default=None,
+            description=(
+                "JSON list of filter conditions on the columns this list "
+                "returns, AND-ed together. Each object: "
+                '{"field": "<column>", "op": "<operator>", "value": <val>}. '
+                'An object with a "conditions" key is an AND/OR group: '
+                '{"logic": "or", "conditions": [...]}. A column the list does '
+                "not return, or an operator its type does not take, is refused."
             ),
         ),
     )
@@ -336,6 +373,27 @@ def list_filter_model(tool: Tool) -> type[BaseModel]:
     )
 
 
+def _list_item(tool: Tool) -> type[BaseModel]:
+    """The model each row of one tool's list is served as."""
+    (item,) = get_args(TOOL_LISTS[tool].response_model.model_fields["items"].annotation)
+    return item
+
+
+@cache
+def condition_fields(tool: Tool) -> dict[str, FieldSpec]:
+    """What one tool's list may be narrowed by in ``conditions``, and ordered
+    by: the columns of the tool's dataset (``app.services.fields``) that its
+    list returns, each with the operators its type takes and ordering where
+    it orders. Derived, so a column the list starts returning is one its
+    conditions take."""
+    returned = _list_item(tool).model_fields
+    return {
+        spec.name: spec
+        for spec in fields_registry.dataset(tool.plural).fields
+        if spec.column is not None and spec.filterable and spec.name in returned
+    }
+
+
 def _list_filters(model: type[BaseModel], raw: str | None) -> dict[str, Any]:
     """The list filters a request sent as JSON, checked against the tool's
     list's ``model``; the ones it left out are not narrowing."""
@@ -399,7 +457,8 @@ class ToolListSpec:
     conditions: Callable[..., Awaitable[list]] | None = None
     #: Send a reader whose page has fallen off the end back to the first one.
     clamp_page: bool = False
-    #: Sort fields this tool offers beyond the shared three.
+    #: Sort fields this tool offers beyond the shared three and the columns
+    #: its conditions take.
     extra_sort_fields: dict[str, Any] | None = None
     #: (req) -> statement transform applied before ORDER BY reads it.
     refine: Callable[[ListRequest], Callable[[Any], Any]] | None = None
@@ -435,10 +494,51 @@ async def _default_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     ]
 
 
+def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
+    """The WHERE a list's ``conditions`` add, parsed and applied as the task
+    list's are, on :func:`condition_fields`. A field the list does not take,
+    or an operator its type does not, is a 400. An installed plug-in names a
+    person by its own reference, as it does in every field typed as one."""
+    raw = req.values.get("conditions")
+    if not raw:
+        return []
+    fields = condition_fields(spec.tool)
+    ops = {name: field.ops for name, field in fields.items()}
+    try:
+        parsed = parse_conditions(raw)
+        for leaf in iter_leaf_conditions(parsed):
+            if leaf.op not in ops.get(leaf.field, ()):
+                raise ValueError(f"the list does not take {leaf.field} {leaf.op}")
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=QueryMessages.INVALID_CONDITIONS,
+        )
+    if req.user is None:
+        served = _list_item(spec.tool).model_fields
+        for leaf in iter_leaf_conditions(parsed):
+            annotation = served[leaf.field].annotation
+            if leaf.op is not FilterOp.is_null and PersonId in (
+                annotation,
+                *get_args(annotation),
+            ):
+                leaf.value = filter_people(leaf.value)
+    # The list's WHERE is a list of clauses, so the filters are read back off
+    # the statement they narrow.
+    narrowed = apply_filters(
+        select(spec.model.id),
+        spec.model,
+        parsed,
+        allowed_fields={name: field.column for name, field in fields.items()},
+        allowed_ops=ops,
+    ).whereclause
+    return [] if narrowed is None else [narrowed]
+
+
 async def list_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     """The WHERE one tool's list answers ``req`` with — what an export of the
-    tool narrows by, too. Every tool carries properties, so every list
-    narrows by them the same way."""
+    tool narrows by, too. Every tool carries properties and its own columns,
+    so every list narrows by them the same way."""
     return [
         *await (spec.conditions or _default_conditions)(spec, req),
         *await metadata_service.property_filter_clauses(
@@ -446,6 +546,7 @@ async def list_conditions(spec: ToolListSpec, req: ListRequest) -> list:
             spec.tool.value,
             req.values.get("property_filters"),
         ),
+        *_condition_clauses(spec, req),
     ]
 
 
@@ -760,6 +861,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.project),
             _property_filters(),
+            _conditions(),
             page_param(),
             page_size_param(0, ge=0, le=100),
         ),
@@ -775,14 +877,12 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         serialize=_serialize_files,
         conditions=_file_conditions,
         views=TEMPLATE_VIEWS,
-        # The one tool that also sorts by when a row was written — a file
-        # list is a filing cabinet, and "newest first" is how you read one.
-        extra_sort_fields={"created_at": File.created_at},
         params=(
             _initiative_id(),
             search_param(description=None),
             _tag_ids(Tool.file, description="Filter by tag IDs"),
             _property_filters(),
+            _conditions(),
             ListParam(
                 "untagged",
                 bool | None,
@@ -838,6 +938,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.calendar),
             _property_filters(),
+            _conditions(),
             _archived(),
             page_param(),
             page_size_param(100, ge=1, le=200),
@@ -878,6 +979,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.dashboard),
             _property_filters(),
+            _conditions(),
             _archived(),
             _include_preview(),
             page_param(),
@@ -916,6 +1018,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.post),
             _property_filters(),
+            _conditions(),
             _archived(),
             ListParam(
                 "unread",
@@ -983,6 +1086,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.wiki),
             _property_filters(),
+            _conditions(),
             _archived(),
             page_param(),
             page_size_param(100, ge=0, le=500),
@@ -1012,6 +1116,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.contact),
             _property_filters(),
+            _conditions(),
             _archived(),
             ListParam(
                 "is_organization",
@@ -1055,6 +1160,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.form),
             _property_filters(),
+            _conditions(),
             _archived(),
             page_param(),
             page_size_param(100, ge=0, le=500),
@@ -1214,7 +1320,14 @@ async def _list(spec: ToolListSpec, request: ListRequest) -> Any:
         default_order=spec.default_order(request),
         page=values["page"],
         page_size=values["page_size"],
-        extra_sort_fields=spec.extra_sort_fields,
+        extra_sort_fields={
+            **{
+                name: field.column
+                for name, field in condition_fields(spec.tool).items()
+                if field.sortable
+            },
+            **(spec.extra_sort_fields or {}),
+        },
         refine=spec.refine(request) if spec.refine else None,
         clamp=spec.clamp_page,
     )
@@ -1456,7 +1569,7 @@ def _collection_files(collection_id: int) -> ToolListSpec:
             )
         ),
         default_order=_order(added_at.desc(), File.id.desc()),
-        extra_sort_fields={"created_at": File.created_at, "added_at": added_at},
+        extra_sort_fields={"added_at": added_at},
     )
 
 
