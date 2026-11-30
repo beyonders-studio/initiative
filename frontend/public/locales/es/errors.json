@@ -372,6 +372,7 @@
   "AI_MODEL_REQUIRED": "Esta conexión aún no tiene modelo. Elige uno de la lista del proveedor.",
   "AI_BUSY": "La IA está ocupada con otras solicitudes de esta comunidad. Vuelve a intentarlo en un momento.",
   "AI_OUT_OF_CREDIT": "La cuenta del proveedor de IA se quedó sin crédito o tiene un problema de pago. Quien gestiona la IA aquí puede resolverlo con el proveedor.",
+  "AI_NO_CREDITS": "A esta comunidad no le quedan suficientes créditos para esta solicitud de IA.",
   "AI_SPEND_LIMIT_REACHED": "Se alcanzó un límite de gasto en la cuenta del proveedor de IA. Se levanta solo, o quien gestiona la IA aquí puede subirlo con el proveedor.",
   "AI_RATE_LIMITED": "El proveedor de IA está recibiendo demasiadas solicitudes ahora mismo. Vuelve a intentarlo en un momento.",
   "AI_SELECTION_TOO_LONG": "Esa selección es demasiado larga para trabajarla de una vez. Prueba con una parte más corta.",

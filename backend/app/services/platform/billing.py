@@ -169,10 +169,11 @@ async def burn_jti(claims: BillingClaims) -> None:
             raise CodedError(BillingMessages.REPLAYED_TOKEN, 403) from exc
 
 
-# The plan label and billing's bookkeeping live on ``guild_administration``;
-# the lifecycle status stays on ``guilds`` (every request reads it); what the
-# plan gives is the community's paid rules. Billing sees exactly these columns
-# of the first two — nothing else on either table.
+# The plan label, the community's credits and billing's bookkeeping live on
+# ``guild_administration``; the lifecycle status stays on ``guilds`` (every
+# request reads it); what the plan gives is the community's paid rules. Billing
+# reads exactly these columns of the first two — nothing else on either table —
+# and writes the credits beside them.
 _GUILD_TIER_COLUMNS = (
     Guild.id,
     GuildAdministration.tier_name,
@@ -288,7 +289,7 @@ async def apply_community_sync(
     the means to meet refuses the item; ``system`` reads what it offers. The
     deployment's custom roles are written in the community's schema first.
     Its plug-ins' statuses, when sent, are written whole
-    (:func:`_apply_plugin_statuses`).
+    (:func:`_apply_plugin_statuses`), and so are its credits, beside the plan.
     """
     # Locked, so two syncs for one community take turns: each reads the
     # version the other wrote, and an older one never lands after a newer.
@@ -308,6 +309,9 @@ async def apply_community_sync(
         "billing_status": fields.status.value,
         "billing_version": version,
     }
+    if fields.credits is not None:
+        administration_values["credit_allowance"] = fields.credits.monthly_allowance
+        administration_values["extra_credits"] = fields.credits.extra_credits
     paid: dict[str, Any] = {
         "max_storage_bytes": fields.max_storage_bytes,
         "max_users": fields.max_users,

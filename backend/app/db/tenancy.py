@@ -136,6 +136,11 @@ GUILD_LEVEL_TABLES: frozenset[str] = frozenset(
         # the system engine's alone (LEDGER_TABLES below).
         "subscription_progress",  # how far through the change log subscribers
         # were told; the system engine's alone (LEDGER_TABLES below).
+        "credits",  # what the community spent of its credits this period;
+        # the system engine's alone, written only by the trigger on
+        # credit_spends (LEDGER_TABLES below).
+        "credit_spends",  # each spend of the community's credits; the system
+        # engine's alone (LEDGER_TABLES below).
         "plugin_hook_deliveries",  # vendor webhook deliveries an install accepted;
         # read through the install (LEDGER_TABLES below).
         "plugin_schedule_runs",  # when an install's schedules last ran and run
@@ -328,6 +333,8 @@ LEDGER_TABLES: dict[str, tuple[str, str] | None] = {
     "webhook_refs": None,
     "case_grants": None,
     "subscription_progress": None,
+    "credits": None,
+    "credit_spends": None,
     "plugin_hook_deliveries": ("guild_plugins", "install_id"),
     "plugin_schedule_runs": ("guild_plugins", "install_id"),
 }
@@ -403,6 +410,8 @@ CREATED_BY_EXEMPT_TABLES: frozenset[str] = frozenset(
         "webhook_refs",
         "subscription_progress",
         "timer_marks",
+        "credits",
+        "credit_spends",
         # The key -> task map the intake writer reads. The case it points at
         # carries the author, and a system-opened one has none by design.
         "intake_cases",

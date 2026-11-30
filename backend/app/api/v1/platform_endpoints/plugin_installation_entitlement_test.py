@@ -1,32 +1,31 @@
-"""An installed plug-in's entitlement statement and usage reports.
+"""An installed plug-in's entitlement statement and its community's credits.
 
 * ``GET /installation/entitlement`` answers the signed statement held for
   the install's community and listing, exactly as the issuer sent it, or 404
   ``NO_ENTITLEMENT``;
-* ``PUT /installation/usage/{meter}/{period}`` keeps a period's total for a
-  meter the listing's terms name, refuses any other meter (403), a total lower
-  than the one held (409) and a malformed report (422), and writes each total
-  it keeps that moved to billing's change log as ``plugin.usage``.
+* ``GET /installation/credits`` answers where the community's credits stand,
+  whether the install's statement is active, and the listing's rates;
+* ``POST /installation/credits/spends`` records work done at the listing's
+  rates, once per key, refusing a listing that may not spend (403
+  ``CREDITS_NOT_ALLOWED``), a meter its terms don't rate (403
+  ``METER_NOT_ALLOWED``) and a malformed spend (422).
 """
 
 from __future__ import annotations
 
 import pytest
 from httpx2 import AsyncClient
-from sqlmodel import select
+from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import PluginChannelMessages
-from app.db import post_commit
-from app.models.platform.plugin_entitlement import PluginUsage
 from app.services.marketplace import plugin_entitlements, tuf_registry
 from app.testing import (
+    billing_boundary,
     billing_guild_ref,
     create_listing_with_terms,
     entitlement_statement,
 )
-from app.testing.billing_boundary import change_rows
-from app.testing.billing_managed import billing_manages_plans
 from app.testing.plugin_clients import CLIENT, install_headers, install_plugin
 
 BASE = "/api/v1/plugin-platform/installation"
@@ -37,13 +36,6 @@ LISTING = "TKNCMETER00001"
 @pytest.fixture
 def shipped_root(monkeypatch):
     monkeypatch.setattr(tuf_registry, "configured_root_is_builtin", lambda: True)
-
-
-async def _usage_changes(session, guild_id: int) -> list[dict]:
-    return [
-        data
-        for _kind, data in await change_rows(session, guild_id, kinds=("plugin.usage",))
-    ]
 
 
 async def _installed(session, acting_user, role_session):
@@ -97,135 +89,192 @@ async def test_entitlement_needs_an_installation_token(client: AsyncClient):
     assert response.status_code == 401
 
 
-async def _metered(session, acting_user, role_session):
+#: The listing's rates: credits per unit of each meter.
+RATES = {"step": 1, "call": 2.5}
+
+
+async def _spender(session, acting_user, role_session, *, mandatory=True):
     installed = await _installed(session, acting_user, role_session)
     await create_listing_with_terms(
         session,
         uid=LISTING,
         public_id=CLIENT,
-        access="open",
-        mandatory=True,
-        meters=["runs"],
+        access="open" if mandatory else "entitled",
+        mandatory=mandatory,
+        meters=RATES if mandatory else None,
     )
     return installed
 
 
-async def _report(client, installed, meter="runs", period="2026-10", **body):
-    response = await client.put(
-        f"{BASE}/usage/{meter}/{period}",
-        json={"quantity": 5, "as_of": "2026-10-16T12:00:00Z", **body},
+async def _allowance(session, guild_id: int, allowance, extras: int = 0) -> None:
+    await session.exec(
+        text(
+            "UPDATE guild_administration SET credit_allowance = :a,"
+            " extra_credits = :e WHERE guild_id = :g"
+        ),
+        params={"a": allowance, "e": extras, "g": guild_id},
+    )
+    await session.commit()
+
+
+async def _spend(client, installed, key="spend-1", **units):
+    return await client.post(
+        f"{BASE}/credits/spends",
+        json={"key": key, "units": units or {"step": 1}},
         headers=_headers(installed),
     )
-    await post_commit.settle_all()
-    return response
 
 
-async def test_a_total_is_kept_and_passed_on_to_billing(
+async def test_the_pool_and_the_rates_are_answered(
     client: AsyncClient,
     session: AsyncSession,
     acting_user,
     role_session,
     shipped_root,
+    monkeypatch,
 ):
-    installed = await _metered(session, acting_user, role_session)
-    guild_id = installed.guild.id
+    billing_boundary.configure(monkeypatch, managed=True)
+    installed = await _spender(session, acting_user, role_session)
+    await _allowance(session, installed.guild.id, 100, extras=20)
+    values = {"active": False}
+    await plugin_entitlements.store_statement(
+        installed.guild.id, LISTING, statement="s", version=1, values=values
+    )
 
-    async with billing_manages_plans(session):
-        response = await _report(client, installed, quantity=12)
-        assert response.status_code == 200, response.text
-        assert response.json() == {"meter": "runs", "period": "2026-10", "quantity": 12}
-        rows = (await session.exec(select(PluginUsage))).all()
-        assert [
-            (r.guild_id, r.listing_uid, r.meter, r.period, r.quantity) for r in rows
-        ] == [(guild_id, LISTING, "runs", "2026-10", 12)]
-        assert await _usage_changes(session, guild_id) == [
-            {
-                "listing_uid": LISTING,
-                "meter": "runs",
-                "period": "2026-10",
-                "quantity": 12,
-            }
-        ]
+    response = await client.get(f"{BASE}/credits", headers=_headers(installed))
 
-        again = await _report(client, installed, quantity=12)
-        lower = await _report(client, installed, quantity=11)
-        another_month = await _report(client, installed, period="2026-11", quantity=1)
-
-        assert again.status_code == 200
-        assert lower.status_code == 409
-        assert lower.json()["detail"] == PluginChannelMessages.USAGE_TOTAL_DECREASED
-        assert another_month.status_code == 200
-        # A total that didn't move tells billing nothing new.
-        assert [c["quantity"] for c in await _usage_changes(session, guild_id)] == [
-            12,
-            1,
-        ]
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "status": "active",
+        "statement_active": False,
+        "allowance": 100,
+        "used": 0,
+        "extras_left": 20,
+        "remaining": 120,
+        "rates": {"step": 1.0, "call": 2.5},
+    }
 
 
-async def test_a_meter_the_terms_do_not_name_is_refused(
+async def test_a_spend_is_priced_drawn_and_kept_once(
     client: AsyncClient,
     session: AsyncSession,
     acting_user,
     role_session,
     shipped_root,
+    monkeypatch,
 ):
-    installed = await _metered(session, acting_user, role_session)
-    guild_id = installed.guild.id
+    billing_boundary.configure(monkeypatch, managed=True)
+    installed = await _spender(session, acting_user, role_session)
+    await _allowance(session, installed.guild.id, 4, extras=1)
 
-    async with billing_manages_plans(session):
-        response = await _report(client, installed, meter="seats")
-        assert response.status_code == 403
-        assert response.json()["detail"] == PluginChannelMessages.METER_NOT_ALLOWED
-        assert await _usage_changes(session, guild_id) == []
+    # One step and one call come to 3.5 credits, rounded up to 4.
+    first = await _spend(client, installed, step=1, call=1)
+    again = await _spend(client, installed, step=9)
+    over = await _spend(client, installed, key="spend-2", call=1)
+
+    assert first.status_code == 200, first.text
+    assert first.json() == {
+        "credits": 4,
+        "from_allowance": 4,
+        "from_extras": 0,
+        "uncovered": 0,
+        "remaining": 1,
+    }
+    assert again.json() == first.json()
+    assert over.json() == {
+        "credits": 3,
+        "from_allowance": 0,
+        "from_extras": 1,
+        "uncovered": 2,
+        "remaining": 0,
+    }
+    pool = (await client.get(f"{BASE}/credits", headers=_headers(installed))).json()
+    assert (pool["used"], pool["extras_left"]) == (4, 0)
 
 
-async def test_every_meter_is_refused_without_terms(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
+async def test_without_billing_nothing_is_recorded(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session, shipped_root
 ):
-    installed = await _installed(session, acting_user, role_session)
+    installed = await _spender(session, acting_user, role_session)
 
-    response = await _report(client, installed)
+    spent = await _spend(client, installed, call=2)
+    pool = await client.get(f"{BASE}/credits", headers=_headers(installed))
+
+    assert spent.json() == {
+        "credits": 5,
+        "from_allowance": 0,
+        "from_extras": 0,
+        "uncovered": 0,
+        "remaining": None,
+    }
+    assert (pool.json()["allowance"], pool.json()["used"]) == (None, 0)
+
+
+async def test_a_meter_the_terms_do_not_rate_is_refused(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session, shipped_root
+):
+    installed = await _spender(session, acting_user, role_session)
+
+    response = await _spend(client, installed, step=1, seats=1)
 
     assert response.status_code == 403
     assert response.json()["detail"] == PluginChannelMessages.METER_NOT_ALLOWED
 
 
-async def test_terms_under_another_root_allow_no_meter(
+async def test_a_listing_that_is_not_mandatory_may_not_spend(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session, shipped_root
+):
+    installed = await _spender(session, acting_user, role_session, mandatory=False)
+
+    spend = await _spend(client, installed)
+    read = await client.get(f"{BASE}/credits", headers=_headers(installed))
+
+    for response in (spend, read):
+        assert response.status_code == 403
+        assert response.json()["detail"] == PluginChannelMessages.CREDITS_NOT_ALLOWED
+
+
+async def test_no_listing_may_spend_without_terms(
     client: AsyncClient, session: AsyncSession, acting_user, role_session, monkeypatch
 ):
     monkeypatch.setattr(tuf_registry, "configured_root_is_builtin", lambda: False)
-    installed = await _metered(session, acting_user, role_session)
+    installed = await _spender(session, acting_user, role_session)
 
-    response = await _report(client, installed)
+    response = await _spend(client, installed)
 
     assert response.status_code == 403
+    assert response.json()["detail"] == PluginChannelMessages.CREDITS_NOT_ALLOWED
 
 
 @pytest.mark.parametrize(
-    ("meter", "period", "body"),
+    "body",
     [
-        ("runs", "2026-13", {}),
-        ("runs", "202610", {}),
-        ("Runs!", "2026-10", {}),
-        ("runs", "2026-10", {"quantity": -1}),
-        ("runs", "2026-10", {"quantity": 1.5}),
-        ("runs", "2026-10", {"quantity": "3"}),
-        ("runs", "2026-10", {"as_of": "yesterday"}),
-        ("runs", "2026-10", {"as_of": "2026-10-16T12:00:00"}),
+        {"key": "", "units": {"step": 1}},
+        {"key": "k" * 129, "units": {"step": 1}},
+        {"key": "k", "units": {}},
+        {"key": "k", "units": {"Step!": 1}},
+        {"key": "k", "units": {"step": -1}},
+        {"key": "k", "units": {"step": 1.5}},
+        {"key": "k", "units": {"step": "3"}},
+        {"key": "k", "units": {"step": 1}, "credits": 1},
     ],
 )
-async def test_a_malformed_report_is_refused(
+async def test_a_malformed_spend_is_refused(
     client: AsyncClient,
     session: AsyncSession,
     acting_user,
     role_session,
     shipped_root,
-    meter,
-    period,
     body,
 ):
-    installed = await _metered(session, acting_user, role_session)
+    installed = await _spender(session, acting_user, role_session)
 
-    response = await _report(client, installed, meter=meter, period=period, **body)
+    response = await client.post(
+        f"{BASE}/credits/spends", json=body, headers=_headers(installed)
+    )
 
     assert response.status_code == 422
+
+
+async def test_credits_need_an_installation_token(client: AsyncClient):
+    assert (await client.get(f"{BASE}/credits")).status_code == 401

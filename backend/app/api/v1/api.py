@@ -77,6 +77,7 @@ from app.api.v1.tenant_endpoints import (
     collections,
     comments,
     contacts,
+    credits,
     custom_roles,
     dashboards,
     data_jobs,
@@ -407,6 +408,7 @@ guild_router.include_router(
     resource_grants.router, prefix="/resource-grants", tags=["resource-grants"]
 )
 guild_router.include_router(storage.router, prefix="/storage", tags=["storage"])
+guild_router.include_router(credits.router, prefix="/credits", tags=["credits"])
 guild_router.include_router(
     custom_roles.router, prefix="/custom-roles", tags=["custom-roles"]
 )

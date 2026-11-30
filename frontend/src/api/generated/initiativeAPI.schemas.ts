@@ -3677,6 +3677,25 @@ export interface CommunityCreate {
 }
 
 /**
+ * What one spender used this month: a plug-in, by its listing's name, or
+ * the platform's AI (``platform``, with no name).
+ */
+export interface CreditSpenderRead {
+  spender: string;
+  name: string | null;
+  credits: number;
+}
+
+export interface CommunityCreditsRead {
+  metered: boolean;
+  allowance: number | null;
+  used: number;
+  extras_left: number;
+  remaining: number | null;
+  spenders: CreditSpenderRead[];
+}
+
+/**
  * Body for ``DELETE /communities/{id}``.
  *
  * Deleting a guild cascades through every initiative, project, task,

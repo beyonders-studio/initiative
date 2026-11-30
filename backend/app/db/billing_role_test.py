@@ -29,9 +29,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.db.public_rls import role_name
-from app.db.request_context import Billing
+from app.db.request_context import Billing, SystemGuild
 from app.db.session import set_rls_context
-from app.testing import create_guild, create_guild_membership
+from app.models.platform.guild import CommunityRole
+from app.testing import create_guild, create_guild_membership, create_user, route_as
 
 
 async def _denied(billing_session, sql: str) -> None:
@@ -255,6 +256,42 @@ async def test_unpinned_billing_guc_sees_nothing(session, role_session, guilds):
     ).scalar_one()
     assert unpinned_count == 0
     await s.rollback()
+
+
+async def test_only_billing_writes_a_communitys_credits(session, role_session, guilds):
+    """The allowance and the extras are written through billing's column
+    grant, for its pinned community. A member routed into the community,
+    its admin, and the system engine routed there as a spend is write
+    neither."""
+    guild_a, _ = guilds
+    admin = await create_user(session)
+    await create_guild_membership(
+        session, user=admin, guild=guild_a, role=CommunityRole.admin
+    )
+    write = (
+        "UPDATE guild_administration SET credit_allowance = 9, extra_credits = 3"
+        f" WHERE guild_id = {guild_a.id}"
+    )
+    s = await role_session("app_user")
+    await set_rls_context(s, Billing(guild_a.id))
+    assert (await s.exec(text(write))).rowcount == 1
+    await s.commit()
+
+    await route_as(s, user_id=admin.id, guild_id=guild_a.id)
+    await _denied(s, write)
+    system = await role_session("app_admin")
+    await set_rls_context(system, SystemGuild(guild_a.id))
+    await _denied(system, write)
+    row = (
+        await session.exec(
+            text(
+                "SELECT credit_allowance, extra_credits FROM guild_administration"
+                " WHERE guild_id = :gid"
+            ),
+            params={"gid": guild_a.id},
+        )
+    ).one()
+    assert tuple(row) == (9, 3)
 
 
 async def test_billing_role_attributes_are_least_privilege(session):
