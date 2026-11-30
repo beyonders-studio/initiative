@@ -9,6 +9,7 @@ import {
   type PropertyOption,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
+import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
@@ -82,13 +83,18 @@ export const definitionProblem = ({
   return null;
 };
 
+/** The colour an option without one of its own is shown in. */
+const OPTION_COLOR = "#64748B";
+
 /**
  * A property's type, picked from `types` beside its `name` field, and what
  * the type asks for under them: a select's options, money's currency, a
  * counter's step and bounds. Changing the type keeps what the new type uses
- * and drops the rest; a select starts with one option to fill in. A new
- * option's value is `optionValue`'s, or none, for its label to name it as it
- * is made.
+ * and drops the rest; a select starts with one option to fill in. A type
+ * offered alone (an existing property's, which can't change) can't be
+ * changed here. A new option's value is `optionValue`'s, or none, for its
+ * label to name it as it is made; with `optionColors`, each option has a
+ * colour too, where there is room for a picker beside it.
  */
 export const DefinitionFields = <D extends DefinitionSettings>({
   name,
@@ -96,12 +102,14 @@ export const DefinitionFields = <D extends DefinitionSettings>({
   onChange,
   types = PROPERTY_TYPES,
   optionValue = () => "",
+  optionColors = false,
 }: {
   name: ReactNode;
   value: D;
   onChange: (next: D) => void;
   types?: readonly MetadataType[];
   optionValue?: () => string;
+  optionColors?: boolean;
 }) => {
   const { t } = useTranslation("properties");
   const defaultCurrency = useDefaultCurrency();
@@ -123,7 +131,11 @@ export const DefinitionFields = <D extends DefinitionSettings>({
       <div className="grid grid-cols-pair gap-3">
         {name}
         <Field label={t("picker.typeLabel")}>
-          <Select value={value.type} onValueChange={(next) => setType(next as MetadataType)}>
+          <Select
+            value={value.type}
+            onValueChange={(next) => setType(next as MetadataType)}
+            disabled={types.length < 2}
+          >
             <SelectTrigger>
               <span className="flex min-w-0 items-center gap-2">
                 <TypeIcon className="h-4 w-4 shrink-0" />
@@ -167,6 +179,9 @@ export const DefinitionFields = <D extends DefinitionSettings>({
       {typeRequiresOptions(value.type) ? (
         <fieldset className="space-y-2">
           <legend className="font-medium text-sm">{t("manager.optionsLabel")}</legend>
+          {options.length === 0 ? (
+            <p className="text-muted-foreground text-sm">{t("picker.optionsRequired")}</p>
+          ) : null}
           <ul className="space-y-2">
             {options.map((option, index) => (
               // Keyed by place, not by what is typed: keying on the label
@@ -186,6 +201,18 @@ export const DefinitionFields = <D extends DefinitionSettings>({
                   maxLength={100}
                   className="h-8 flex-1"
                 />
+                {optionColors ? (
+                  <ColorPickerPopover
+                    value={option.color ?? OPTION_COLOR}
+                    onChangeComplete={(color) =>
+                      setOptions(
+                        options.map((each, i) => (i === index ? { ...each, color } : each))
+                      )
+                    }
+                    triggerLabel={t("manager.colorLabel")}
+                    className="w-32 shrink-0"
+                  />
+                ) : null}
                 <Button
                   type="button"
                   variant="ghost"
