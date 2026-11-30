@@ -706,7 +706,8 @@ async def strip_template_registry_objects(conn: AsyncConnection) -> int:
 #: grant rows; a notification about what the install did names it; a task
 #: written for a member is held to its board's column limits, which its
 #: project's board layout holds; a row it bins is kept for the community's
-#: retention. No route addresses any of them for a plug-in.
+#: retention; a form response's policy reads the join request naming it. No
+#: route addresses any of them for a plug-in.
 PLUGIN_ROLE_MACHINERY_READS: dict[str, tuple[str, ...]] = {
     "guild_plugins": (
         "id",
@@ -738,6 +739,9 @@ PLUGIN_ROLE_MACHINERY_READS: dict[str, tuple[str, ...]] = {
     # (``soft_delete.trash``), and the row's id, which tells "no settings row
     # yet" from "keep it forever".
     "guild_settings": ("id", "retention_days"),
+    # A form response's read policy asks whether a join request names it, for
+    # whoever answers that initiative's requests.
+    "initiative_join_requests": ("response_id", "initiative_id"),
     "resource_grants": (),
     "tool_layouts": ("initiative_id", "tool", "tool_id", "kind", "definition"),
 }
