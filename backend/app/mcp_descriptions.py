@@ -343,6 +343,11 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "`subject_kind` and `subject_id` for the responses about one item."
     ),
     "read_form_response": "Read one response to a form by id, with its answers.",
+    "read_entry_form": (
+        "The community's entry form, the form people answer when they join, "
+        "with how many hours a newcomer has; and, under `owed`, the form the "
+        "caller still owes it and when their time is up."
+    ),
     "summarize_form": (
         "How a version of a form was answered across its submitted responses: "
         "a count for each option of a choice, and how many answered each other "
