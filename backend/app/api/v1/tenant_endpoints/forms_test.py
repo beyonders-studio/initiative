@@ -331,11 +331,11 @@ async def test_a_response_is_read_by_its_respondent_and_the_forms_writers(
     everyone = await client.get(url, headers=writer.headers)
     assert {r["id"] for r in everyone.json()["items"]} == {theirs.id, mine.id}
 
-    async def found(actor) -> set[int]:
+    async def found(actor, name: str = "Intake") -> set[int]:
         searched = await client.get(
             writer.g("/search/"),
             headers=actor.headers,
-            params={"search": "Intake", "types": "form_response"},
+            params={"search": name, "types": "form_response"},
         )
         assert searched.status_code == 200, searched.text
         return {
@@ -346,6 +346,12 @@ async def test_a_response_is_read_by_its_respondent_and_the_forms_writers(
 
     assert await found(writer) == {theirs.id, mine.id}
     assert await found(second) == {mine.id}
+    # Found by the form's name as it is now.
+    renamed = await client.patch(
+        writer.g(f"/forms/{form.id}"), headers=writer.headers, json={"name": "Requests"}
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert await found(writer, "Requests") == {theirs.id, mine.id}
 
 
 async def test_only_the_respondent_changes_a_response_and_a_writer_sends_it_back(
@@ -353,7 +359,12 @@ async def test_only_the_respondent_changes_a_response_and_a_writer_sends_it_back
 ):
     writer, member, _ = await _team(session, acting_user)
     form = await create_form(session, writer.initiative, writer.user)
-    version = await create_form_version(session, form, writer.user)
+    version = await create_form_version(
+        session,
+        form,
+        writer.user,
+        questions=[{"name": "Name", "type": MetadataType.text, "required": True}],
+    )
     (question,) = (q["property_id"] for s in version.questions for q in s["questions"])
     response = await create_form_response(
         session, form, member.user, answers={question: "Mine"}
@@ -426,6 +437,11 @@ async def test_only_the_respondent_changes_a_response_and_a_writer_sends_it_back
             json={"answers": [{"property_id": question, "value": "Again"}]},
         )
     ).status_code == 200
+    # Edited after submitting, it stays complete.
+    emptied = await client.patch(
+        one, headers=member.headers, json={"removed": [question]}
+    )
+    assert emptied.json()["detail"] == FormMessages.REQUIRED_UNANSWERED
 
 
 async def test_asking_again_makes_earlier_responses_stop_counting(

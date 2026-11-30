@@ -26,8 +26,10 @@ from app.core.errors import CodedError
 from app.core.messages import FormMessages
 from app.core.relationships import RelationshipType
 from app.core.tools import CONTENT_KINDS, KINDS, Tool
+from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.authorization import standing_arg
 from app.db.guild_standing import ActorContext, InstallContext
+from app.db.session import routed_guild_id
 from app.models.tenant.form import Form, FormAnswersPer, FormResponse, FormVersion
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.metadata import (
@@ -707,9 +709,16 @@ async def require_unanswered(
     subject: FormSubject | None,
 ) -> None:
     """Refuse a second response to this version from one person about the
-    same thing, where the form takes one from each."""
+    same thing, where the form takes one from each. Held for the rest of the
+    transaction, so a second request waits for the first's response."""
     if not form.one_per_person:
         return
+    about = f"{subject.kind}:{subject.id}" if subject else ""
+    await advisory_lock(
+        session,
+        LockNamespace.FORM_RESPONSE,
+        f"{routed_guild_id(session)}:{version.id}:{user_id}:{about}",
+    )
     held = (
         await session.exec(
             select(FormResponse.id).where(
