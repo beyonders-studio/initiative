@@ -14,8 +14,10 @@ import {
   type CounterSettingsInput,
   type FormDraftUpdate,
   type FormQuestionDefinition,
+  type FormQuestionDraft,
   type FormQuestionRead,
   type FormResponseWrite,
+  type FormSectionDraft,
   type FormSectionRead,
   type FormShowWhen,
   type FormSubject,
@@ -26,7 +28,7 @@ import {
   type PropertySummary,
   type PropertyValueInput,
 } from "@/api/generated/initiativeAPI.schemas";
-import { PROPERTY_TYPES } from "@/ui/properties/NewPropertyForm";
+import { definitionProblem, PROPERTY_TYPES } from "@/ui/properties/NewPropertyForm";
 import {
   isEmptyPropertyValue,
   normalizeOptionList,
@@ -53,14 +55,11 @@ export const questionTypes = (initiativeId: number | null): MetadataType[] =>
  *  options picked. */
 export const isChoice = (type: MetadataType): boolean => typeRequiresOptions(type);
 
-/** The questions the summary counts per option; the rest are counted as
- *  answered or not. */
-export const COUNTED_TYPES: ReadonlySet<MetadataType> = new Set<MetadataType>([
-  MetadataType.select,
-  MetadataType.multi_select,
-  MetadataType.checkbox,
-  MetadataType.scale,
-]);
+/** Whether a response answers its form: submitted, to a version that still
+ *  counts. The form's `my_response` names one only while its version does. */
+export const isAnswered = (
+  response: { submitted_at?: string | null; counts?: boolean } | null | undefined
+): boolean => response?.submitted_at != null && response.counts !== false;
 
 /** A question's definition as the kit's inputs and cells read one. */
 export const questionDefinition = (definition: FormQuestionDefinition): PropertyDefinition => ({
@@ -72,17 +71,33 @@ export const questionDefinition = (definition: FormQuestionDefinition): Property
   counter: definition.counter ?? null,
 });
 
-/** Whether a section is shown: always, or when the choice question it names
- *  was answered with one of its options. */
-export const isShown = (
-  section: { show_when?: FormShowWhen | null },
+/**
+ * The sections the answers show, in order: one always, or when the choice
+ * question it names was answered with one of its options, in a section shown
+ * before it. A section shown on an answer in a hidden one is hidden with it,
+ * as the server reads them at submit, when it takes away the answers in
+ * every hidden section.
+ */
+export const shownSections = <
+  S extends { show_when?: FormShowWhen | null; questions: readonly { key: string }[] },
+>(
+  sections: readonly S[],
   answers: Answers
-): boolean => {
-  const show = section.show_when;
-  if (!show) return true;
-  const given = answers[show.question];
-  const picked = Array.isArray(given) ? given : [given];
-  return picked.some((value) => typeof value === "string" && show.options.includes(value));
+): S[] => {
+  const shown: S[] = [];
+  const reached = new Set<string>();
+  for (const section of sections) {
+    const show = section.show_when;
+    const given = show && reached.has(show.question) ? answers[show.question] : undefined;
+    if (
+      !show ||
+      [given].flat().some((value) => typeof value === "string" && show.options.includes(value))
+    ) {
+      shown.push(section);
+      for (const question of section.questions) reached.add(question.key);
+    }
+  }
+  return shown;
 };
 
 /** Whether an answer is still to be given: nothing, blank, nothing picked,
@@ -96,13 +111,9 @@ export const missingRequired = (
   sections: FormSectionRead[],
   answers: Answers
 ): FormQuestionRead[] =>
-  sections
-    .filter((section) => isShown(section, answers))
-    .flatMap((section) =>
-      section.questions.filter(
-        (question) => question.required && isUnanswered(answers[question.key])
-      )
-    );
+  shownSections(sections, answers).flatMap((section) =>
+    section.questions.filter((question) => question.required && isUnanswered(answers[question.key]))
+  );
 
 /** A response's answers by question key, as its inputs edit them. */
 export const answersOf = (
@@ -153,7 +164,7 @@ export const everyAnswer = (
   sections: FormSectionRead[],
   answers: Answers
 ): { answers: PropertyValueInput[]; removed: number[] } => {
-  const shown = sections.filter((section) => isShown(section, answers));
+  const shown = shownSections(sections, answers);
   const every = new Set(shown.flatMap((section) => section.questions.map((q) => q.key)));
   return answerChanges(shown, answers, every, {});
 };
@@ -193,7 +204,7 @@ export const draftResponse = (
   if (!saved) {
     return { ...everyAnswer(draft.version.sections, draft.answers), submit: true, subject };
   }
-  const shown = draft.version.sections.filter((section) => isShown(section, draft.answers));
+  const shown = shownSections(draft.version.sections, draft.answers);
   const changed = new Set(
     shown
       .flatMap((section) => section.questions)
@@ -207,22 +218,14 @@ export const draftResponse = (
 // The builder's draft
 // ---------------------------------------------------------------------------
 
-/** One question as the builder holds it: its key, and what it asks. */
-export interface DraftQuestion {
-  key: string;
-  required: boolean;
-  help: string;
-  definition: PropertyDefinitionBase;
-}
+/** One question as the builder holds it: as the draft saves it, every
+ *  field present. */
+export type DraftQuestion = Required<FormQuestionDraft>;
 
 /** One section as the builder holds it. */
-export interface DraftSection {
-  key: string;
-  title: string;
-  description: string;
-  show_when: FormShowWhen | null;
+export type DraftSection = Required<Omit<FormSectionDraft, "questions">> & {
   questions: DraftQuestion[];
-}
+};
 
 /** A key for a new question or section, kept by it from version to version. */
 export const newKey = (): string => crypto.randomUUID();
@@ -294,18 +297,17 @@ export const draftOf = (sections: FormSectionRead[]): DraftSection[] =>
 export const offeredOptions = (definition: PropertyDefinitionBase): PropertyOption[] =>
   normalizeOptionList((definition.options ?? []).filter((option) => option.label.trim()));
 
-/** Why the draft can't be saved yet: a question with nothing written, or a
- *  choice with no option. Null once it can. */
-export const draftProblem = (sections: DraftSection[]): "unwritten" | "noOptions" | null => {
+/** Why the draft can't be saved yet: a question with nothing written, or one
+ *  whose kind of answer the kit can't define as it stands (a choice with no
+ *  option, a counter whose settings don't hold). Null once it can. */
+export const draftProblem = (
+  sections: DraftSection[]
+): "unwritten" | NonNullable<ReturnType<typeof definitionProblem>> | null => {
   const questions = sections.flatMap((section) => section.questions);
   if (questions.some((question) => !question.definition.name.trim())) return "unwritten";
-  if (
-    questions.some(
-      (question) =>
-        isChoice(question.definition.type) && offeredOptions(question.definition).length === 0
-    )
-  ) {
-    return "noOptions";
+  for (const question of questions) {
+    const problem = definitionProblem(question.definition);
+    if (problem) return problem;
   }
   return null;
 };

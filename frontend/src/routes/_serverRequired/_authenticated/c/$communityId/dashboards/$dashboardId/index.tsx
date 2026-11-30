@@ -6,4 +6,7 @@ export const Route = createFileRoute(
   "/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/"
 )({
   component: DashboardPage,
+  // Each dashboard's page is its own: an edit waiting on one is saved to it,
+  // not to the next one opened.
+  remountDeps: ({ params }) => params.dashboardId,
 });

@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 
 import type { FormResponseRead } from "@/api/generated/initiativeAPI.schemas";
 import { FormAnswers } from "@/components/tools/forms/FormAnswers";
-import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useFormVersion } from "@/hooks/useForms";
 import { Skeleton } from "@/ui/skeleton";
 
@@ -11,8 +10,7 @@ import { Skeleton } from "@/ui/skeleton";
  *  answered. */
 export const JoinRequestAnswers = ({ response }: { response: FormResponseRead }) => {
   const { t } = useTranslation("initiatives");
-  const communityId = useActiveCommunityId();
-  const versionQuery = useFormVersion(communityId, response.form_id, response.form_version_id);
+  const versionQuery = useFormVersion(response.form_id, response.form_version_id);
   const version = versionQuery.data;
   if (versionQuery.isError) return null;
   return (

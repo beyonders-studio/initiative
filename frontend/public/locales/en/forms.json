@@ -110,7 +110,6 @@
     "moveQuestion": "Move {{name}}",
     "question": "Question",
     "questionPlaceholder": "What would you like to know?",
-    "type": "Answer",
     "help": "Help text",
     "helpPlaceholder": "Shown under the question (optional)",
     "required": "Required",
@@ -128,7 +127,8 @@
     "notSaved": "Changes not saved. They're sent again with your next change.",
     "problem": {
       "unwritten": "Write every question to save your changes.",
-      "noOptions": "Give every choice an option to save your changes."
+      "noOptions": "Give every choice an option to save your changes.",
+      "counter": "Fix every counter's settings to save your changes."
     },
     "saveError": "Your changes weren't saved",
     "discard": "Discard changes",
@@ -139,8 +139,6 @@
   },
   "settings": {
     "title": "How it takes answers",
-    "introduction": "Introduction",
-    "introductionHint": "Shown above the questions.",
     "answers": {
       "label": "Answers",
       "item": {
@@ -211,12 +209,14 @@
     "title": "Community forms",
     "description": "The community's own forms: what people answer on the way in, or to ask a team they're not in for something."
   },
+  "pick": {
+    "none": "None",
+    "unreadable": "A form you can't open"
+  },
   "entry": {
     "title": "Entry form",
     "description": "Newcomers answer it on joining. Anyone who joined after it was set and hasn't answered when their time is up is removed, and can join again. Members already in the community are never asked.",
     "form": "Form",
-    "none": "None",
-    "unreadable": "A form you can't open",
     "hours": "Time to answer",
     "hoursHint": "In hours, from 1 to 720.",
     "saved": "Entry form saved",

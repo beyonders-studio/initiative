@@ -18,7 +18,7 @@ import { FormFillInDialog } from "./FormFillInDialog";
  */
 export const EntryFormGate = ({ community }: { community: CommunityRead }) => {
   const { t, i18n } = useTranslation("forms");
-  const owed = useEntryForm(community.id).data?.owed;
+  const owed = useEntryForm().data?.owed;
   // The form answered here, gone at once rather than when the read comes back.
   const [answered, setAnswered] = useState<number | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -32,7 +32,6 @@ export const EntryFormGate = ({ community }: { community: CommunityRead }) => {
         open
         onOpenChange={() => {}}
         dismissible={false}
-        communityId={community.id}
         formId={owed.form_id}
         notice={<p className="text-sm">{t("entry.due", { date: due })}</p>}
         footer={
@@ -43,7 +42,7 @@ export const EntryFormGate = ({ community }: { community: CommunityRead }) => {
         }
         onSubmitted={() => {
           setAnswered(owed.form_id);
-          void refreshEntryForm(community.id);
+          void refreshEntryForm();
         }}
       />
       <LeaveCommunityDialog community={community} open={leaving} onOpenChange={setLeaving} />

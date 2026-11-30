@@ -13,10 +13,10 @@ import {
   draftPayload,
   draftProblem,
   draftResponse,
-  isShown,
   missingRequired,
   newQuestion,
   questionTypes,
+  shownSections,
 } from "./forms";
 
 const choice = () =>
@@ -53,13 +53,44 @@ describe("what a form asks", () => {
         questions: [guestName],
       }),
     ];
-    expect(isShown(sections[1], { guest: "no" })).toBe(false);
+    expect(shownSections(sections, { guest: "no" })).toEqual([sections[0]]);
     expect(missingRequired(sections, { name: "Ada", guest: "no" })).toEqual([]);
     expect(missingRequired(sections, { name: "Ada", guest: "yes" })).toEqual([guestName]);
     // An unticked box is no answer to a required one.
     expect(missingRequired([buildFormSection({ questions: [name] })], { name: false })).toEqual([
       name,
     ]);
+  });
+
+  it("hides a section shown on an answer in a hidden one, as the server does", () => {
+    const dietary = buildFormQuestion({
+      key: "dietary",
+      required: true,
+      definition: {
+        id: 3,
+        name: "Any needs?",
+        type: MetadataType.select,
+        options: [buildPropertyOption({ value: "some", label: "Some" })],
+      },
+    });
+    const needs = buildFormQuestion({ key: "needs", required: true });
+    const sections = [
+      buildFormSection({ questions: [choice()] }),
+      buildFormSection({
+        show_when: { question: "guest", options: ["yes"] },
+        questions: [dietary],
+      }),
+      buildFormSection({
+        show_when: { question: "dietary", options: ["some"] },
+        questions: [needs],
+      }),
+    ];
+    // The guest's needs were given before the guest was taken back.
+    const answers = { guest: "no", dietary: "some" };
+
+    expect(shownSections(sections, answers)).toEqual([sections[0]]);
+    expect(missingRequired(sections, answers)).toEqual([]);
+    expect(shownSections(sections, { guest: "yes", dietary: "some" })).toEqual(sections);
   });
 });
 

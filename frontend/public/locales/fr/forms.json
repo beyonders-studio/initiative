@@ -110,7 +110,6 @@
     "moveQuestion": "Déplacer {{name}}",
     "question": "Question",
     "questionPlaceholder": "Que voulez-vous savoir ?",
-    "type": "Réponse",
     "help": "Texte d’aide",
     "helpPlaceholder": "Affiché sous la question (facultatif)",
     "required": "Obligatoire",
@@ -128,7 +127,8 @@
     "notSaved": "Modifications non enregistrées. Elles sont renvoyées avec votre prochaine modification.",
     "problem": {
       "unwritten": "Écrivez chaque question pour enregistrer vos modifications.",
-      "noOptions": "Donnez une option à chaque choix pour enregistrer vos modifications."
+      "noOptions": "Donnez une option à chaque choix pour enregistrer vos modifications.",
+      "counter": "Corrigez les réglages de chaque compteur pour enregistrer vos modifications."
     },
     "saveError": "Vos modifications n’ont pas été enregistrées",
     "discard": "Annuler les modifications",
@@ -139,8 +139,6 @@
   },
   "settings": {
     "title": "Comment il reçoit les réponses",
-    "introduction": "Introduction",
-    "introductionHint": "Affichée au-dessus des questions.",
     "answers": {
       "label": "Réponses",
       "item": {
@@ -211,12 +209,14 @@
     "title": "Formulaires de la communauté",
     "description": "Les formulaires propres à la communauté : ce que l’on remplit en arrivant, ou pour demander quelque chose à une équipe dont on ne fait pas partie."
   },
+  "pick": {
+    "none": "Aucun",
+    "unreadable": "Un formulaire que vous ne pouvez pas ouvrir"
+  },
   "entry": {
     "title": "Formulaire d’entrée",
     "description": "Les nouveaux venus le remplissent en arrivant. Toute personne arrivée après sa mise en place qui n’a pas répondu à la fin de son délai est retirée, et peut rejoindre à nouveau. Les membres déjà présents ne sont jamais sollicités.",
     "form": "Formulaire",
-    "none": "Aucun",
-    "unreadable": "Un formulaire que vous ne pouvez pas ouvrir",
     "hours": "Délai de réponse",
     "hoursHint": "En heures, de 1 à 720.",
     "saved": "Formulaire d’entrée enregistré",
