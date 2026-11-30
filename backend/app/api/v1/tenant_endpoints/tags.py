@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import Table, func, literal, union_all
+from sqlalchemy import Table, Text, cast, func, literal, union_all
 from sqlalchemy import update as sa_update
 from sqlalchemy.orm import selectinload, undefer
 from sqlmodel import select
@@ -454,7 +454,8 @@ async def get_tag_entities(
         )
     else:
         model = spec.entity
-        label = getattr(model, model.display_field())
+        # As the trash reads it: a response is called by its id.
+        label = cast(getattr(model, model.display_field()), Text).label("title")
         if KINDS[kind].standalone:
             # In no one instance of a tool: it names none.
             tool, chain, parent = None, (), model

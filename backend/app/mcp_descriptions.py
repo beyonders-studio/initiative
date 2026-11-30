@@ -325,6 +325,30 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "publishes it. To change its body, send the whole new `content` with "
         "the `content_version` of the read it was made from."
     ),
+    # --- Forms --------------------------------------------------------------
+    "list_form_versions": (
+        "A form's published versions, newest first, with who published each "
+        "and when; for whoever may edit the form, the unpublished draft above "
+        "them."
+    ),
+    "read_form_version": (
+        "One version of a form: its sections and questions as they were asked, "
+        "each question with its `key` and answer type."
+    ),
+    "list_form_responses": (
+        "A form's responses the caller may read, newest first, each with its "
+        "answers by question and who gave them. Whoever may edit the form reads "
+        "every one; anybody else their own and those about an item they can "
+        "open. Narrow with `version_id`, `mine`, or "
+        "`subject_kind` and `subject_id` for the responses about one item."
+    ),
+    "read_form_response": "Read one response to a form by id, with its answers.",
+    "summarize_form": (
+        "How a version of a form was answered across its submitted responses: "
+        "a count for each option of a choice, and how many answered each other "
+        "question. The current version unless `version_id` names another. "
+        "Needs edit access to the form."
+    ),
     # --- Relationships ------------------------------------------------------
     "list_relationships": (
         "What one thing is linked to — what it depends on, is part of, is "

@@ -24,6 +24,7 @@ from app.models.platform.guild import CommunityRole
 from app.models.tenant.calendar_event import CalendarEvent
 from app.models.tenant.collection import Collection
 from app.models.tenant.comment import Comment
+from app.models.tenant.form import FormResponse
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import Task
 from app.models.tenant.wiki import WikiPage
@@ -209,7 +210,9 @@ def test_every_table_inside_a_tool_is_copied_or_left_on_purpose(tool: Tool):
 
     children = CASCADE_CHILDREN.get(TOOL_LISTS[tool].model.__table__, ())
     inside = {MODELS_BY_TABLE[edge.table.name] for edge in children}
-    assert inside - {Comment} == TOOL_COPIERS[tool].copies
+    copier = TOOL_COPIERS[tool]
+    assert inside - {Comment} == (copier.copies | copier.leaves) & inside
+    assert copier.leaves <= inside
 
 
 #: Where each row inside a tool is addressed, and how one called ``name`` is made.
@@ -223,8 +226,10 @@ CHILDREN = {
         "wiki-pages",
         lambda s, tool, user, name: create_wiki_page(s, tool, user, title=name),
     ),
-    # Not duplicated: a collection is gathered, not copied.
+    # Not duplicated: a collection is gathered, not copied, and a response is
+    # a person's answers.
     Collection: None,
+    FormResponse: None,
 }
 
 

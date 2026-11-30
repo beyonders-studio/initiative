@@ -23,7 +23,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import FormMessages
-from app.core.tools import CONTENT_KINDS, KINDS, Tool
+from app.core.tools import CONTENT_KINDS, Tool
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.authorization import standing_arg
 from app.db.guild_standing import ActorContext, InstallContext
@@ -50,6 +50,7 @@ from app.schemas.tenant.form import (
 )
 from app.schemas.tenant.property import PropertyValueInput
 from app.schemas.tenant.tag import annotated_tags
+from app.services.permissions import with_tool
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import tags as tags_service
@@ -600,20 +601,18 @@ async def publish(
 # ---------------------------------------------------------------------------
 
 
-async def get_response(
-    session: AsyncSession, form_id: int, response_id: int
-) -> FormResponse:
-    """One response the reader may read: their own, or any for a writer."""
-    response = (
-        await session.exec(
-            select(FormResponse).where(
-                FormResponse.id == response_id, FormResponse.form_id == form_id
-            )
-        )
-    ).one_or_none()
-    if response is None:
-        raise KINDS["form_response"].not_found()
-    return response
+async def load_response(
+    session: AsyncSession, response_id: int, *, populate_existing: bool = False
+) -> FormResponse | None:
+    """One response the reader may read, with its form as authorizing it
+    reads it: their own, or any for whoever may write the form."""
+    statement = (
+        select(FormResponse)
+        .where(FormResponse.id == response_id)
+        .options(with_tool(FormResponse.form))
+        .execution_options(populate_existing=populate_existing)
+    )
+    return (await session.exec(statement)).one_or_none()
 
 
 def _shown(section: FormSection, answers: dict[str, Any]) -> bool:

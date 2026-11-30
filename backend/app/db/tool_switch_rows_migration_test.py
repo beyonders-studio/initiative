@@ -17,6 +17,14 @@ from app.core.tools import Tool
 from app.testing import create_guild, create_initiative, create_user
 from app.testing.later_revisions import load_revision, step_newest
 
+#: The switches the revision moved: each of its day's tools that is one still.
+_SWITCHES = [
+    tool.view_permission
+    for tool in Tool
+    if tool.view_permission
+    in load_revision("20261118_0613_each_tools_switch_is_a_rule").COLUMNS
+]
+
 
 async def _rows(session, sql: str, **params: Any) -> list[tuple]:
     result = await (await session.connection()).execute(text(sql), params)
@@ -50,15 +58,14 @@ def _runner(schema: str, forward: bool):
 
 
 async def _switch_rows(session, s: str, initiative_id: int) -> dict[str, bool]:
-    return dict(
-        await _rows(
-            session,
-            f"SELECT key, enabled FROM {s}.initiative_rules "
-            "WHERE initiative_id = :i AND initiative_role_id IS NULL "
-            "AND install_id IS NULL",
-            i=initiative_id,
-        )
+    rows = await _rows(
+        session,
+        f"SELECT key, enabled FROM {s}.initiative_rules "
+        "WHERE initiative_id = :i AND initiative_role_id IS NULL "
+        "AND install_id IS NULL",
+        i=initiative_id,
     )
+    return {key: enabled for key, enabled in rows if key in _SWITCHES}
 
 
 async def test_each_switch_column_becomes_its_row_and_back(session) -> None:
@@ -71,7 +78,7 @@ async def test_each_switch_column_becomes_its_row_and_back(session) -> None:
     )
     other = await create_initiative(session, guild, owner)
     await session.commit()
-    columns = [tool.view_permission for tool in Tool]
+    columns = _SWITCHES
 
     # Down: each column takes its row's value, and the rows go.
     await session.run_sync(_runner(schema, forward=False))

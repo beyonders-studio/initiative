@@ -91,7 +91,7 @@ export function FormResponsePage() {
   const responseQuery = useShownWithPending(
     formResponseSaves(formId ?? 0),
     responseId,
-    useFormResponse(communityId, formId ?? 0, responseId)
+    useFormResponse(communityId, responseId)
   );
   const response = responseQuery.data;
   const version = useFormVersion(communityId, formId ?? 0, response?.form_version_id).data;

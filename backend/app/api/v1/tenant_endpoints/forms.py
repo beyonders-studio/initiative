@@ -59,6 +59,8 @@ from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
 
 router = APIRouter(route_class=ActorRoute)
+#: One response by its own id, as a wiki's pages are read and changed.
+responses_router = APIRouter(route_class=ActorRoute)
 
 #: The routes an installed plug-in may call, under the forms scopes.
 FormsRead = Annotated[ActorContext, Depends(plugin_scope("forms:read"))]
@@ -407,26 +409,25 @@ async def create_form_response(
         session.add(response)
     response_id = response.id
     await session.commit()
-    return await _read_response(session, form_id, response_id)
+    return await _read_response(session, response_id)
 
 
-@router.get("/{form_id}/responses/{response_id}", response_model=FormResponseRead)
+@responses_router.get("/form-responses/{response_id}", response_model=FormResponseRead)
 async def read_form_response(
-    form_id: int,
     response_id: int,
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: FormsRead,
 ) -> FormResponseRead:
-    await resource_access.load_authorized(
-        session, Tool.form, form_id, current_user, guild_context
-    )
-    return await _read_response(session, form_id, response_id)
+    """One response by its own id, which is all a link to it, a mention or a
+    stored notification names."""
+    return await _read_response(session, response_id)
 
 
-@router.patch("/{form_id}/responses/{response_id}", response_model=FormResponseRead)
+@responses_router.patch(
+    "/form-responses/{response_id}", response_model=FormResponseRead
+)
 async def update_form_response(
-    form_id: int,
     response_id: int,
     response_in: FormResponseWrite,
     session: ActorSessionDep,
@@ -440,10 +441,8 @@ async def update_form_response(
     or once a writer sends it back. What it is about never changes.
 
     ``tag_ids`` alone is the form's writers' to send, on anyone's response."""
-    form = await resource_access.load_authorized(
-        session, Tool.form, form_id, current_user, guild_context
-    )
-    response = await forms_service.get_response(session, form_id, response_id)
+    response = await resource_access.load_child(session, FormResponse, response_id)
+    form = resource_access.parent_of(response)
     answering = bool(response_in.answers or response_in.removed or response_in.submit)
     if response_in.tag_ids is not None:
         resource_access.authorize(
@@ -460,7 +459,7 @@ async def update_form_response(
             response.updated_at = datetime.now(UTC)
             session.add(response)
             await session.commit()
-            return await _read_response(session, form_id, response_id)
+            return await _read_response(session, response_id)
     if response.respondent_id != guild_context.user_id:
         raise forms_service.refusal(
             FormMessages.RESPONDENT_ONLY, status.HTTP_403_FORBIDDEN
@@ -474,21 +473,20 @@ async def update_form_response(
     if response_in.submit or response.submitted_at is not None:
         await session.flush()
         version = await forms_service.get_version(
-            session, form_id, response.form_version_id
+            session, response.form_id, response.form_version_id
         )
         await forms_service.require_answered(session, response, version)
         if response.submitted_at is None:
             response.submitted_at = datetime.now(UTC)
     session.add(response)
     await session.commit()
-    return await _read_response(session, form_id, response_id)
+    return await _read_response(session, response_id)
 
 
-@router.post(
-    "/{form_id}/responses/{response_id}/reopen", response_model=FormResponseRead
+@responses_router.post(
+    "/form-responses/{response_id}/reopen", response_model=FormResponseRead
 )
 async def reopen_form_response(
-    form_id: int,
     response_id: int,
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -496,10 +494,9 @@ async def reopen_form_response(
 ) -> FormResponseRead:
     """Send a submitted response back to its respondent as a draft, to
     correct it. Needs write on the form."""
-    await resource_access.load_authorized(
-        session, Tool.form, form_id, current_user, guild_context, access="write"
+    response = await resource_access.load_child(
+        session, FormResponse, response_id, access="write"
     )
-    response = await forms_service.get_response(session, form_id, response_id)
     if response.submitted_at is None:
         raise forms_service.refusal(
             FormMessages.NOT_SUBMITTED, status.HTTP_409_CONFLICT
@@ -508,7 +505,7 @@ async def reopen_form_response(
     response.updated_at = datetime.now(UTC)
     session.add(response)
     await session.commit()
-    return await _read_response(session, form_id, response_id)
+    return await _read_response(session, response_id)
 
 
 @router.get("/{form_id}/summary", response_model=FormAnswerSummary)
@@ -550,13 +547,13 @@ async def summarize_form(
 
 
 async def _read_response(
-    session: ActorSessionDep, form_id: int, response_id: int | None
+    session: ActorSessionDep, response_id: int | None
 ) -> FormResponseRead:
+    """A response as its own route reads it, and as a write answers once it
+    is committed."""
     assert response_id is not None
-    form = await forms_service.get_form(session, form_id)
-    if form is None:
-        raise Tool.form.not_found()
-    response = await forms_service.get_response(session, form_id, response_id)
+    response = await resource_access.load_child(session, FormResponse, response_id)
+    form = resource_access.parent_of(response)
     (read,) = await forms_service.read_responses(session, form, [response])
     return read
 
