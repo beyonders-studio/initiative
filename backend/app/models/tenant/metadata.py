@@ -80,6 +80,11 @@ PERSON_TYPES: frozenset[MetadataType] = frozenset(
     {MetadataType.user_reference, MetadataType.signature}
 )
 
+#: The types whose definitions hold options a value picks from.
+CHOICE_TYPES: frozenset[MetadataType] = frozenset(
+    {MetadataType.select, MetadataType.multi_select}
+)
+
 #: The types only a plug-in's definitions take.
 PLUGIN_ONLY_TYPES: frozenset[MetadataType] = frozenset(
     {MetadataType.link, MetadataType.badge, MetadataType.json}

@@ -24,7 +24,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.user_display import handle_of
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.initiative import InitiativeMember
-from app.models.tenant.metadata import MetadataDefinition, MetadataType
+from app.models.tenant.metadata import CHOICE_TYPES, MetadataDefinition, MetadataType
 from app.models.tenant.tag import Tag
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -37,9 +37,6 @@ class TagResolved:
     def __init__(self, *, id: int, created: bool) -> None:
         self.id = id
         self.created = created
-
-
-_SELECT_TYPES = {MetadataType.select, MetadataType.multi_select}
 
 
 def options_compatible(
@@ -55,7 +52,7 @@ def options_compatible(
     would silently break filtering and rendering for imported rows. Labels
     are cosmetic and ignored.
     """
-    if prop_type not in _SELECT_TYPES:
+    if prop_type not in CHOICE_TYPES:
         return True
     target_values = {
         o.get("value") for o in (target_options or []) if isinstance(o, dict)
