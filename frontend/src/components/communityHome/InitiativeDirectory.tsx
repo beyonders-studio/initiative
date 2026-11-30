@@ -55,7 +55,6 @@ import {
 } from "@/hooks/useInitiatives";
 import { useToolCountsByInitiative } from "@/hooks/useToolCounts";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { getErrorCode, getErrorMessage } from "@/lib/errorMessage";
 import { hexToRgba, InitiativeColorDot, resolveInitiativeColor } from "@/lib/initiativeColors";
 import { toast } from "@/lib/mascotToast";
 import { getItem, setItem } from "@/lib/storage";
@@ -67,9 +66,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collap
 import { cn } from "@/ui/lib/utils";
 
 export const DIRECTORY_SECTION_ID = "initiative-directory";
-
-/** A join or a request refused until the initiative's form is answered. */
-const JOIN_FORM_UNANSWERED = "FORM_JOIN_FORM_UNANSWERED";
 
 /** Per-community, so collapsing one community's list says nothing about another's. */
 // The key keeps its old name, so a device keeps what it collapsed.
@@ -143,18 +139,9 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
     setItem(collapsedStorageKey(communityId), String(!next));
   };
 
-  const { fillIn, dialog: fillInDialog } = useFillInDialog();
-  /** What a refused join or request does: where the initiative's form is
-   *  still to answer, it opens, and `retry` sends it again once submitted;
-   *  any other refusal is said in the reader's words. */
-  const refused =
-    (entry: InitiativeDirectoryEntry, retry: () => void, fallbackKey: string) => (error: Error) => {
-      if (getErrorCode(error) === JOIN_FORM_UNANSWERED && entry.join_form_id !== null) {
-        fillIn(entry.join_form_id, { kind: "initiative", id: entry.id }, retry);
-      } else {
-        toast.error(getErrorMessage(error, fallbackKey));
-      }
-    };
+  // A join or request refused until the initiative's form is answered opens
+  // it, and is sent again once it is submitted.
+  const { refused, dialog: fillInDialog } = useFillInDialog();
 
   const joinInitiative = useJoinInitiative({
     onSuccess: (initiative) => {
@@ -165,7 +152,7 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
   const join = (entry: InitiativeDirectoryEntry) =>
     joinInitiative.mutate(
       { initiativeId: entry.id },
-      { onError: refused(entry, () => join(entry), "initiatives:directory.joinError") }
+      { onError: refused(() => join(entry), "initiatives:directory.joinError") }
     );
 
   // Which door is being knocked on, if any — the dialog is one instance for the
@@ -181,7 +168,7 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
     requestToJoin.mutate(
       { initiativeId: entry.id, data: { message } },
       {
-        onError: refused(entry, () => ask(entry, message), "initiatives:joinRequests.requestError"),
+        onError: refused(() => ask(entry, message), "initiatives:joinRequests.requestError"),
       }
     );
 
