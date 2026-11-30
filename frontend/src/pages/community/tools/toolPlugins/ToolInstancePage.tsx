@@ -14,6 +14,7 @@ import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { itemSaves } from "@/hooks/useFieldSave";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { useRecordOpen } from "@/hooks/usePersonalItems";
 import { pluginToolRowSaves, useUpdatePluginToolRow } from "@/hooks/usePluginToolRows";
@@ -22,6 +23,7 @@ import {
   describingField,
   fieldValue,
   type InstalledTool,
+  placedFields,
   type ToolRow,
   type ToolTable,
   toolLayoutTarget,
@@ -34,12 +36,16 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
+import { at, type StoredRegions } from "@/ui/layouts/detailLayout";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/tabs";
 
 import { ArchivedItems, ItemList, ItemRows, useItems } from "./ItemRows";
 import { ActionIcon, useDeclaredActions, useRowHistory } from "./RowActions";
+import { toolDetail } from "./toolDetail";
 
 export const ToolInstancePage = ({
   tool,
@@ -61,10 +67,17 @@ export const ToolInstancePage = ({
   // places, as the initiative laid the page out or as shipped.
   const layouts = useToolLayouts(toolLayoutTarget(table.kind, row.initiative_id, null));
   const stored = layouts.data?.layouts.find((each) => each.kind === table.kind)?.definition as
-    | { header?: unknown[] }
+    | StoredRegions
     | undefined;
-  const describing = describingField(table, stored?.header ?? table.layouts.detail.header ?? []);
+  const regions = stored ?? table.layouts.detail;
+  const describing = describingField(table, regions.header ?? []);
   const description = describing ? fieldValue(row, describing) : null;
+  // Every other field its page places, each with its editor, under the header.
+  const placed = placedFields(table, [
+    ...(regions.header ?? []),
+    ...(regions.main ?? []),
+    ...(regions.side ?? []),
+  ]).filter((field) => field !== describing);
   // Its first item table's controls sit in the chest; any others list below
   // with their own.
   const [first, ...others] = table.items.flatMap((kind) => tool.tables.get(kind) ?? []);
@@ -173,6 +186,14 @@ export const ToolInstancePage = ({
                           {sort.name}
                         </DropdownMenuItem>
                       ))}
+                      {items.lists.unsort ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={items.lists.unsort}>
+                            {t("tool.page.dragOrder")}
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 ) : null}
@@ -197,6 +218,27 @@ export const ToolInstancePage = ({
           <p className="max-w-2xl text-muted-foreground text-sm">{description}</p>
         ) : null}
       </ToolPageHeader>
+
+      {placed.length > 0 ? (
+        <DetailLayoutView
+          detail={toolDetail(table, language)}
+          item={row}
+          // Only these: a region left out would be drawn as shipped.
+          layout={{
+            header: [],
+            main: placed.map((field, order) =>
+              at(order, { type: "field", props: { field: field.key } })
+            ),
+            side: [],
+          }}
+          context={{
+            readOnly: !row.can.edit,
+            initiativeId: row.initiative_id,
+            saves: itemSaves(pluginToolRowSaves(table.kind), row.id),
+            actions: null,
+          }}
+        />
+      ) : null}
 
       {first ? (
         <div className="space-y-3">

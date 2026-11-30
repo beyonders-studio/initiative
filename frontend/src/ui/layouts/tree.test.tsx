@@ -255,8 +255,8 @@ describe("a tool plug-in's card", () => {
     });
     expect(tintOf("color", row({ color: "blue" }), fields)).toBeUndefined();
     expect(tinted(undefined)).toEqual({
-      backgroundColor: "hsl(var(--card))",
-      color: "hsl(var(--card-foreground))",
+      backgroundColor: "var(--card)",
+      color: "var(--card-foreground)",
     });
   });
 });

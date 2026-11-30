@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ActorKind, type PluginToolRowCreate } from "@/api/generated/initiativeAPI.schemas";
@@ -102,6 +102,12 @@ export const AddToolRowDialog = ({
   const saves = useMemo(() => itemSaves(pluginToolRowSaves(table.kind), 0), [table.kind]);
   const create = useCreatePluginToolRow(table.kind);
   const communityId = useActiveCommunityId();
+  // A row made whose properties did not save is kept while the dialog is
+  // open, so trying again sets only them.
+  const made = useRef<ToolRow | null>(null);
+  useEffect(() => {
+    if (open) made.current = null;
+  }, [open]);
   return (
     <AddItemDialog
       open={open}
@@ -117,18 +123,19 @@ export const AddToolRowDialog = ({
       ready={(row) => row.name.trim() !== ""}
       // Only what the person set is sent, so the server starts the rest.
       create={async ({ item, properties }) => {
-        const made = await create.mutateAsync({
+        made.current ??= await create.mutateAsync({
           name: item.name.trim(),
           ...setOn(table, blank, item),
           ...(item.tags.length > 0 ? { tag_ids: item.tags.map((tag) => tag.id) } : {}),
           ...(parentId === undefined ? { initiative_id: initiativeId } : { parent_id: parentId }),
         });
+        const row = made.current;
         // Its values of the initiative's properties are set once it exists.
         if (properties.length > 0) {
-          await setProperties(communityId, table.kind, made.id, { values: properties });
+          await setProperties(communityId, table.kind, row.id, { values: properties });
           void invalidate(q.pluginToolRows());
         }
-        return made;
+        return row;
       }}
       onAdded={onAdded}
     />

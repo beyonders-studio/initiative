@@ -419,6 +419,7 @@
     },
     "page": {
       "sort": "Sort",
+      "dragOrder": "Drag order",
       "showAs": "Show as {{view}}",
       "emptyTitle": "Nothing in {{name}} yet",
       "emptyBody": "Add one to get started."

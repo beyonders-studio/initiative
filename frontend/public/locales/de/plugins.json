@@ -419,6 +419,7 @@
     },
     "page": {
       "sort": "Sortieren",
+      "dragOrder": "Eigene Reihenfolge",
       "showAs": "Als {{view}} zeigen",
       "emptyTitle": "In {{name}} ist noch nichts",
       "emptyBody": "Füge das erste hinzu."

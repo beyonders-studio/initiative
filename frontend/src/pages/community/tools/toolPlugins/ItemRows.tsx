@@ -91,6 +91,8 @@ export const useToolLists = (
     sorts,
     activeSort: active?.slug ?? null,
     pickSort: pick,
+    /** Back to the order people drag, where a sort is picked. */
+    unsort: listView.sorting.length > 0 ? () => listView.setSorting([]) : null,
     view:
       lists.length > 1 && list
         ? {

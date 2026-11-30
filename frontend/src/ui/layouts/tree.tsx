@@ -2,7 +2,7 @@ import { Fragment, memo, type ReactNode, useMemo } from "react";
 
 import type { ItemsProps, PropertySummary } from "@/api/generated/initiativeAPI.schemas";
 import { getContrastingTextColor } from "@/ui/lib/contrast";
-import { numberFormat } from "@/ui/lib/intl";
+import { listFormat, numberFormat } from "@/ui/lib/intl";
 import { cn } from "@/ui/lib/utils";
 import { nonEmptyPropertySummaries } from "@/ui/properties/propertyHelpers";
 
@@ -271,18 +271,20 @@ export const tintOf = <I,>(
 /** Drawn in `color`, its words legible on it, or in the card's own colours
  *  where it has none. Lists draw a tinted card's frame in it. */
 export const tinted = (color: string | undefined) => ({
-  backgroundColor: color ?? "hsl(var(--card))",
-  color: (color && getContrastingTextColor(color)) ?? "hsl(var(--card-foreground))",
+  backgroundColor: color ?? "var(--card)",
+  color: (color && getContrastingTextColor(color)) ?? "var(--card-foreground)",
 });
 
 /** A field's value as words alone: a number formatted, an option by its
- *  label, words as they are. Null for anything else. */
+ *  label, several options as a list, words as they are. Null for anything
+ *  else. */
 const valueText = (value: unknown): string | null => {
   const plain = plainValue(value);
   if (typeof plain === "number") return numberFormat().format(plain);
-  if (typeof plain !== "string") return null;
   const options = (value as Partial<PropertySummary> | null)?.options;
-  return options?.find((option) => option.value === plain)?.label ?? plain;
+  const label = (each: string) => options?.find((option) => option.value === each)?.label ?? each;
+  if (Array.isArray(plain)) return listFormat().format(plain.map(String).map(label));
+  return typeof plain === "string" ? label(plain) : null;
 };
 
 /** The first items of one of an item's item tables, each a small tile in its
@@ -301,9 +303,20 @@ const ItemsPreview = <I,>({
   const preview = view.env.itemPreview?.(item, props.item, props.limit);
   if (!preview?.items.length) return null;
   const [caption, ...rest] = props.fields;
+  // Any other value, a checkbox's, in its field's own look.
+  const lines: LayoutContext<unknown> = {
+    fields: preview.fields,
+    variant: "cell",
+    env: preview.env,
+    oneLine: true,
+  };
   const text = (id: string | undefined, child: unknown) => {
     const field = id === undefined ? undefined : preview.fields.get(id);
-    return field ? valueText(field.value(child)) : null;
+    if (!field) return null;
+    const value = field.value(child);
+    return typeof plainValue(value) === "boolean"
+      ? renderField(field, value, child, lines)
+      : valueText(value);
   };
   return (
     <div className="grid grid-cols-2 gap-1.5">

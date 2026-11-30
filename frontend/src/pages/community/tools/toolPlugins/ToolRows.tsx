@@ -360,6 +360,8 @@ const ItemCards = ({
       </DndContext>
       {field && focused ? (
         <FullScreen
+          // One row's: a step still on its way stays with the row it was for.
+          key={focused.id}
           row={focused}
           summary={field.value(focused) as PropertySummary}
           look={field.displayOf?.(focused) ?? field.display}

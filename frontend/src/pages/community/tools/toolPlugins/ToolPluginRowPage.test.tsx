@@ -472,6 +472,20 @@ describe("a tool plug-in's row and its items", () => {
     expect(screen.getByRole("group", { name: "Status" })).toBeInTheDocument();
   });
 
+  it("gives a writer the fields its page places past the header, under the header", async () => {
+    // As shipped, the shelf's page places what it is about in its main column.
+    show(
+      shelf,
+      { can: ownerCan(), fields: { about: "Long ones" } },
+      {
+        layouts: shelfDefinition().tool.layouts,
+      }
+    );
+
+    const about = await screen.findByRole("group", { name: "About" });
+    expect(within(about).getByRole("textbox")).toHaveValue("Long ones");
+  });
+
   it("tags the row, saved on its own change", async () => {
     let sent: unknown = null;
     const row = (tags: (typeof CLASSICS)[]) =>

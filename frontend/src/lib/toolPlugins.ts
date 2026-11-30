@@ -345,24 +345,19 @@ export const toolLayoutTarget = (
 /** A layout's part, as far as the fields it places go. */
 type Placing = { type?: string; props?: { field?: unknown } | null; children?: readonly unknown[] };
 
-/** The first of `table`'s text fields `parts` place, depth first: what reads
- *  as the description wherever every tool shows one (its card, its page's
- *  header, its settings). `parts` are a stored or declared layout's. */
-export const describingField = (
-  table: ToolTable,
-  parts: readonly unknown[]
-): ToolFieldDecl | null => {
-  for (const part of parts as readonly Placing[]) {
-    const field =
-      part.type === "field"
-        ? table.fields.find((each) => each.key === part.props?.field && each.kind === "text")
-        : undefined;
-    if (field) return field;
-    const inside = describingField(table, part.children ?? []);
-    if (inside) return inside;
-  }
-  return null;
-};
+/** The fields of `table` that `parts` place, depth first, in the order they
+ *  place them. `parts` are a stored or declared layout's. */
+export const placedFields = (table: ToolTable, parts: readonly unknown[]): ToolFieldDecl[] =>
+  (parts as readonly Placing[]).flatMap((part) => [
+    ...table.fields.filter((field) => part.type === "field" && field.key === part.props?.field),
+    ...placedFields(table, part.children ?? []),
+  ]);
+
+/** The first of `table`'s text fields `parts` place: what reads as the
+ *  description wherever every tool shows one (its card, its page's header,
+ *  its settings). */
+export const describingField = (table: ToolTable, parts: readonly unknown[]) =>
+  placedFields(table, parts).find((field) => field.kind === "text") ?? null;
 
 // --- Rows -------------------------------------------------------------------
 
