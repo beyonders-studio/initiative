@@ -113,6 +113,7 @@
     "cmdk": "^1.1.1",
     "color": "^5.0.3",
     "date-fns": "^4.4.0",
+    "diff": "^9.0.0",
     "embla-carousel-react": "^8.6.0",
     "embla-carousel-wheel-gestures": "^8.1.0",
     "fast-formula-parser": "^1.0.19",

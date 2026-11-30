@@ -6,6 +6,7 @@ import type {
   WikiPageRead,
   WikiPageTree,
   WikiPageUpdate,
+  WikiPageUpdateContent,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import {
@@ -107,6 +108,18 @@ export const useDuplicateWikiPage = (
     },
     options
   );
+
+/** A copy of a page holding `content` as its body: the page duplicated as
+ *  its Duplicate does, then `content` saved into the copy. The caller says
+ *  how it went. */
+export const useCopyWikiPage = (wikiId: number) =>
+  useCommunityMutation<WikiPageRead, { pageId: number; content: WikiPageUpdateContent }>({
+    mutationFn: async (communityId, { pageId, content }) => {
+      const copy = await duplicateWikiPage(communityId, pageId);
+      return updateWikiPage(communityId, copy.id, { content });
+    },
+    invalidate: () => invalidate(q.wikiPages(wikiId)),
+  });
 
 /**
  * Put an existing file in this wiki, or take it back out.

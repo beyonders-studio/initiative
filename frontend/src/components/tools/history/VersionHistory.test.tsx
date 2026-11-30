@@ -1,0 +1,223 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse } from "msw";
+import { describe, expect, it, vi } from "vitest";
+
+import { buildRevision } from "@/__tests__/factories";
+import { communityHttp } from "@/__tests__/helpers/communityHttp";
+import { server } from "@/__tests__/helpers/msw-server";
+import { renderWithProviders } from "@/__tests__/helpers/render";
+import type { RevisionRead } from "@/api/generated/initiativeAPI.schemas";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dropdown-menu";
+
+import { textOf } from "./bodies";
+import type { BodyHistory } from "./VersionBody";
+import { useVersionHistoryMenu, type VersionHistoryProps } from "./VersionHistory";
+
+const FILE = 7;
+
+/** Hours after eight on the first of November. */
+const at = (hours: number) => new Date(Date.UTC(2026, 10, 1, 8 + hours)).toISOString();
+
+const doc = (text: string) => ({
+  root: { type: "root", children: [{ type: "paragraph", children: [{ type: "text", text }] }] },
+});
+
+/** A file renamed at ten, its text saved at nine and at eight, a version
+ *  each; the community made them, so nobody is looked up. */
+const REVISIONS: RevisionRead[] = [
+  buildRevision({ id: 30, occurred_at: at(2), editors: [], changes: { name: ["Old", "New"] } }),
+  buildRevision({
+    id: 20,
+    occurred_at: at(1),
+    editors: [],
+    source: "files",
+    action: "edited",
+    changes: null,
+  }),
+  buildRevision({
+    id: 10,
+    occurred_at: at(0),
+    editors: [],
+    source: "files",
+    action: "edited",
+    changes: null,
+  }),
+];
+
+const BODIES: Record<string, unknown> = { 20: doc("Second draft"), 10: doc("First draft") };
+
+const serve = (revisions: RevisionRead[] = REVISIONS) =>
+  server.use(
+    communityHttp.get(`/history/file/${FILE}`, () =>
+      HttpResponse.json({ items: revisions, next_before: null })
+    ),
+    communityHttp.get(`/history/file/${FILE}/:revision/body`, ({ params }) =>
+      HttpResponse.json({ content: BODIES[String(params.revision)] })
+    )
+  );
+
+const Page = (props: Omit<VersionHistoryProps, "kind" | "item">) => {
+  const history = useVersionHistoryMenu({
+    kind: "file",
+    item: { id: FILE },
+    canEdit: true,
+    ...props,
+  });
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger>Item menu</DropdownMenuTrigger>
+        <DropdownMenuContent>{history.item}</DropdownMenuContent>
+      </DropdownMenu>
+      {history.sheet}
+      <div data-testid="page">{history.view ?? "The live body"}</div>
+      <p data-testid="upload">{history.upload ?? "current upload"}</p>
+    </>
+  );
+};
+
+const documentBody = (overrides: Partial<BodyHistory> = {}): BodyHistory => ({
+  kind: "document",
+  current: doc("Second draft"),
+  draw: (content) => <p>Drawn: {textOf((content as { root: unknown }).root)}</p>,
+  save: vi.fn().mockResolvedValue(undefined),
+  copy: vi.fn().mockResolvedValue(undefined),
+  ...overrides,
+});
+
+const openHistory = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole("button", { name: "Item menu" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Version history" }));
+  return screen.findByRole("dialog");
+};
+
+/** The versions listed, newest first: the buttons that choose one, which
+ *  open no menu. */
+const versionsIn = async (sheet: HTMLElement) => {
+  await within(sheet).findAllByRole("button", { name: /Options for the version/ });
+  return within(sheet)
+    .getAllByRole("button")
+    .filter(
+      (button) => button.hasAttribute("aria-expanded") && !button.hasAttribute("aria-haspopup")
+    );
+};
+
+describe("version history with a body", () => {
+  it("draws a version's body on the page until the current one is chosen", async () => {
+    serve();
+    const user = userEvent.setup();
+    renderWithProviders(<Page save={vi.fn()} body={documentBody()} />);
+
+    const sheet = await openHistory(user);
+    const [current, second] = await versionsIn(sheet);
+    await user.click(second);
+    expect(
+      await within(screen.getByTestId("page")).findByText("Drawn: Second draft")
+    ).toBeVisible();
+
+    await user.click(second);
+    await user.click(current);
+    expect(screen.getByTestId("page")).toHaveTextContent("The live body");
+  });
+
+  it("shows what changed since the version before, and nothing to compare for the first", async () => {
+    serve();
+    const user = userEvent.setup();
+    renderWithProviders(<Page save={vi.fn()} body={documentBody()} />);
+
+    const sheet = await openHistory(user);
+    const [, second] = await versionsIn(sheet);
+    await user.click(second);
+    const page = screen.getByTestId("page");
+    await user.click(await within(page).findByRole("switch", { name: "Show changes" }));
+    expect(await within(page).findByText("Second", { selector: "ins" })).toBeInTheDocument();
+    expect(within(page).getByText("First", { selector: "del" })).toBeInTheDocument();
+
+    await user.click(second);
+    const [, , first] = await versionsIn(sheet);
+    await user.click(first);
+    expect(await within(page).findByText("Drawn: First draft")).toBeVisible();
+    expect(within(page).getByRole("switch", { name: "Show changes" })).toBeDisabled();
+  });
+
+  it("puts the fields back, then the body as it was, through the body's own save", async () => {
+    serve();
+    const save = vi.fn().mockResolvedValue(undefined);
+    const body = documentBody();
+    const user = userEvent.setup();
+    renderWithProviders(<Page save={save} body={body} />);
+
+    const sheet = await openHistory(user);
+    await versionsIn(sheet);
+    const menus = within(sheet).getAllByRole("button", { name: /Options for the version/ });
+    await user.click(menus[2]);
+    await user.click(await screen.findByRole("menuitem", { name: "Restore this version" }));
+    await user.click(await screen.findByRole("button", { name: "Restore" }));
+
+    await waitFor(() => expect(body.save).toHaveBeenCalledWith(doc("First draft")));
+    expect(save).toHaveBeenCalledWith({ name: "Old" });
+  });
+
+  it("makes a copy holding a version's body", async () => {
+    serve();
+    const body = documentBody();
+    const user = userEvent.setup();
+    renderWithProviders(<Page save={vi.fn()} body={body} />);
+
+    const sheet = await openHistory(user);
+    await versionsIn(sheet);
+    const menus = within(sheet).getAllByRole("button", { name: /Options for the version/ });
+    await user.click(menus[1]);
+    await user.click(await screen.findByRole("menuitem", { name: "Make a copy" }));
+
+    await waitFor(() => expect(body.copy).toHaveBeenCalledWith(doc("Second draft")));
+  });
+});
+
+describe("version history of an uploaded file", () => {
+  const UPLOADS: RevisionRead[] = [
+    buildRevision({
+      id: 31,
+      occurred_at: at(2),
+      editors: [],
+      source: "files",
+      changes: { current_version_id: [40, 41] },
+    }),
+    buildRevision({
+      id: 30,
+      occurred_at: at(2),
+      editors: [],
+      source: "file_versions",
+      action: "created",
+      changes: null,
+      source_row: { id: 41, file_id: FILE, version_number: 2, original_filename: "b.pdf" },
+    }),
+    buildRevision({ id: 20, occurred_at: at(0), editors: [] }),
+  ];
+  const kept = [
+    { id: 41, version_number: 2, is_current: true },
+    { id: 40, version_number: 1, is_current: false },
+  ];
+
+  it("uploads at the top, shows the upload a version had, and deletes one for its owner", async () => {
+    serve(UPLOADS);
+    server.use(communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json(kept)));
+    const user = userEvent.setup();
+    renderWithProviders(<Page save={vi.fn()} uploads={{ canDelete: true }} />);
+
+    const sheet = await openHistory(user);
+    expect(within(sheet).getByRole("button", { name: "Upload new version" })).toBeVisible();
+    const [newest, older] = await versionsIn(sheet);
+
+    await user.click(older);
+    expect(screen.getByTestId("upload")).toHaveTextContent("40");
+    await user.click(older);
+
+    const menus = within(sheet).getAllByRole("button", { name: /Options for the version/ });
+    await user.click(menus[0]);
+    expect(await screen.findByRole("menuitem", { name: "Delete version 2" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(newest).toBeInTheDocument();
+  });
+});

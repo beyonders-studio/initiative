@@ -1,7 +1,15 @@
 import type { ProviderAwareness } from "@lexical/yjs";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Loader2 } from "lucide-react";
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { History, Loader2 } from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import * as Y from "yjs";
 
@@ -35,6 +43,8 @@ import {
 } from "@/components/tools/files/spreadsheet/useSpreadsheetSelection";
 import { useSpreadsheetSheets } from "@/components/tools/files/spreadsheet/useSpreadsheetSheets";
 import { useSpreadsheetStructure } from "@/components/tools/files/spreadsheet/useSpreadsheetStructure";
+import { type CellMarks, MARK_COLORS } from "@/components/tools/history/bodies";
+import type { CellRef } from "@/components/tools/history/CellHistory";
 import { matchHistoryShortcut } from "@/hooks/useYjsHistory";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
@@ -67,6 +77,12 @@ import {
   resolveCellStyle,
   styleToCss,
 } from "@/lib/spreadsheet/styles";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/ui/context-menu";
 import { cn } from "@/ui/lib/utils";
 
 export type { SpreadsheetContent };
@@ -100,7 +116,36 @@ interface SpreadsheetFileEditorProps {
   awareness?: ProviderAwareness | null;
   /** Local user (id + display name) for awareness state. */
   currentUser?: { id: number; name: string } | null;
+  /** Cells marked by what changed in them, by sheet id and cell key: a
+   *  version of the workbook as its history shows it. */
+  marks?: CellMarks | null;
+  /** Opens a cell's history; where given, a cell's own menu offers it. */
+  onCellHistory?: (cell: CellRef) => void;
 }
+
+/** A cell's own menu, for a grid that offers one: its history. Without it,
+ *  right-clicking a cell does what the browser does. */
+const CellMenu = ({
+  onCellHistory,
+  children,
+}: {
+  onCellHistory?: () => void;
+  children: ReactNode;
+}) => {
+  const { t } = useTranslation("history");
+  if (!onCellHistory) return children;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={onCellHistory}>
+          <History className="h-4 w-4" />
+          {t("cell.action")}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+};
 
 const GROW_THRESHOLD = 5;
 const ROW_GROWTH_STEP = 50;
@@ -128,6 +173,8 @@ export const SpreadsheetFileEditor = ({
   onImportFile,
   awareness = null,
   currentUser = null,
+  marks = null,
+  onCellHistory,
 }: SpreadsheetFileEditorProps) => {
   const { t } = useTranslation(["files", "common"]);
 
@@ -747,6 +794,12 @@ export const SpreadsheetFileEditor = ({
       if (selectingRef.current === "range") selectCell(r, c, true);
     },
     doubleClick: (r, c) => beginEdit(r, c),
+    // Right-click doesn't go through mousedown, so the cell a menu acts on is
+    // chosen here, unless it is inside the selection already.
+    contextMenu: (r, c) => {
+      focusGrid();
+      if (!isInSel(r, c)) selectCell(r, c);
+    },
     toggleBoolean: (r, c) => {
       const value = cells.get(keyOf(r, c));
       if (readOnly || typeof value !== "boolean") return;
@@ -765,6 +818,7 @@ export const SpreadsheetFileEditor = ({
       mouseDown: (r, c, e) => cellHandlersRef.current?.mouseDown(r, c, e),
       mouseEnter: (r, c, e) => cellHandlersRef.current?.mouseEnter(r, c, e),
       doubleClick: (r, c) => cellHandlersRef.current?.doubleClick(r, c),
+      contextMenu: (r, c) => cellHandlersRef.current?.contextMenu(r, c),
       toggleBoolean: (r, c) => cellHandlersRef.current?.toggleBoolean(r, c),
       draftChange: (text) => cellHandlersRef.current?.draftChange(text),
       editingKeyDown: (e) => cellHandlersRef.current?.editingKeyDown(e),
@@ -807,6 +861,9 @@ export const SpreadsheetFileEditor = ({
       // A formula error, or a red/redParens negative number, wins over any
       // explicit text color (Excel's numFmt color section overrides font).
       if (error || negativeRendersRed(resolved, numberFormat)) cellCss.color = "#dc2626";
+      // What changed in it, tinted in its mark's colour.
+      const mark = activeSheetId ? marks?.[activeSheetId]?.[keyOf(r, c)] : undefined;
+      if (mark) cellCss.backgroundColor = `${MARK_COLORS[mark]}33`;
       // The fill handle sits on the bottom-right corner of a cell-range
       // selection; the preview tint covers the live drag extent.
       const isFillCorner =
@@ -862,6 +919,7 @@ export const SpreadsheetFileEditor = ({
       colWidth,
       rowHeight,
       cellHandlers,
+      marks,
     ]
   );
 
@@ -1097,175 +1155,188 @@ export const SpreadsheetFileEditor = ({
         />
       )}
 
-      {/* biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics */}
-      <div
-        ref={containerRef}
-        role="grid"
-        tabIndex={0}
-        aria-label={fileTitle}
-        aria-rowcount={dimensions.rows}
-        aria-colcount={dimensions.cols}
-        onKeyDown={handleKeyDown}
-        // An edit's input handles its own clipboard.
-        onPaste={editing ? undefined : clipboard.paste}
-        onCopy={editing ? undefined : clipboard.copy}
-        className="relative min-h-0 flex-1 select-none overflow-auto focus:outline-none focus-visible:outline-2 focus-visible:outline-primary"
+      <CellMenu
+        onCellHistory={
+          onCellHistory && activeSheetId
+            ? () =>
+                onCellHistory({
+                  sheet: activeSheetId,
+                  cell: keyOf(sel.focus.row, sel.focus.col),
+                  label: `${colIndexToLetter(sel.focus.col)}${sel.focus.row + 1}`,
+                })
+            : undefined
+        }
       >
+        {/* biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics */}
         <div
-          style={{
-            width: ROW_HEADER_WIDTH + totalGridWidth,
-            height: COL_HEADER_HEIGHT + totalGridHeight,
-            position: "relative",
-          }}
+          ref={containerRef}
+          role="grid"
+          tabIndex={0}
+          aria-label={fileTitle}
+          aria-rowcount={dimensions.rows}
+          aria-colcount={dimensions.cols}
+          onKeyDown={handleKeyDown}
+          // An edit's input handles its own clipboard.
+          onPaste={editing ? undefined : clipboard.paste}
+          onCopy={editing ? undefined : clipboard.copy}
+          className="relative min-h-0 flex-1 select-none overflow-auto focus:outline-none focus-visible:outline-2 focus-visible:outline-primary"
         >
-          {/* Column-header strip — sticky top keeps letters glued while
-              scrolling vertically. */}
           <div
-            className="sticky top-0 z-20 bg-muted"
             style={{
-              left: 0,
-              height: COL_HEADER_HEIGHT,
               width: ROW_HEADER_WIDTH + totalGridWidth,
+              height: COL_HEADER_HEIGHT + totalGridHeight,
+              position: "relative",
             }}
           >
+            {/* Column-header strip — sticky top keeps letters glued while
+                scrolling vertically. */}
             <div
-              className="sticky top-0 left-0 z-30 border-border border-r border-b bg-muted"
-              style={{ width: ROW_HEADER_WIDTH, height: COL_HEADER_HEIGHT }}
-            />
-            {visibleCols.map((col) => (
-              <LineHeader
-                key={`colh-${col.index}`}
-                axis="col"
-                index={col.index}
-                start={col.start}
-                size={col.size}
-                active={headerActive("col", col.index)}
-                readOnly={readOnly}
-                band={lineBand("col", col.index)}
-                canUnhide={hasHidden("col")}
-                actions={headerActions}
-              />
-            ))}
-          </div>
-
-          {/* Frozen panes use CSS ``position: sticky`` (compositor-driven)
-              instead of per-frame JS repositioning, so they no longer lag a
-              render behind the scroll. Each band is a zero-size sticky
-              positioning context placed in flow right after the column header
-              (natural top = COL_HEADER_HEIGHT, so it pins there); an opaque
-              backing rect masks the body cells scrolling underneath. Only the
-              axis that should stay frozen gets a sticky inset — the other axis
-              has no inset and scrolls naturally with the body. */}
-
-          {/* Frozen rows band — pinned vertically (sticky top), scrolls
-              horizontally with the body. */}
-          {frozenRows > 0 && (
-            <div
-              className="sticky"
-              style={{ top: COL_HEADER_HEIGHT, width: 0, height: 0, zIndex: 6 }}
-            >
-              <div
-                className="absolute bg-background"
-                style={{
-                  left: ROW_HEADER_WIDTH,
-                  top: 0,
-                  width: totalGridWidth,
-                  height: frozenBandHeight,
-                }}
-              />
-              {visibleCols.map((col) =>
-                col.index < frozenCols
-                  ? null
-                  : Array.from({ length: frozenRows }, (_, r) =>
-                      isRowHidden(r)
-                        ? null
-                        : renderCell(r, col.index, ROW_HEADER_WIDTH + col.start, prefixRow[r])
-                    )
-              )}
-            </div>
-          )}
-
-          {/* Frozen cols band — pinned horizontally (sticky left), scrolls
-              vertically with the body. */}
-          {frozenCols > 0 && (
-            <div
-              className="sticky"
-              style={{ left: ROW_HEADER_WIDTH, width: 0, height: 0, zIndex: 5 }}
-            >
-              <div
-                className="absolute bg-background"
-                style={{ left: 0, top: 0, width: frozenBandWidth, height: totalGridHeight }}
-              />
-              {visibleRows.map((row) =>
-                row.index < frozenRows
-                  ? null
-                  : Array.from({ length: frozenCols }, (_, c) =>
-                      isColHidden(c) ? null : renderCell(row.index, c, prefixCol[c], row.start)
-                    )
-              )}
-            </div>
-          )}
-
-          {/* Frozen corner — pinned on both axes. */}
-          {frozenRows > 0 && frozenCols > 0 && (
-            <div
-              className="sticky"
+              className="sticky top-0 z-20 bg-muted"
               style={{
-                top: COL_HEADER_HEIGHT,
-                left: ROW_HEADER_WIDTH,
-                width: 0,
-                height: 0,
-                zIndex: 7,
+                left: 0,
+                height: COL_HEADER_HEIGHT,
+                width: ROW_HEADER_WIDTH + totalGridWidth,
               }}
             >
               <div
-                className="absolute bg-background"
-                style={{ left: 0, top: 0, width: frozenBandWidth, height: frozenBandHeight }}
+                className="sticky top-0 left-0 z-30 border-border border-r border-b bg-muted"
+                style={{ width: ROW_HEADER_WIDTH, height: COL_HEADER_HEIGHT }}
               />
-              {Array.from({ length: frozenRows }, (_, r) =>
-                Array.from({ length: frozenCols }, (_, c) =>
-                  renderCell(r, c, prefixCol[c], prefixRow[r])
-                )
-              )}
+              {visibleCols.map((col) => (
+                <LineHeader
+                  key={`colh-${col.index}`}
+                  axis="col"
+                  index={col.index}
+                  start={col.start}
+                  size={col.size}
+                  active={headerActive("col", col.index)}
+                  readOnly={readOnly}
+                  band={lineBand("col", col.index)}
+                  canUnhide={hasHidden("col")}
+                  actions={headerActions}
+                />
+              ))}
             </div>
-          )}
 
-          {/* Row-header strip — sticky left keeps numbers glued while
-              scrolling horizontally. */}
-          <div
-            className="sticky left-0 z-10 bg-muted"
-            style={{ width: ROW_HEADER_WIDTH, height: totalGridHeight }}
-          >
-            {visibleRows.map((row) => (
-              <LineHeader
-                key={`rowh-${row.index}`}
-                axis="row"
-                index={row.index}
-                start={row.start}
-                size={row.size}
-                active={headerActive("row", row.index)}
-                readOnly={readOnly}
-                band={lineBand("row", row.index)}
-                canUnhide={hasHidden("row")}
-                actions={headerActions}
-              />
-            ))}
+            {/* Frozen panes use CSS ``position: sticky`` (compositor-driven)
+                instead of per-frame JS repositioning, so they no longer lag a
+                render behind the scroll. Each band is a zero-size sticky
+                positioning context placed in flow right after the column header
+                (natural top = COL_HEADER_HEIGHT, so it pins there); an opaque
+                backing rect masks the body cells scrolling underneath. Only the
+                axis that should stay frozen gets a sticky inset — the other axis
+                has no inset and scrolls naturally with the body. */}
+
+            {/* Frozen rows band — pinned vertically (sticky top), scrolls
+                horizontally with the body. */}
+            {frozenRows > 0 && (
+              <div
+                className="sticky"
+                style={{ top: COL_HEADER_HEIGHT, width: 0, height: 0, zIndex: 6 }}
+              >
+                <div
+                  className="absolute bg-background"
+                  style={{
+                    left: ROW_HEADER_WIDTH,
+                    top: 0,
+                    width: totalGridWidth,
+                    height: frozenBandHeight,
+                  }}
+                />
+                {visibleCols.map((col) =>
+                  col.index < frozenCols
+                    ? null
+                    : Array.from({ length: frozenRows }, (_, r) =>
+                        isRowHidden(r)
+                          ? null
+                          : renderCell(r, col.index, ROW_HEADER_WIDTH + col.start, prefixRow[r])
+                      )
+                )}
+              </div>
+            )}
+
+            {/* Frozen cols band — pinned horizontally (sticky left), scrolls
+                vertically with the body. */}
+            {frozenCols > 0 && (
+              <div
+                className="sticky"
+                style={{ left: ROW_HEADER_WIDTH, width: 0, height: 0, zIndex: 5 }}
+              >
+                <div
+                  className="absolute bg-background"
+                  style={{ left: 0, top: 0, width: frozenBandWidth, height: totalGridHeight }}
+                />
+                {visibleRows.map((row) =>
+                  row.index < frozenRows
+                    ? null
+                    : Array.from({ length: frozenCols }, (_, c) =>
+                        isColHidden(c) ? null : renderCell(row.index, c, prefixCol[c], row.start)
+                      )
+                )}
+              </div>
+            )}
+
+            {/* Frozen corner — pinned on both axes. */}
+            {frozenRows > 0 && frozenCols > 0 && (
+              <div
+                className="sticky"
+                style={{
+                  top: COL_HEADER_HEIGHT,
+                  left: ROW_HEADER_WIDTH,
+                  width: 0,
+                  height: 0,
+                  zIndex: 7,
+                }}
+              >
+                <div
+                  className="absolute bg-background"
+                  style={{ left: 0, top: 0, width: frozenBandWidth, height: frozenBandHeight }}
+                />
+                {Array.from({ length: frozenRows }, (_, r) =>
+                  Array.from({ length: frozenCols }, (_, c) =>
+                    renderCell(r, c, prefixCol[c], prefixRow[r])
+                  )
+                )}
+              </div>
+            )}
+
+            {/* Row-header strip — sticky left keeps numbers glued while
+                scrolling horizontally. */}
+            <div
+              className="sticky left-0 z-10 bg-muted"
+              style={{ width: ROW_HEADER_WIDTH, height: totalGridHeight }}
+            >
+              {visibleRows.map((row) => (
+                <LineHeader
+                  key={`rowh-${row.index}`}
+                  axis="row"
+                  index={row.index}
+                  start={row.start}
+                  size={row.size}
+                  active={headerActive("row", row.index)}
+                  readOnly={readOnly}
+                  band={lineBand("row", row.index)}
+                  canUnhide={hasHidden("row")}
+                  actions={headerActions}
+                />
+              ))}
+            </div>
+
+            {/* Body cells (excludes anything covered by a frozen band). */}
+            {visibleRows.map((row) =>
+              visibleCols.map((col) => {
+                if (row.index < frozenRows || col.index < frozenCols) return null;
+                return renderCell(
+                  row.index,
+                  col.index,
+                  ROW_HEADER_WIDTH + col.start,
+                  COL_HEADER_HEIGHT + row.start
+                );
+              })
+            )}
           </div>
-
-          {/* Body cells (excludes anything covered by a frozen band). */}
-          {visibleRows.map((row) =>
-            visibleCols.map((col) => {
-              if (row.index < frozenRows || col.index < frozenCols) return null;
-              return renderCell(
-                row.index,
-                col.index,
-                ROW_HEADER_WIDTH + col.start,
-                COL_HEADER_HEIGHT + row.start
-              );
-            })
-          )}
         </div>
-      </div>
+      </CellMenu>
 
       <SpreadsheetSheetTabs
         sheets={sheets}

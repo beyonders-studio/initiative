@@ -42,11 +42,13 @@
       "fields": "les champs",
       "people": "les personnes",
       "properties": "les propriétés",
-      "tags": "les étiquettes"
+      "tags": "les étiquettes",
+      "body": "contenu"
     }
   },
   "change": {
     "created": "L'a créé",
+    "edited": "L'a modifié",
     "other": "A fait d'autres modifications",
     "none": "Rien de visible n'a changé ici.",
     "archived": "L'a archivé",
@@ -84,7 +86,41 @@
   },
   "upload": {
     "added": "A téléversé la version {{number}}",
-    "removed": "A supprimé la version {{number}}"
+    "removed": "A supprimé la version {{number}}",
+    "new": "Téléverser une nouvelle version",
+    "uploaded": "Nouvelle version téléversée",
+    "uploadFailed": "Échec du téléversement de la nouvelle version",
+    "delete": "Supprimer la version {{number}}",
+    "deleteTitle": "Supprimer la version {{number}} ?",
+    "deleteHelp": "Cela supprime définitivement le fichier de cette version et est irréversible.",
+    "deleteConfirm": "Supprimer la version",
+    "deleted": "Version supprimée",
+    "deleteFailed": "Échec de la suppression de la version"
+  },
+  "body": {
+    "showing": "Vous consultez la version de {{version}}.",
+    "showChanges": "Afficher les modifications",
+    "unchanged": "Rien n'y a changé depuis la version précédente.",
+    "unkept": "Ce qu'il contenait alors a été enregistré avant le début de son historique, il n'a donc pas été gardé.",
+    "loadError": "Impossible de charger cette version.",
+    "marks": {
+      "added": "Ajouté",
+      "removed": "Retiré",
+      "changed": "Modifié"
+    }
+  },
+  "copy": {
+    "action": "Faire une copie",
+    "done": "Copie faite",
+    "failed": "Impossible de faire une copie."
+  },
+  "cell": {
+    "action": "Historique de la cellule",
+    "title": "Historique de {{cell}}",
+    "description": "Chaque modification de cette cellule, la plus récente d'abord, et ce qu'elle contenait ensuite.",
+    "empty": "Aucune modification de cette cellule n'est gardée.",
+    "loadError": "Impossible de charger l'historique de cette cellule.",
+    "blank": "Vide"
   },
   "value": {
     "none": "Aucun",

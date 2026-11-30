@@ -21,6 +21,8 @@ export interface CellHandlers {
   mouseDown: (row: number, col: number, e: MouseEvent) => void;
   mouseEnter: (row: number, col: number, e: MouseEvent) => void;
   doubleClick: (row: number, col: number) => void;
+  /** Right-click: the cell a menu acts on. */
+  contextMenu: (row: number, col: number) => void;
   toggleBoolean: (row: number, col: number) => void;
   draftChange: (draft: string) => void;
   editingKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
@@ -152,6 +154,7 @@ export const CellView = memo(function CellView({
     [left, top, width, height, cellCss]
   );
   const onMouseDown = (e: MouseEvent) => handlers.mouseDown(row, col, e);
+  const onContextMenu = () => handlers.contextMenu(row, col);
   const onMouseEnter = (e: MouseEvent) => handlers.mouseEnter(row, col, e);
   const onDoubleClick = () => handlers.doubleClick(row, col);
 
@@ -243,6 +246,7 @@ export const CellView = memo(function CellView({
         onMouseDown={onMouseDown}
         onMouseEnter={onMouseEnter}
         onDoubleClick={onDoubleClick}
+        onContextMenu={onContextMenu}
       >
         <Checkbox
           checked={booleanValue}
@@ -272,6 +276,7 @@ export const CellView = memo(function CellView({
       onMouseDown={onMouseDown}
       onMouseEnter={onMouseEnter}
       onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
     >
       <span className="w-full truncate">{display}</span>
       {selectionOverlay}

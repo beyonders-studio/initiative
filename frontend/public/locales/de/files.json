@@ -305,18 +305,8 @@
     "file": "Datei"
   },
   "versions": {
-    "label": "Versionen",
-    "current": "aktuell",
-    "versionLabel": "Version {{number}} · {{date}}",
-    "uploadNew": "Neue Version hochladen",
     "viewingOld": "Du siehst eine ältere Version.",
-    "viewingOldCanEdit": "Du siehst eine ältere Version. Lade eine neue Version hoch, um die aktuelle Datei zu ersetzen.",
-    "deleteVersion": "Version löschen",
-    "deleteConfirm": "Version {{number}} löschen? Dadurch wird die Datei dieser Version dauerhaft entfernt und kann nicht rückgängig gemacht werden.",
-    "uploadSuccess": "Neue Version hochgeladen",
-    "deleteSuccess": "Version gelöscht",
-    "uploadError": "Hochladen der neuen Version fehlgeschlagen",
-    "deleteError": "Löschen der Version fehlgeschlagen"
+    "viewingOldCanEdit": "Du siehst eine ältere Version. Um sie wieder zur Datei zu machen, stelle sie im Versionsverlauf wieder her."
   },
   "convert": {
     "edit": "Bearbeiten",

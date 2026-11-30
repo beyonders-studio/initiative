@@ -14,6 +14,7 @@ import {
   type PropertySummary,
   type RevisionRead,
 } from "@/api/generated/initiativeAPI.schemas";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useActorName } from "@/hooks/useActorName";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useFieldCatalog } from "@/hooks/useFieldCatalog";
@@ -25,7 +26,7 @@ import { useProjectTaskStatuses, useProjectTaskTypes } from "@/hooks/useProjects
 import { useOwnedDefinitions } from "@/hooks/useProperties";
 import { useReferenceTitle } from "@/hooks/useSmartChips";
 import { useTags } from "@/hooks/useTags";
-import { resolveUploadUrl } from "@/lib/uploadUrl";
+import { resolveFileVersionDownloadUrl, resolveUploadUrl } from "@/lib/uploadUrl";
 import { getUserDisplayName } from "@/lib/userDisplay";
 import { type FilterFieldSpec, optionLabelKey } from "@/lib/widgets/conditions";
 import type { TranslateFn } from "@/types/i18n";
@@ -35,7 +36,8 @@ import { PropertyValueCell } from "@/ui/properties/PropertyValueCell";
 import type { MetadataOwner } from "@/ui/properties/propertyHelpers";
 import { fromStored, summarizeRecurrence } from "@/ui/recurrence/recurrence";
 
-import { changesIn, type Filed, itemTableIn, type Version } from "./versions";
+import { textOf } from "./bodies";
+import { changesIn, type Filed, itemTableIn, type Upload, type Version } from "./versions";
 
 /** What one of the item's own columns is called, or nothing for one the
  *  history leaves out: bookkeeping nobody edits. */
@@ -186,16 +188,6 @@ const REFERENCE_COLUMNS: Readonly<Record<string, string>> = {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T|$)/;
 
-/** The words of a rich text body, a block to a line. */
-const textOf = (node: unknown): string => {
-  if (typeof node !== "object" || node === null) return "";
-  const { text, children } = node as { text?: unknown; children?: unknown };
-  if (typeof text === "string") return text;
-  if (!Array.isArray(children)) return "";
-  const inline = children.some((child) => typeof child?.text === "string");
-  return children.map(textOf).join(inline ? "" : "\n");
-};
-
 /** What a value says as words, where it is words: text, a rich text body,
  *  or a list of what its entries say. `null` for anything else. */
 const wordsOf = (value: unknown, language: string): string | null => {
@@ -338,6 +330,31 @@ const Row = ({ label, children }: { label: ReactNode; children: ReactNode }) => 
     <dd className="min-w-0 text-sm">{children}</dd>
   </div>
 );
+
+/** An upload, which opens the version it added in a tab of its own. */
+const UploadLine = ({ upload, item }: { upload: Upload; item: HistoryItem }) => {
+  const { t } = useTranslation("history");
+  const communityId = useActiveCommunityId();
+  const said = t(upload.added ? "upload.added" : "upload.removed", {
+    number: upload.number ?? "",
+  });
+  const href =
+    upload.added && upload.id !== null
+      ? resolveFileVersionDownloadUrl(item.id, upload.id, communityId, true)
+      : null;
+  return href ? (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="underline underline-offset-2 hover:text-primary"
+    >
+      {said}
+    </a>
+  ) : (
+    said
+  );
+};
 
 /** The sentence a thing filed on the item reads as, by what it is. */
 const filedKey = (end: Filed, kind: string): string => {
@@ -492,9 +509,8 @@ export const VersionChanges = ({
         components={{ thing: <FiledName end={end} /> }}
       />
     )),
-    ...changes.uploads.map((upload) =>
-      t(upload.added ? "upload.added" : "upload.removed", { number: upload.number ?? "" })
-    ),
+    ...(changes.edited ? [t("change.edited")] : []),
+    ...changes.uploads.map((upload) => <UploadLine key={upload.id} upload={upload} item={item} />),
     ...(changes.other ? [t("change.other")] : []),
   ];
   if (!fields.length && !properties.length && !lines.length) {

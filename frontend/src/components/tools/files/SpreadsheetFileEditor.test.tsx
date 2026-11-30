@@ -69,7 +69,10 @@ const content = (hidden: Record<string, { hidden: true }>) => ({
   ],
 });
 
-const renderSheet = async (rows: Record<string, { hidden: true }>) => {
+const renderSheet = async (
+  rows: Record<string, { hidden: true }>,
+  props: Partial<Parameters<typeof import("./SpreadsheetFileEditor").SpreadsheetFileEditor>[0]> = {}
+) => {
   const { SpreadsheetFileEditor } = await import("./SpreadsheetFileEditor");
   renderWithProviders(
     <SpreadsheetFileEditor
@@ -77,6 +80,7 @@ const renderSheet = async (rows: Record<string, { hidden: true }>) => {
       onContentChange={() => {}}
       fileTitle="Sheet"
       readOnly={false}
+      {...props}
     />
   );
 };
@@ -114,5 +118,35 @@ describe("a cell being edited", () => {
     // A1 itself, and A2 showing what its formula computes.
     expect(screen.getAllByText("Test1")).toHaveLength(2);
     expect(screen.queryByText("Test2")).not.toBeInTheDocument();
+  });
+});
+
+describe("a cell's history", () => {
+  it("is offered on the cell's own menu, for the cell right-clicked", async () => {
+    const onCellHistory = vi.fn();
+    await renderSheet({}, { onCellHistory });
+
+    fireEvent.contextMenu(screen.getByText("Test3"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Cell history" }));
+
+    expect(onCellHistory).toHaveBeenCalledWith({ sheet: "s1", cell: "2:0", label: "A3" });
+  });
+
+  it("is offered nowhere without a way to read it", async () => {
+    await renderSheet({});
+
+    fireEvent.contextMenu(screen.getByText("Test3"));
+    expect(screen.queryByRole("menuitem", { name: "Cell history" })).not.toBeInTheDocument();
+  });
+
+  it("tints a version's cells by what changed in them", async () => {
+    await renderSheet({}, { readOnly: true, marks: { s1: { "1:0": "changed" } } });
+
+    expect(screen.getByText("Test2").parentElement).toHaveStyle({
+      backgroundColor: "rgba(217, 119, 6, 0.2)",
+    });
+    expect(screen.getByText("Test3").parentElement).not.toHaveStyle({
+      backgroundColor: "rgba(217, 119, 6, 0.2)",
+    });
   });
 });

@@ -42,11 +42,13 @@
       "fields": "los campos",
       "people": "las personas",
       "properties": "las propiedades",
-      "tags": "las etiquetas"
+      "tags": "las etiquetas",
+      "body": "contenido"
     }
   },
   "change": {
     "created": "Lo creó",
+    "edited": "Lo editó",
     "other": "Hizo otros cambios",
     "none": "Aquí no cambió nada que puedas ver.",
     "archived": "Lo archivó",
@@ -84,7 +86,41 @@
   },
   "upload": {
     "added": "Subió la versión {{number}}",
-    "removed": "Eliminó la versión {{number}}"
+    "removed": "Eliminó la versión {{number}}",
+    "new": "Subir nueva versión",
+    "uploaded": "Nueva versión subida",
+    "uploadFailed": "No se pudo subir la nueva versión",
+    "delete": "Eliminar la versión {{number}}",
+    "deleteTitle": "¿Eliminar la versión {{number}}?",
+    "deleteHelp": "Esto elimina permanentemente el archivo de esta versión y no se puede deshacer.",
+    "deleteConfirm": "Eliminar versión",
+    "deleted": "Versión eliminada",
+    "deleteFailed": "No se pudo eliminar la versión"
+  },
+  "body": {
+    "showing": "Estás viendo la versión de {{version}}.",
+    "showChanges": "Mostrar cambios",
+    "unchanged": "Nada cambió desde la versión anterior.",
+    "unkept": "Lo que tenía entonces se guardó antes de que empezara su historial, así que no se conservó.",
+    "loadError": "No se pudo cargar esta versión.",
+    "marks": {
+      "added": "Añadido",
+      "removed": "Quitado",
+      "changed": "Cambiado"
+    }
+  },
+  "copy": {
+    "action": "Hacer una copia",
+    "done": "Copia hecha",
+    "failed": "No se pudo hacer la copia."
+  },
+  "cell": {
+    "action": "Historial de la celda",
+    "title": "Historial de {{cell}}",
+    "description": "Cada cambio en esta celda, del más reciente al más antiguo, y lo que tenía después.",
+    "empty": "No se conserva ningún cambio de esta celda.",
+    "loadError": "No se pudo cargar el historial de esta celda.",
+    "blank": "Vacía"
   },
   "value": {
     "none": "Ninguno",

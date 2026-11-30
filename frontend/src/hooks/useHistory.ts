@@ -3,17 +3,21 @@
  *
  * A restore is an edit: what the item held at the version goes back through
  * the writes its own page makes, one save per part (its fields, the people on
- * it, its properties, its tags), so every check an edit passes, a restore
- * passes, and a part that is refused is said by name.
+ * it, its properties, its tags, its body), so every check an edit passes, a
+ * restore passes, and a part that is refused is said by name.
  */
 
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
+  getReadCellHistoryQueryKey,
   getReadHistoryQueryKey,
+  getReadVersionBodyQueryKey,
+  readCellHistory,
   readHistory,
+  readVersionBody,
   useNameVersion as useNameVersionMutation,
 } from "@/api/generated/history/history";
 import { ContentKind, type Tool } from "@/api/generated/initiativeAPI.schemas";
@@ -92,6 +96,63 @@ export const useItemHistory = (kind: string, itemId: number) => {
   });
 };
 
+/** The body at one of the item's body saves, which never changes once
+ *  kept; nothing is read for no save (`null`). */
+export const useVersionBody = (kind: string, itemId: number, revisionId: number | null) => {
+  const communityId = useActiveCommunityId();
+  return useQuery({
+    queryKey: getReadVersionBodyQueryKey(communityId, kind, itemId, revisionId ?? 0),
+    queryFn: ({ signal }) =>
+      readVersionBody(communityId, kind, itemId, revisionId ?? 0, undefined, signal),
+    enabled: revisionId !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    select: (body) => body.content,
+  });
+};
+
+/** Reads the body at one of the item's body saves, from the cache where it
+ *  was read already: for a restore or a copy, which need it now. */
+export const useReadVersionBody = (kind: string, itemId: number) => {
+  const communityId = useActiveCommunityId();
+  const queryClient = useQueryClient();
+  return (revisionId: number) =>
+    queryClient
+      .fetchQuery({
+        queryKey: getReadVersionBodyQueryKey(communityId, kind, itemId, revisionId),
+        queryFn: () => readVersionBody(communityId, kind, itemId, revisionId),
+        staleTime: Number.POSITIVE_INFINITY,
+      })
+      .then((body) => body.content);
+};
+
+/** Each change to one cell of a spreadsheet, newest first: read while
+ *  `cell` names one. */
+export const useCellHistory = (
+  kind: string,
+  itemId: number,
+  cell: { sheet: string; cell: string } | null
+) => {
+  const communityId = useActiveCommunityId();
+  return useQuery({
+    queryKey: getReadCellHistoryQueryKey(communityId, kind, itemId, cell ?? undefined),
+    queryFn: ({ signal }) =>
+      readCellHistory(
+        communityId,
+        kind,
+        itemId,
+        cell ?? { sheet: "", cell: "" },
+        undefined,
+        signal
+      ),
+    enabled: cell !== null,
+    staleTime: 0,
+  });
+};
+
+/** A body a restore cannot put back: the version is older than any save of
+ *  it that was kept. */
+export class UnkeptBodyError extends Error {}
+
 /** Refreshes the item's history wherever it is shown. */
 export const useRefreshHistory = (kind: string, itemId: number) => {
   const communityId = useActiveCommunityId();
@@ -131,7 +192,7 @@ export const useNameVersion = (kind: string, itemId: number) => {
 };
 
 /** The parts a restore saves one at a time, in this order. */
-type Part = "fields" | "people" | "properties" | "tags";
+type Part = "fields" | "people" | "properties" | "tags" | "body";
 
 /** The ids of what `item` holds under `field` (its tags, its people), or
  *  null where its read does not say, which nothing is then put back over. */
@@ -150,8 +211,9 @@ const isContentKind = (kind: string): kind is ContentKind => Object.hasOwn(Conte
  * Puts the item back as it was at a version: its own fields through `save`,
  * the people on it through the same, its property values through the
  * properties route and its tags through the tags route, or through `save`
- * for an item whose update sets them. `shown` says which of its fields the
- * history shows, which are the ones that go back.
+ * for an item whose update sets them, and last, where given, its `body`.
+ * `shown` says which of its fields the history shows, which are the ones
+ * that go back.
  */
 export const useVersionRestore = ({
   kind,
@@ -176,7 +238,7 @@ export const useVersionRestore = ({
   );
   const setTags = useSetToolTags(kind as Tool);
 
-  return async (held: Held): Promise<void> => {
+  return async (held: Held, body?: () => Promise<unknown>): Promise<void> => {
     const parts: [Part, () => Promise<unknown>][] = [];
     const fields = Object.fromEntries(
       Object.entries(held.fields).filter(([column]) => shown(column))
@@ -219,6 +281,9 @@ export const useVersionRestore = ({
       ]);
     }
 
+    // Last: the body's own save, which merges into an open room as an edit.
+    if (body) parts.push(["body", body]);
+
     if (!parts.length) {
       toast.info(t("restore.nothing"));
       return;
@@ -241,7 +306,12 @@ export const useVersionRestore = ({
       t(failed.length === parts.length ? "restore.failed" : "restore.partly", {
         parts: listFormat(i18n.language, { type: "conjunction" }).format(named),
       }),
-      { description: getErrorMessage(failed[0].error, "history:restore.refused") }
+      {
+        description:
+          failed[0].error instanceof UnkeptBodyError
+            ? t("body.unkept")
+            : getErrorMessage(failed[0].error, "history:restore.refused"),
+      }
     );
   };
 };
