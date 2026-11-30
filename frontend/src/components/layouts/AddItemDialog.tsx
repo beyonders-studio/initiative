@@ -146,7 +146,12 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
   const missing = missingOf(item);
   const target = home.links.target;
   const setLinksOn = useSetItemLinks(home.canOpen.tool, home.canOpen.id);
-  const addWithForms = useAddWithForms<R>();
+  const { add: addWithForms, made: added } = useAddWithForms<R>();
+  // Once it is made only its forms are left to answer: its own fields read
+  // as they were sent.
+  const shown: typeof detail = added
+    ? { ...detail, home: (each, at) => ({ ...detail.home(each, at), readOnly: true }) }
+    : detail;
   // The links last asked for, which Add pressed again writes against.
   const asked = useRef<LinkedRef[]>([]);
 
@@ -230,7 +235,7 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
         <AddingLinks.Provider value={picking}>
           <AddingForms.Provider value={answering}>
             <DetailLayoutView
-              detail={detail}
+              detail={shown}
               item={item}
               context={context}
               layout={layout as StoredRegions | null}

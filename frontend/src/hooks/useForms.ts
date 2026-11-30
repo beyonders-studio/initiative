@@ -5,7 +5,7 @@
  */
 
 import { type keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -231,6 +231,9 @@ export const formResponseSaves = (formId: number) => {
  */
 export const useAddWithForms = <R extends { id: number }>() => {
   const made = useRef<R | null>(null);
+  // Shown once the item is made, so a dialog keeps its fields as they were
+  // sent while only the forms are left to answer.
+  const [madeItem, setMadeItem] = useState<R | null>(null);
   const sent = useRef(new Set<number>());
   const answer = useCommunityMutation<
     void,
@@ -250,17 +253,21 @@ export const useAddWithForms = <R extends { id: number }>() => {
       invalidate(...[...drafts.keys()].map((formId) => responseChanged(formId, true))),
     errorKey: "forms:fill.error",
   });
-  return async (
+  const add = async (
     make: () => Promise<R>,
     drafts: ReadonlyMap<number, FormDraft>,
     subjectOf: (item: R) => FormSubject
   ): Promise<R> => {
-    made.current ??= await make();
+    if (made.current === null) {
+      made.current = await make();
+      setMadeItem(made.current);
+    }
     if (drafts.size > 0) {
       await answer.mutateAsync({ drafts, subject: subjectOf(made.current) });
     }
     return made.current;
   };
+  return { add, made: madeItem };
 };
 
 /** Answer the form's current version, as a draft or submitted. */

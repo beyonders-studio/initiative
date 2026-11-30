@@ -115,7 +115,10 @@ const Writing = ({
   // The forms its page requires are answered about it once it is made. One
   // that fails is said, and the dialog stays open with everything in it:
   // posting again finishes the notice already made.
-  const addWithForms = useAddWithForms<PostRead>();
+  const { add: addWithForms, made } = useAddWithForms<PostRead>();
+  // Once it is made only its forms are left to answer: what it says is as
+  // it was posted.
+  const locked = made !== null;
   const [posting, setPosting] = useState(false);
   const post = async () => {
     setPosting(true);
@@ -168,31 +171,34 @@ const Writing = ({
       </DialogHeader>
 
       <div className="space-y-4">
-        <Field label={t("name")}>
-          <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={t("namePlaceholder")}
-            maxLength={255}
-          />
-        </Field>
+        <fieldset className="space-y-4" disabled={locked}>
+          <Field label={t("name")}>
+            <Input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={t("namePlaceholder")}
+              maxLength={255}
+            />
+          </Field>
 
-        <div className="space-y-2">
-          <Label htmlFor="create-post-body">{t("body")}</Label>
-          {/* `bg-card`, like the board: what you are writing should look
+          <div className="space-y-2">
+            <Label htmlFor="create-post-body">{t("body")}</Label>
+            {/* `bg-card`, like the board: what you are writing should look
                 like what you are about to post. */}
-          <div id="create-post-body" className="rounded-md border bg-card">
-            <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-              <Editor
-                onSerializedChange={setBody}
-                initiativeId={initiativeId}
-                supportsEntityMentions
-                variant="post"
-                maxLength={MAX_POST_TEXT_CHARS}
-              />
-            </Suspense>
+            <div id="create-post-body" className="rounded-md border bg-card">
+              <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+                <Editor
+                  onSerializedChange={setBody}
+                  initiativeId={initiativeId}
+                  supportsEntityMentions
+                  variant="post"
+                  maxLength={MAX_POST_TEXT_CHARS}
+                  readOnly={locked}
+                />
+              </Suspense>
+            </div>
           </div>
-        </div>
+        </fieldset>
 
         <RequiredValues
           keys={required.keys}
@@ -201,39 +207,42 @@ const Writing = ({
           onChange={setValues}
           initiativeId={initiativeId}
           idPrefix="create-post"
+          locked={locked}
         />
 
-        <div className="space-y-2">
-          {poll === null ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setPoll(emptyPollDraft())}
-            >
-              <Vote className="size-4" aria-hidden />
-              {t("poll.add")}
-            </Button>
-          ) : (
-            <PollEditor
-              idPrefix="create-post-poll"
-              value={poll}
-              onChange={setPoll}
-              onRemove={() => setPoll(null)}
+        <fieldset className="space-y-4" disabled={locked}>
+          <div className="space-y-2">
+            {poll === null ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPoll(emptyPollDraft())}
+              >
+                <Vote className="size-4" aria-hidden />
+                {t("poll.add")}
+              </Button>
+            ) : (
+              <PollEditor
+                idPrefix="create-post-poll"
+                value={poll}
+                onChange={setPoll}
+                onRemove={() => setPoll(null)}
+              />
+            )}
+          </div>
+
+          <Field label={t("schedule.label")} hint={t("schedule.hint")}>
+            <DateTimePicker
+              includeTime
+              value={scheduledFor}
+              placeholder={t("schedule.placeholder")}
+              onChange={setScheduledFor}
             />
-          )}
-        </div>
+          </Field>
 
-        <Field label={t("schedule.label")} hint={t("schedule.hint")}>
-          <DateTimePicker
-            includeTime
-            value={scheduledFor}
-            placeholder={t("schedule.placeholder")}
-            onChange={setScheduledFor}
-          />
-        </Field>
-
-        <CreateAccessSection initiativeId={initiativeId} grants={grants} onChange={setGrants} />
+          <CreateAccessSection initiativeId={initiativeId} grants={grants} onChange={setGrants} />
+        </fieldset>
       </div>
 
       <DialogFooter
