@@ -163,7 +163,7 @@ export function FormPage() {
             <FormSummaryTab form={form} />
           </TabsContent>
           <TabsContent value="edit">
-            <FormBuilder form={form} />
+            <FormBuilder key={form.id} form={form} />
           </TabsContent>
           <TabsContent value="versions">
             <FormVersionsTab form={form} onEdit={() => openTab("edit")} />
