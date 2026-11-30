@@ -24,11 +24,17 @@ from app.models.tenant.personal_item import PersonalItem
 from app.models.tenant.post import Post
 from app.models.tenant.task import TaskStatus, TaskStatusCategory
 from app.models.tenant.webhook_subscription import WebhookSubscription
+from app.models.tenant.wiki import WikiPage
 from app.services import notifications, sweep_timers
 from app.services.guild_sweeps import Scan, Scope
 from app.services.platform import notify_bus
 from app.services.platform.notification_prefs import DigestSchedule, digest_slot
-from app.services.tenant import outbox_poller, personal_items, post_publication
+from app.services.tenant import (
+    outbox_poller,
+    personal_items,
+    post_publication,
+    revisions,
+)
 from app.services.tenant.expiry import Expiring
 from app.testing import (
     create_calendar,
@@ -41,6 +47,8 @@ from app.testing import (
     create_project,
     create_task,
     create_user,
+    create_wiki,
+    create_wiki_page,
     route_session_to_guild,
     route_system,
 )
@@ -115,11 +123,11 @@ async def test_a_routed_write_arms_its_timer_once(session: AsyncSession):
     soon = datetime.now(UTC) + timedelta(hours=1)
     await _as_community(community_id, _reschedule(first, soon))
     await _as_community(community_id, _reschedule(second, soon + timedelta(hours=1)))
-    assert await _timers(session) == [(community_id, "posts", soon)]
+    assert await _timers(session, "posts") == [(community_id, "posts", soon)]
 
     sooner = soon - timedelta(minutes=30)
     await _as_community(community_id, _reschedule(second, sooner))
-    assert [due for _c, _k, due in await _timers(session)] == [sooner, soon]
+    assert [due for _c, _k, due in await _timers(session, "posts")] == [sooner, soon]
 
 
 async def test_a_timer_due_at_once_wakes_the_worker(session: AsyncSession, monkeypatch):
@@ -347,6 +355,31 @@ async def test_reconcile_arms_what_no_write_did_and_counts_it(session: AsyncSess
     [(_c, _k, again)] = await _timers(session, sweep_timers.RECONCILE)
     assert again > datetime.now(UTC) + timedelta(hours=23)
     assert metrics.sweep_timer_repairs.labels("posts")._value.get() == repairs + 1
+
+
+async def test_a_drafts_history_arms_its_expiry(session: AsyncSession):
+    """A draft's edit writes no change log row, so its history arms the expiry
+    sweep, by when the shortest window could make it due; with that timer
+    gone, the reconcile arms it again."""
+    author, initiative, community_id = await _community(session)
+    wiki = await create_wiki(session, initiative, author)
+    page = await create_wiki_page(session, wiki, author, title="Draft", is_draft=True)
+    assert await _timers(session, "expiry") == []
+
+    await _as_community(
+        community_id,
+        update(WikiPage).where(WikiPage.id == page.id).values(title="Still a draft"),  # type: ignore[arg-type]
+    )
+    [(_c, _k, due)] = await _timers(session, "expiry")
+    assert due <= datetime.now(UTC) + revisions.SOONEST_DUE
+
+    await session.exec(
+        text("DELETE FROM public.community_timers WHERE kind = 'expiry'")
+    )
+    await _due_now(session, community_id, sweep_timers.RECONCILE)
+    await sweep_timers.process_due_timers()
+    [(_c, _k, again)] = await _timers(session, "expiry")
+    assert again <= due
 
 
 async def test_reconcile_arms_the_hooks_for_a_status_no_plugin_was_told(

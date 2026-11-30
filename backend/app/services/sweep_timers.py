@@ -191,6 +191,7 @@ def sweeps() -> tuple[Sweep, ...]:
         plugin_schedules,
         plugin_updates,
         post_publication,
+        revisions,
         subscription_notices,
         thumbnails,
         trash_purge,
@@ -533,6 +534,9 @@ def sweeps() -> tuple[Sweep, ...]:
                 # A new tab can push an old one past its person's limit, so a
                 # view is looked at within the hour, as before timers.
                 on_insert("personal_items", after=hour),
+                # A draft's history is written with no change log row to arm
+                # this, and a window may be shorter than the log's.
+                on_insert("revisions", after=revisions.SOONEST_DUE),
                 on_row(
                     "event_reminder_dispatches",
                     "{row}.event_start_at",

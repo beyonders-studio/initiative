@@ -23,7 +23,7 @@ from sqlalchemy import ColumnElement, exists, false, not_, or_
 from sqlmodel import col, delete, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.rules import SetBy
+from app.core.rules import MIN_GUILD_RETENTION_DAYS, SetBy
 from app.core.tool_set import ToolSet
 from app.db.session import session_tools
 from app.db.soft_delete_filter import select_including_deleted
@@ -36,6 +36,10 @@ if TYPE_CHECKING:
 
 #: The community and deployment rule that says how long history is kept.
 RULE = "history_days"
+
+#: The soonest history comes due after it is written: the shortest window a
+#: community may keep it for. The expiry visit reads each community's own.
+SOONEST_DUE = timedelta(days=MIN_GUILD_RETENTION_DAYS)
 
 
 @dataclass(frozen=True)
