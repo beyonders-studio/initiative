@@ -64,6 +64,7 @@ from app.models.platform.access_grant import (
 )
 from app.models.platform.guild import AdminSurface, CommunityRole, community_surface
 from app.models.platform.user import UserRole
+from app.models.tenant.initiative import JOIN_REQUESTS_KEY
 from app.models.tenant.resource_grant import (
     RESOURCE_LEVEL_LADDER,
     WRITE_LEVELS,
@@ -812,6 +813,39 @@ POLICY_SETTINGS_ADMIN = (
 POLICY_SEAT = f"({IN_POLICY.this_guild} AND {gucs.GUILD_SEAT.once})"
 
 
+def administration(surface: AdminSurface) -> str:
+    """Who administers ``surface``: its holder, a settings rung writing beside
+    a read_write grant, or the system engine."""
+    return (
+        f"({IN_POLICY.system} OR {IN_POLICY.holds(surface)}"
+        f" OR ({POLICY_SETTINGS_ADMIN} AND {IN_POLICY.pam_write}))"
+    )
+
+
+def managed_write(initiative_expr: str) -> str:
+    """Who changes what an initiative is set up with: its managers by the
+    standing, or the community's administration of its initiatives. The
+    structural initiative tables' ``managed_*`` policies, and a shared page's
+    views."""
+    return (
+        f"({administration(AdminSurface.initiatives)} OR ({IN_POLICY.this_guild}"
+        f" AND ({initiative_expr}) = ANY ({IN_POLICY.field('manager_initiatives')})))"
+    )
+
+
+def join_handler(initiative_expr: str) -> str:
+    """Who answers an initiative's join requests: whoever manages it
+    (:func:`managed_write`), and a member of it whose role is given the
+    permission (``JOIN_REQUESTS_KEY``). The queue's policies, the membership a
+    handler writes for an approved request, and, read in a gate's body, the
+    ``answer_join_requests`` action the routes ask."""
+    return (
+        f"({managed_write(initiative_expr)} OR ({IN_POLICY.this_guild} AND NOT {IN_POLICY.guest}"
+        f" AND (({initiative_expr})::text || ':{JOIN_REQUESTS_KEY}')"
+        f" = ANY ({IN_POLICY.field('role_grants')})))"
+    )
+
+
 # --- An installed plug-in's scopes ------------------------------------------
 #
 # A person's request carries no install, so each of these answers for it with
@@ -1427,8 +1461,6 @@ def _initiative_tool_actions(tools: ToolSet) -> str:
 #:   manages it, or a role given the permission.
 #: - ``view:<tool>`` and ``create:<tool>`` per tool.
 def _initiative_actions(tools: ToolSet) -> str:
-    from app.db.initiative_rls import join_handler
-
     return f"""\
 CREATE OR REPLACE FUNCTION initiative_actions(p_initiative_id integer, p_user_id integer, p_st standing)
  RETURNS text[]
