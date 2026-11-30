@@ -196,21 +196,20 @@ async def response_counts(
 
 
 async def own_responses(
-    session: AsyncSession, user_id: int | None, form_ids: Sequence[int]
+    session: AsyncSession,
+    user_id: int | None,
+    current: dict[int, tuple[int, int]],
 ) -> dict[int, FormResponse]:
-    """The reader's own newest response to each form whose version still
-    counts: their answer, or the draft of one."""
-    if user_id is None or not form_ids:
+    """The reader's own latest response to each form's current version."""
+    versions = [version_id for version_id, _ in current.values()]
+    if user_id is None or not versions:
         return {}
     rows = await session.exec(
         select(FormResponse)
-        .join(Form, col(Form.id) == FormResponse.form_id)
-        .join(FormVersion, col(FormVersion.id) == FormResponse.form_version_id)
         .where(
-            col(FormResponse.form_id).in_(form_ids),
+            col(FormResponse.form_version_id).in_(versions),
             FormResponse.respondent_id == user_id,
             col(FormResponse.deleted_at).is_(None),
-            col(FormVersion.version_number) >= Form.counts_from_version,
         )
         .ext(distinct_on(FormResponse.form_id))
         .order_by(
@@ -232,7 +231,7 @@ async def reader_fields(
     current = await current_versions(session, ids)
     draft = await drafts(session, ids)
     counts = await response_counts(session, ids)
-    own = await own_responses(session, user_id, ids)
+    own = await own_responses(session, user_id, current)
     fields: dict[int, dict[str, Any]] = {}
     for form_id in ids:
         version = current.get(form_id)
@@ -331,8 +330,7 @@ async def versions_of(session: AsyncSession, form_id: int) -> list[FormVersionSu
     writer) at the top, each with how many of its responses they can read."""
     versions = (
         await session.exec(
-            select(FormVersion, _counts)
-            .join(Form, col(Form.id) == FormVersion.form_id)
+            select(FormVersion)
             .where(FormVersion.form_id == form_id)
             .order_by(
                 col(FormVersion.version_number).desc().nulls_first(),
@@ -354,22 +352,10 @@ async def versions_of(session: AsyncSession, form_id: int) -> list[FormVersionSu
     )
     return [
         FormVersionSummary.model_validate(
-            {
-                **_version_fields(v),
-                "counts": still_counts,
-                "response_count": counts.get(v.id, 0),
-            }
+            {**_version_fields(v), "response_count": counts.get(v.id, 0)}
         )
-        for v, still_counts in versions
+        for v in versions
     ]
-
-
-#: Whether a version's responses still count: it is published, and at or
-#: above the number the form counts from. Read beside the version, its form
-#: joined.
-_counts = func.coalesce(
-    col(FormVersion.version_number) >= Form.counts_from_version, False
-).label("counts")
 
 
 def _version_fields(version: FormVersion) -> dict[str, Any]:
@@ -396,14 +382,6 @@ async def read_version(session: AsyncSession, version: FormVersion) -> FormVersi
             )
         )
     ).one()
-    still_counts = (
-        await session.exec(
-            select(_counts)
-            .select_from(FormVersion)
-            .join(Form, col(Form.id) == FormVersion.form_id)
-            .where(FormVersion.id == version.id)
-        )
-    ).one()
     sections = [
         FormSectionRead(
             key=section.key,
@@ -427,7 +405,6 @@ async def read_version(session: AsyncSession, version: FormVersion) -> FormVersi
     ]
     return FormVersionRead(
         **_version_fields(version),
-        counts=still_counts,
         response_count=count,
         sections=sections,
     )
@@ -915,16 +892,10 @@ async def require_answered_before_rsvp(
             )
 
 
-def editable(form: Form, response: FormResponse) -> bool:
-    """Whether a response's answers may change: a draft, or a submitted one
-    when the form lets people edit after submitting."""
-    return response.submitted_at is None or form.edit_after_submit
-
-
 def require_editable(form: Form, response: FormResponse) -> None:
     """Refuse a change to a submitted response unless the form lets people
     edit after submitting; a writer's Reopen sends it back otherwise."""
-    if not editable(form, response):
+    if response.submitted_at is not None and not form.edit_after_submit:
         raise refusal(FormMessages.SUBMITTED, status.HTTP_409_CONFLICT)
 
 
@@ -950,10 +921,10 @@ async def write_answers(
 
 
 async def read_responses(
-    session: AsyncSession, responses: Sequence[FormResponse], user_id: int | None
+    session: AsyncSession, responses: Sequence[FormResponse]
 ) -> list[FormResponseRead]:
-    """Responses with their answers and properties, whether each still
-    counts, and whether ``user_id`` may change its answers."""
+    """Responses with their answers and properties, and whether each still
+    counts."""
     ids = [r.id for r in responses if r.id is not None]
     answers = await metadata_service.summaries_by_id(
         session, "form_response", ids, answers=True
@@ -961,10 +932,12 @@ async def read_responses(
     properties = await metadata_service.summaries_by_id(session, "form_response", ids)
     await tags_service.annotate_tags(session, responses)
     versions = {
-        version_id: (number, form)
-        for version_id, number, form in (
+        version_id: (number, counts_from)
+        for version_id, number, counts_from in (
             await session.exec(
-                select(FormVersion.id, FormVersion.version_number, Form)
+                select(
+                    FormVersion.id, FormVersion.version_number, Form.counts_from_version
+                )
                 .join(Form, col(Form.id) == FormVersion.form_id)
                 .where(col(FormVersion.id).in_({r.form_version_id for r in responses}))
             )
@@ -972,7 +945,7 @@ async def read_responses(
     }
 
     def read(r: FormResponse) -> FormResponseRead:
-        number, form = versions.get(r.form_version_id, (None, None))
+        number, counts_from = versions.get(r.form_version_id, (None, 1))
         return FormResponseRead(
             id=r.id,  # type: ignore[arg-type]
             form_id=r.form_id,
@@ -984,14 +957,7 @@ async def read_responses(
             archived_at=r.archived_at,
             created_at=r.created_at,
             updated_at=r.updated_at,
-            counts=form is None or (number or 0) >= form.counts_from_version,
-            can_edit=(
-                form is not None
-                and r.respondent_id == user_id
-                and r.archived_at is None
-                and form.archived_at is None
-                and editable(form, r)
-            ),
+            counts=(number or 0) >= counts_from,
             answers=answers.get(r.id, []),  # type: ignore[arg-type]
             properties=properties.get(r.id, []),  # type: ignore[arg-type]
             tags=annotated_tags(r),

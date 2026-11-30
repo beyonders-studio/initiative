@@ -146,9 +146,6 @@ class FormVersionSummary(SanitizedBaseModel):
     published_by: PersonId | None = None
     created_at: datetime
     updated_at: datetime
-    #: Its responses still count: it is published, and a later Publish has
-    #: not asked people again.
-    counts: bool = False
     #: How many responses answered it, for a reader of every response; their
     #: own otherwise.
     response_count: int = 0
@@ -226,8 +223,7 @@ class FormSummary(FormSettings, ToolSummaryBase[ToolCan]):
     current_version_number: int | None = None
     #: The draft, for a reader who may write the form.
     draft_version_id: int | None = None
-    #: The reader's own newest response that still counts: their answer, or
-    #: the draft of one.
+    #: The reader's own latest response to the current version.
     my_response: FormResponseBrief | None = None
     #: Responses the reader can read: every one for a writer, their own
     #: otherwise.
@@ -273,10 +269,6 @@ class FormResponseRead(SanitizedBaseModel):
     #: It answered a version that still counts; false once a later Publish
     #: asked people again.
     counts: bool = True
-    #: The reader may change its answers: their own, neither it nor its form
-    #: archived, and a draft or on a form that lets people edit after
-    #: submitting.
-    can_edit: bool = False
     answers: list[PropertySummary] = Field(default_factory=list)
     #: Initiative properties a writer keeps on it, beside the answers.
     properties: list[PropertySummary] = Field(default_factory=list)

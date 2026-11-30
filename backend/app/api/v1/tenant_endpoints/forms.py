@@ -360,7 +360,7 @@ async def list_form_responses(
             .limit(page_size)
         )
     ).all()
-    items = await forms_service.read_responses(session, rows, guild_context.user_id)
+    items = await forms_service.read_responses(session, rows)
     return FormResponseList(**build_paginated_response(items, total, page, page_size))
 
 
@@ -409,7 +409,7 @@ async def create_form_response(
         session.add(response)
     response_id = response.id
     await session.commit()
-    return await _read_response(session, response_id, guild_context)
+    return await _read_response(session, response_id)
 
 
 @responses_router.get("/form-responses/{response_id}", response_model=FormResponseRead)
@@ -421,7 +421,7 @@ async def read_form_response(
 ) -> FormResponseRead:
     """One response by its own id, which is all a link to it, a mention or a
     stored notification names."""
-    return await _read_response(session, response_id, guild_context)
+    return await _read_response(session, response_id)
 
 
 @responses_router.patch(
@@ -459,7 +459,7 @@ async def update_form_response(
             response.updated_at = datetime.now(UTC)
             session.add(response)
             await session.commit()
-            return await _read_response(session, response_id, guild_context)
+            return await _read_response(session, response_id)
     if response.respondent_id != guild_context.user_id:
         raise forms_service.refusal(
             FormMessages.RESPONDENT_ONLY, status.HTTP_403_FORBIDDEN
@@ -480,7 +480,7 @@ async def update_form_response(
             response.submitted_at = datetime.now(UTC)
     session.add(response)
     await session.commit()
-    return await _read_response(session, response_id, guild_context)
+    return await _read_response(session, response_id)
 
 
 @responses_router.post(
@@ -505,7 +505,7 @@ async def reopen_form_response(
     response.updated_at = datetime.now(UTC)
     session.add(response)
     await session.commit()
-    return await _read_response(session, response_id, guild_context)
+    return await _read_response(session, response_id)
 
 
 @router.get("/{form_id}/summary", response_model=FormAnswerSummary)
@@ -549,15 +549,13 @@ async def summarize_form(
 
 
 async def _read_response(
-    session: ActorSessionDep, response_id: int | None, guild_context: ActorContext
+    session: ActorSessionDep, response_id: int | None
 ) -> FormResponseRead:
     """A response as its own route reads it, and as a write answers once it
     is committed."""
     assert response_id is not None
     response = await resource_access.load_child(session, FormResponse, response_id)
-    (read,) = await forms_service.read_responses(
-        session, [response], guild_context.user_id
-    )
+    (read,) = await forms_service.read_responses(session, [response])
     return read
 
 

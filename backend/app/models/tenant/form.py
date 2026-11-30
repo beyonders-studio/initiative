@@ -18,7 +18,6 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
-    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -174,8 +173,6 @@ class FormVersion(CreatedByMixin, table=True):
     __tablename__ = "form_versions"
     __table_args__ = (
         UniqueConstraint("form_id", "version_number", name="uq_form_versions_number"),
-        # What a response's version is held to: a version of its own form.
-        UniqueConstraint("id", "form_id", name="uq_form_versions_form"),
         # A form has at most one draft.
         Index(
             "uq_form_versions_draft",
@@ -225,13 +222,6 @@ class FormResponse(
     __table_args__ = (
         Index("ix_form_responses_respondent", "form_id", "respondent_id"),
         Index("ix_form_responses_subject", "subject_kind", "subject_id"),
-        # A response answers a version of its own form.
-        ForeignKeyConstraint(
-            ["form_version_id", "form_id"],
-            ["form_versions.id", "form_versions.form_id"],
-            ondelete="CASCADE",
-            name="form_responses_version_of_form_fkey",
-        ),
         CheckConstraint(
             "(subject_kind IS NULL) = (subject_id IS NULL)",
             name="ck_form_responses_subject",
@@ -246,7 +236,12 @@ class FormResponse(
         ),
     )
     form_version_id: int = Field(
-        sa_column=Column(Integer, nullable=False, index=True),
+        sa_column=Column(
+            Integer,
+            ForeignKey("form_versions.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
     )
     #: Who gave it, a member's user id. The database holds it to the person
     #: writing it.
