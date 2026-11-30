@@ -20,7 +20,8 @@ What a response is about crosses as a ref. One about an initiative is about
 the initiative the form is imported into; one about anything else is about
 the row its ref became earlier in the same job (a backup writes an
 initiative's projects and calendars before its forms), and about nothing when
-the job did not write it.
+the job did not write it. Each response is known to the job by its own ref,
+for what the job carries about it and links to it.
 
 Sharing does not cross, here or in any other envelope: the importer owns the
 form it creates.
@@ -38,6 +39,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import ImportEngineMessages
 from app.core.references import REF_SEPARATOR
+from app.core.search import SearchEntityType
 from app.core.tools import Tool, tool_envelope_type
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
@@ -338,6 +340,9 @@ async def write_form_contents(
         if props is not None:
             await props.attach(response, response_env.properties)
         if context is not None:
+            context.links.register(
+                response_env.external_ref, SearchEntityType.form_response, response.id
+            )
             # A sealed response takes no writes, so it is sealed last.
             context.archive_later(
                 _RESPONSE, response.id, parse_datetime(response_env.archived_at)

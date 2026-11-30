@@ -514,6 +514,9 @@ class FormEnvelopeResponse(SanitizedBaseModel):
     )
     tags: list[str] = []
     properties: list[EnvelopePropertyValue] = []
+    #: What the response was called where it came from — ``form_response:7``
+    #: — for what the job carries about it, and links to it, to find it by.
+    external_ref: str | None = None
 
 
 class FormEnvelope(_EnvelopeBase):
