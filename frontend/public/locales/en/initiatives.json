@@ -265,8 +265,6 @@
     "joinForm": {
       "label": "Join form",
       "help": "People answer it before they join or ask to join.",
-      "none": "None",
-      "unreadable": "A form you can't open",
       "withAutoJoin": "Auto-join asks no form. Turn it off to choose one."
     }
   },

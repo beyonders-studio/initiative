@@ -265,8 +265,6 @@
     "joinForm": {
       "label": "Formulario para unirse",
       "help": "La gente lo responde antes de unirse o de pedir unirse.",
-      "none": "Ninguno",
-      "unreadable": "Un formulario que no puedes abrir",
       "withAutoJoin": "La incorporación automática no pide ningún formulario. Desactívala para elegir uno."
     }
   },

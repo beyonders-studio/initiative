@@ -1,17 +1,14 @@
 import { useTranslation } from "react-i18next";
 
 import { SettingsSection } from "@/components/settings/SettingsSection";
+import { CommunityFormSelect } from "@/components/tools/forms/CommunityFormSelect";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useCommunityForms, useEntryForm, useSetEntryForm } from "@/hooks/useForms";
+import { useEntryForm, useSetEntryForm } from "@/hooks/useForms";
 import { useServerForm } from "@/hooks/useServerForm";
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
-
-/** A select's value for no entry form. */
-const NO_FORM = "none";
 
 /** The hours a newcomer has, as the server takes them. */
 const MIN_HOURS = 1;
@@ -25,11 +22,10 @@ const MAX_HOURS = 720;
 export const EntryFormSection = () => {
   const { t } = useTranslation(["forms", "common"]);
   const entry = useEntryForm().data;
-  const forms = useCommunityForms().data?.items ?? [];
   const form = useServerForm(
     entry,
     (loaded) => ({
-      formId: loaded?.form_id == null ? NO_FORM : String(loaded.form_id),
+      formId: loaded?.form_id ?? null,
       hours: String(loaded?.window_hours ?? 24),
     }),
     useActiveCommunityId()
@@ -41,13 +37,11 @@ export const EntryFormSection = () => {
   const windowHours = Number(hours);
   const valid =
     Number.isInteger(windowHours) && windowHours >= MIN_HOURS && windowHours <= MAX_HOURS;
-  // One set by someone who can open a form this reader can't.
-  const unknown = formId !== NO_FORM && !forms.some((each) => String(each.id) === formId);
 
   const submit = () => {
     const sent = form.values;
     save.mutate(
-      { form_id: sent.formId === NO_FORM ? null : Number(sent.formId), window_hours: windowHours },
+      { form_id: sent.formId, window_hours: windowHours },
       { onSuccess: () => form.settle(sent) }
     );
   };
@@ -56,20 +50,7 @@ export const EntryFormSection = () => {
     <SettingsSection title={t("entry.title")} description={t("entry.description")}>
       <div className="grid grid-cols-pair gap-4">
         <Field label={t("entry.form")}>
-          <Select value={formId} onValueChange={(next) => form.set({ formId: next })}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_FORM}>{t("entry.none")}</SelectItem>
-              {unknown ? <SelectItem value={formId}>{t("entry.unreadable")}</SelectItem> : null}
-              {forms.map((each) => (
-                <SelectItem key={each.id} value={String(each.id)}>
-                  {each.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <CommunityFormSelect value={formId} onChange={(next) => form.set({ formId: next })} />
         </Field>
         <Field label={t("entry.hours")} hint={t("entry.hoursHint")}>
           <Input
