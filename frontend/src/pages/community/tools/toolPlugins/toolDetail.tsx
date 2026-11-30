@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { TagsField } from "@/components/tags/TagsField";
+import { SubscribeButton } from "@/components/tools/SubscribeButton";
 import { useSearchMembers } from "@/hooks/useUsers";
 import { type InitiativeDetail, useInitiativeExtension } from "@/lib/layouts/initiativeExtension";
 import {
@@ -33,7 +34,7 @@ import {
   useFieldDraft,
 } from "@/ui/layouts/editing";
 import { type ItemSaves, TitleField } from "@/ui/layouts/fieldEditors";
-import { type FieldDef, withDisplays } from "@/ui/layouts/fields";
+import { type FieldDef, propertyFields, withDisplays } from "@/ui/layouts/fields";
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { formatDateTime } from "@/ui/lib/formatDate";
 import type { CounterFocusHost } from "@/ui/properties/CounterFocus";
@@ -66,9 +67,11 @@ type EditorProps = { item: ToolRow; label: string };
 
 const useRowHome = () => useItemHome() as ItemHome<ToolRow, ToolRowChange>;
 
+/** Its name, with the bell that subscribes to it once it has been added. */
 const NameEditor = ({ item, label }: EditorProps) => {
   const { t } = useTranslation("plugins");
   const home = useRowHome();
+  const adding = useContext(ItemDraftContext) !== null;
   return (
     <TitleField
       id={`tool-row-name-${item.id}`}
@@ -78,6 +81,11 @@ const NameEditor = ({ item, label }: EditorProps) => {
       save={home.saves.useSave(label)}
       readOnly={home.readOnly}
       placeholder={t("tool.namePlaceholder")}
+      beside={
+        adding ? undefined : (
+          <SubscribeButton kind={item.kind} entityId={item.id} className="mt-0.5" />
+        )
+      }
     />
   );
 };
@@ -322,11 +330,14 @@ export const toolDetail = (
       shipped: regionsOf(table),
       fieldParts: ["field", "properties"],
     }),
-    fields: (_definitions, added) =>
-      new Map([
-        ...toolFields(table, language),
-        ...added.map((field) => [field.id, field] as const),
-      ]),
+    fields: (definitions, added) =>
+      new Map(
+        [
+          ...toolFields(table, language).values(),
+          ...propertyFields(definitions, () => null),
+          ...added,
+        ].map((field) => [field.id, field] as const)
+      ),
     namespaces: ["plugins", "common", "tags"],
     editors: {
       name: NameEditor,
@@ -344,8 +355,6 @@ export const toolDetail = (
       byline: (_node, row) => <Byline row={row} />,
       notice: () => <Notice />,
       comments: (_node, row) => <Comments row={row} kind={table.kind} />,
-      // Its rows hold none of the initiative's properties.
-      properties: () => null,
     },
     home: (row, context) => ({
       saves: context.saves,

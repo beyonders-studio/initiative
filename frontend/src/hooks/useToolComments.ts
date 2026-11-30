@@ -1,4 +1,4 @@
-import type { Tool, ToolCommentSettings } from "@/api/generated/initiativeAPI.schemas";
+import type { ToolCommentSettings } from "@/api/generated/initiativeAPI.schemas";
 import { setToolCommentSettings } from "@/api/generated/tools/tools";
 import { invalidate, q } from "@/api/query-keys";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -14,7 +14,8 @@ import type { MutationOpts } from "@/types/mutation";
  * their own flow and have no switch.
  */
 export const useSetToolComments = (
-  tool: Tool,
+  /** A built-in tool, or a tool plug-in's kind. */
+  tool: string,
   options?: MutationOpts<ToolCommentSettings, { id: number; enabled: boolean }>
 ) =>
   useCommunityMutation<ToolCommentSettings, { id: number; enabled: boolean }>(

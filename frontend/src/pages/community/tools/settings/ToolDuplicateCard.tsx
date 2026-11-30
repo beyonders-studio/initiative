@@ -20,7 +20,8 @@ import { useToolCreateAccess } from "@/hooks/useInitiativeAccess";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
-import { communitySurface, toolDetailRoute } from "@/lib/tools";
+import { toolPluginRowRoute } from "@/lib/toolPlugins";
+import { communitySurface, isBuiltInTool, toolDetailRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 import {
@@ -40,7 +41,7 @@ import { type ToolSettingsEntity, useToolSettings } from "./ToolSettingsContext"
 /** Whether this viewer may copy it: write on it, or read on a template, which
  *  is made to be copied. Where the copy may go is the dialog's question. A
  *  notice is published rather than reused, so posts offer no copy here. */
-export const canUseDuplicateCard = (tool: Tool, entity: ToolSettingsEntity): boolean =>
+export const canUseDuplicateCard = (tool: string, entity: ToolSettingsEntity): boolean =>
   tool !== Tool.post && (entity.can.edit || Boolean(entity.is_template));
 
 /** The destination for a copy that stays in the community. */
@@ -62,7 +63,7 @@ export const ToolDuplicateCard = () => {
   // A row of the whole community may be copied beside itself by whoever
   // holds the community's job for its tool.
   const { holds } = useHeldSurfaces();
-  const surface = communitySurface(tool);
+  const surface = isBuiltInTool(tool) ? communitySurface(tool) : undefined;
   const toCommunity = entity.initiative_id == null && surface !== undefined && holds(surface);
   const here = entity.initiative_id == null ? COMMUNITY : String(entity.initiative_id);
 
@@ -82,7 +83,13 @@ export const ToolDuplicateCard = () => {
           : t("toolSettings.duplicate.duplicated", { initiative: initiative?.name })
       );
       setOpen(false);
-      router.navigate({ to: gp(toolDetailRoute(tool, copy.initiative_id, copy.id)) });
+      router.navigate({
+        to: gp(
+          isBuiltInTool(tool)
+            ? toolDetailRoute(tool, copy.initiative_id, copy.id)
+            : toolPluginRowRoute(copy.initiative_id ?? 0, tool, copy.id)
+        ),
+      });
     },
   });
 

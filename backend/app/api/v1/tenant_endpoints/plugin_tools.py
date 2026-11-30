@@ -258,7 +258,11 @@ async def create_plugin_tool_row(
         **rows_service.column_values(located, values, current=None),
         **placed,
         "name": body.name,
-        **({} if body.position is None else {"position": body.position}),
+        "position": (
+            body.position
+            if body.position is not None
+            else await rows_service.next_position(session, located, under)
+        ),
     }
     row_id = await rows_service.insert(session, located.table, columns)
     if parent is None:

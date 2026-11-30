@@ -516,6 +516,7 @@ const GroupSettings = ({
       </Field>
       {props.direction === "row" ? flag("wrap", true, t("layouts:wrap")) : null}
       {flag("align", "start", t("layouts:ownWidth"))}
+      {flag("align", "center", t("layouts:centered"))}
       {flag("tone", "muted", t("layouts:muted"))}
       {children}
     </Panel>

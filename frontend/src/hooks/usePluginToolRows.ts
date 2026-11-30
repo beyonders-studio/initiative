@@ -11,11 +11,13 @@ import type {
   PluginToolActionRun,
   PluginToolRowCreate,
   PluginToolRowRead,
+  PluginToolRowUpdate,
   PluginToolStep,
 } from "@/api/generated/initiativeAPI.schemas";
 import {
   createPluginToolRow,
   deletePluginToolRow,
+  duplicatePluginToolRow,
   getListPluginToolRowsQueryKey,
   getReadPluginToolRowQueryKey,
   listPluginToolRows,
@@ -83,6 +85,31 @@ export const useCreatePluginToolRow = (kind: string) =>
     invalidate: () => invalidate(q.pluginToolRows()),
     errorKey: "plugins:error",
   });
+
+/** Changes a row from where it is listed: its place in the list or one
+ *  field typed there. Every tool plug-in row is read again, as after every
+ *  write here. */
+export const useUpdatePluginToolRow = (kind: string) =>
+  useCommunityMutation<PluginToolRowRead, { rowId: number } & PluginToolRowUpdate>({
+    mutationFn: (communityId, { rowId, ...change }) =>
+      updatePluginToolRow(communityId, kind, rowId, change),
+    invalidate: () => invalidate(q.pluginToolRows()),
+    errorKey: "plugins:error",
+  });
+
+/** Copies a row, with the items under it, beside it. */
+export const useDuplicatePluginToolRow = (
+  kind: string,
+  options?: MutationOpts<PluginToolRowRead, number>
+) =>
+  useCommunityMutation<PluginToolRowRead, number>(
+    {
+      mutationFn: (communityId, rowId) => duplicatePluginToolRow(communityId, kind, rowId, null),
+      invalidate: () => invalidate(q.pluginToolRows()),
+      errorKey: "plugins:error",
+    },
+    options
+  );
 
 /** Runs one of a table's actions on a row. What it writes may reach the rows
  *  under it and over it. */
@@ -162,11 +189,12 @@ export const useSetPluginToolRowGrants = (kind: string, rowId: number) =>
   });
 
 /** How a row of `kind` is saved field by field, a counter's step through
- *  the step route. Its rows hold none of the initiative's properties; a row
- *  over it previews it, so every list of a tool plug-in's rows is read
- *  again. */
+ *  the step route, and its values of the initiative's properties through the
+ *  route every kind's take, by its kind. A row over it previews it, so every
+ *  list of a tool plug-in's rows is read again. */
 export const pluginToolRowSaves = (kind: string): FieldSaveKind<ToolRow, ToolRowChange> => ({
   name: `plugin-tool-${kind}`,
+  properties: kind,
   readKey: (communityId, id) => getReadPluginToolRowQueryKey(communityId, kind, id),
   patch: (communityId, id, change) =>
     "step" in change

@@ -14,7 +14,6 @@ import { useParams, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef } from "react";
 
 import {
-  type ContentKind,
   ListedMark,
   type PersonalItemRead,
   type PersonalItemState,
@@ -68,7 +67,7 @@ const TAB_KINDS = new Set<string>(Object.values(Tool));
  * when another tab is in a different community; the URL path is per-tab.
  */
 export const useRecordRecentView = (
-  entityType: ContentKind,
+  entityType: string,
   communityId: number,
   source?: ViewSource
 ) => {
@@ -123,7 +122,7 @@ interface OpenOptions {
  * the reader back to what is already open records it again.
  */
 export const useRecordOpen = (
-  kind: ContentKind,
+  kind: string,
   id: number | undefined,
   { source, each }: OpenOptions = {}
 ) => {
@@ -227,7 +226,7 @@ export const useMyBookmarks = (options?: QueryOpts<PersonalItemRead[]>) =>
 
 /** Whether the reader bookmarked this tool, in its community (the active one
  *  unless named). */
-export const useIsBookmarked = (tool: Tool, entityId: number, communityId?: number): boolean => {
+export const useIsBookmarked = (tool: string, entityId: number, communityId?: number): boolean => {
   const { data } = useCommunityBookmarks(communityId);
   return useMemo(
     () => Boolean(data?.some((item) => item.entity_type === tool && item.entity_id === entityId)),
@@ -236,7 +235,8 @@ export const useIsBookmarked = (tool: Tool, entityId: number, communityId?: numb
 };
 
 export interface ToggleBookmarkArgs {
-  tool: Tool;
+  /** A built-in tool, or a tool plug-in's kind. */
+  tool: string;
   entityId: number;
   /** Star it (true) or take the bookmark off (false). */
   next: boolean;
@@ -247,7 +247,7 @@ export interface ToggleBookmarkArgs {
   initiativeId?: number | null;
 }
 
-const sameItem = (item: PersonalItemRead, tool: Tool, entityId: number, communityId: number) =>
+const sameItem = (item: PersonalItemRead, tool: string, entityId: number, communityId: number) =>
   item.entity_type === tool && item.entity_id === entityId && item.community_id === communityId;
 
 /**
@@ -306,7 +306,7 @@ export const useToggleBookmark = () => {
 
 /** What the reader keeps about one item, in its community (the active one
  *  unless named): whether they are subscribed to it. */
-export const useItemState = (kind: ContentKind, entityId: number, communityId?: number) => {
+export const useItemState = (kind: string, entityId: number, communityId?: number) => {
   const active = useActiveCommunityId();
   const id = communityId ?? active;
   return useReadPersonalItem(id, kind, entityId, {
@@ -315,7 +315,7 @@ export const useItemState = (kind: ContentKind, entityId: number, communityId?: 
 };
 
 export interface ToggleSubscriptionArgs {
-  kind: ContentKind;
+  kind: string;
   entityId: number;
   /** Subscribe (true) or unsubscribe (false). */
   next: boolean;
@@ -364,7 +364,7 @@ export const useToggleSubscription = () => {
 /** Whether the reader is subscribed to this, and the toggle: what a subscribe
  *  control needs, wherever it sits. `ready` once the state is read and no write is
  *  under way, so the last click is the one that holds. */
-export const useSubscription = (kind: ContentKind, entityId: number, communityId?: number) => {
+export const useSubscription = (kind: string, entityId: number, communityId?: number) => {
   const { data } = useItemState(kind, entityId, communityId);
   const toggle = useToggleSubscription();
   const subscribed = Boolean(data?.subscribed);

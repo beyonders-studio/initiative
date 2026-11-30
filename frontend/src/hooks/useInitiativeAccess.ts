@@ -57,7 +57,8 @@ export function useInitiativeAccess() {
  * initiative picker chooses the target.
  */
 export function useToolCreateAccess(
-  tool: Tool,
+  /** A built-in tool, or a tool plug-in's kind. */
+  tool: string,
   { initiativeId, enabled }: { initiativeId?: number | null; enabled?: boolean } = {}
 ) {
   const { user } = useAuth();

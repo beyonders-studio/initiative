@@ -406,6 +406,10 @@ REFUSALS: dict[str, tuple[Callable[[dict], None], str]] = {
         lambda body: _tool(body)["actions"][0].__setitem__("on", "ghost"),
         "neither the tool's key",
     ),
+    "an action with an icon not drawn": (
+        lambda body: _tool(body)["actions"][0].__setitem__("icon", "sparkles"),
+        "icon",
+    ),
     "an action asking for another table's field": (
         lambda body: next(
             action for action in _tool(body)["actions"] if action["id"] == "reset_all"
@@ -453,9 +457,9 @@ REFUSALS: dict[str, tuple[Callable[[dict], None], str]] = {
         lambda body: _layouts(body)["lists"].append(dict(_list(body))),
         "a different kind",
     ),
-    "four lists": (
-        lambda body: _layouts(body)["lists"].extend([_list(body)] * 2),
-        "more than 3",
+    "five lists": (
+        lambda body: _layouts(body)["lists"].extend([_list(body)] * 3),
+        "more than 4",
     ),
     "a card tinted by a number": (
         lambda body: _list(body)["card"].__setitem__("props", {"tint": "min"}),

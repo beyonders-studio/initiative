@@ -33,8 +33,15 @@ import { ToolBreadcrumb, type ToolBreadcrumbSegment } from "./ToolBreadcrumb";
 
 const TITLE_CLASS = "font-semibold text-3xl tracking-tight";
 
+/** A tool plug-in's page: its kind, and its name and list for the crumb. */
+export interface ToolPluginHeading extends ToolBreadcrumbSegment {
+  kind: string;
+}
+
 export interface ToolPageHeaderProps {
-  tool: Tool;
+  /** A built-in tool, or a tool plug-in's, which is bookmarked and subscribed
+   *  to as any tool is and sent and asked about by its link alone. */
+  tool: Tool | ToolPluginHeading;
   /** The initiative the page belongs to; null for a community-level calendar. */
   initiativeId?: number | null;
   /** Ancestors after the tool-list crumb: a task's project, a setting's entity. */
@@ -83,6 +90,8 @@ export const ToolPageHeader = ({
   const gp = useCommunityPath();
   const box = useFullBleed<HTMLElement>();
   const color = resolveInitiativeColor(useListedInitiative(initiativeId)?.color);
+  const builtIn = typeof tool === "string" ? tool : null;
+  const kind = typeof tool === "string" ? tool : tool.kind;
 
   return (
     <header
@@ -114,8 +123,8 @@ export const ToolPageHeader = ({
                 {t("toolSettings.title")}
               </Link>
             </Button>
-          ) : starId ? (
-            <AskToEdit kind={tool} entityId={starId} />
+          ) : starId && builtIn ? (
+            <AskToEdit kind={builtIn} entityId={starId} />
           ) : null}
         </div>
         <div className="space-y-2">
@@ -129,13 +138,13 @@ export const ToolPageHeader = ({
             {starId ? (
               <div className="flex items-center">
                 <BookmarkButton
-                  tool={tool}
+                  tool={kind}
                   entityId={starId}
                   name={typeof title === "string" ? title : undefined}
                   initiativeId={initiativeId}
                 />
-                <SubscribeButton kind={tool} entityId={starId} />
-                <SendButton kind={tool} entityId={starId} />
+                <SubscribeButton kind={kind} entityId={starId} />
+                {builtIn ? <SendButton kind={builtIn} entityId={starId} /> : null}
               </div>
             ) : null}
             {titleExtras}

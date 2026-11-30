@@ -192,7 +192,7 @@ describe("InitiativePage", () => {
       const { queryClient } = renderAt(shelf);
       const user = userEvent.setup();
 
-      await user.click(await screen.findByRole("button", { name: "New Shelf" }));
+      await user.click(await screen.findByRole("button", { name: "Create Shelf" }));
       const field = await screen.findByRole("textbox", { name: "Name" });
       await user.type(field, "Novels");
       name = "Apollo II";

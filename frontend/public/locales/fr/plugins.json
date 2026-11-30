@@ -381,7 +381,7 @@
     "installsLoadError": "Les outils de cette communauté n'ont pas pu être chargés.",
     "empty": "Rien ici pour l'instant.",
     "emptyBody": "Ajoutez le premier pour commencer.",
-    "createFirst": "Ajouter le premier",
+    "createFirst": "Créer : {{name}}",
     "noMatches": "Rien ici ne correspond à vos filtres.",
     "notFound": "Ce n'est pas ici",
     "notFoundBody": "Il a peut-être été supprimé, ou l'outil auquel il appartient n'est pas installé dans cette communauté.",
@@ -411,10 +411,27 @@
       "lists": {
         "grid": "Chacun en carte, en rangées régulières.",
         "masonry": "Chacun en carte, chacune aussi haute qu'elle l'est.",
-        "table": "Chacun en ligne, ses champs en colonnes."
+        "table": "Chacun en ligne, ses champs en colonnes.",
+        "rows": "Chacun comme une carte, l’un sous l’autre."
       }
     },
-    "accessSettings": "Paramètres d'accès"
+    "accessSettings": "Paramètres d'accès",
+    "item": {
+      "add": "Ajouter {{name}}",
+      "edit": "Modifier {{name}}",
+      "remove": "Retirer {{name}}",
+      "removeConfirm": "{{name}} part à la corbeille, avec tout ce qu’il contient.",
+      "more": "Plus d’actions",
+      "dragToReorder": "Faire glisser pour réordonner",
+      "fullScreen": "Ouvrir en plein écran"
+    },
+    "page": {
+      "sort": "Trier",
+      "dragOrder": "Ordre personnalisé",
+      "showAs": "Afficher en {{view}}",
+      "emptyTitle": "Rien dans {{name}} pour l’instant",
+      "emptyBody": "Ajoutez le premier pour commencer."
+    }
   },
   "filters": {
     "searchLabel": "Nom ou texte",

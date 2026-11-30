@@ -1,12 +1,12 @@
 import { Bell } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ContentKind } from "@/api/generated/initiativeAPI.schemas";
 import { useSubscription } from "@/hooks/usePersonalItems";
 import { cn } from "@/ui/lib/utils";
 
 interface SubscribeButtonProps {
-  kind: ContentKind;
+  /** A kind of thing, a tool plug-in's included. */
+  kind: string;
   entityId: number;
   /** The item's own community, where it is not the one the page is in. */
   communityId?: number;

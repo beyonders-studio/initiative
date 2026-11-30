@@ -583,8 +583,8 @@ const toolListViewSpec = (
   defaults: {
     filters: {},
     ...NO_PART_VIEW,
-    // A tool plug-in's rows and a reader's own order open in their order.
-    sorting: entry.reorder || entry.laidOut ? [] : entry.byName ? BY_NAME : NEWEST_FIRST,
+    // A reader's own order opens in that order.
+    sorting: entry.reorder ? [] : entry.byName ? BY_NAME : NEWEST_FIRST,
   },
   carryOver: (_items, account) => {
     if (!isBuiltInTool(tool)) return null;
@@ -680,10 +680,15 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   // drawn as cards or rows.
   const community = fixedInitiativeId === null;
   const kept = isLayout(listView.layout) ? listView.layout : defaultLayout;
-  const layout: ToolIndexLayout = plugin || (community && kept === "tags") ? defaultLayout : kept;
+  const layout: ToolIndexLayout = community && kept === "tags" ? defaultLayout : kept;
   const setLayout = listView.rememberLayout;
-  // A tool plug-in's lists, as its initiative laid them out.
-  const laid = useToolLists(plugin?.table ?? null, fixedInitiativeId ?? 0, null, listView);
+  // A tool plug-in's lists, as its initiative laid them out: its cards are
+  // drawn as every tool's, and a table it declares is its list view.
+  const laid = useToolLists(plugin?.table ?? null, fixedInitiativeId ?? 0, null, {
+    ...listView,
+    layout: layout === "list" ? "table" : "grid",
+  });
+  const pluginTable = plugin && layout === "list" && laid.list?.kind === "table" ? laid.list : null;
   const tagTree = useTagTreeSelection(layout === "tags");
 
   // The order a reader picks in a tool's table outlives the visit, and is the
@@ -727,8 +732,8 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         : {}),
     },
     // Counted across the community's initiatives, which the community's own
-    // rows are not, for the built-in tools.
-    { enabled: !community && !plugin }
+    // rows are not.
+    { enabled: !community }
   );
 
   // A page past the end (its rows deleted, a link to one that is gone) has
@@ -914,6 +919,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
           <div className="flex items-center gap-2">
             <ToolViewFilter
               tool={tool}
+              icon={plugin?.tool.icon}
               value={view}
               counts={countsQuery.data?.views}
               onChange={setView}
@@ -934,27 +940,21 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
             </Button>
           ) : null
         }
-        view={
-          plugin
-            ? laid.view
-            : {
-                value: layout,
-                onChange: (next) => {
-                  setLayout(next);
-                  setPage(1);
-                },
-                options: [
-                  { value: "grid", label: t("common:toolbar.viewGrid"), icon: LayoutGrid },
-                  { value: "list", label: t("common:toolbar.viewList"), icon: List },
-                  ...(community
-                    ? []
-                    : [
-                        { value: "tags" as const, label: t("common:toolbar.viewTags"), icon: Tags },
-                      ]),
-                ],
-                label: t("common:toolbar.view"),
-              }
-        }
+        view={{
+          value: layout,
+          onChange: (next) => {
+            setLayout(next);
+            setPage(1);
+          },
+          options: [
+            { value: "grid", label: t("common:toolbar.viewGrid"), icon: LayoutGrid },
+            { value: "list", label: t("common:toolbar.viewList"), icon: List },
+            ...(community
+              ? []
+              : [{ value: "tags" as const, label: t("common:toolbar.viewTags"), icon: Tags }]),
+          ],
+          label: t("common:toolbar.view"),
+        }}
         menuItems={
           plugin ? (
             laid.menuItem
@@ -973,9 +973,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         }
         onEnterSelection={
           // A tool plug-in's table picks no rows.
-          !selection.active && list.rows.length > 0 && laid.list?.kind !== "table"
-            ? selection.enter
-            : undefined
+          !selection.active && list.rows.length > 0 && !pluginTable ? selection.enter : undefined
         }
       />
       {importAction.dialog}
@@ -1044,12 +1042,12 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
               ) : null
             }
           />
-          {plugin ? (
-            laid.list && fixedInitiativeId !== null ? (
+          {plugin && pluginTable ? (
+            fixedInitiativeId !== null ? (
               <ToolRows
                 tool={plugin.tool}
                 table={plugin.table}
-                list={laid.list}
+                list={pluginTable}
                 // The rows a tool plug-in's entry lists are its rows.
                 rows={list.rows as (ToolIndexRow & ToolRow)[]}
                 initiativeId={fixedInitiativeId}
@@ -1107,7 +1105,11 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
                   >
                     <div className="flex items-center hover:bg-accent/50">
                       <Link
-                        to={gp(toolDetailRoute(builtIn, row.initiative_id, row.id))}
+                        to={gp(
+                          plugin
+                            ? toolPluginRowRoute(row.initiative_id ?? 0, tool, row.id)
+                            : toolDetailRoute(builtIn, row.initiative_id, row.id)
+                        )}
                         className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
                       >
                         {row.mark ?? (

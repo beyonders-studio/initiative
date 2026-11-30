@@ -61,7 +61,7 @@ describe("InitiativeSection", () => {
       links.indexOf("Reading")
     );
     // The tool's list, its add dialog open, as a built-in tool's create link.
-    expect(screen.getByRole("link", { name: "New Shelf" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Create Shelf" })).toHaveAttribute(
       "href",
       expect.stringContaining(`/c/1/i/3/t/${kind}?create=`)
     );
@@ -95,6 +95,6 @@ describe("InitiativeSection", () => {
 
     expect(await screen.findByRole("link", { name: /Wikis/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Reading" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "New Shelf" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Create Shelf" })).toBeNull();
   });
 });

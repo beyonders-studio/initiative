@@ -82,6 +82,7 @@ from app.services.permissions import (
     serialize_grants,
 )
 from app.services.tenant import content_references, descriptions
+from app.services.tenant import metadata as metadata_service
 from app.services.tenant import search as search_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.descriptions import newly_mentioned
@@ -161,6 +162,7 @@ def declaration(located: Located) -> PluginToolRead:
                 on=kind(action["on"]),
                 params=action.get("params", []),
                 confirm=action.get("confirm"),
+                icon=action.get("icon"),
             )
             for action in block.get("actions", [])
         ],
@@ -505,13 +507,14 @@ async def serialize(
     rows: Sequence[ToolRow],
 ) -> list[PluginToolRowRead]:
     """``rows`` of ``located``'s table as a read returns them, with their
-    tags, and a tool's row with who it is shared with."""
+    tags and property values, and a tool's row with who it is shared with."""
     parent = parent_column(located)
     ids = [row.id for row in rows]
     grants = await grants_of(session, located.kind, ids) if parent is None else {}
     tags = await tags_service.tags_for(
         session, tags_service.tag_links(routed_tools(session))[located.kind], ids
     )
+    properties = await metadata_service.summaries_by_id(session, located.kind, ids)
     declared = declared_fields(located)
     read: list[PluginToolRowRead] = []
     for row in rows:
@@ -538,6 +541,7 @@ async def serialize(
                 comments_enabled=bool(row.tool.get("comments_enabled", True)),
                 grants=serialize_grants(grants.get(row.id, []), context=context),
                 tags=tag_summaries(tags.get(row.id, [])),
+                properties=properties.get(row.id, []),
                 created_by=row.created_by,
                 created_by_kind=row.created_by_kind,
                 archived_at=row.archived_at,
@@ -612,6 +616,20 @@ async def _written(session: AsyncSession, table: sa.Table, statement: Any) -> An
         if field is None:
             raise
         raise _invalid(field) from None
+
+
+async def next_position(session: AsyncSession, located: Located, under: int) -> Decimal:
+    """Where a row added under ``under`` (an initiative for the tool's rows,
+    the parent row for an item's) goes when it names no position: after the
+    last of the rows there, as a built-in tool's new item does."""
+    table = located.table
+    column = parent_column(located) or "initiative_id"
+    last = (
+        await session.exec(
+            select(sa.func.max(table.c.position)).where(table.c[column] == under)
+        )
+    ).one()
+    return Decimal(0) if last is None else Decimal(last) + 1
 
 
 async def insert(

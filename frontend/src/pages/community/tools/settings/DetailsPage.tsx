@@ -5,12 +5,15 @@ import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { TagPicker } from "@/components/tags";
 import { itemSaves } from "@/hooks/useFieldSave";
+import { pluginToolRowSaves } from "@/hooks/usePluginToolRows";
 import { propertySaves } from "@/hooks/useProperties";
 import { usePropertyEnv } from "@/hooks/usePropertyEnv";
 import { useServerForm } from "@/hooks/useServerForm";
 import { useSetToolComments } from "@/hooks/useToolComments";
 import { useSetToolTags } from "@/hooks/useToolTags";
 import { toast } from "@/lib/mascotToast";
+import { toolText } from "@/lib/toolPlugins";
+import { isBuiltInTool } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 import { Field } from "@/ui/field";
@@ -62,8 +65,11 @@ const ToolTemplateCard = () => {
 };
 
 export const DetailsPage = () => {
-  const { t } = useTranslation(["common", "properties"]);
-  const { tool, entity, update, detailsExtra, detailsInline } = useToolSettings();
+  const { t, i18n } = useTranslation(["common", "properties"]);
+  const { tool, plugin, entity, update, detailsExtra, detailsInline } = useToolSettings();
+  // A tool plug-in's description is the text field that describes its rows,
+  // named as it names it; one with none has only a name here.
+  const describes = plugin ? plugin.description : true;
   const canManage = entity.can.edit;
   const propertyEnv = usePropertyEnv({ initiativeId: entity.initiative_id, enabled: canManage });
 
@@ -127,15 +133,21 @@ export const DetailsPage = () => {
                 disabled={!canManage}
               />
             </Field>
-            <Field label={t("description")}>
-              <Textarea
-                value={details.values.description}
-                onChange={(e) => details.set({ description: e.target.value })}
-                placeholder={t("toolSettings.descriptionPlaceholder")}
-                disabled={!canManage}
-                rows={3}
-              />
-            </Field>
+            {describes ? (
+              <Field
+                label={
+                  describes === true ? t("description") : toolText(describes.name, i18n.language)
+                }
+              >
+                <Textarea
+                  value={details.values.description}
+                  onChange={(e) => details.set({ description: e.target.value })}
+                  placeholder={t("toolSettings.descriptionPlaceholder")}
+                  disabled={!canManage}
+                  rows={3}
+                />
+              </Field>
+            ) : null}
             {canManage && (
               <Button
                 onClick={handleDetailsSave}
@@ -190,7 +202,10 @@ export const DetailsPage = () => {
           </CardHeader>
           <CardContent>
             <PropertiesField
-              saves={itemSaves(propertySaves[ContentKind[tool]], entity.id)}
+              saves={itemSaves(
+                isBuiltInTool(tool) ? propertySaves[ContentKind[tool]] : pluginToolRowSaves(tool),
+                entity.id
+              )}
               env={propertyEnv}
               id={entity.id}
               properties={entity.properties ?? []}

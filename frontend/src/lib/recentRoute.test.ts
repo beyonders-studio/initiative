@@ -35,6 +35,24 @@ describe("recentRoute", () => {
     });
     expect(recentRoute(item)).toBe("/c/3/calendars/9");
   });
+
+  it("addresses a tool plug-in's row by its kind", () => {
+    const item = buildRecentItem({
+      entity_type: "counter_group.abc123",
+      entity_id: 4,
+      community_id: 3,
+      initiative_id: 5,
+    });
+    expect(recentRoute(item)).toBe("/c/3/i/5/t/counter_group.abc123/4");
+    expect(getActiveRecentKey("/c/3/i/5/t/counter_group.abc123/4")).toEqual({
+      entityType: "counter_group.abc123",
+      entityId: 4,
+      communityId: 3,
+      initiativeId: 5,
+    });
+    // The feed narrows to built-in tools alone.
+    expect(activityScope("/c/3/i/5/t/counter_group.abc123/4")).toBeNull();
+  });
 });
 
 describe("getActiveRecentKey", () => {

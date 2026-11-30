@@ -11,12 +11,11 @@ import type {
   OwnerPluginSummary,
   ResourceGrantSchema,
 } from "@/api/generated/initiativeAPI.schemas";
+import { ShareControl } from "@/components/access/ShareControl";
 import type { GrantsChange } from "@/hooks/toolHooks";
 import { toast } from "@/lib/mascotToast";
 import { Field } from "@/ui/field";
 import { Textarea } from "@/ui/textarea";
-
-import { ShareControl } from "./ShareControl";
 
 /** Mirrors the backend's limit on the note, which is the authority. */
 const NOTE_MAX_LENGTH = 1000;

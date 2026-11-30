@@ -104,9 +104,10 @@ async def test_an_initiatives_creator_adds_a_row_after_the_install(
 async def test_a_counter_steps_within_its_bounds_and_writes_side_by_side_all_land(
     client, session, acting_user, reading_as
 ):
-    """A new row starts as declared. A counter field steps by its own step or a
-    signed amount, held to its own bounds and its table's checks. Two actions
-    run side by side both land, and so do two steps."""
+    """A new row starts as declared, after the rows beside it. A counter field
+    steps by its own step or a signed amount, held to its own bounds and its
+    table's checks. Two actions run side by side both land, and so do two
+    steps."""
     a, _member = await _counters(
         client,
         session,
@@ -211,6 +212,7 @@ async def test_a_counter_steps_within_its_bounds_and_writes_side_by_side_all_lan
 
     # A step past a check of the table is refused, and changes nothing.
     mp = await call("POST", f"{COUNTER}/", {"parent_id": group["id"], "name": "MP"})
+    assert mp["position"] == counter["position"] + 1
     assert await refused(
         f"{COUNTER}/{mp['id']}/step", {"field": "count", "by": 10}
     ) == (invalid)
