@@ -117,7 +117,7 @@ async def _allowance(session, guild_id: int, allowance, extras: int = 0) -> None
     await session.commit()
 
 
-async def _spend(client, installed, key="fire-1", **units):
+async def _spend(client, installed, key="spend-1", **units):
     return await client.post(
         f"{BASE}/credits/spends",
         json={"key": key, "units": units or {"step": 1}},
@@ -136,7 +136,7 @@ async def test_the_pool_and_the_rates_are_answered(
     billing_boundary.configure(monkeypatch, managed=True)
     installed = await _spender(session, acting_user, role_session)
     await _allowance(session, installed.guild.id, 100, extras=20)
-    values = {"active": False, "reason": "term_full"}
+    values = {"active": False}
     await plugin_entitlements.store_statement(
         installed.guild.id, LISTING, statement="s", version=1, values=values
     )
@@ -170,7 +170,7 @@ async def test_a_spend_is_priced_drawn_and_kept_once(
     # One step and one call come to 3.5 credits, rounded up to 4.
     first = await _spend(client, installed, step=1, call=1)
     again = await _spend(client, installed, step=9)
-    over = await _spend(client, installed, key="fire-2", call=1)
+    over = await _spend(client, installed, key="spend-2", call=1)
 
     assert first.status_code == 200, first.text
     assert first.json() == {

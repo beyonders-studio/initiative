@@ -5,7 +5,7 @@ TUF role ``package``, one file per listing it serves:
 ``entitlements/<listing_uid>.json``::
 
     {"listing_uid": "...", "access": "open" | "entitled",
-     "mandatory": true | false, "meters": {"fire": 1, "write": 1.5, ...}}
+     "mandatory": true | false, "meters": {"<meter>": <rate>, ...}}
 
 * ``access`` — who may install the listing: anyone (``open``), or a community
   holding an active entitlement statement (``entitled``).
