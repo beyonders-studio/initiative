@@ -54,7 +54,8 @@ NEWEST: tuple[str, ...] = (
     "20261118_0614_comments_name_their_subject_as_a_pair.py",
     "20261119_0619_counters_become_a_plug_in.py",
     "20261130_0628_forms.py",
-    "20261130_0629_forms_asked_on_joining.py",
+    "20261130_0629_roles_take_the_forms_pair.py",
+    "20261130_0630_forms_asked_on_joining.py",
 )
 
 

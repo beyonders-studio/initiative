@@ -306,7 +306,7 @@ The [owner](platform-roles.md) changes these under **Settings → Platform**. Ea
 | **Branding** | Accent colors for light and dark mode, and **Ask arriving visitors about cookies** | [Measuring the app in the browser](#measuring-the-app-in-the-browser), for the cookie chooser |
 | **Email** | The SMTP server | [Email](email.md) |
 | **Push notifications** | Notifications on phones and the desktop app | [Push notifications](push-notifications.md) |
-| **Community** | Sign-up, the directory, age, direct messages, guests, engagement ranking, exports, and how long deleted things are kept | This page |
+| **Community** | Sign-up, the directory, age, direct messages, guests, engagement ranking, exports, how long deleted things are kept, and how long item history is kept | This page |
 | **Integrations** | AI, plug-in services and the marketplace registry | [Running plug-ins](plugins.md) and [AI features](../account/ai-features.md) |
 | **Storage** | Local disk or S3 | [Object storage](object-storage.md) |
 | **Intake** | Where security, moderation, support and feedback work lands | [Platform roles](platform-roles.md) |
@@ -375,6 +375,20 @@ Each takes 1 to 3650 days. Leave one blank and nothing happens on that timer, wh
 When a community's window ends, its plug-ins are asked to erase what they hold about it, and the community is destroyed once each has answered. A plug-in that doesn't answer is asked again for about four days and then given up on. From the moment they're asked, the community can't be restored or have its status changed.
 
 A restored community reconnects its installed plug-ins itself, the way it connected them the first time.
+
+### How long item history is kept
+
+Every item keeps its [version history](../guides/tools.md#version-history) for a window, in days. **Keep history for (days)**, under **Community** in **Keeping item history**, starts at 90 and takes 1 to 3650. It applies to every community that has no figure of its own.
+
+| Where a community's figure comes from | Set by |
+|---|---|
+| Its plan, on a server that runs billing | Billing, which sends each plan's figure. The operator's field is locked for that community. |
+| **History kept (days)**, in the community's **Manage** sheet under **Operator dashboard › Communities** | An operator or owner. Blank goes back to the server's figure. |
+| Neither | **Keep history for (days)** |
+
+A community's own admins can't change it.
+
+Each change is deleted within about a minute of passing its community's window. The window counts from each change, so changing a number moves the date for everything already kept, shorter or longer. An item the platform holds keeps its history until the hold ends, whatever its age. Purging an item from the trash deletes its history at once.
 
 ### How often a community can export everything
 

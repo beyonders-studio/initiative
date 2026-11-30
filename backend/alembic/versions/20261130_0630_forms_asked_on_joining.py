@@ -21,8 +21,8 @@ row security unforced and user triggers held, both restored in the same
 transaction. It then drops the approval check, the policies and triggers that
 read what goes, and the columns.
 
-Revision ID: 20261130_0629
-Revises: 20261130_0628
+Revision ID: 20261130_0630
+Revises: 20261130_0629
 Create Date: 2026-11-30
 """
 
@@ -31,8 +31,8 @@ from alembic import op
 
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261130_0629"
-down_revision = "20261130_0628"
+revision = "20261130_0630"
+down_revision = "20261130_0629"
 branch_labels = None
 depends_on = None
 

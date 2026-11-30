@@ -95,9 +95,6 @@ To delete a version for good (whoever can delete the file can):
 
 Delete the newest one and the one before it becomes the file. The last version left can't be deleted.
 
-!!! screenshot
-    An uploaded file with **Version history** open beside it, listing three uploaded versions under **Upload new version**. Save as `docs/images/files/uploaded-file.webp` and `.dark.webp`.
-
 ## Go back to an earlier version of a document, spreadsheet or whiteboard
 
 Every save of a text document, spreadsheet or whiteboard is kept, so the paragraph somebody deleted at 11pm on a Sunday is still there on Monday morning. Anyone who can edit the file can look back through its history. People who can only read it don't see it.
@@ -118,7 +115,7 @@ Edits made close together show as one version, and **Expand** lists the edits in
 
 To see every change to one cell of a spreadsheet, right-click the cell and select **Cell history**. It lists who changed it, when, and what it held after.
 
-How far back history goes is up to whoever runs your server.
+History goes back 90 days, unless your community's plan or whoever runs your server keeps it longer or shorter. Changes to the file's name, tags and the rest are in the same list; see [Go back to an earlier version](tools.md#version-history).
 
 ## Edit an uploaded Word or Excel file here
 
