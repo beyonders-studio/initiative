@@ -754,16 +754,29 @@ def test_a_copy_keeps_its_presets_filters_where_they_still_mean_something(
     assert copied["limits"] == [{"status_id": 11, "limit": 3}]
 
 
-@pytest.mark.parametrize("community", [True, False])
-def test_a_form_part_stays_only_while_the_layout_stays_in_the_community(
-    community: bool,
+@pytest.mark.parametrize(
+    ("community", "forms", "asked"),
+    [
+        (True, None, 7),
+        (False, None, None),
+        # Carried by its own map, as an export carries it, wherever it goes.
+        (False, {7: 9}.get, 9),
+        (True, {}.get, None),
+    ],
+)
+def test_a_form_part_goes_through_its_map_or_stays_in_the_community(
+    community: bool, forms, asked: int | None
 ):
     part = {"type": "form", "props": {"form": 7, "required": True}}
     copied = tool_layouts_service.remapped_definition(
         {"main": [part]},
-        tool_layouts_service.Remap(statuses=lambda _id: None, community=community),
+        tool_layouts_service.Remap(
+            statuses=lambda _id: None, community=community, forms=forms
+        ),
     )
-    assert copied["main"] == ([part] if community else [])
+    assert copied["main"] == (
+        [{"type": "form", "props": {"form": asked, "required": True}}] if asked else []
+    )
 
 
 async def test_a_layout_at_the_limits_is_kept(client: AsyncClient, acting_user):

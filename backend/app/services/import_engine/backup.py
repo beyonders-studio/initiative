@@ -1716,6 +1716,7 @@ async def _apply_collections(
                 for layout in record.layouts
                 if isinstance(layout, dict)
             ),
+            context=context,
         )
         await TagRestore(session).attach(collection, record.tags)
         await props.attach(collection, record.properties)

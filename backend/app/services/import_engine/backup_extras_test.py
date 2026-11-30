@@ -478,11 +478,21 @@ async def kitchen(client, acting_user, session, tmp_path):
         subject_kind="initiative",
         subject_id=initiative.id,
     )
-    # Which the kitchen asks before anyone joins it.
+    # Which the kitchen asks before anyone joins it, and its notices' readers
+    # fill in.
     await route_session_to_guild(session, guild.id)
     kitchen_initiative = await session.get(Initiative, a.initiative.id)
     kitchen_initiative.join_form_id = intake.id
     session.add(kitchen_initiative)
+    session.add(
+        ToolLayout(
+            initiative_id=initiative.id,
+            tool="post",
+            tool_id=None,
+            kind="post",
+            definition={"side": [{"type": "form", "props": {"form": intake.id}}]},
+        )
+    )
     await session.commit()
     await route_session_to_guild(session, guild.id)
     source = await session.get(Guild, guild.id)
@@ -1008,7 +1018,8 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
     """A calendar, a contact, a dashboard and a form of the community's own,
     outside every initiative, come back as what they were, into the plug-ins
     that hold them here, shared as they were; the form with its version and
-    the cook's answers, about the initiative they asked to join."""
+    the cook's answers, about the initiative they asked to join, and asked by
+    that initiative and on its notices."""
     a = kitchen["a"]
     guild = await _second_community(session, kitchen)
     plugins = await _install_community_tools(
@@ -1072,6 +1083,15 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
     assert answered.respondent_id == kitchen["cook"]
     assert (answered.subject_kind, answered.subject_id) == ("initiative", restored.id)
     assert restored.join_form_id == intake.id
+    notices = await _one(
+        session,
+        ToolLayout,
+        ToolLayout.initiative_id == restored.id,
+        ToolLayout.tool == "post",
+    )
+    assert notices.definition["side"] == [
+        {"type": "form", "props": {"form": intake.id}}
+    ]
     assert [
         (summary.name, summary.value)
         for summary in (
