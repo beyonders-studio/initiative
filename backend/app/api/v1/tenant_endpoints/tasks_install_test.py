@@ -223,6 +223,53 @@ async def test_lists_with_the_filters_a_scan_sends(
         assert refused.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
 
 
+async def test_groups_tasks_by_the_people_it_knows_by_reference(
+    client, session, acting_user, role_session
+):
+    """Grouped by a person, each group is keyed by what the install calls
+    them, in the groups and in each task's alike, the reference it reads for
+    them everywhere else. A person reading the same groups is served row
+    ids."""
+    await lift_person_and_guild_ids(session)
+    installed = await install_plugin(session, acting_user, role_session, granted=READ)
+    project = await create_project(session, installed.placed, installed.seat.user)
+    await create_resource_grant(session, project, all_initiative_members=True)
+    assigned = await create_task(
+        session, project, title="Assigned", assignees=[installed.seat.user]
+    )
+    await create_task(session, project, title="Nobody's")
+    headers = install_headers(installed, READ)
+    gid = installed.guild.id
+
+    listed = await client.get(guild_url(gid, "/tasks/"), headers=headers)
+    assert listed.status_code == 200, listed.text
+    row = next(t for t in listed.json()["items"] if t["id"] == assigned.id)
+    [seat] = row["assignees"]
+
+    grouped = await client.get(
+        guild_url(gid, "/tasks/groups"),
+        headers=headers,
+        params={"group_by": "assignee_ids"},
+    )
+    assert grouped.status_code == 200, grouped.text
+    assert_names_nobody(grouped.text, [installed.seat.user.id, gid])
+    body = grouped.json()
+    # Without members:read, a person's name is not the install's to read.
+    assert body["groups"] == [
+        {"key": seat["id"], "label": None},
+        {"key": "", "label": None},
+    ]
+    assert body["rows"] == {str(assigned.id): [seat["id"]]}
+
+    person = await client.get(
+        guild_url(gid, "/tasks/groups"),
+        headers=installed.seat.headers,
+        params={"group_by": "assignee_ids"},
+    )
+    assert person.status_code == 200, person.text
+    assert person.json()["rows"] == {str(assigned.id): [str(installed.seat.user.id)]}
+
+
 async def test_lists_the_projects_ending_in_a_scans_window(
     client, session, acting_user, role_session
 ):
