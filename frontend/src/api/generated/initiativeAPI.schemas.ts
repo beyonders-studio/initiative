@@ -7088,14 +7088,14 @@ export interface FormOptionCount {
 }
 
 /**
- * How one question was answered across the responses: a count per option
- * for a choice, checkbox or scale question, and of answers for the rest.
+ * How one question was answered across the responses: a count of
+ * answers, and per option for a choice, checkbox or scale question.
  */
 export interface FormQuestionAnswers {
   key: string;
   property_id: number;
   answered: number;
-  options?: FormOptionCount[];
+  options?: FormOptionCount[] | null;
 }
 
 export interface FormAnswerSummary {
@@ -7458,6 +7458,11 @@ export type GroupsResponseRows = { [key: string]: string[] };
 
 /**
  * A list's groups by one field, and the groups each row is in.
+ *
+ * Grouped by a person, a key is their id. An installed plug-in reads its own
+ * reference for them instead, in ``groups`` and ``rows`` alike, and their
+ * name only where it reads people's names, as wherever else it reads a
+ * person.
  */
 export interface GroupsResponse {
   groups: GroupRead[];
@@ -7944,8 +7949,7 @@ export interface InitiativeJoinRequestRead {
   user: UserSummary;
   status: JoinRequestStatus;
   message: string | null;
-  response_id: number | null;
-  response_form_id: number | null;
+  response: FormResponseRead | null;
   created_at: string;
   resolved_at: string | null;
   resolved_by: number | null;
@@ -14371,7 +14375,7 @@ export type ListProjectsParams = {
   slim?: boolean;
   /** Only projects the caller may edit — the pickers that move work into a project. */
   writable?: boolean;
-  /** Order by one of: name, initiative, updated_at. Omit to keep the reader's own manual order. */
+  /** Order by one of: name, initiative, updated_at. Omit to keep the reader's own manual order. Also any column this list's conditions take that orders, such as a date. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -14379,6 +14383,8 @@ export type ListProjectsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
+  conditions?: (FilterCondition | FilterGroup)[];
   /** @minimum 1 */
   page?: number;
   /**
@@ -14395,6 +14401,8 @@ export type ListFilesParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
+  conditions?: (FilterCondition | FilterGroup)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
   /** Only templates (true) or only files that are not templates (false). Omit for both. */
@@ -14412,7 +14420,7 @@ export type ListFilesParams = {
    * @maximum 100
    */
   page_size?: number;
-  /** Order by one of: name, initiative, updated_at, created_at. */
+  /** Order by one of: name, initiative, updated_at, created_at. Also any column this list's conditions take that orders, such as a date. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -14425,7 +14433,7 @@ export type ListCalendarsParams = {
   scope?: "community" | null;
   /** Full-text match over the row — its name and its description. Reads the same index the search page does, so a list's filter box and a search agree about what matches. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for this tool's own default order. */
+  /** Order by one of: name, initiative, updated_at. Omit for this tool's own default order. Also any column this list's conditions take that orders, such as a date. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -14433,6 +14441,8 @@ export type ListCalendarsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
+  conditions?: (FilterCondition | FilterGroup)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** @minimum 1 */
@@ -14449,7 +14459,7 @@ export type ListDashboardsParams = {
   scope?: "community" | null;
   /** Full-text match over the row — its name and its description. Reads the same index the search page does, so a list's filter box and a search agree about what matches. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for this tool's own default order. */
+  /** Order by one of: name, initiative, updated_at. Omit for this tool's own default order. Also any column this list's conditions take that orders, such as a date. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -14457,6 +14467,8 @@ export type ListDashboardsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
+  conditions?: (FilterCondition | FilterGroup)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** Also send what each row's card shows of what is inside it, read for the whole page at once. */
@@ -14474,7 +14486,7 @@ export type ListPostsParams = {
   initiative_id?: number | null;
   /** Full-text match over the notice — its headline and its body. Reads the same index the search page does, so the board's filter and a search agree about what matches. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for the board order — live pins first, then newest first. */
+  /** Order by one of: name, initiative, updated_at. Omit for the board order — live pins first, then newest first. Also any column this list's conditions take that orders, such as a date. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -14482,6 +14494,8 @@ export type ListPostsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
+  conditions?: (FilterCondition | FilterGroup)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** Only notices this reader has not read yet. */
@@ -14502,7 +14516,7 @@ export type ListWikisParams = {
   initiative_id?: number | null;
   /** Full-text match over the wiki's name and description, through the same index the search page reads. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for newest first. */
+  /** Order by one of: name, initiative, updated_at. Omit for newest first. Also any column this list's conditions take that orders, such as a date. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -14510,6 +14524,8 @@ export type ListWikisParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
+  conditions?: (FilterCondition | FilterGroup)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** @minimum 1 */
@@ -14526,7 +14542,7 @@ export type ListContactsParams = {
   scope?: "community" | null;
   /** Full-text match over the contact's name, through the same index the search page reads. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for by name. */
+  /** Order by one of: name, initiative, updated_at. Omit for by name. Also any column this list's conditions take that orders, such as a date. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -14534,6 +14550,8 @@ export type ListContactsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
+  conditions?: (FilterCondition | FilterGroup)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** Only organizations (true) or only people (false). */
@@ -14552,7 +14570,7 @@ export type ListFormsParams = {
   scope?: "community" | null;
   /** Full-text match over the form's name and introduction, through the same index the search page reads. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for by name. */
+  /** Order by one of: name, initiative, updated_at. Omit for by name. Also any column this list's conditions take that orders, such as a date. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -14560,6 +14578,8 @@ export type ListFormsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
+  conditions?: (FilterCondition | FilterGroup)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** @minimum 1 */
@@ -14578,6 +14598,8 @@ export type ListCollectionFilesParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
+  conditions?: (FilterCondition | FilterGroup)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
   /** Only templates (true) or only files that are not templates (false). Omit for both. */
@@ -14593,7 +14615,7 @@ export type ListCollectionFilesParams = {
    * @maximum 100
    */
   page_size?: number;
-  /** Order by one of: name, initiative, updated_at, created_at, added_at (when each was added to the collection). Omit for added_at, newest first. */
+  /** Order by one of: name, initiative, updated_at, created_at, added_at (when each was added to the collection). Omit for added_at, newest first. Also any column this list's conditions take that orders, such as a date. */
   sort_by?: string | null;
   /** asc (default) or desc. */
   sort_dir?: string | null;
@@ -14617,6 +14639,8 @@ export type GetCollectionFilesTimelineParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
+  conditions?: (FilterCondition | FilterGroup)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
   /** Only templates (true) or only files that are not templates (false). Omit for both. */

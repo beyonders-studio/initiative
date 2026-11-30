@@ -244,6 +244,7 @@ class InstalledToolImporter(NamesPeopleInPassing):
                         )
                         for layout in row.layouts.get(key, [])
                     ),
+                    context=context,
                 )
             return written
 

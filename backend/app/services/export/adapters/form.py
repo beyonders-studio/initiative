@@ -25,6 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -114,6 +115,38 @@ class FormAdapter(ToolExportAdapter):
         writes beside it."""
         form = await super().fetch(session, user, guild_id, form_id, access=access)
         return await _load(session, form)
+
+    async def count(
+        self,
+        session: AsyncSession,
+        *,
+        user: User,
+        guild_id: int,
+        params: dict,
+        format: str,
+    ) -> int:
+        """What :meth:`rows` answers for each selected form, counted rather
+        than loaded: every one authorized, as the build fetches each, then
+        their responses counted in one query."""
+        selection = self.selection(params)
+        for form_id in selection:
+            await super().fetch(session, user, guild_id, form_id)
+        kept = await self.narrow(
+            session, user, self.filters_of(params.get("filters")), selection
+        )
+        responses = dict(
+            (
+                await session.exec(
+                    select(FormResponse.form_id, func.count())
+                    .where(
+                        col(FormResponse.form_id).in_(kept),
+                        col(FormResponse.deleted_at).is_(None),
+                    )
+                    .group_by(col(FormResponse.form_id))
+                )
+            ).all()
+        )
+        return sum(responses.get(form_id) or 1 for form_id in kept)
 
     def rows(self, loaded: LoadedForm, /) -> int:
         # A form's size is its responses, not the single row naming it.

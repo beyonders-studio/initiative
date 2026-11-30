@@ -20,7 +20,6 @@ from typing import Any, Literal, get_args
 
 from pydantic import ConfigDict, Field, model_validator
 
-from app.core.messages import FormMessages
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool, tool_envelope_type
 from app.models.tenant.form import FormAnswersPer
@@ -478,33 +477,14 @@ class CalendarEnvelope(_EnvelopeBase):
 class FormEnvelopeVersion(FormDraftUpdate):
     """One published version of a form: its number, when it was published,
     and its sections as the builder saves a draft, each question with what it
-    asks written in full. Held to the rules the builder's save holds a draft
-    to, since a file is not a trusted source."""
+    asks written in full. The import writes it through the builder's own save
+    (``forms.save_draft``), which holds it to the builder's rules, since a
+    file is not a trusted source."""
 
     model_config = ConfigDict(extra="ignore")
 
     version_number: int = Field(ge=1)
     published_at: str | None = None
-
-    @model_validator(mode="after")
-    def _shown_on_a_choice(self) -> FormEnvelopeVersion:
-        # A section shown on an answer names a choice question before it, and
-        # options that question offers.
-        asked = {q.key: q.definition for s in self.sections for q in s.questions}
-        for section in self.sections:
-            show = section.show_when
-            if show is None:
-                continue
-            definition = asked.get(show.question)
-            if (
-                definition is None
-                or definition.type
-                not in (MetadataType.select, MetadataType.multi_select)
-                or not set(show.options)
-                <= {option.value for option in definition.options or ()}
-            ):
-                raise ValueError(FormMessages.SHOW_WHEN_INVALID)
-        return self
 
 
 class FormEnvelopeResponse(SanitizedBaseModel):
@@ -534,6 +514,9 @@ class FormEnvelopeResponse(SanitizedBaseModel):
     )
     tags: list[str] = []
     properties: list[EnvelopePropertyValue] = []
+    #: What the response was called where it came from — ``form_response:7``
+    #: — for what the job carries about it, and links to it, to find it by.
+    external_ref: str | None = None
 
 
 class FormEnvelope(_EnvelopeBase):

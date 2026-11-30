@@ -3,8 +3,8 @@
 An install registers subscriptions as its community, naming no person. Each
 event type it names needs the read scope of its tool, a token narrowed to one
 initiative registers for that initiative only, and a community-wide
-subscription needs a token that is not narrowed. It sees and removes only the
-subscriptions it registered.
+subscription needs a token that is not narrowed. It rewrites and removes only
+the subscriptions it registered.
 """
 
 from __future__ import annotations
@@ -296,9 +296,7 @@ async def test_an_install_subscribes_to_a_tool_plugins_rows_by_their_kinds(
     assert response.json()["detail"] == PluginMessages.SCOPE_REQUIRED
 
 
-async def test_listing_and_rewriting_stay_with_people(
-    client, session, acting_user, role_session
-):
+async def test_listing_stays_with_people(client, session, acting_user, role_session):
     installed = await install_plugin(
         session, acting_user, role_session, granted=["files:read"]
     )
@@ -310,12 +308,65 @@ async def test_listing_and_rewriting_stay_with_people(
 
     listed = await client.get(_url(installed.guild.id), headers=headers)
     assert listed.status_code == 401, listed.text
-    patched = await client.patch(
-        _url(installed.guild.id, f"/{created.json()['id']}"),
-        headers=headers,
-        json={"active": False},
+
+
+# ---------------------------------------------------------------------------
+# Rewriting
+# ---------------------------------------------------------------------------
+
+
+async def test_an_install_rewrites_its_own_subscription(
+    client, session, acting_user, role_session, capfd
+):
+    await lift_person_and_guild_ids(session)
+    installed = await install_plugin(
+        session, acting_user, role_session, granted=["files:read"]
     )
-    assert patched.status_code == 401, patched.text
+    headers = install_headers(installed, ["files:read"])
+    created = await _subscribe(
+        client,
+        installed,
+        headers,
+        initiative_id=installed.placed.id,
+        event_types=["files.created", "files.updated"],
+        fields=["name"],
+    )
+    assert created.status_code == 201, created.text
+    subscription_id = created.json()["id"]
+    moved_to = f"https://{_WEBHOOK_HOST}/moved"
+    capfd.readouterr()
+
+    async def patch(**body: Any) -> Any:
+        with _mock_public_dns():
+            return await client.patch(
+                _url(installed.guild.id, f"/{subscription_id}"),
+                headers=headers,
+                json=body,
+            )
+
+    # Its fields and its receiver, in one update.
+    moved = await patch(fields=["name", "archived_at"], target_url=moved_to)
+    assert moved.status_code == 200, moved.text
+    body = moved.json()
+    assert (body["fields"], body["target_url"]) == (["name", "archived_at"], moved_to)
+    assert body["community_ref"] == created.json()["community_ref"]
+    assert_names_nobody(moved.text, [installed.seat.user.id, installed.guild.id])
+    (line,) = emitted(capfd, AuditEventType.WEBHOOK_UPDATED)
+    assert line["actor_user_id"] is None
+    assert line["context"]["plugin"] == CLIENT
+    assert line["context"]["install_id"] == installed.plugin.id
+
+    # Fields sent as null are cleared, so every change is delivered.
+    cleared = await patch(fields=None)
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["fields"] is None
+    row = await _row(session, installed.guild.id, subscription_id)
+    assert (row.fields, row.target_url) == (None, moved_to)
+
+    # What it ends up with asks of its standing what registering it would.
+    refused = await patch(event_types=["tasks.created"])
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
 
 
 async def test_a_subscription_keeps_its_names_while_the_registration_is_redone(
@@ -410,7 +461,7 @@ async def test_an_install_removes_its_own_subscription(
     assert line["context"]["install_id"] == installed.plugin.id
 
 
-async def test_an_install_cannot_remove_what_it_did_not_register(
+async def test_an_install_cannot_rewrite_or_remove_what_it_did_not_register(
     client, session, acting_user, role_session
 ):
     installed = await install_plugin(
@@ -457,12 +508,15 @@ async def test_an_install_cannot_remove_what_it_did_not_register(
 
     headers = install_headers(installed, ["files:read"])
     for subscription_id in (person.json()["id"], theirs.id):
-        response = await client.delete(
-            _url(guild_id, f"/{subscription_id}"), headers=headers
-        )
-        assert response.status_code == 404, response.text
-        assert response.json()["detail"] == WebhookSubscriptionMessages.NOT_FOUND
-        assert await _row(session, guild_id, subscription_id) is not None
+        url = _url(guild_id, f"/{subscription_id}")
+        for response in (
+            await client.patch(url, headers=headers, json={"fields": ["name"]}),
+            await client.delete(url, headers=headers),
+        ):
+            assert response.status_code == 404, response.text
+            assert response.json()["detail"] == WebhookSubscriptionMessages.NOT_FOUND
+        row = await _row(session, guild_id, subscription_id)
+        assert row is not None and row.fields is None
 
 
 async def test_an_install_removes_its_subscription_after_losing_the_scope(

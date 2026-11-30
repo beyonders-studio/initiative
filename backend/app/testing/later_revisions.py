@@ -56,6 +56,7 @@ NEWEST: tuple[str, ...] = (
     "20261130_0628_forms.py",
     "20261130_0629_roles_take_the_forms_pair.py",
     "20261130_0630_forms_asked_on_joining.py",
+    "20261130_0631_forms_hold_their_shape.py",
 )
 
 

@@ -33,6 +33,7 @@ from app.models.tenant._mixins import ActorKind
 from app.models.tenant.initiative import Initiative, PermissionKey
 from app.models.tenant.wiki import Wiki, WikiPage
 from app.schemas.tenant.import_envelopes import WikiEnvelope, WikiPageEnvelope
+from app.services.export.envelope import column_values
 from app.services.import_engine.comments import ImportedComment, write_comments
 from app.services.import_engine.common import (
     handle_key,
@@ -165,27 +166,16 @@ class WikiImporter:
         env: WikiEnvelope = envelope  # ty: ignore[invalid-assignment] — validate() returned this model
         warnings: list[str] = []
 
-        # The settings an export carried; absent ones keep the model's defaults.
-        settings = env.model_dump(
-            include={
-                "page_order",
-                "contents_depth",
-                "show_connections",
-                "show_updated_at",
-                "reading_width",
-                "accent_color",
-            },
-            exclude_none=True,
-        )
         wiki = Wiki(
             name=await unique_name_in_initiative(
                 session, Wiki, target_initiative.id, env.name
             ),
-            description=env.description,
             initiative_id=target_initiative.id,
             created_by=importer.id,
             created_by_kind=ActorKind.member,
-            **settings,
+            # What the export carried; absent settings keep the model's
+            # defaults.
+            **column_values(env, Wiki, exclude={"name"}, exclude_none=True),
         )
         session.add(wiki)
         await session.flush()

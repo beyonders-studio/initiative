@@ -41,8 +41,8 @@ def _templated(tool: Tool) -> dict[str, str]:
     return {
         f"list_{tool.plural}": (
             f"List the {many} in a community that the caller can see. Narrow "
-            "with `initiative_id`, `search`, `tag_ids` or `property_filters`; "
-            "follow `has_next` for more pages."
+            "with `initiative_id`, `search`, `tag_ids`, `property_filters` or "
+            "`conditions`; follow `has_next` for more pages."
         ),
         f"read_{tool.value}": f"Read one {one} by id.",
         f"create_{tool.value}": (
@@ -105,7 +105,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     # --- Projects and tasks -------------------------------------------------
     "list_projects": (
         "List the projects in a community that the caller can see. Narrow with "
-        "`initiative_id`, `search`, `tag_ids` or `property_filters`; `slim` "
+        "`initiative_id`, `search`, `tag_ids`, `property_filters` or "
+        "`conditions`; `slim` "
         "returns only ids and names, and `writable` only the projects the "
         "caller may add tasks to. Follow `has_next` for more pages."
     ),
@@ -343,6 +344,11 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "`subject_kind` and `subject_id` for the responses about one item."
     ),
     "read_form_response": "Read one response to a form by id, with its answers.",
+    "read_entry_form": (
+        "The community's entry form, the form people answer when they join, "
+        "with how many hours a newcomer has; and, under `owed`, the form the "
+        "caller still owes it and when their time is up."
+    ),
     "summarize_form": (
         "How a version of a form was answered across its submitted responses: "
         "a count for each option of a choice, and how many answered each other "

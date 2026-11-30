@@ -105,6 +105,8 @@ class Grouping:
     #: The groups there are whether or not a row is in them: a closed
     #: vocabulary's values (an enum's, a property's options, yes and no).
     values: tuple[Group, ...] = ()
+    #: Whether each key but the empty group's is a person's id.
+    people: bool = False
 
     def _rank(self, group: Group) -> tuple[bool, tuple]:
         empty = group.key == NO_GROUP
@@ -243,7 +245,9 @@ async def group_rows(
     empty = how in (_How.tag, _How.relation, _How.reader) or (
         how is not _How.bucket and spec.nullable
     )
-    return Grouping(field, None, held, empty=empty)
+    return Grouping(
+        field, None, held, empty=empty, people=spec.kind is ControlKind.member
+    )
 
 
 def bucket_start(value: date | datetime, bucket: DateBucket, tz: str | None) -> date:
@@ -523,4 +527,5 @@ async def _by_property(
         # Unchecked is a value of its own, so nothing is in no group.
         empty=definition.type is not MetadataType.checkbox,
         values=values,
+        people=definition.type is MetadataType.user_reference,
     )

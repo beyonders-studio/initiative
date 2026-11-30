@@ -162,8 +162,7 @@ export function buildInitiativeJoinRequest(
     resolved_at: null,
     resolved_by: null,
     prior_denials: 0,
-    response_id: null,
-    response_form_id: null,
+    response: null,
     ...overrides,
   };
 }

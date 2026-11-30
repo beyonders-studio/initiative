@@ -23,22 +23,19 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
 
-from sqlalchemy import and_, exists, func, literal_column
+from sqlalchemy import and_, func, literal_column
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.tools import Tool
 from app.db import gucs, post_commit
+from app.db.blocking import asks
 from app.models.platform.guild import CommunityRole, GuildMembership
 from app.models.tenant.form import Form, FormResponse
 from app.models.tenant.guild_setting import GuildSetting
-from app.models.tenant.resource_grant import ResourceGrant
+from app.services.tenant.forms import everyone_reads
 
 #: The sweep's timer kind.
 KIND = "entry_forms"
-
-#: The longest a community gives newcomers, in hours: thirty days.
-MAX_WINDOW_HOURS = 24 * 30
 
 #: How a removal for an unanswered entry form names itself.
 VIA = "entry_form"
@@ -54,15 +51,13 @@ def _answered(form_id: Any) -> Any:
     )
 
 
-def everyone_reads(form_id: Any) -> Any:
-    """Whether the form's sharing reaches every member of the community,
-    which is what lets it ask a newcomer anything."""
-    return exists().where(
-        ResourceGrant.resource_type == Tool.form,
-        ResourceGrant.resource_id == form_id,
-        col(ResourceGrant.all_initiative_members).is_(True),
-        col(ResourceGrant.plugin_install_id).is_(None),
-    )
+#: The community's entry form asks: one is set, it :func:`asks` something,
+#: and every member may open it. Read over its settings row and the form.
+_ASKING = (
+    col(GuildSetting.entry_form_set_at).is_not(None),
+    asks(Form.__table__),  # type: ignore[arg-type]
+    everyone_reads(Form.id),
+)
 
 
 def _owing(settings: Any, guild_id: Any) -> Any:
@@ -76,18 +71,15 @@ def _owing(settings: Any, guild_id: Any) -> Any:
     )
 
 
-async def _asked(session: AsyncSession) -> tuple[GuildSetting, Form] | None:
-    """The routed community's settings and its entry form, while one is set,
-    takes answers (``forms.join_form``) and every member may open it."""
-    from app.services.tenant import forms as forms_service
-
-    settings = (await session.exec(select(GuildSetting))).first()
-    if settings is None or settings.entry_form_set_at is None:
-        return None
-    form = await forms_service.join_form(session, settings.entry_form_id)
-    if form is None or not (await session.exec(select(everyone_reads(form.id)))).one():
-        return None
-    return settings, form
+async def _asked(session: AsyncSession) -> GuildSetting | None:
+    """The routed community's settings, while its entry form asks."""
+    return (
+        await session.exec(
+            select(GuildSetting)
+            .join(Form, col(Form.id) == GuildSetting.entry_form_id)
+            .where(*_ASKING)
+        )
+    ).first()
 
 
 def next_due(_now: datetime) -> Any:
@@ -102,13 +94,7 @@ def next_due(_now: datetime) -> Any:
         .select_from(settings)
         .join(Form, col(Form.id) == settings.entry_form_id)
         .join(GuildMembership, literal_column("true"))
-        .where(
-            col(settings.entry_form_set_at).is_not(None),
-            col(Form.archived_at).is_(None),
-            col(Form.deleted_at).is_(None),
-            everyone_reads(Form.id),
-            *_owing(settings, literal_column(str(gucs.GUILD_ID))),
-        )
+        .where(*_ASKING, *_owing(settings, literal_column(str(gucs.GUILD_ID))))
     )
 
 
@@ -118,10 +104,9 @@ async def bounce(session: AsyncSession, guild_id: int) -> datetime | None:
     from app.services.content_sockets import sockets as content_sockets
     from app.services.platform import guilds as guilds_service
 
-    asked = await _asked(session)
-    if asked is None:
+    settings = await _asked(session)
+    if settings is None:
         return None
-    settings, _form = asked
     window = timedelta(hours=settings.entry_form_window_hours)
     now = datetime.now(UTC)
     owing = (
@@ -164,10 +149,9 @@ async def owed_by(
 ) -> tuple[int, datetime] | None:
     """The entry form ``user_id`` owes the routed community, and when their
     window ends, or None when they owe it nothing."""
-    asked = await _asked(session)
-    if asked is None:
+    settings = await _asked(session)
+    if settings is None or settings.entry_form_id is None:
         return None
-    settings, form = asked
     joined = (
         await session.exec(
             select(GuildMembership.joined_at).where(
@@ -177,5 +161,6 @@ async def owed_by(
     ).first()
     if joined is None:
         return None
-    assert form.id is not None
-    return form.id, joined + timedelta(hours=settings.entry_form_window_hours)
+    return settings.entry_form_id, joined + timedelta(
+        hours=settings.entry_form_window_hours
+    )

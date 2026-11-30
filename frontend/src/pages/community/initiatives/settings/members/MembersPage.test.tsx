@@ -399,28 +399,20 @@ describe("MembersPage", () => {
             buildInitiativeJoinRequest({
               id: 11,
               user: ada,
-              response_id: 90,
-              response_form_id: 3,
+              response: buildFormResponse({
+                id: 90,
+                form_id: 3,
+                form_version_id: 30,
+                answers: [
+                  buildPropertySummary({
+                    property_id: 601,
+                    type: MetadataType.text,
+                    value: "To build things",
+                  }),
+                ],
+              }),
             }),
           ])
-        ),
-        communityHttp.get("/form-responses/:responseId", ({ params }) =>
-          params.responseId !== "90"
-            ? HttpResponse.json({ detail: "FORM_RESPONSE_NOT_FOUND" }, { status: 404 })
-            : HttpResponse.json(
-                buildFormResponse({
-                  id: 90,
-                  form_id: 3,
-                  form_version_id: 30,
-                  answers: [
-                    buildPropertySummary({
-                      property_id: 601,
-                      type: MetadataType.text,
-                      value: "To build things",
-                    }),
-                  ],
-                })
-              )
         ),
         communityHttp.get("/forms/:formId/versions/:versionId", () =>
           HttpResponse.json(

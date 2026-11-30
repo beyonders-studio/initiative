@@ -116,6 +116,7 @@ from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.file import File
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.metadata import (
+    CHOICE_TYPES,
     PERSON_TYPES,
     REF_LENGTH,
     VALUE_COLUMNS,
@@ -445,7 +446,7 @@ def _parsed_options(
     return parsed
 
 
-def _is_empty_value(raw_value: Any) -> bool:
+def is_empty_value(raw_value: Any) -> bool:
     """Return True when ``raw_value`` represents "attached but no value".
 
     Attached-but-empty property rows are allowed so a user can add a
@@ -476,7 +477,7 @@ def _validate_value_for_type(
     """
     cols = _empty_columns()
 
-    if _is_empty_value(raw_value):
+    if is_empty_value(raw_value):
         return cols
 
     ptype = defn.type
@@ -1707,15 +1708,20 @@ def property_value_presence_predicate(
 
     ``parent_id_column`` is the target's own id column (``Task.id``, …).
     """
-    typed = typed_column_for_property(property_type)
-    non_empty = typed.is_not(None)
-    if property_type is MetadataType.multi_select:
-        # Treat a stored empty array as "empty" too, so the filter
-        # behaves the same way as the UI does for multi-selects.
-        non_empty = typed.is_not(None) & (func.jsonb_array_length(typed) > 0)
-
-    held = _value_on(target, parent_id_column, property_id, non_empty)
+    held = _value_on(
+        target, parent_id_column, property_id, value_present(property_type)
+    )
     return ~held if is_empty else held
+
+
+def value_present(property_type: MetadataType) -> Any:
+    """A value row of a property of this type that holds a value: its typed
+    column set, and for a multi-select at least one pick, as the UI reads an
+    empty one."""
+    typed = typed_column_for_property(property_type)
+    if property_type is MetadataType.multi_select:
+        return typed.is_not(None) & (func.jsonb_array_length(typed) > 0)
+    return typed.is_not(None)
 
 
 def build_single_property_clause(
@@ -2372,15 +2378,13 @@ def _declared(field: Mapping[str, Any] | None, key: str) -> dict[str, Any]:
         "shown_on": sorted(field.get("on") or ()),
         "options": (
             [_option(option) for option in field.get("options") or ()]
-            if kind in _SELECT_TYPES
+            if kind in CHOICE_TYPES
             else None
         ),
         "currency": field.get("currency") if kind is MetadataType.currency else None,
     }
 
 
-#: The types whose definitions hold options.
-_SELECT_TYPES = frozenset({MetadataType.select, MetadataType.multi_select})
 #: The longest label an option keeps (``PropertyOption``).
 _OPTION_LABEL_LENGTH = 100
 

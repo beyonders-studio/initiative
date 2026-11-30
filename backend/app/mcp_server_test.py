@@ -384,7 +384,13 @@ async def test_the_templated_list_descriptions_name_real_arguments():
     for tool in Tool:
         listed = tools[f"list_{tool.plural}"]
         props = listed.parameters["properties"]
-        for name in ("initiative_id", "search", "tag_ids", "property_filters"):
+        for name in (
+            "initiative_id",
+            "search",
+            "tag_ids",
+            "property_filters",
+            "conditions",
+        ):
             assert name in props, f"{listed.name} has no {name}"
 
 
@@ -433,10 +439,15 @@ async def test_every_filtered_list_names_its_fields():
     # A new list that takes conditions is told which dataset they filter.
     assert set(filtered) == set(_FILTER_DATASETS)
     for name, text in filtered.items():
+        if _FILTER_DATASETS[name] != "tasks":
+            # A tool's own list names the columns it returns, and no other.
+            assert "updated_at" in text and "tag_ids" not in text, name
+            continue
         for field in ("project_id", "status_category", "assignee_ids", "due_date"):
             assert field in text, f"{name} conditions do not name {field}"
         # The task lists have no initiative argument, so it is a condition.
         assert "initiative_ids" in text, name
+    assert "end_date" in filtered["list_projects"]
 
 
 async def test_every_sorted_list_names_its_sorts():

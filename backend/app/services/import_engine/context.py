@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from app.core.references import parse_ref
 from app.services.import_engine.links import LinkCollector
 from app.services.import_engine.people import PeopleMap
 
@@ -78,6 +79,20 @@ class ImportContext:
     reaction_refs: list[tuple[str, int, str, datetime | None]] = field(
         default_factory=list
     )
+
+    def resolve(self, ref: str) -> int | None:
+        """The id here of what ``ref`` named where it was exported: the row
+        it became in this job; the thing it named, when the export came from
+        this community and did not carry it; otherwise nothing, never
+        whatever holds that id here."""
+        parsed = parse_ref(ref)
+        if parsed is None:
+            return None
+        kind, source_id = parsed
+        endpoint = self.links.lookup(ref)
+        if endpoint is not None and endpoint.kind == kind:
+            return endpoint.id
+        return source_id if self.same_community else None
 
     def archive_later(self, kind: str, entity_id: int | None, when: Any) -> None:
         """Say that the row ``entity_id`` of ``kind`` was archived at

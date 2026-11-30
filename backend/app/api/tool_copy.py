@@ -668,14 +668,9 @@ async def _form_contents(
     """Its questions as the copy's draft: the current version's, or the
     draft's before the first Publish. Its responses stay behind."""
     assert source.id is not None
-    current = (await forms_service.current_versions(session, [source.id])).get(
-        source.id
-    )
-    from_version = (
-        await forms_service.get_version(session, source.id, current[0])
-        if current is not None
-        else await forms_service.draft_of(session, source.id)
-    )
+    from_version = await forms_service.current_version_or_none(
+        session, source.id
+    ) or await forms_service.draft_of(session, source.id)
     return [await forms_service.start_draft(session, copy, from_version)]
 
 

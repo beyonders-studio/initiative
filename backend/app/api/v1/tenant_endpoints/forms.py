@@ -74,10 +74,10 @@ async def read_form(
     current_user: ActorUserDep,
     guild_context: FormsRead,
 ) -> FormRead:
-    await resource_access.load_authorized(
+    form = await resource_access.load_authorized(
         session, Tool.form, form_id, current_user, guild_context, hydrated=True
     )
-    return await read_after_write(session, form_id, current_user, guild_context)
+    return await _serialize(session, form, guild_context)
 
 
 @router.post("/", response_model=FormRead, status_code=status.HTTP_201_CREATED)
@@ -331,7 +331,7 @@ async def list_form_responses(
     ``version_id`` narrows to one version's, ``mine`` to the reader's own,
     and ``subject_kind`` with ``subject_id`` to those about one item (what
     the item page's form part shows)."""
-    form = await resource_access.load_authorized(
+    await resource_access.load_authorized(
         session, Tool.form, form_id, current_user, guild_context
     )
     conditions = [
@@ -360,7 +360,7 @@ async def list_form_responses(
             .limit(page_size)
         )
     ).all()
-    items = await forms_service.read_responses(session, form, rows)
+    items = await forms_service.read_responses(session, rows)
     return FormResponseList(**build_paginated_response(items, total, page, page_size))
 
 
@@ -404,7 +404,7 @@ async def create_form_response(
     )
     if response_in.submit:
         await session.flush()
-        await forms_service.require_answered(session, response, version)
+        await forms_service.settle_answers(session, response, form, version)
         response.submitted_at = datetime.now(UTC)
         session.add(response)
     response_id = response.id
@@ -475,7 +475,7 @@ async def update_form_response(
         version = await forms_service.get_version(
             session, response.form_id, response.form_version_id
         )
-        await forms_service.require_answered(session, response, version)
+        await forms_service.settle_answers(session, response, form, version)
         if response.submitted_at is None:
             response.submitted_at = datetime.now(UTC)
     session.add(response)
@@ -536,7 +536,9 @@ async def summarize_form(
                 key=question.key,
                 property_id=question.property_id,
                 answered=answered,
-                options=[
+                options=None
+                if options is None
+                else [
                     FormOptionCount(value=value, count=count)
                     for value, count in options.items()
                 ],
@@ -553,8 +555,7 @@ async def _read_response(
     is committed."""
     assert response_id is not None
     response = await resource_access.load_child(session, FormResponse, response_id)
-    form = resource_access.parent_of(response)
-    (read,) = await forms_service.read_responses(session, form, [response])
+    (read,) = await forms_service.read_responses(session, [response])
     return read
 
 
@@ -575,11 +576,20 @@ async def read_after_write(
     )
     if form is None:
         raise Tool.form.not_found()
+    return await _serialize(session, form, guild_context)
+
+
+async def _serialize(
+    session: ActorSessionDep, form: Form, guild_context: ActorContext
+) -> FormRead:
+    """A form loaded with its tags and properties, with what this reader sees
+    of it."""
+    assert form.id is not None
     fields = await forms_service.reader_fields(session, [form], guild_context.user_id)
     return serialize_tool(
         FormRead,
         form,
         user_id=guild_context.user_id,
         context=guild_context,
-        **fields[form_id],
+        **fields[form.id],
     )
