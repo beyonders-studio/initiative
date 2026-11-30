@@ -1,6 +1,7 @@
 """The built-in plug-ins a community installs from the marketplace, and what
 it keeps in them: Community calendar's events, Community contacts' address
-book and a Community dashboards canvas that counts across the initiatives.
+book, a Community dashboards canvas that counts across the initiatives, and a
+community form people send the club a request through, with its answers.
 Installed through the service the marketplace's install button calls."""
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ from app.models.tenant._mixins import ActorKind
 from app.models.tenant.calendar_event import CalendarEvent
 from app.models.tenant.contact import Contact
 from app.models.tenant.dashboard import Dashboard
+from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.guild_plugin import GuildPlugin
+from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
 from app.schemas.tenant.resource_grant import initiative_readable
 from app.services.marketplace import catalog as catalog_service
 from app.services.marketplace.installs import resolve_listing_install
@@ -212,6 +215,150 @@ COMMUNITY_DASHBOARD = {
 }
 
 
+#: The community's request form: a table at a club night, asked of anyone in
+#: the club, and who has asked.
+TABLE_REQUEST = {
+    "name": "Table request",
+    "description": "Ask for a table at a club night. The organizers read every request.",
+    "questions": [
+        {
+            "key": "night",
+            "name": "Which night?",
+            "type": MetadataType.select,
+            "required": True,
+            "options": [
+                {"value": "game-night", "label": "Open game night"},
+                {"value": "painting", "label": "Painting night"},
+                {"value": "meetup", "label": "Community meetup"},
+            ],
+        },
+        {"key": "system", "name": "What are you running?", "type": MetadataType.text},
+        {
+            "key": "players",
+            "name": "How many players?",
+            "type": MetadataType.number,
+            "required": True,
+        },
+        {"key": "gm", "name": "Do you need a GM?", "type": MetadataType.checkbox},
+    ],
+    "responses": [
+        (
+            "Thorn Ironforge",
+            {
+                "night": "game-night",
+                "system": "Curse of Strahd",
+                "players": 5,
+                "gm": False,
+            },
+        ),
+        ("Elara Moonwhisper", {"night": "painting", "players": 3, "gm": False}),
+        (
+            "Vex Shadowstep",
+            {
+                "night": "game-night",
+                "system": "Blades in the Dark",
+                "players": 4,
+                "gm": True,
+            },
+        ),
+    ],
+}
+
+
+async def _table_request(c: Community, install: GuildPlugin) -> None:
+    """The community's request form, published, with the requests it has
+    had."""
+    admin = c.users[INSTALLER[c.key]]
+    spec = TABLE_REQUEST
+    form = Form(
+        initiative_id=None,
+        name=spec["name"],
+        description=spec["description"],
+        created_by=admin.id,
+        created_by_kind=ActorKind.member,
+    )
+    c.session.add(form)
+    await c.session.flush()
+    await ownership_service.give_to_install(
+        c.session,
+        Tool.form,
+        form,
+        install_id=install.id,
+        guild_id=c.guild.id,
+        grants=initiative_readable(),
+        actor_user_id=admin.id,
+    )
+    version = FormVersion(
+        form_id=form.id,
+        created_by=admin.id,
+        created_by_kind=ActorKind.member,
+    )
+    c.session.add(version)
+    await c.session.flush()
+    asked: dict[str, MetadataDefinition] = {}
+    for position, question in enumerate(spec["questions"]):
+        definition = MetadataDefinition(
+            form_version_id=version.id,
+            initiative_id=None,
+            name=question["name"],
+            type=question["type"],
+            options=question.get("options"),
+            position=position,
+            created_by=admin.id,
+            created_by_kind=ActorKind.member,
+        )
+        c.session.add(definition)
+        asked[str(question["key"])] = definition
+    await c.session.flush()
+    version.questions = [
+        {
+            "key": "request",
+            "questions": [
+                {
+                    "key": question["key"],
+                    "property_id": asked[question["key"]].id,
+                    "required": question.get("required", False),
+                    "help": "",
+                }
+                for question in spec["questions"]
+            ],
+        }
+    ]
+    version.version_number = 1
+    version.published_at = NOW - timedelta(days=10)
+    version.published_by = admin.id
+    c.session.add(version)
+    for days, (name, answers) in enumerate(spec["responses"]):
+        person = c.users[name]
+        response = FormResponse(
+            form_id=form.id,
+            form_version_id=version.id,
+            respondent_id=person.id,
+            submitted_at=NOW - timedelta(days=6 - 2 * days),
+            created_by=person.id,
+            created_by_kind=ActorKind.member,
+        )
+        c.session.add(response)
+        await c.session.flush()
+        for key, value in answers.items():
+            definition = asked[key]
+            columns = {
+                MetadataType.select: "value_text",
+                MetadataType.text: "value_text",
+                MetadataType.number: "value_number",
+                MetadataType.checkbox: "value_boolean",
+            }[definition.type]
+            c.session.add(
+                MetadataValue(
+                    entity_type="form_response",
+                    entity_id=response.id,
+                    property_id=definition.id,
+                    **{columns: value},
+                )
+            )
+    await c.session.flush()
+
+
 async def seed(c: Community) -> None:
     """Install Community calendar and fill the calendar it brings, then
     Community contacts and add the address book to it, then Community
@@ -311,3 +458,6 @@ async def seed(c: Community) -> None:
         actor_user_id=admin.id,
     )
     await c.session.flush()
+
+    forms_install = await install(c, "core.community-forms", INSTALLER[c.key])
+    await _table_request(c, forms_install)

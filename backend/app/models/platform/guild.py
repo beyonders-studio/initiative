@@ -483,6 +483,8 @@ class AdminSurface(str, Enum):
     community_contacts = "community_contacts"
     #: Dashboards that belong to the whole community.
     community_dashboards = "community_dashboards"
+    #: Forms that belong to the whole community, and the responses to them.
+    community_forms = "community_forms"
     #: Webhook subscriptions that report on the whole community.
     webhooks = "webhooks"
     #: Restoring anybody's deletions, and purging.
