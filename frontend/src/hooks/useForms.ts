@@ -41,7 +41,6 @@ import { compose, invalidate, q } from "@/api/query-keys";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import type { FieldSaveKind } from "@/hooks/useFieldSave";
-import { toolApiPath } from "@/lib/tools";
 import type { MutationOpts } from "@/types/mutation";
 
 // ── The standard seven ──────────────────────────────────────────────────────
@@ -59,9 +58,13 @@ export const useDeleteForm = forms.useDelete;
 const formChanged = (formId: number) =>
   compose(q.toolSubtree(Tool.form, formId), q.toolLists(Tool.form));
 
-/** What a response's change makes stale: its form's reads, and the links
- *  that say whether it is still open. */
-const responseChanged = (formId: number) => compose(formChanged(formId), q.relationships());
+/** Where one response is read, by its own id. */
+const RESPONSES_PATH = "/api/v1/form-responses";
+
+/** What a response's change makes stale: its form's reads, its own, and the
+ *  links that say whether it is still open. */
+const responseChanged = (formId: number) =>
+  compose(formChanged(formId), { communityPrefix: [RESPONSES_PATH] }, q.relationships());
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 
@@ -103,9 +106,9 @@ export const useFormResponses = (
   });
 
 /** One response, with its answers. */
-export const useFormResponse = (communityId: number, formId: number, responseId: number | null) =>
+export const useFormResponse = (communityId: number, responseId: number | null) =>
   useQuery({
-    ...getReadFormResponseQueryOptions(communityId, formId, responseId ?? 0),
+    ...getReadFormResponseQueryOptions(communityId, responseId ?? 0),
     enabled: responseId !== null && responseId > 0,
   });
 
@@ -137,12 +140,12 @@ export const formResponseSaves = (formId: number) => {
   if (!kind) {
     kind = {
       name: `form-response-${formId}`,
-      readKey: (communityId, id) => getReadFormResponseQueryKey(communityId, formId, id),
-      patch: (communityId, id, patch) => updateFormResponse(communityId, formId, id, patch),
+      readKey: (communityId, id) => getReadFormResponseQueryKey(communityId, id),
+      patch: (communityId, id, patch) => updateFormResponse(communityId, id, patch),
       properties: ContentKind.form_response,
       lists: () => formChanged(formId),
       itself: (id) => ({
-        communityExact: [`${toolApiPath(Tool.form)}/${formId}/responses/${id}`],
+        communityExact: [`${RESPONSES_PATH}/${id}`],
       }),
     };
     responseSaves.set(formId, kind);
@@ -173,8 +176,7 @@ export const useUpdateFormResponse = (
 ) =>
   useApiMutation<FormResponseRead, { responseId: number; data: FormResponseWrite }>(
     {
-      mutationFn: ({ responseId, data }) =>
-        updateFormResponse(communityId, formId, responseId, data),
+      mutationFn: ({ responseId, data }) => updateFormResponse(communityId, responseId, data),
       invalidate: () => invalidate(responseChanged(formId)),
       errorKey: "forms:fill.error",
     },
@@ -189,7 +191,7 @@ export const useReopenFormResponse = (
 ) =>
   useApiMutation<FormResponseRead, number>(
     {
-      mutationFn: (responseId) => reopenFormResponse(communityId, formId, responseId),
+      mutationFn: (responseId) => reopenFormResponse(communityId, responseId),
       invalidate: () => invalidate(responseChanged(formId)),
       errorKey: "forms:response.reopenError",
     },

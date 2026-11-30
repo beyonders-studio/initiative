@@ -46,6 +46,7 @@ from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
 from app.models.tenant.calendar_event import CalendarEvent
 from app.models.tenant.collection import Collection
+from app.models.tenant.form import FormResponse
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import Task
@@ -489,6 +490,8 @@ SUB_TOOLS: dict[type, SubTool] = {
         copy_resets={"yjs_state": None, "yjs_updated_at": None},
     ),
     Collection: SubTool(collections_service.get_collection, name="name"),
+    #: A response is called by its id, as its row says (``_display_field``).
+    FormResponse: SubTool(forms_service.load_response, name="id"),
 }
 
 

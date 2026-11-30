@@ -316,6 +316,7 @@ async def test_every_tag_target_is_bulk_tagged_and_listed_on_its_tag(
     from app.testing import (
         create_calendar_event,
         create_collection,
+        create_form_response,
         create_tool_entity,
         create_wiki_page,
         enable_all_tools,
@@ -337,6 +338,7 @@ async def test_every_tag_target_is_bulk_tagged_and_listed_on_its_tag(
             session, a.initiative, a.user, files=[tools[Tool.file]]
         ),
         "wiki_page": await create_wiki_page(session, tools[Tool.wiki], a.user),
+        "form_response": await create_form_response(session, tools[Tool.form], a.user),
     }
     assert set(extras) == set(TAGGABLE_EXTRAS)
     targets = {tool.value: entity for tool, entity in tools.items()} | extras

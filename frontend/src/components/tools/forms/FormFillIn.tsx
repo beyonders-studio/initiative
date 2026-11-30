@@ -107,7 +107,7 @@ export const FormFillIn = ({ communityId, formId, subject, onSubmitted }: FormFi
   const latestId =
     mine.find((response) => response.form_version_id === form?.current_version_id)?.id ??
     (form?.my_response && isAbout(form, form.my_response, subject) ? form.my_response.id : null);
-  const latestQuery = useFormResponse(communityId, formId, latestId);
+  const latestQuery = useFormResponse(communityId, latestId);
   const latest = latestId === null ? null : (latestQuery.data ?? null);
   const [mode, setMode] = useState<"view" | "edit" | "again">("view");
 
