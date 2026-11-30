@@ -150,12 +150,14 @@ class TestUpload:
             PluginPartState.pending
         )
 
-    @pytest.mark.parametrize("streamed", [False, True])
+    @pytest.mark.parametrize(
+        ("streamed", "limit"), [(False, 8), (True, 8), (False, 0), (True, 0)]
+    )
     async def test_an_upload_over_its_limit_is_refused_and_closes_the_part(
-        self, client, session, monkeypatch, streamed
+        self, client, session, monkeypatch, streamed, limit
     ):
         guild, _install, job, part_id, path, token = await _asked(
-            session, monkeypatch, upload_limit=8
+            session, monkeypatch, upload_limit=limit
         )
         body = b"0123456789"
 

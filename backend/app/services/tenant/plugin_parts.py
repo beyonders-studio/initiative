@@ -90,7 +90,6 @@ __all__ = [
     "close_parts",
     "fail_overdue",
     "id_map",
-    "mark_too_large",
     "parts_of",
     "queue_restore",
     "receive",
@@ -318,17 +317,6 @@ async def fail_overdue(session: AsyncSession, job: DataJob) -> list[str]:
         for part_id in overdue
         if await _move(session, part_id, _closed(PluginPartState.failed, "deadline"))
     ]
-
-
-async def mark_too_large(session: AsyncSession, part_id: str) -> None:
-    """Record an uploaded part the backup had no room left for
-    ``too_large``, on ``session``'s transaction."""
-    await _move(
-        session,
-        part_id,
-        _closed(PluginPartState.too_large),
-        from_states=(PluginPartState.included,),
-    )
 
 
 async def close_parts(
@@ -744,7 +732,11 @@ async def receive(
     if part.state is not PluginPartState.pending:
         raise PartRefused(PluginPartMessages.ALREADY_UPLOADED, 409)
     name, version = _format_of(format), _schema_version_of(schema_version)
-    limit = part.upload_limit or EXPORT_MAX_BACKUP_UPLOAD_BYTES
+    limit = (
+        EXPORT_MAX_BACKUP_UPLOAD_BYTES
+        if part.upload_limit is None
+        else part.upload_limit
+    )
     declared = _length_of(content_length)
     if declared is not None and declared > limit:
         await _too_large(guild_id, part_id, token_hash)

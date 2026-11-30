@@ -405,35 +405,6 @@ class TestBackupAnswers:
         part = (await parts(session, guild.id, job.id))[asked.part_id]
         assert (part.state, part.detail) == (PluginPartState.failed, "deadline")
 
-    async def test_only_an_uploaded_part_is_marked_too_large(
-        self, session, monkeypatch
-    ):
-        """The backup marks a part it had no room left for; one still waiting
-        is left to its deadline."""
-        _user, guild, install, job = await setup(session)
-        answering(monkeypatch, backup=[202])
-        asked = await ask(guild.id, job.id, install.id)
-        assert asked is not None
-
-        async def mark() -> PluginPartState:
-            async with cohorts.system_session(guild.id) as s:
-                await set_rls_context(s, SystemGuild(guild.id))
-                await plugin_parts.mark_too_large(s, asked.part_id)
-                await s.commit()
-            return (await parts(session, guild.id, job.id))[asked.part_id].state
-
-        assert await mark() is PluginPartState.pending
-        row = await job_now(session, guild.id, job.id)
-        row.plugin_parts = {
-            asked.part_id: {
-                **row.plugin_parts[asked.part_id],
-                "state": PluginPartState.included.value,
-            }
-        }
-        session.add(row)
-        await session.commit()
-        assert await mark() is PluginPartState.too_large
-
 
 class TestRestore:
     async def test_restore_waits_behind_installed_and_mints_its_token_as_it_goes(

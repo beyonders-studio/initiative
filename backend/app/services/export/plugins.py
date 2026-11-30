@@ -214,13 +214,13 @@ async def hand_over(
     ``job`` renders: every container install a community backup holds, and
     those placed in an initiative an initiative backup holds.
 
-    One this project publishes is asked for its part
-    (``plugin_parts.ask_backup``) with what is left of the backup's upload
-    limit, and the backup waits for the uploads, beating ``heartbeat``, until
-    none is waiting or their deadlines pass. An uploaded part goes in as
-    ``data`` beside its ``data.json``; together they count toward the limit,
-    and one past what is left of it is ``too_large``. Any other container's
-    part is ``kept_by_publisher``. Each is recorded in the manifest.
+    Those this project publishes are asked for their parts
+    (``plugin_parts.ask_backup``) one at a time, each with what is left of the
+    backup's upload limit, and the backup waits for each upload, beating
+    ``heartbeat``, until it arrives or its deadline passes. An uploaded part
+    goes in as ``data`` beside its ``data.json``; one past what was left is
+    refused as it arrives and is ``too_large``. Any other container's part is
+    ``kept_by_publisher``. Each is recorded in the manifest.
     ``session`` is the job's own, routed into the community, and holds the
     row ``heartbeat`` touches. A request with no manifest is not a backup's,
     and is answered as it is."""
@@ -257,9 +257,10 @@ async def hand_over(
         return request
 
     left = EXPORT_MAX_BACKUP_UPLOAD_BYTES - sum(a.size_bytes for a in manifest.assets)
-    asked: dict[int, str] = {}
+    parts: dict[int, Part] = {}
     for row in installs:
-        part = await plugin_parts.ask_backup(
+        # One at a time, so each is offered only what those before it left.
+        asked = await plugin_parts.ask_backup(
             session,
             guild_id=guild_id,
             job=job,
@@ -267,30 +268,27 @@ async def hand_over(
             initiative_id=initiative_id,
             upload_limit=max(left, 0),
         )
-        if part is not None:
-            asked[int(row.id or 0)] = part.part_id
-    if asked:
-        await _wait_for(session, job, set(asked.values()), heartbeat)
+        if asked is None:
+            continue
+        await _wait_for(session, job, {asked.part_id}, heartbeat)
         await plugin_parts.fail_overdue(session, job)
         await session.commit()
         await session.refresh(job)
         await session.commit()
-    parts = {part.id: part for part in plugin_parts.parts_of(job)}
+        part = next(p for p in plugin_parts.parts_of(job) if p.id == asked.part_id)
+        parts[int(row.id or 0)] = part
+        if part.state is PluginPartState.included:
+            left -= part.size or 0
 
     listed = {plugin.listing_uid: plugin for plugin in manifest.plugins}
     items = list(request.batch)
     for row in installs:
         base = folder(row.listing_uid)
-        part = parts.get(asked.get(int(row.id or 0), ""))
+        part = parts.get(int(row.id or 0))
         state = PluginPartState.kept_by_publisher if part is None else part.state
         if part is not None and state is PluginPartState.included:
-            if (part.size or 0) > left:
-                state = PluginPartState.too_large
-                await plugin_parts.mark_too_large(session, part.id)
-            else:
-                left -= part.size or 0
-                members = await _members(session, manifest, guild_id, row)
-                items += _data_items(row, part, members, initiative_id)
+            members = await _members(session, manifest, guild_id, row)
+            items += _data_items(row, part, members, initiative_id)
         record = listed.get(row.listing_uid)
         if record is None:
             record = ManifestPlugin(
@@ -304,7 +302,6 @@ async def hand_over(
         record.parts.append(
             ManifestPluginPart(key="data", path=f"{base}/data.json", state=state)
         )
-    await session.commit()
     items[at] = replace(items[at], data=manifest.model_dump(mode="json"))
     return replace(request, batch=tuple(items))
 
