@@ -650,6 +650,7 @@ function QueryParam({
             // endpoint would offer another one's columns.
             sheet={built.isPlaceholderData ? undefined : built.data?.sheets?.[0]}
             plugin={built.isPlaceholderData ? undefined : built.data?.plugins?.[0]}
+            names={built.isPlaceholderData ? undefined : built.data?.names}
           />
         ) : (
           <div className="space-y-2 rounded-lg border border-dashed p-3">
