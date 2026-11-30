@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from pydantic import ConfigDict
-from sqlmodel import col, select
+from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
@@ -608,6 +608,9 @@ async def apply_backup(
             )
             await session.commit()
 
+        #: Each initiative made here that asked a join form, and the form it
+        #: asked where the bundle was exported.
+        join_forms: dict[int, int] = {}
         for mi in manifest.initiatives:
             # System sentinel: user-attributed job, gate passed at enqueue.
             await establish_guild_access(session, user, guild_id, on_behalf=True)
@@ -634,6 +637,8 @@ async def apply_backup(
                     join_policy=mi.join_policy,
                     member_ids=joining,
                 )
+                if mi.join_form_id is not None and initiative.id is not None:
+                    join_forms[initiative.id] = mi.join_form_id
             result.initiatives.append(
                 {
                     "source_id": mi.id,
@@ -741,6 +746,16 @@ async def apply_backup(
             shift_days=shift_days,
             heartbeat=heartbeat,
         )
+
+        # An initiative made here asks the copy of the form it asked.
+        for initiative_id, source_form in join_forms.items():
+            copy = context.links.lookup(format_ref(SearchEntityType.form, source_form))
+            if copy is not None:
+                await session.exec(
+                    update(Initiative)
+                    .where(Initiative.id == initiative_id)
+                    .values(join_form_id=copy.id)
+                )
 
         # Everything is in the database: what each plug-in kept goes on the
         # rows it became, and the names can become edges.

@@ -196,7 +196,8 @@ class FormUpdate(SanitizedBaseModel):
 
 
 class FormSubject(SanitizedBaseModel):
-    """What a response is about: the item it was filled in from."""
+    """What a response is about: the item it was filled in from, or the
+    initiative it joins."""
 
     kind: str = Field(min_length=1, max_length=32)
     id: int
@@ -246,7 +247,8 @@ class FormResponseWrite(SanitizedBaseModel):
     removed: list[int] = Field(default_factory=list, max_length=200)
     submit: bool = False
     #: On a new response to a form answered for each item: the item it is
-    #: about. A form answered once per person takes none.
+    #: about, or the initiative it asks to join. A form answered once per
+    #: person takes none.
     subject: FormSubject | None = None
     #: The response's tags, replacing those it has: set by whoever may write
     #: the form, alone or beside nothing else.
@@ -295,3 +297,28 @@ class FormAnswerSummary(SanitizedBaseModel):
     form_version_id: int
     responses: int
     questions: list[FormQuestionAnswers]
+
+
+class EntryFormOwed(SanitizedBaseModel):
+    """The entry form a newcomer has to answer, and when their window ends:
+    left unanswered then, they are removed and may join again."""
+
+    form_id: int
+    due_at: datetime
+
+
+class EntryFormRead(SanitizedBaseModel):
+    """The community's entry form: what somebody answers on joining."""
+
+    form_id: int | None = None
+    window_hours: int
+    #: Only people who joined after this are asked.
+    set_at: datetime | None = None
+    #: What the reader owes it, if anything.
+    owed: EntryFormOwed | None = None
+
+
+class EntryFormUpdate(SanitizedBaseModel):
+    #: A community form, or null for none.
+    form_id: int | None = None
+    window_hours: int = Field(default=24, ge=1, le=24 * 30)

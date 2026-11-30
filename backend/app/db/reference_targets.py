@@ -405,8 +405,11 @@ async def resolve_many(
     ids: Sequence[int],
     *,
     user_id: int | None,
+    near: tuple[str, int] | None = None,
 ) -> dict[int, Resolved]:
-    """The rows of one kind this reader may open, keyed by id.
+    """The rows of one kind this reader may open, keyed by id. ``near`` is
+    the thing they are listed from, which a kind whose "still outstanding"
+    depends on what waits on it (a form) reads.
 
     One query for the lot. The initiative comes from the same
     ``paths_for`` entry that renders the kind's RLS, so a surface asking
@@ -461,7 +464,9 @@ async def resolve_many(
         table_name, table
     )
     tool, joined, tool_id, tool_title = _container(table_name, table, tools)
-    is_open = open_expr(table)
+    is_open = open_expr(
+        table, None if near is None else (literal(near[0]), literal(near[1]))
+    )
 
     stmt = select(
         table.c["id"],

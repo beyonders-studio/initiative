@@ -64,6 +64,7 @@ from app.models.platform.access_grant import (
 )
 from app.models.platform.guild import AdminSurface, CommunityRole, community_surface
 from app.models.platform.user import UserRole
+from app.models.tenant.initiative import JOIN_REQUESTS_KEY
 from app.models.tenant.resource_grant import (
     RESOURCE_LEVEL_LADDER,
     WRITE_LEVELS,
@@ -1422,6 +1423,9 @@ def _initiative_tool_actions(tools: ToolSet) -> str:
 #:   community admin (:data:`INITIATIVE_FULL_ACCESS`), never a guest.
 #: - ``roster``: read who is in it — a member (a guest in it included), a
 #:   community admin or a grantee; not a guest given items in it.
+#: - ``answer_join_requests``: answer its join requests and read the join
+#:   form's answers they carry — whoever manages it, or a role given the
+#:   permission.
 #: - ``view:<tool>`` and ``create:<tool>`` per tool.
 def _initiative_actions(tools: ToolSet) -> str:
     return f"""\
@@ -1450,6 +1454,10 @@ BEGIN
     END IF;
     IF NOT {_B.guest} AND initiative_full_access(p_initiative_id, true, p_st) THEN
         v_actions := v_actions || 'moderate'::text;
+    END IF;
+    IF 'manage' = ANY (v_actions) OR (NOT {_B.guest} AND initiative_role_permits(
+           p_initiative_id, p_user_id, '{JOIN_REQUESTS_KEY}', false, p_st)) THEN
+        v_actions := v_actions || 'answer_join_requests'::text;
     END IF;
     IF {_B.system} OR {_B.admin} OR {_B.pam_any}
        OR ({_B.this_guild}
@@ -1630,6 +1638,8 @@ GUILD_FUNCTION_SIGNATURES: dict[str, str] = {
     "fn_comment_trash_follows": "()",
     "member_departs": "(text, integer, integer)",
     "fn_initiative_departure": "()",
+    # The membership a join request's approver writes (``guild_ddl``).
+    "join_approved": "(integer, integer, integer)",
 }
 
 #: Functions an earlier render put in a guild schema under a name or

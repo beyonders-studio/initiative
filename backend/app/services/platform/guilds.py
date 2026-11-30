@@ -498,6 +498,16 @@ async def ensure_membership(
         enroll_new_member_in_auto_join_initiatives(
             session, guild_id=guild_id, user_id=user_id, role=role
         )
+    if role is CommunityRole.member:
+        # A community with an entry form gives a newcomer a window to answer
+        # it; its sweep finds out whether this one has, and when that ends.
+        from app.services import sweep_timers
+        from app.services.tenant import entry_forms
+
+        async def arm_entry_form() -> None:
+            await sweep_timers.arm_in(entry_forms.KIND, [guild_id])
+
+        post_commit.after_commit(session, arm_entry_form)
     return membership
 
 

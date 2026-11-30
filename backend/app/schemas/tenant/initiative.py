@@ -83,6 +83,10 @@ class InitiativeUpdate(SanitizedBaseModel):
     auto_join: bool | None = None
     # Settable by whoever may already update the initiative.
     keep_content_in: bool | None = None
+    #: The community form somebody answers to join, or to ask to join; null
+    #: for none. Settable by whoever may already update the initiative, to a
+    #: community form they can open.
+    join_form_id: int | None = None
     #: The tools to switch, by kind; a tool left out stays as it is.
     #: Settable by whoever may already update the initiative.
     tools: dict[str, bool] = Field(default_factory=dict)
@@ -292,6 +296,9 @@ class InitiativeCan(SanitizedBaseModel):
     #: Read who is in it: its members, the community's admin and a grantee,
     #: not a guest given items in it.
     roster: bool = False
+    #: Answer its join requests and read the join form's answers they carry:
+    #: whoever manages it, or a role given the permission.
+    answer_join_requests: bool = False
     #: The tools the caller may open here, by kind: a built-in tool's, or a
     #: tool plug-in's the community installed.
     view: list[str] = Field(default_factory=list)
@@ -321,6 +328,8 @@ class InitiativeRead(InitiativeBase):
     # RLS — it governs how a membership row comes to exist, nothing more.
     join_policy: InitiativeJoinPolicy = InitiativeJoinPolicy.private
     auto_join: bool = False
+    #: The community form somebody answers to join or to ask to join.
+    join_form_id: int | None = None
     #: Nothing in it is exported on its own or copied to another initiative.
     keep_content_in: bool = False
     created_at: datetime
@@ -360,6 +369,8 @@ class InitiativeDirectoryEntry(SanitizedBaseModel):
     # member anyway. It is what lets a guild's admin see, from the list they
     # would pick from, whether arrivals currently land anywhere at all.
     auto_join: bool = False
+    #: The community form somebody answers before joining or asking to join.
+    join_form_id: int | None = None
     member_count: int = 0
     is_member: bool = False
     #: The caller's role here, when they are a member.
@@ -399,6 +410,10 @@ class InitiativeJoinRequestRead(SanitizedBaseModel):
     user: UserSummary
     status: JoinRequestStatus
     message: str | None = None
+    #: Their response to the initiative's join form, when it asks one, and
+    #: the form it answers (which the initiative may since have changed).
+    response_id: int | None = None
+    response_form_id: int | None = None
     created_at: datetime
     resolved_at: datetime | None = None
     resolved_by: int | None = None
@@ -526,6 +541,7 @@ def initiative_can(initiative: Initiative) -> InitiativeCan:
         manage="manage" in held,
         moderate="moderate" in held,
         roster="roster" in held,
+        answer_join_requests="answer_join_requests" in held,
         view=_kinds(initiative.actions, "view"),
         create=_kinds(initiative.actions, "create"),
     )
@@ -552,6 +568,7 @@ def serialize_initiative(
             initiative, "join_policy", InitiativeJoinPolicy.private.value
         ),
         auto_join=getattr(initiative, "auto_join", False),
+        join_form_id=initiative.join_form_id,
         keep_content_in=initiative.keep_content_in,
         created_at=initiative.created_at,
         updated_at=initiative.updated_at,

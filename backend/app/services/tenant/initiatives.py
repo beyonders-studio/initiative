@@ -4,21 +4,23 @@ import logging
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import case, desc, func, or_
+from sqlalchemy import and_, case, desc, func, or_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased, selectinload
-from sqlmodel import delete, select, update
+from sqlmodel import col, delete, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
 from app.core.errors import CodedError
 from app.core.messages import GuildPluginMessages, InitiativeMessages
+from app.db.guild_standing import GuildContext
 from app.db.query import ids_in
 from app.db.session import routed_context, routed_guild_id, routed_tools
-from app.models.platform.guild import GUILD_ADMIN_ROLES, GuildMembership
+from app.models.platform.guild import GUILD_ADMIN_ROLES, AdminSurface, GuildMembership
 from app.models.platform.user import User
 from app.models.platform.user_profile_view import MemberProfile
+from app.models.tenant.form import FormResponse
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.initiative import (
     BUILTIN_MEMBER_ROLE,
@@ -26,6 +28,7 @@ from app.models.tenant.initiative import (
     INITIATIVE_CUSTOM_ROLES,
     INITIATIVE_MEMBER_PREFIX,
     INITIATIVE_TOOL_PREFIX,
+    JOIN_REQUESTS_KEY,
     Initiative,
     InitiativeJoinPolicy,
     InitiativeJoinRequest,
@@ -656,7 +659,27 @@ async def list_directory_entries(
         )
         .scalar_subquery()
     )
-    may_answer = or_(manages, is_member) if is_guild_admin else manages
+    # A role given the permission answers it too.
+    given = (
+        select(InitiativeMember.user_id)
+        .join(
+            InitiativeRule,
+            and_(
+                InitiativeRule.initiative_role_id == InitiativeMember.role_id,
+                InitiativeRule.initiative_id == Initiative.id,
+            ),
+        )
+        .where(
+            InitiativeMember.initiative_id == Initiative.id,
+            InitiativeMember.user_id == user_id,
+            InitiativeRule.key == JOIN_REQUESTS_KEY,
+            col(InitiativeRule.enabled).is_(True),
+        )
+        .exists()
+    )
+    may_answer = (
+        or_(manages, given, is_member) if is_guild_admin else or_(manages, given)
+    )
     pending_queue_size = case((may_answer, pending_count), else_=0)
 
     statement = (
@@ -686,6 +709,7 @@ async def list_directory_entries(
             color=initiative.color,
             join_policy=initiative.join_policy,
             auto_join=initiative.auto_join,
+            join_form_id=initiative.join_form_id,
             member_count=count,
             is_member=member,
             role_display_name=role,
@@ -917,6 +941,7 @@ async def create_join_request(
     initiative: Initiative,
     user_id: int,
     message: str | None = None,
+    response_id: int | None = None,
 ) -> tuple[InitiativeJoinRequest, bool]:
     """Record ``user_id`` knocking on ``initiative``.
 
@@ -940,6 +965,7 @@ async def create_join_request(
         user_id=user_id,
         status=JoinRequestStatus.pending.value,
         message=message,
+        response_id=response_id,
     )
     # Two overlapping knocks both clear the lookup above, and the partial unique
     # index then rejects the loser. The savepoint absorbs that so the loser
@@ -1027,19 +1053,39 @@ async def resolve_join_request(
     return membership
 
 
+def handles_join_requests(context: GuildContext, initiative_id: int) -> bool:
+    """Whether this reader answers ``initiative_id``'s join requests: a holder
+    of the community's initiatives, one of its managers, or a role given the
+    permission."""
+    return (
+        context.holds_surface(AdminSurface.initiatives)
+        or initiative_id in context.manager_initiatives
+        or f"{initiative_id}:{JOIN_REQUESTS_KEY}" in context.role_grants
+    )
+
+
 async def manager_user_ids(
     session: AsyncSession,
     *,
     initiative_id: int,
 ) -> list[int]:
-    """Members of ``initiative_id`` holding a manager role — the people who can
-    answer a join request, and therefore the people it notifies."""
+    """Members of ``initiative_id`` who answer its join requests — its
+    managers, and anyone whose role is given the permission — and therefore
+    the people a request notifies."""
+    given = select(InitiativeRule.initiative_role_id).where(
+        InitiativeRule.initiative_id == initiative_id,
+        InitiativeRule.key == JOIN_REQUESTS_KEY,
+        col(InitiativeRule.enabled).is_(True),
+    )
     result = await session.exec(
         select(InitiativeMember.user_id)
         .join(InitiativeRoleModel, InitiativeRoleModel.id == InitiativeMember.role_id)
         .where(
             InitiativeMember.initiative_id == initiative_id,
-            InitiativeRoleModel.is_manager.is_(True),
+            or_(
+                InitiativeRoleModel.is_manager.is_(True),
+                col(InitiativeRoleModel.id).in_(given),
+            ),
         )
     )
     return list(result.all())
@@ -1091,6 +1137,21 @@ async def list_join_requests(
         statement = statement.where(InitiativeJoinRequest.user_id == user_id)
 
     rows = (await session.exec(statement)).all()
+    # The form each answer belongs to, as the reader may read the answer.
+    answered = {request.response_id for request, _, _ in rows} - {None}
+    forms_of: dict[int | None, int] = (
+        dict(
+            (
+                await session.exec(
+                    select(FormResponse.id, FormResponse.form_id).where(
+                        col(FormResponse.id).in_(answered)
+                    )
+                )
+            ).all()
+        )
+        if answered
+        else {}
+    )
     return [
         InitiativeJoinRequestRead(
             id=request.id,
@@ -1098,6 +1159,8 @@ async def list_join_requests(
             user=UserSummary.model_validate(user),
             status=request.status,
             message=request.message,
+            response_id=request.response_id,
+            response_form_id=forms_of.get(request.response_id),
             created_at=request.created_at,
             resolved_at=request.resolved_at,
             resolved_by=request.resolved_by,

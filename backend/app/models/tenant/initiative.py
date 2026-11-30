@@ -84,7 +84,13 @@ EXTRA_PERMISSION_KEYS: tuple[str, ...] = (
     # Set a dashboard to run as the initiative: everyone who opens it sees
     # every row in the initiative, whatever their own access.
     "dashboards_run_as_initiative",
+    # Answer the initiative's join requests, and read the join form's
+    # responses they carry.
+    "join_requests_resolve",
 )
+
+#: The role key that answers an initiative's join requests.
+JOIN_REQUESTS_KEY = "join_requests_resolve"
 
 PermissionKey = Enum(
     "PermissionKey",
@@ -439,6 +445,15 @@ class InitiativeJoinRequest(SQLModel, table=True):
     )
     # Optional note from the requester to the initiative's managers.
     message: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    # The requester's response to the initiative's join form, when it has one.
+    response_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("form_responses.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),
@@ -478,6 +493,12 @@ class Initiative(
             "(NOT auto_join) OR join_policy = 'open'",
             name="ck_initiatives_auto_join_open",
         ),
+        # Auto-join enrols arrivals without asking anything, so it is never
+        # beside a join form.
+        CheckConstraint(
+            "(NOT auto_join) OR join_form_id IS NULL",
+            name="ck_initiatives_auto_join_form",
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -501,6 +522,21 @@ class Initiative(
     auto_join: bool = Field(
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
+    # A community form somebody answers to join, or to ask to join. Set by
+    # the initiative's managers beside the join policy.
+    join_form_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey(
+                "forms.id",
+                ondelete="SET NULL",
+                use_alter=True,
+                name="initiatives_join_form_id_fkey",
+            ),
+            nullable=True,
+        ),
     )
     # Nothing in it is exported on its own or copied to another initiative,
     # by anyone. The initiative and community backups still take it.

@@ -22,17 +22,21 @@ from sqlalchemy.orm import selectinload, undefer
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.errors import CodedError
 from app.core.messages import FormMessages
+from app.core.relationships import RelationshipType
 from app.core.tools import CONTENT_KINDS, KINDS, Tool
 from app.db.authorization import standing_arg
 from app.db.guild_standing import ActorContext, InstallContext
 from app.models.tenant.form import Form, FormAnswersPer, FormResponse, FormVersion
+from app.models.tenant.initiative import Initiative
 from app.models.tenant.metadata import (
     PLUGIN_ONLY_TYPES,
     MetadataDefinition,
     MetadataType,
     MetadataValue,
 )
+from app.models.tenant.relationship import EntityRelationship
 from app.schemas.tenant.form import (
     FormDraftUpdate,
     FormQuestion,
@@ -665,9 +669,20 @@ async def resolve_subject(
 ) -> FormSubject | None:
     """What a new response is about: nothing for a form answered once per
     person; otherwise the item it names, which the respondent must be able to
-    read."""
+    read, or the initiative whose join form this is."""
     if subject is None or form.answers_per is FormAnswersPer.person:
         return None
+    if subject.kind == "initiative":
+        joins = (
+            await session.exec(
+                select(Initiative.id).where(
+                    Initiative.id == subject.id, Initiative.join_form_id == form.id
+                )
+            )
+        ).first()
+        if joins is None:
+            raise refusal(FormMessages.SUBJECT_INVALID)
+        return subject
     if subject.kind not in CONTENT_KINDS or subject.kind in _NOT_SUBJECTS:
         raise refusal(FormMessages.SUBJECT_INVALID)
     readable = (
@@ -712,6 +727,126 @@ async def require_unanswered(
     ).first()
     if held is not None:
         raise refusal(FormMessages.ALREADY_ANSWERED, status.HTTP_409_CONFLICT)
+
+
+async def counting_response(
+    session: AsyncSession,
+    form: Form,
+    user_id: int,
+    subject: FormSubject | None,
+) -> FormResponse | None:
+    """``user_id``'s newest submitted response to ``form`` that still counts,
+    about ``subject`` (none for a form answered once per person)."""
+    if form.answers_per is FormAnswersPer.person:
+        subject = None
+    return (
+        await session.exec(
+            select(FormResponse)
+            .join(FormVersion, col(FormVersion.id) == FormResponse.form_version_id)
+            .where(
+                FormResponse.form_id == form.id,
+                FormResponse.respondent_id == user_id,
+                col(FormResponse.submitted_at).is_not(None),
+                col(FormResponse.deleted_at).is_(None),
+                col(FormVersion.version_number) >= form.counts_from_version,
+                col(FormResponse.subject_kind).is_not_distinct_from(
+                    subject.kind if subject else None
+                ),
+                col(FormResponse.subject_id).is_not_distinct_from(
+                    subject.id if subject else None
+                ),
+            )
+            .order_by(col(FormResponse.created_at).desc())
+        )
+    ).first()
+
+
+async def join_form(session: AsyncSession, form_id: int | None) -> Form | None:
+    """The join form an initiative asks, when there is one to answer: one the
+    reader can open and that is not archived. A form archived, or out of the
+    reader's reach, asks nothing."""
+    if form_id is None:
+        return None
+    form = await get_form(session, form_id)
+    if form is None or form.archived_at is not None:
+        return None
+    return form
+
+
+async def join_response(
+    session: AsyncSession, initiative: Initiative, user_id: int
+) -> int | None:
+    """The response ``user_id`` joins ``initiative`` with: their own,
+    submitted and counting, about the initiative unless the form is answered
+    once per person. ``None`` when it asks no form; refused when it asks one
+    they have not answered."""
+    form = await join_form(session, initiative.join_form_id)
+    if form is None:
+        return None
+    assert initiative.id is not None
+    response = await counting_response(
+        session, form, user_id, FormSubject(kind="initiative", id=initiative.id)
+    )
+    if response is None:
+        raise refusal(FormMessages.JOIN_FORM_UNANSWERED, status.HTTP_409_CONFLICT)
+    return response.id
+
+
+async def require_join_form(
+    session: AsyncSession, form_id: int, *, auto_join: bool
+) -> None:
+    """Refuse setting ``form_id`` as a join form unless it is a community form
+    the person setting it can open, not archived, on an initiative that does
+    not auto-join."""
+    if auto_join:
+        raise refusal(FormMessages.AUTO_JOIN_WITH_FORM, status.HTTP_400_BAD_REQUEST)
+    form = await join_form(session, form_id)
+    if form is None or form.initiative_id is not None:
+        raise refusal(FormMessages.JOIN_FORM_INVALID)
+
+
+async def forms_needed_by(
+    session: AsyncSession, kind: str, entity_id: int
+) -> list[Form]:
+    """The forms ``(kind, entity_id)`` depends on that are there to answer:
+    the far ends of its live ``depends_on`` edges the reader can open, not
+    archived."""
+    edge = EntityRelationship
+    return list(
+        (
+            await session.exec(
+                select(Form)
+                .join(edge, col(edge.target_id) == Form.id)
+                .where(
+                    edge.source_type == kind,
+                    edge.source_id == entity_id,
+                    edge.target_type == Tool.form.value,
+                    edge.relationship_type == RelationshipType.depends_on.value,
+                    col(edge.removed_at).is_(None),
+                    col(Form.archived_at).is_(None),
+                )
+                .order_by(Form.id)
+            )
+        ).all()
+    )
+
+
+async def require_answered_before_rsvp(
+    session: AsyncSession, series_id: int, user_id: int
+) -> None:
+    """Refuse going to, or maybe going to, an event that depends on a form
+    until ``user_id`` has answered it: about the event (its series, for a
+    repeating one), or once, as the form's **Answers** setting says. Only a
+    form holds an answer back; anything else an event depends on shows as a
+    blocker and asks nothing."""
+    subject = FormSubject(kind="calendar_event", id=series_id)
+    for form in await forms_needed_by(session, "calendar_event", series_id):
+        if await counting_response(session, form, user_id, subject) is None:
+            raise CodedError(
+                FormMessages.REQUIRED_TO_RSVP,
+                status.HTTP_409_CONFLICT,
+                params={"form_id": form.id},
+            )
 
 
 def require_editable(form: Form, response: FormResponse) -> None:
