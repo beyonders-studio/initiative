@@ -53,6 +53,7 @@ from app.db.session import raise_flag, routed_guild_id, routed_tools
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
+from app.models.tenant.form import Form
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
@@ -748,14 +749,20 @@ async def apply_backup(
             heartbeat=heartbeat,
         )
 
-        # An initiative made here asks the copy of the form it asked.
+        # An initiative made here asks the form it asked, as a reference
+        # names it: the copy this job made, or, restored where it was taken,
+        # that form while it is still there.
         for initiative_id, source_form in join_forms.items():
-            copy = context.links.lookup(format_ref(SearchEntityType.form, source_form))
-            if copy is not None:
+            form_id = context.resolve(format_ref(SearchEntityType.form, source_form))
+            if form_id is not None:
                 await session.exec(
                     update(Initiative)
                     .where(Initiative.id == initiative_id)
-                    .values(join_form_id=copy.id)
+                    .values(
+                        join_form_id=select(Form.id)
+                        .where(Form.id == form_id)
+                        .scalar_subquery()
+                    )
                 )
 
         # Everything is in the database: what each plug-in kept goes on the

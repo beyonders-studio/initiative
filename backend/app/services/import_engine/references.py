@@ -46,7 +46,6 @@ from app.core.references import (
     TRIGGER_WORD,
     format_ref,
     kind_for_trigger,
-    parse_ref,
     reference_as_text,
     reference_node_kind,
 )
@@ -343,18 +342,7 @@ async def resolve_references(
     noted = context.links.take_references()
     if not noted:
         return 0
-
-    def resolve(ref: str) -> int | None:
-        parsed = parse_ref(ref)
-        if parsed is None:
-            return None
-        kind, source_id = parsed
-        endpoint = context.links.lookup(ref)
-        if endpoint is not None and endpoint.kind == kind:
-            return endpoint.id
-        # The export came from this community, so the id still names the
-        # thing it named; it just was not part of what was carried.
-        return source_id if context.same_community else None
+    resolve = context.resolve
 
     changed = 0
     # What each rewritten body is about: a comment's edges belong to the thing
