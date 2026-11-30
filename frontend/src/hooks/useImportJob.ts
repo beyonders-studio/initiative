@@ -9,6 +9,13 @@ import { getItem, removeItem, setItem } from "@/lib/storage";
 
 const POLL_MS = 2000;
 const TERMINAL = new Set(["done", "failed", "cancelled", "expired"]);
+/** How often a finished job is asked again while a plug-in has yet to say its
+ * part is restored, which may take it up to a day. */
+export const PART_POLL_MS = 15_000;
+
+/** Whether a finished job still waits on a plug-in to report its part. */
+export const awaitsPlugin = (job?: Pick<DataJobRead, "plugin_parts"> | null): boolean =>
+  job?.plugin_parts?.some((part) => part.state === "pending") ?? false;
 
 // A pending job id survives the component unmounting (navigation) so a
 // return to an adopting view resumes the poll and surfaces the report. A
@@ -46,10 +53,19 @@ export function useImportJob({ resumePending = false }: UseImportJobOptions = {}
   // though polling re-renders keep delivering it.
   const handledJobs = useRef(new Set<number>());
 
-  const jobQuery = useGetDataJob(communityId, jobId ?? 0, {
+  // The job being polled, else the finished one while a plug-in's part of it
+  // is still waiting, so its report follows the plug-in's.
+  const watchedId = jobId ?? terminal?.id ?? null;
+  const jobQuery = useGetDataJob(communityId, watchedId ?? 0, {
     query: {
-      enabled: jobId != null,
-      refetchInterval: (query) => (TERMINAL.has(query.state.data?.status ?? "") ? false : POLL_MS),
+      enabled: watchedId != null,
+      refetchInterval: (query) => {
+        const data = query.state.data;
+        if (!TERMINAL.has(data?.status ?? "")) {
+          return POLL_MS;
+        }
+        return awaitsPlugin(data) ? PART_POLL_MS : false;
+      },
     },
   });
 
@@ -110,8 +126,9 @@ export function useImportJob({ resumePending = false }: UseImportJobOptions = {}
     jobId,
     /** The live row while polling (progress display). */
     job: jobId != null ? job : null,
-    /** The terminal row once the poll ends (its result is the report). */
-    terminal,
+    /** The terminal row once the poll ends (its result is the report), as it
+     * stands while a plug-in's part of it is still waiting. */
+    terminal: terminal != null && job?.id === terminal.id ? job : terminal,
     watch,
     reset,
   };
