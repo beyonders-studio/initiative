@@ -20,11 +20,17 @@ interface EnvelopeResult {
 }
 
 /** Render a terminal import job's persisted report — backup jobs get the
- * per-initiative / per-tool breakdown, envelope jobs the created counts, and
- * a spreadsheet the rows it left out. Shared by the wizard's final step and
- * the Data tab's report view; an import applied in the request reports the
- * same way, as a finished job. */
-export function ImportReport({ job }: { job: Pick<DataJobRead, "status" | "error" | "result"> }) {
+ * per-initiative / per-tool breakdown and where each plug-in's own part of
+ * the restore stands, envelope jobs the created counts, and a spreadsheet
+ * the rows it left out. Shared by the wizard's final step and the Data tab's
+ * report view; an import applied in the request reports the same way, as a
+ * finished job. */
+export function ImportReport({
+  job,
+}: {
+  job: Pick<DataJobRead, "status" | "error" | "result"> &
+    Partial<Pick<DataJobRead, "plugin_parts">>;
+}) {
   const { t } = useTranslation("imports");
 
   if (job.status !== "done" && job.status !== "failed") {
@@ -72,6 +78,18 @@ export function ImportReport({ job }: { job: Pick<DataJobRead, "status" | "error
               })}
             </p>
           ))}
+        </div>
+      )}
+      {(job.plugin_parts?.length ?? 0) > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs">{t("wizard.report.pluginParts")}</p>
+          <ul className="space-y-0.5 text-muted-foreground text-xs">
+            {job.plugin_parts?.map((part) => (
+              <li key={part.listing_uid}>
+                {part.name} — {t(`wizard.report.pluginPart.${part.state}`)}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {!result.per_tool && result.created && (
