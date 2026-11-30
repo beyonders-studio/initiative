@@ -21,7 +21,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, status
 from pydantic import ValidationError
@@ -91,6 +91,9 @@ from app.services.marketplace.tool_plugins import (
     list_layout,
     table_fields,
 )
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from app.services.import_engine.context import ImportContext
 
 #: The parts any detail lays out with.
 _LAYOUT_PARTS = frozenset({"stack", "section", "field", "properties"})
@@ -833,14 +836,16 @@ class Remap:
     """What a layout's row ids become where it is written. Statuses are the
     instance's own rows and properties the initiative's, so each goes through
     its map, and one with no counterpart is left out; ``properties`` None keeps
-    them as they are, beside the instance. People, tags, plug-in installs and
-    forms are the community's, so a layout leaving it (``community`` False)
-    keeps none of them: their parts, fields, filters and the groups they name,
-    the filters and groups of a person property (``people``, by the ids the
-    layout names) among them — unless they are carried by a map of their own
+    them as they are, beside the instance. People, tags and plug-in installs
+    are the community's, so a layout leaving it (``community`` False) keeps
+    none of them: their parts, fields, filters and the groups they name, the
+    filters and groups of a person property (``people``, by the ids the layout
+    names) among them — unless they are carried by a map of their own
     (``tags``, ``users``, ``installs``), as a backup carries them by name:
     then each goes through its map as a status does, whatever ``community``
-    says."""
+    says. A form part's form crosses as any reference does, by the id it had
+    (``forms``, which an import's references pass places), and stays or goes
+    with ``community`` without it."""
 
     statuses: IdMap
     properties: IdMap | None = None
@@ -853,6 +858,8 @@ class Remap:
     tags: IdMap | None = None
     users: IdMap | None = None
     installs: IdMap | None = None
+    #: The forms its form parts ask, through this map where it is given.
+    forms: IdMap | None = None
 
     def community_ids(self, ids: Iterable[Any], rows: IdMap | None) -> list[int]:
         """A list of the community's row ids as this remap has them: through
@@ -981,26 +988,26 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
     def field(value: Any) -> Any | None:
         return _mapped_field(value, remap)
 
-    def plugin_node(node: dict[str, Any]) -> dict[str, Any] | None:
-        props = node.get("props")
-        if remap.installs is None or not isinstance(props, dict):
+    # The parts drawing a plug-in install or a form, each naming it by the prop
+    # of its type, and the map it goes through.
+    rows_of = {"plugin": remap.installs, "form": remap.forms}
+
+    def mapped_part(node: dict[str, Any]) -> dict[str, Any] | None:
+        kind, props = node["type"], node.get("props")
+        rows = rows_of[kind]
+        if rows is None or not isinstance(props, dict):
             return node if remap.community else None
-        install = props.get("plugin")
-        placed = remap.installs(install) if isinstance(install, int) else None
-        return (
-            None if placed is None else {**node, "props": {**props, "plugin": placed}}
-        )
+        row_id = props.get(kind)
+        placed = rows(row_id) if isinstance(row_id, int) else None
+        return None if placed is None else {**node, "props": {**props, kind: placed}}
 
     def nodes(parts: list[Any]) -> list[Any]:
         kept: list[Any] = []
         for node in parts:
             if not isinstance(node, dict):
                 continue
-            # A form is the community's, and goes nowhere with the layout.
-            if node.get("type") == "form" and not remap.community:
-                continue
-            if node.get("type") == "plugin":
-                node = plugin_node(node)
+            if node.get("type") in rows_of:
+                node = mapped_part(node)
                 if node is None:
                     continue
             node = dict(node)
@@ -1189,19 +1196,51 @@ class Restored:
     task_type_id: int | None = None
 
 
+#: What a restored layout holding a form part is noted as, for the job's
+#: references pass (``import_engine.references``) to place its forms.
+NOTED_AS = "tool_layout"
+
+
+def form_ids(definition: dict[str, Any]) -> set[int]:
+    """The forms ``definition``'s form parts ask, by id."""
+    return {
+        props["form"]
+        for region in ("header", "main", "side")
+        for node in _nodes(definition.get(region) or [])
+        if node.get("type") == "form"
+        and isinstance(props := node.get("props"), dict)
+        and isinstance(props.get("form"), int)
+    }
+
+
+def placed_forms(definition: dict[str, Any], forms: IdMap) -> dict[str, Any]:
+    """``definition`` with each form part on the form ``forms`` maps its id
+    to, and left out where that is none."""
+    return remapped_definition(
+        definition, Remap(statuses=lambda status_id: status_id, forms=forms)
+    )
+
+
 async def restore_layouts(
-    session: AsyncSession, target: Target, layouts: Iterable[Restored]
+    session: AsyncSession,
+    target: Target,
+    layouts: Iterable[Restored],
+    *,
+    context: ImportContext | None,
 ) -> None:
     """Give a new instance the layouts an import brings, each held to what a
     write of it would be. One that is not, that names a kind its tool does
     not draw, or that is one of a kind's per type without its type, is drawn
-    as shipped."""
+    as shipped. A form part still names its form by the id it had where it
+    was exported: the job (``context``) places it once everything it brings
+    is written, and with no job to come back to it is left out."""
     tools = routed_tools(session)
     shape = drawn(target.tool, tools)
     lists = shape.lists
     # Two pages for one type (two of the file's types are one here) keep the
     # first.
     restored: set[tuple[str, int | None]] = set()
+    asking: list[ToolLayout] = []
     for layout in layouts:
         kind, definition = layout.kind, layout.definition
         task_type_id = layout.task_type_id if _typed(target, kind) else None
@@ -1234,17 +1273,25 @@ async def restore_layouts(
         except HTTPException, CodedError, ValidationError:
             continue
         restored.add((kind, task_type_id))
-        session.add(
-            ToolLayout(
-                initiative_id=target.initiative_id,
-                tool=target.tool,
-                tool_id=target.tool_id,
-                kind=kind,
-                task_type_id=task_type_id,
-                definition=stored,
-            )
+        asks_forms = bool(form_ids(stored))
+        if asks_forms and context is None:
+            stored = placed_forms(stored, lambda _form_id: None)
+        row = ToolLayout(
+            initiative_id=target.initiative_id,
+            tool=target.tool,
+            tool_id=target.tool_id,
+            kind=kind,
+            task_type_id=task_type_id,
+            definition=stored,
         )
+        session.add(row)
+        if asks_forms:
+            asking.append(row)
     await session.flush()
+    if context is not None:
+        for row in asking:
+            assert row.id is not None
+            context.links.note_references(NOTED_AS, row.id)
 
 
 async def drop_for_instances(

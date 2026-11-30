@@ -2,10 +2,11 @@
 responses to them, with the tags and properties on the form and on each
 response.
 
-Each version is written as the builder writes one: a definition for each
-question, owned by the version, and its sections naming them, then published
-with the number and the date it carries. ``counts_from_version`` is kept as
-it was, so the responses that no longer counted still do not.
+Each version is saved as the builder saves a draft (``forms.save_draft``),
+held to the rules it holds one to, then published with the number and the
+date it carries; a version the builder would refuse fails the form, as a
+malformed envelope does. ``counts_from_version`` is kept as it was, so the
+responses that no longer counted still do not.
 
 A response is placed on its respondent by handle, through the people step's
 answer, else a member of the target initiative with that handle; one whose
@@ -15,11 +16,13 @@ its question asks. A signature is not written: a signature is given by its
 signer, as they sign, and an import signs for nobody. Nor is a file, which the
 envelope does not carry.
 
-What a response is about crosses as a ref. One about an initiative is about
-the initiative the form is imported into; one about anything else is about
-the row its ref became earlier in the same job (a backup writes an
-initiative's projects and calendars before its forms), and about nothing when
-the job did not write it.
+What a response is about crosses as a ref, and is about the row its ref
+became earlier in the same job: an initiative the job made (a join form's
+response), else the form's own when the form is imported on its own, and
+anything else written before it (a backup writes an initiative's projects and
+calendars before its forms). It is about nothing when the job did not write
+it. Each response is known to the job by its own ref, for what the job
+carries about it and links to it.
 
 Sharing does not cross, here or in any other envelope: the importer owns the
 form it creates.
@@ -31,22 +34,25 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.messages import ImportEngineMessages
 from app.core.references import REF_SEPARATOR
+from app.core.search import SearchEntityType
 from app.core.tools import Tool, tool_envelope_type
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.initiative import Initiative, PermissionKey
 from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
-from app.schemas.tenant.form import FormQuestion, FormSection
 from app.schemas.tenant.import_envelopes import (
     EnvelopePropertyValue,
     FormEnvelope,
     FormEnvelopeResponse,
 )
+from app.services.export.envelope import column_values
 from app.services.import_engine.common import (
     decode_property_value,
     handle_key,
@@ -54,7 +60,7 @@ from app.services.import_engine.common import (
     parse_datetime,
 )
 from app.services.import_engine.context import ImportContext
-from app.services.import_engine.contract import EnvelopeImportResult
+from app.services.import_engine.contract import EnvelopeImportResult, ImportEngineError
 from app.services.import_engine.importers._base import (
     NamesPeopleInPassing,
     PropertyRestore,
@@ -63,6 +69,7 @@ from app.services.import_engine.importers._base import (
     parse_envelope,
 )
 from app.services.import_engine.people import PeopleMap, bring_in_named, quoted_account
+from app.services.tenant import forms as forms_service
 from app.services.tenant.named_people import Governing
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -193,16 +200,7 @@ def new_form(env: FormEnvelope, *, initiative_id: int | None, importer: User) ->
         initiative_id=initiative_id,
         created_by=importer.id,
         created_by_kind=ActorKind.member,
-        **env.model_dump(
-            include={
-                "name",
-                "description",
-                "one_per_person",
-                "edit_after_submit",
-                "answers_per",
-                "counts_from_version",
-            }
-        ),
+        **column_values(env, Form),
     )
 
 
@@ -242,59 +240,47 @@ async def write_form_contents(
     hold properties, so its responses carry none (``props`` is ``None``)."""
     people = context.people if context is not None else PeopleMap()
     written = Written()
-    asked_by_number: dict[int, tuple[FormVersion, dict[str, MetadataDefinition]]] = {}
+    versions: dict[int, FormVersion] = {}
     for version_env in env.versions:
-        # Written as the draft first and published after, as the builder
-        # publishes one: a published version takes no new questions.
-        version = FormVersion(
-            form_id=form.id,
-            questions=[],
-            created_by=importer.id,
-            created_by_kind=ActorKind.member,
-        )
-        session.add(version)
-        await session.flush()
-        asked: dict[str, MetadataDefinition] = {}
-        questions = [q for section in version_env.sections for q in section.questions]
-        for position, question in enumerate(questions):
-            definition = MetadataDefinition(
-                form_version_id=version.id,
-                initiative_id=None,
-                position=position,
-                type=question.definition.type,
-                **question.definition.model_dump(
-                    exclude={"position", "type"}, mode="json"
-                ),
+        # Saved as the builder saves the draft, then published as it was: a
+        # published version takes no new questions.
+        session.add(
+            FormVersion(
+                form_id=form.id,
+                questions=[],
+                created_by=importer.id,
+                created_by_kind=ActorKind.member,
             )
-            session.add(definition)
-            asked[question.key] = definition
+        )
         await session.flush()
-        version.questions = [
-            FormSection(
-                key=section.key,
-                title=section.title,
-                description=section.description,
-                show_when=section.show_when,
-                questions=[
-                    FormQuestion(
-                        key=q.key,
-                        property_id=asked[q.key].id,
-                        required=q.required,
-                        help=q.help,
-                    )
-                    for q in section.questions
-                ],
-            ).model_dump(mode="json")
-            for section in version_env.sections
-        ]
+        try:
+            version = await forms_service.save_draft(session, form, version_env)
+        except HTTPException as refused:
+            raise ImportEngineError(
+                ImportEngineMessages.IMPORT_INVALID_ENVELOPE
+            ) from refused
         published = parse_datetime(version_env.published_at)
         version.version_number = version_env.version_number
         version.published_at = published or datetime.now(UTC)
         version.published_by = importer.id
         session.add(version)
         await session.flush()
-        asked_by_number[version_env.version_number] = (version, asked)
-        written.versions += 1
+        versions[version_env.version_number] = version
+    written.versions = len(versions)
+    definitions = await forms_service._definitions(
+        session, [version.id for version in versions.values() if version.id]
+    )
+    asked_by_number = {
+        number: (
+            version,
+            {
+                question.key: definitions[question.property_id]
+                for section in forms_service.sections_of(version)
+                for question in section.questions
+            },
+        )
+        for number, version in versions.items()
+    }
 
     for response_env in env.responses:
         version, asked = asked_by_number[response_env.version_number]
@@ -355,6 +341,9 @@ async def write_form_contents(
         if props is not None:
             await props.attach(response, response_env.properties)
         if context is not None:
+            context.links.register(
+                response_env.external_ref, SearchEntityType.form_response, response.id
+            )
             # A sealed response takes no writes, so it is sealed last.
             context.archive_later(
                 _RESPONSE, response.id, parse_datetime(response_env.archived_at)
@@ -392,13 +381,21 @@ def _answer_columns(
 def _subject(
     ref: str | None, form: Form, context: ImportContext | None
 ) -> tuple[str, int] | None:
-    """What a response is about here: for an initiative, the form's own; for
-    anything else, the row its ref became earlier in this job. ``None`` when
-    it names nothing the job wrote."""
+    """What a response is about here: for an initiative, the one the job made
+    of it, or the form's own for a form imported on its own; for anything
+    else, the row its ref became earlier in this job. ``None`` when it names
+    nothing the job wrote."""
     if not ref:
         return None
-    if ref.partition(REF_SEPARATOR)[0] == "initiative":
-        return ("initiative", form.initiative_id) if form.initiative_id else None
+    kind, _, source_id = ref.partition(REF_SEPARATOR)
+    if kind == "initiative":
+        made = context.initiatives if context is not None else {}
+        here = (
+            {str(old): new for old, new in made.items()}.get(source_id)
+            if made
+            else form.initiative_id
+        )
+        return ("initiative", here) if here else None
     endpoint = context.links.lookup(ref) if context is not None else None
     if endpoint is None:
         return None

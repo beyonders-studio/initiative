@@ -501,7 +501,10 @@ async def restore_shared_layouts(
         )
     for tool, restored in by_tool.items():
         await tool_layouts.restore_layouts(
-            session, tool_layouts.Target(tool, None, initiative_id), restored
+            session,
+            tool_layouts.Target(tool, None, initiative_id),
+            restored,
+            context=context,
         )
     return len(by_tool)
 

@@ -8,7 +8,8 @@ by their handle, an install by its plug-in's listing — the way it names a
 property by its place among the definitions it carries. An import reads the
 places back as the rows those names are where it lands, and a name with no
 counterpart there leaves what named it out, as a property that did not come
-does.
+does. A form part is not named here: it crosses with the id it had, as a
+reference does, which the import's references pass places.
 """
 
 from __future__ import annotations
@@ -133,6 +134,7 @@ async def carry_community(
         tags=places["tags"].get,
         users=places["users"].get,
         installs=places["installs"].get,
+        forms=_as_written,
     )
     return (
         [remapped_definition(definition, carried) for definition in definitions],
@@ -151,11 +153,12 @@ async def placed_community(
     people: Any = None,
     member_handles: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
-    """The ``tags``, ``users`` and ``installs`` maps of a
+    """The ``tags``, ``users``, ``installs`` and ``forms`` maps of a
     :class:`~app.services.tenant.tool_layouts.Remap` that reads ``names``'
     places back as the rows they name here: a tag of the same name, the
     account the people step mapped a handle to or the member it names
-    (``member_handles``), and the install of the same listing."""
+    (``member_handles``), and the install of the same listing; and each form
+    as written, for the references pass to place."""
     from app.models.tenant.guild_plugin import GuildPlugin
     from app.models.tenant.tag import Tag
     from app.services.import_engine.common import handle_key
@@ -202,4 +205,12 @@ async def placed_community(
             for place, listing in enumerate(names.plugins, start=1)
         },
     }
-    return {kind: places.get for kind, places in by_place.items()}
+    return {
+        **{kind: places.get for kind, places in by_place.items()},
+        "forms": _as_written,
+    }
+
+
+def _as_written(form_id: int) -> int:
+    """A form part's form, by the id it had where its layout was exported."""
+    return form_id
