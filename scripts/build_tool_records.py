@@ -7,9 +7,10 @@ each exports to, which have rows of the whole community, and the kinds that
 live inside each; the role keys of the built-in tools; what a file of each
 type exports as; the colours a new row's colour is picked from; the
 pattern of the word after ``#`` that names a kind in running text; the part
-of running a community that adds each tool's community rows; and the parts a
-custom role on the member rung may hold. The frontend imports this file rather than
-copying those facts by hand, so the two cannot drift.
+of running a community that adds each tool's community rows; the parts a
+custom role on the member rung may hold; and the parts each kind of item page
+lays out with. The frontend imports this file rather than copying those facts
+by hand, so the two cannot drift.
 
 Written beside the generated API types, by ``frontend/scripts/generate-api.sh``
 after Orval has regenerated them (Orval empties that folder first), and
@@ -45,6 +46,7 @@ from app.models.platform.guild import (
 )
 from app.models.platform.plugin_kind_code import ADOPTED_KIND_CODES
 from app.models.tenant.initiative import PermissionKey
+from app.services.tenant.tool_layouts import DETAIL_PARTS
 
 OUT = REPO_ROOT / "frontend" / "src" / "api" / "generated" / "tools.json"
 
@@ -92,6 +94,9 @@ def build() -> dict[str, object]:
         "member_role_surfaces": [
             surface.value for surface in AdminSurface if surface in MEMBER_ROLE_SURFACES
         ],
+        # The parts each kind of item page lays out with: a form part where
+        # it can ask a form about its item, say.
+        "detail_parts": {kind: sorted(parts) for kind, parts in DETAIL_PARTS.items()},
     }
 
 

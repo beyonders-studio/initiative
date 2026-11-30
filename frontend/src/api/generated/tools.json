@@ -526,5 +526,50 @@
     "community_dashboards",
     "community_forms",
     "usage"
-  ]
+  ],
+  "detail_parts": {
+    "task": [
+      "actions",
+      "byline",
+      "case",
+      "comments",
+      "dates",
+      "field",
+      "form",
+      "notice",
+      "plugin",
+      "properties",
+      "relations",
+      "section",
+      "stack",
+      "status"
+    ],
+    "calendar_event": [
+      "actions",
+      "dates",
+      "field",
+      "plugin",
+      "properties",
+      "relations",
+      "rsvp",
+      "section",
+      "stack"
+    ],
+    "post": [
+      "body",
+      "byline",
+      "comments",
+      "field",
+      "form",
+      "plugin",
+      "poll",
+      "properties",
+      "reactions",
+      "relations",
+      "schedule",
+      "section",
+      "stack"
+    ],
+    "file": ["field", "form", "properties", "section", "stack"]
+  }
 }
