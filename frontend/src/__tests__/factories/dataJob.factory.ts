@@ -27,6 +27,7 @@ export function buildDataJob(overrides: Partial<DataJobRead> = {}): DataJobRead 
     template_id: "task-table",
     format: "pdf",
     delivered: false,
+    plugin_parts: [],
     ...overrides,
   };
 }

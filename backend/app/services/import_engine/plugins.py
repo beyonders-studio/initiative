@@ -18,6 +18,12 @@ new initiatives, and the values each kept on the archive's items go on the
 items they became, through the job's map from the ids the archive names to
 the ones it wrote (:func:`apply_records`).
 
+A container plug-in this project publishes that handed the backup its own
+part (``export.plugins.hand_over``) is handed it back once everything is
+written (:func:`hand_back`): the part is stored beside the restore with the
+map from the ids the archive names to the ones the restore wrote, and the
+plug-in's ``restore`` hook is queued behind its install's ``installed``.
+
 The connections and configuration a plug-in was set up with are not
 restored: the archive carries no credentials, so its connections are made
 again. Neither are its scopes, which the seat grants it.
@@ -25,9 +31,12 @@ again. Neither are its scopes, which the seat grants it.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import tempfile
 import zipfile
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from sqlmodel import select
@@ -38,15 +47,19 @@ from app.core.messages import GuildMessages, ImportEngineMessages
 from app.core.rules import SURFACE_PLUGINS
 from app.models.platform.user import User
 from app.models.tenant.guild_plugin import GuildPlugin
-from app.schemas.tenant.backup_export import BackupManifest, ManifestPlugin
+from app.schemas.tenant.backup_export import (
+    BackupManifest,
+    ManifestPlugin,
+    PluginPartState,
+)
 from app.schemas.tenant.import_job import BackupPlanPlugin, EntryResult
-from app.services.export.plugins import INSTALL_TYPE, VALUES_TYPE, folder
+from app.services.export.plugins import DATA_TYPE, INSTALL_TYPE, VALUES_TYPE, folder
 from app.services.import_engine.context import ImportContext
 from app.services.import_engine.contract import (
     EnvelopeImportResult,
     ImportEngineError,
 )
-from app.services.import_engine.zip_bounds import read_json_member
+from app.services.import_engine.zip_bounds import copy_member, read_json_member
 
 logger = logging.getLogger(__name__)
 
@@ -111,13 +124,15 @@ async def offer(
 @dataclass
 class Folder:
     """One plug-in of the archive: its record in the manifest, what its
-    folder's files hold (its install, and its values by item ref, every part
-    of them), each file that could not be read, the install it is restored
-    into once there is one, and what became of it."""
+    folder's files hold (its install, its values by item ref, every part of
+    them, and what its own data's ``data.json`` says), each file that could
+    not be read, the install it is restored into once there is one, and what
+    became of it."""
 
     plugin: ManifestPlugin
     install: dict[str, Any] | None = None
     values: dict[str, Any] = field(default_factory=dict)
+    data: dict[str, Any] | None = None
     unread: list[EntryResult] = field(default_factory=list)
     install_id: int | None = None
     outcome: EntryResult | None = None
@@ -143,11 +158,14 @@ def read_folders(
 ) -> list[Folder]:
     """Each plug-in of the archive with its files, its values' parts merged.
     A file that is missing, unreadable or not what its part says is reported
-    as skipped, with why. Blocking."""
+    as skipped, with why; a plug-in's own data the archive does not hold is
+    not looked for. Blocking."""
     folders = []
     for plugin in manifest.plugins:
         read = Folder(plugin)
         for part in plugin.parts:
+            if part.state is not PluginPartState.included:
+                continue
             payload, code = None, ImportEngineMessages.IMPORT_INVALID_ENVELOPE
             try:
                 payload = read_json_member(archive, part.path, max_bytes=max_json_bytes)
@@ -165,6 +183,8 @@ def read_folders(
                 and isinstance(items, dict)
             ):
                 read.values.update(items)
+            elif part.key == "data" and held.get("type") == DATA_TYPE:
+                read.data = held
             else:
                 logger.info("backup import: plug-in file %s unreadable", part.path)
                 read.unread.append(
@@ -420,11 +440,192 @@ async def _apply_values(
     return made
 
 
+async def hand_back(
+    session: AsyncSession,
+    *,
+    guild_id: int,
+    job_id: int,
+    archive: zipfile.ZipFile,
+    folders: list[Folder],
+    context: ImportContext,
+) -> None:
+    """Once everything is written, hand each plug-in whose own data the
+    archive holds, and which the restore holds an install of, its part back
+    (``plugin_parts.queue_restore``), on the community's system session: the
+    part's bytes, its format and schema version, and the map from the ids the
+    archive names to the ones the restore wrote. One that is not a container
+    this project publishes is handed nothing. A part that cannot be read is
+    reported as skipped, with why.
+
+    The map names initiatives and items by id, and members by what the
+    plug-in calls them: the reference the archive held, by the member's
+    handle there, to the plug-in's reference for whoever that handle is here
+    (the people step's answer, else the member with the same handle), or
+    null for somebody the restore did not bring across."""
+    from app.db import cohorts
+    from app.db.request_context import SystemGuild
+    from app.db.session import set_rls_context
+    from app.models.tenant.data_job import DataJob
+    from app.services.export.limits import EXPORT_MAX_BACKUP_UPLOAD_BYTES
+    from app.services.import_engine.common import load_guild_member_handles
+    from app.services.marketplace import registration_lookup
+    from app.services.tenant import plugin_parts
+
+    carried = [each for each in folders if each.data is not None and each.install_id]
+    if not carried:
+        return
+    roster = await load_guild_member_handles(session, guild_id=guild_id)
+    ids = _written_ids(context)
+    async with cohorts.system_session(guild_id) as system:
+        await set_rls_context(system, SystemGuild(guild_id))
+        job = await system.get(DataJob, job_id)
+        for each in carried:
+            install = await system.get(GuildPlugin, each.install_id)
+            described = _described(each.data or {}, context)
+            public_id = (
+                None
+                if install is None
+                else registration_lookup.service_public_id(install.definition)
+            )
+            if job is None or install is None or public_id is None:
+                continue
+            if described is None:
+                each.unread.append(
+                    _unread(each, ImportEngineMessages.IMPORT_INVALID_ENVELOPE)
+                )
+                continue
+            format, schema_version, initiative_id, members = described
+            spool = await asyncio.to_thread(tempfile.NamedTemporaryFile, delete=False)
+            path = Path(spool.name)
+            try:
+                with spool:
+                    await asyncio.to_thread(
+                        copy_member,
+                        archive,
+                        f"{folder(each.plugin.listing_uid)}/data",
+                        spool,
+                        max_bytes=EXPORT_MAX_BACKUP_UPLOAD_BYTES,
+                    )
+                await plugin_parts.queue_restore(
+                    system,
+                    guild_id=guild_id,
+                    job=job,
+                    install=install,
+                    data=path,
+                    format=format,
+                    schema_version=schema_version,
+                    id_map={
+                        **ids,
+                        "members": await _members(
+                            members, guild_id, public_id, roster, context
+                        ),
+                    },
+                    initiative_id=initiative_id,
+                )
+            except ImportEngineError, KeyError, zipfile.BadZipFile, OSError:
+                logger.info("backup import: plug-in data %s unreadable", public_id)
+                each.unread.append(
+                    _unread(each, ImportEngineMessages.IMPORT_INVALID_ENVELOPE)
+                )
+            finally:
+                await asyncio.to_thread(path.unlink, missing_ok=True)
+        await system.commit()
+
+
+def _unread(each: Folder, code: str) -> EntryResult:
+    return EntryResult(
+        path=f"{folder(each.plugin.listing_uid)}/data",
+        tool=PLUGIN_TOOL,
+        type="data",
+        title=each.plugin.name,
+        status="skipped",
+        error=code,
+    )
+
+
+def _described(
+    data: dict[str, Any], context: ImportContext
+) -> tuple[str, int, int | None, dict[str, str]] | None:
+    """What a ``data.json`` says, read back defensively: the part's format
+    and schema version, the initiative its scope became here (``None`` for a
+    community's), and the members by reference and handle. ``None`` when it
+    says something else, or names an initiative the restore did not make."""
+    part = data.get("part")
+    scope = data.get("scope")
+    members = data.get("members")
+    if not isinstance(part, dict) or not isinstance(scope, dict):
+        return None
+    format, schema_version = part.get("format"), part.get("schema_version")
+    if not isinstance(format, str) or not format or not isinstance(schema_version, int):
+        return None
+    source = scope.get("initiative_id")
+    initiative_id = context.initiatives.get(source) if isinstance(source, int) else None
+    if source is not None and initiative_id is None:
+        return None
+    named = {
+        ref: handle
+        for ref, handle in (members if isinstance(members, dict) else {}).items()
+        if isinstance(ref, str) and isinstance(handle, str)
+    }
+    return format, schema_version, initiative_id, named
+
+
+def _written_ids(context: ImportContext) -> dict[str, Any]:
+    """The initiatives and items the restore wrote, by the ids the archive
+    named them by: ``{"initiatives": {old: new}, "items": {kind: {old:
+    new}}}``."""
+    from app.services.export.backup_extras import parse
+
+    items: dict[str, dict[str, int]] = {}
+    for ref, endpoint in context.links.written():
+        parsed = parse(ref)
+        kind = getattr(endpoint.kind, "value", endpoint.kind)
+        if parsed is not None and parsed[0] == kind:
+            items.setdefault(kind, {})[str(parsed[1])] = endpoint.id
+    return {
+        "initiatives": {str(old): new for old, new in context.initiatives.items()},
+        "items": items,
+    }
+
+
+async def _members(
+    members: dict[str, str],
+    guild_id: int,
+    public_id: str,
+    roster: dict[str, int],
+    context: ImportContext,
+) -> dict[str, str | None]:
+    """Each reference the archive held to the plug-in's reference for the
+    same person here, or ``None``."""
+    from app.services.import_engine.people import initiative_member_id
+    from app.services.marketplace import plugin_refs
+
+    named: dict[int, str | None] = {}
+    mapped: dict[str, str | None] = {}
+    for ref, handle in members.items():
+        user_id = initiative_member_id(
+            handle, people=context.people, member_handles=roster
+        )
+        if user_id is None:
+            mapped[ref] = None
+            continue
+        if user_id not in named:
+            try:
+                named[user_id] = await plugin_refs.ensure_plugin_ref(
+                    guild_id=guild_id, public_id=public_id, user_id=user_id
+                )
+            except plugin_refs.PluginNameRefused:
+                named[user_id] = None
+        mapped[ref] = named[user_id]
+    return mapped
+
+
 __all__ = [
     "MAX_TICKED",
     "PLUGIN_TOOL",
     "Folder",
     "apply_records",
+    "hand_back",
     "install_ticked",
     "offer",
     "placed_in",

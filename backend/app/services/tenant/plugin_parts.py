@@ -69,6 +69,7 @@ from app.models.platform.guild import Guild
 from app.models.platform.marketplace import MarketplaceListing
 from app.models.tenant.data_job import DataJob
 from app.models.tenant.guild_plugin import GuildPlugin
+from app.schemas.tenant.backup_export import PluginPartState
 from app.services.export.limits import EXPORT_MAX_BACKUP_UPLOAD_BYTES
 from app.services.marketplace import community_hooks, registration_lookup
 from app.services.marketplace.definitions import published_by_us
@@ -85,8 +86,8 @@ __all__ = [
     "Part",
     "PartDirection",
     "PartRefused",
-    "PartState",
     "ask_backup",
+    "close_parts",
     "fail_overdue",
     "id_map",
     "parts_of",
@@ -117,23 +118,6 @@ class PartDirection(StrEnum):
     restore = "restore"
 
 
-class PartState(StrEnum):
-    #: Asked, and waiting for the upload, or for the restore's report.
-    pending = "pending"
-    #: A backup part, uploaded.
-    included = "included"
-    #: The plug-in had nothing to keep for the backup (a 204).
-    empty = "empty"
-    #: The plug-in does not take the hook (a 404).
-    not_taken = "not_taken"
-    #: Anything else: no answer, past the deadline, or reported failed.
-    failed = "failed"
-    #: A backup part over the backup's upload limit.
-    too_large = "too_large"
-    #: A restored part the plug-in reported written.
-    done = "done"
-
-
 class PartRefused(CodedError):
     """A route's refusal of a request for a part."""
 
@@ -147,8 +131,10 @@ class Part:
     id: str
     install_id: int
     listing_uid: str
+    #: The install's name in the community, as a report shows it.
+    name: str
     direction: PartDirection
-    state: PartState
+    state: PluginPartState
     expires_at: datetime
     #: The initiative a backup of one initiative holds; ``None`` for the
     #: community's.
@@ -178,8 +164,9 @@ def _part(part_id: str, entry: Any) -> Part | None:
         id=part_id,
         install_id=int(entry["install_id"]),
         listing_uid=str(entry["listing_uid"]),
+        name=str(entry.get("name") or entry["listing_uid"]),
         direction=PartDirection(entry["direction"]),
-        state=PartState(entry["state"]),
+        state=PluginPartState(entry["state"]),
         expires_at=datetime.fromisoformat(entry["expires_at"]),
         initiative_id=entry.get("initiative_id"),
         upload_limit=entry.get("upload_limit"),
@@ -283,7 +270,7 @@ async def _move(
     part_id: str,
     changes: Mapping[str, Any],
     *,
-    from_states: Iterable[PartState] = (PartState.pending,),
+    from_states: Iterable[PluginPartState] = (PluginPartState.pending,),
     token_hash: str | None = None,
 ) -> bool:
     """Merge ``changes`` into the part if it is in one of ``from_states`` (and
@@ -293,7 +280,7 @@ async def _move(
         return False
     conditions = [
         _JOBS.c.id == job_id,
-        _PARTS[part_id]["state"].astext.in_([str(s) for s in from_states]),
+        _PARTS[part_id]["state"].astext.in_([state.value for state in from_states]),
     ]
     if token_hash is not None:
         conditions.append(_PARTS[part_id]["token_hash"].astext == token_hash)
@@ -323,19 +310,44 @@ async def fail_overdue(session: AsyncSession, job: DataJob) -> list[str]:
     overdue = [
         part.id
         for part in parts_of(job)
-        if part.state is PartState.pending and part.expires_at <= now
+        if part.state is PluginPartState.pending and part.expires_at <= now
     ]
     return [
         part_id
         for part_id in overdue
-        if await _move(session, part_id, _closed(PartState.failed, "deadline"))
+        if await _move(session, part_id, _closed(PluginPartState.failed, "deadline"))
     ]
 
 
-def _closed(state: PartState, detail: str | None = None) -> dict[str, Any]:
+async def close_parts(
+    session: AsyncSession, *, guild_id: int, job: DataJob, every: bool = False
+) -> None:
+    """Close the job's parts past their deadline (every one, with ``every``),
+    on ``session``'s transaction: one still waiting is ``failed``, and what
+    each holds in storage is deleted."""
+    now = datetime.now(UTC)
+    closing = [
+        part
+        for part in parts_of(job)
+        if (every or part.expires_at <= now)
+        and (
+            part.state is PluginPartState.pending
+            or part.file_ref is not None
+            or part.id_map_ref is not None
+        )
+    ]
+    for part in closing:
+        changes: dict[str, Any] = {"file_ref": None, "id_map_ref": None}
+        if part.state is PluginPartState.pending:
+            changes |= _closed(PluginPartState.failed, "deadline")
+        await _move(session, part.id, changes, from_states=tuple(PluginPartState))
+    await _drop_files(guild_id, closing)
+
+
+def _closed(state: PluginPartState, detail: str | None = None) -> dict[str, Any]:
     """A part's final state. Its token still opens it until its deadline, so
     a second upload is told the part is closed rather than not there."""
-    return {"state": str(state), "detail": detail}
+    return {"state": state.value, "detail": detail}
 
 
 # --- who is asked --------------------------------------------------------------
@@ -418,8 +430,11 @@ async def ask_backup(
         {
             "install_id": install.id,
             "listing_uid": install.listing_uid,
-            "direction": str(PartDirection.backup),
-            "state": str(PartState.pending if live else PartState.failed),
+            "name": install.name,
+            "direction": PartDirection.backup.value,
+            "state": (
+                PluginPartState.pending if live else PluginPartState.failed
+            ).value,
             "detail": None if live else "not_live",
             "token_hash": _hash(token) if live else None,
             "expires_at": expires_at.isoformat(),
@@ -447,7 +462,7 @@ async def ask_backup(
         },
     )
     if answer != "upload":
-        await _move(session, part_id, _closed(PartState(answer), detail))
+        await _move(session, part_id, _closed(PluginPartState(answer), detail))
         await session.commit()
     return Asked(part_id, answer)
 
@@ -542,8 +557,9 @@ async def queue_restore(
         {
             "install_id": install.id,
             "listing_uid": install.listing_uid,
-            "direction": str(PartDirection.restore),
-            "state": str(PartState.pending),
+            "name": install.name,
+            "direction": PartDirection.restore.value,
+            "state": PluginPartState.pending.value,
             "token_hash": None,
             "expires_at": (datetime.now(UTC) + RESTORE_DEADLINE).isoformat(),
             "initiative_id": initiative_id,
@@ -578,11 +594,13 @@ async def restore_body(guild_id: int, stored: Mapping[str, Any]) -> dict | None:
             if (
                 part is None
                 or part.direction is not PartDirection.restore
-                or part.state is not PartState.pending
+                or part.state is not PluginPartState.pending
             ):
                 return None
             if part.expires_at <= datetime.now(UTC):
-                await _move(session, part_id, _closed(PartState.failed, "deadline"))
+                await _move(
+                    session, part_id, _closed(PluginPartState.failed, "deadline")
+                )
                 await session.commit()
                 return None
             if not await _move(session, part_id, {"token_hash": _hash(token)}):
@@ -610,8 +628,10 @@ async def restore_unanswered(
     """A ``restore`` hook that will never reach its plug-in: its part is
     ``not_taken`` when the plug-in does not take the hook, else ``failed``."""
     part_id = str(stored.get("part_id") or "")
-    state = PartState.not_taken if outcome == "not_taken" else PartState.failed
-    detail = outcome if state is PartState.failed else None
+    state = (
+        PluginPartState.not_taken if outcome == "not_taken" else PluginPartState.failed
+    )
+    detail = outcome if state is PluginPartState.failed else None
     try:
         async with _routed(guild_id) as session:
             await _move(session, part_id, _closed(state, detail))
@@ -709,7 +729,7 @@ async def receive(
     part, token_hash = await _admit(
         guild_id, part_id, authorization, PartDirection.backup
     )
-    if part.state is not PartState.pending:
+    if part.state is not PluginPartState.pending:
         raise PartRefused(PluginPartMessages.ALREADY_UPLOADED, 409)
     name, version = _format_of(format), _schema_version_of(schema_version)
     limit = part.upload_limit or EXPORT_MAX_BACKUP_UPLOAD_BYTES
@@ -727,7 +747,7 @@ async def receive(
             session,
             part_id,
             {
-                "state": str(PartState.included),
+                "state": PluginPartState.included.value,
                 "format": name,
                 "schema_version": version,
                 "size": size,
@@ -777,7 +797,7 @@ async def _too_large(guild_id: int, part_id: str, token_hash: str) -> NoReturn:
     """Close the part as ``too_large`` and refuse the upload."""
     async with _routed(guild_id) as session:
         await _move(
-            session, part_id, _closed(PartState.too_large), token_hash=token_hash
+            session, part_id, _closed(PluginPartState.too_large), token_hash=token_hash
         )
         await session.commit()
     raise PartRefused(PluginPartMessages.TOO_LARGE, 413)
@@ -825,7 +845,7 @@ async def report(
         reported = None
     status = reported.get("status") if isinstance(reported, dict) else None
     detail = reported.get("detail") if isinstance(reported, dict) else None
-    if status not in (PartState.done, PartState.failed) or not (
+    if status not in (PluginPartState.done, PluginPartState.failed) or not (
         detail is None or (isinstance(detail, str) and len(detail) <= DETAIL_MAX_LENGTH)
     ):
         raise PartRefused(PluginPartMessages.INVALID_REPORT, 422)
@@ -842,7 +862,7 @@ async def report(
 
 
 async def _drop_files(guild_id: int, parts: Iterable[Part]) -> None:
-    """Delete what replaced parts held in storage."""
+    """Delete what parts held in storage."""
     keys = [k for p in parts for k in (p.file_ref, p.id_map_ref) if k is not None]
     if not keys:
         return

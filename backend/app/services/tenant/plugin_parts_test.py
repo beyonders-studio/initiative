@@ -32,11 +32,11 @@ from app.models.platform.marketplace import MarketplaceListing
 from app.models.platform.plugin_community_hook import PluginCommunityHook
 from app.models.tenant.data_job import DataJob, DataJobStatus
 from app.models.tenant.guild_plugin import GuildPlugin
+from app.schemas.tenant.backup_export import PluginPartState
 from app.services import safe_http
 from app.services.marketplace import community_hooks
 from app.services.marketplace.registration_lookup import invalidate_registrations
 from app.services.tenant import plugin_connection_flows, plugin_parts
-from app.services.tenant.plugin_parts import PartState
 from app.services.webhook_target_url import ValidatedTarget
 from app.testing import (
     create_export_job,
@@ -333,7 +333,7 @@ class TestWhoIsAsked:
         assert sent["upload"]["token"] not in json.dumps(stored)
         part = (await parts(session, guild.id, job.id))[asked.part_id]
         assert (part.state, part.install_id, part.initiative_id) == (
-            PartState.pending,
+            PluginPartState.pending,
             ours.id,
             7,
         )
@@ -351,7 +351,7 @@ class TestWhoIsAsked:
         assert plugins.calls == []
         assert (await parts(session, guild.id, job.id))[
             asked.part_id
-        ].state is PartState.failed
+        ].state is PluginPartState.failed
 
     async def test_asking_again_replaces_the_installs_part(self, session, monkeypatch):
         _user, guild, install, job = await setup(session)
@@ -368,12 +368,12 @@ class TestBackupAnswers:
     @pytest.mark.parametrize(
         ("answer", "said", "state"),
         [
-            (202, "upload", PartState.pending),
-            (204, "empty", PartState.empty),
-            (404, "not_taken", PartState.not_taken),
-            (500, "failed", PartState.failed),
-            (200, "failed", PartState.failed),
-            (httpx2.ReadTimeout("no answer"), "failed", PartState.failed),
+            (202, "upload", PluginPartState.pending),
+            (204, "empty", PluginPartState.empty),
+            (404, "not_taken", PluginPartState.not_taken),
+            (500, "failed", PluginPartState.failed),
+            (200, "failed", PluginPartState.failed),
+            (httpx2.ReadTimeout("no answer"), "failed", PluginPartState.failed),
         ],
     )
     async def test_the_answer_is_the_parts_state(
@@ -403,7 +403,7 @@ class TestBackupAnswers:
             await s.commit()
 
         part = (await parts(session, guild.id, job.id))[asked.part_id]
-        assert (part.state, part.detail) == (PartState.failed, "deadline")
+        assert (part.state, part.detail) == (PluginPartState.failed, "deadline")
 
 
 class TestRestore:
@@ -443,7 +443,7 @@ class TestRestore:
         assert restore["report"] == {"url": f"{base}/report"}
         stored = (await raw_parts(session, guild.id, job.id))[part_id]
         assert stored["token_hash"] == sha256(restore["download"]["token"])
-        assert stored["state"] == PartState.pending
+        assert stored["state"] == PluginPartState.pending
         # The queue's row keeps no token.
         await set_rls_context(session, Unattributed())
         row = (
@@ -466,7 +466,7 @@ class TestRestore:
         await visit(guild.id)
 
         stored = (await raw_parts(session, guild.id, job.id))[part_id]
-        assert stored["state"] == PartState.not_taken
+        assert stored["state"] == PluginPartState.not_taken
 
     async def test_a_restore_past_its_deadline_is_not_sent(
         self, session, monkeypatch, tmp_path
@@ -484,7 +484,7 @@ class TestRestore:
         assert plugins.sent("restore") == []
         assert (await raw_parts(session, guild.id, job.id))[part_id][
             "state"
-        ] == PartState.failed
+        ] == PluginPartState.failed
 
     async def test_a_third_party_container_is_handed_nothing(
         self, session, monkeypatch, tmp_path

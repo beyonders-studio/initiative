@@ -73,6 +73,7 @@ __all__ = [
     "forget_guild",
     "guild_for_plugin_ref",
     "install_refs",
+    "member_refs",
     "mint_guard",
     "plugins_with_refs",
     "reissue_plugin_ref",
@@ -524,6 +525,25 @@ async def plugins_with_refs(*, guild_id: int) -> list[str]:
             )
         ).all()
     return [str(row) for row in rows]
+
+
+async def member_refs(*, guild_id: int, public_id: str) -> dict[str, int]:
+    """Every reference one plug-in holds for a member of one guild, by the
+    member it names: a re-issued one too, since what the plug-in kept may
+    still name somebody by it. What a backup of the plug-in's own data carries
+    so a restore can name the same people in the guild it is restored into."""
+    async with cohorts.system_session(guild_id) as session:
+        rows = (
+            await session.exec(
+                select(IdentityRef.ref, IdentityRef.entity_id).where(
+                    IdentityRef.purpose == _PURPOSE,
+                    IdentityRef.entity_type == IdentityEntity.user,
+                    IdentityRef.sector_guild_id == guild_id,
+                    IdentityRef.sector_plugin == public_id,
+                )
+            )
+        ).all()
+    return {str(ref): int(entity_id) for ref, entity_id in rows}
 
 
 async def drop_plugin_refs(*, guild_id: int, public_id: str) -> int:

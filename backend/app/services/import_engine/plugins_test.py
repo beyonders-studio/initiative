@@ -8,11 +8,13 @@ install, or cannot install, is skipped with the reason, its rows with it."""
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import zipfile
 from typing import Any
 
+import httpx2
 import sqlalchemy as sa
 from sqlmodel import col, select
 
@@ -555,3 +557,200 @@ async def test_a_person_named_only_in_a_plugin_value_is_asked_about_and_placed(
         )
     ).one()
     assert placed == there.user.id
+
+
+class _Hoard:
+    """Our container plug-in's hook route: it answers ``backup`` by uploading
+    its part through the address it was given, and keeps every body it is
+    sent, by hook."""
+
+    def __init__(self, client: Any) -> None:
+        self.client = client
+        self.sent: dict[str, list[dict[str, Any]]] = {}
+        self.uploads: list[asyncio.Task] = []
+
+    async def handle(self, request: httpx2.Request) -> httpx2.Response:
+        hook = request.url.path.rsplit("/", 1)[-1]
+        body = json.loads(request.content or b"{}")
+        self.sent.setdefault(hook, []).append(body)
+        if hook == "backup":
+            self.uploads.append(asyncio.create_task(self._upload(body["backup"])))
+            return httpx2.Response(202)
+        return httpx2.Response(202 if hook == "restore" else 204)
+
+    async def _upload(self, backup: dict[str, Any]) -> None:
+        upload = backup["upload"]
+        response = await self.client.put(
+            httpx2.URL(upload["url"]).path,
+            content=b"hoard rows",
+            headers={
+                "Authorization": f"Bearer {upload['token']}",
+                "Content-Type": "application/octet-stream",
+                "Initiative-Part-Format": "hoard-dump",
+                "Initiative-Part-Schema-Version": "3",
+            },
+        )
+        assert response.status_code == 204, response.text
+
+
+async def _expire(guild_id: int) -> None:
+    """One visit of the community's data job expiry sweep."""
+    from app.db import cohorts
+    from app.db.request_context import SystemGuild
+    from app.db.session import set_rls_context
+    from app.services import data_jobs
+
+    async with cohorts.system_session(guild_id) as system:
+        await set_rls_context(system, SystemGuild(guild_id))
+        await data_jobs.expire_files(system, guild_id)
+
+
+async def test_our_container_hands_its_own_data_over_and_takes_it_back(
+    client, session, acting_user, monkeypatch, role_session
+):
+    """A container we publish uploads its part when a backup asks, and the
+    archive holds it beside ``data.json``, with what the plug-in calls each
+    member it named; another publisher's container keeps its own. Once the
+    backup is over its part's file goes. Restored elsewhere, the part goes
+    back to the plug-in with the map from the archive's initiatives, items and
+    members to the restore's, a member the restore did not bring across
+    mapping to nothing; past its deadline, the part fails and its files go."""
+    from app.core.user_display import handle_of
+    from app.services.export import plugins as export_plugins
+    from app.services.marketplace import plugin_refs
+    from app.services.marketplace.registration_lookup import invalidate_registrations
+    from app.services.storage import get_guild_storage
+    from app.services.tenant import plugin_connection_flows
+    from app.services.tenant import plugin_parts_test as parts_test
+
+    parts_test.sign_and_resolve(monkeypatch)
+    monkeypatch.setattr(export_plugins, "PART_POLL_SECONDS", 0.01)
+    hoard = _Hoard(client)
+    monkeypatch.setattr(
+        plugin_connection_flows, "http_transport", httpx2.MockTransport(hoard.handle)
+    )
+    seat = await acting_user(
+        guild_role=CommunityRole.superadmin, initiative=True, project=True
+    )
+    gone = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
+    task = await create_task(session, seat.project, title="Weigh the tea")
+    ours = await parts_test.container(session, seat.guild, seat.user)
+    theirs = await parts_test.container(
+        session,
+        seat.guild,
+        seat.user,
+        public_id=parts_test.THEIRS,
+        uid=parts_test.THEIRS_UID,
+    )
+    seat_ref = await plugin_refs.ensure_plugin_ref(
+        guild_id=seat.guild.id, public_id=parts_test.OURS, user_id=seat.user.id
+    )
+    gone_ref = await plugin_refs.ensure_plugin_ref(
+        guild_id=seat.guild.id, public_id=parts_test.OURS, user_id=gone.user.id
+    )
+
+    resp = await _export(client, seat, "community")
+    backup_id = resp.json()["id"]
+    archive = await _rendered_zip(client, seat, monkeypatch, role_session, resp)
+
+    (asked,) = hoard.sent["backup"]
+    assert asked["backup"]["scope"] == {"initiative_id": None}
+    base = f"plugins/{parts_test.OURS_UID}"
+    assert archive.read(f"{base}/data") == b"hoard rows"
+    described = json.loads(archive.read(f"{base}/data.json"))
+    assert described["part"] == {
+        "format": "hoard-dump",
+        "schema_version": 3,
+        "size": len(b"hoard rows"),
+    }
+    assert described["scope"] == {"initiative_id": None}
+    assert described["members"] == {
+        seat_ref: handle_of(seat.user),
+        gone_ref: handle_of(gone.user),
+    }
+    manifest = json.loads(archive.read("manifest.json"))
+    listed = {plugin["listing_uid"]: plugin for plugin in manifest["plugins"]}
+    assert listed[parts_test.OURS_UID]["parts"][-1] == {
+        "key": "data",
+        "path": f"{base}/data.json",
+        "count": 0,
+        "state": "included",
+    }
+    assert listed[parts_test.THEIRS_UID]["parts"][-1]["state"] == "kept_by_publisher"
+    assert f"plugins/{parts_test.THEIRS_UID}/data" not in archive.namelist()
+    assert handle_of(gone.user) in [person["handle"] for person in manifest["people"]]
+    assert theirs.id is not None
+
+    stored = await parts_test.raw_parts(session, seat.guild.id, backup_id)
+    (kept,) = stored.values()
+    await _expire(seat.guild.id)
+    assert get_guild_storage(seat.guild.id).open_readable(kept["file_ref"]) is None
+    (closed,) = (await parts_test.raw_parts(session, seat.guild.id, backup_id)).values()
+    assert (closed["state"], closed["file_ref"]) == ("included", None)
+
+    # An initiative backup asks for that initiative's part, of a container
+    # placed there.
+    await route_session_to_guild(session, seat.guild.id)
+    session.add(PluginPlacement(install_id=ours.id, initiative_id=seat.initiative.id))
+    await session.commit()
+    resp = await _export(client, seat, "initiative", initiative_id=seat.initiative.id)
+    await _rendered_zip(client, seat, monkeypatch, role_session, resp)
+    assert hoard.sent["backup"][-1]["backup"]["scope"] == {
+        "initiative_id": seat.initiative.id
+    }
+
+    other = await acting_user(guild_role=CommunityRole.superadmin)
+    there = await acting_user(guild_role=CommunityRole.member, guild=other.guild)
+    await create_guild_plugin(
+        session,
+        other.guild,
+        other.user,
+        definition={
+            "plugin_kind": "service",
+            "service": {"public_id": parts_test.OURS},
+        },
+        listing_uid=parts_test.OURS_UID,
+    )
+    invalidate_registrations()
+    _, job = await _restore(
+        client,
+        other,
+        _rezipped(archive),
+        monkeypatch,
+        role_session,
+        people_map={handle_of(seat.user): there.user.id},
+    )
+    assert job["plugin_parts"] == [
+        {"listing_uid": parts_test.OURS_UID, "name": "Test plug-in", "state": "pending"}
+    ]
+    (made,) = job["result"]["initiatives"]
+
+    await parts_test.visit(other.guild.id)
+    (sent,) = hoard.sent["restore"]
+    restore = sent["restore"]
+    assert (restore["format"], restore["schema_version"]) == ("hoard-dump", 3)
+    auth = {"Authorization": f"Bearer {restore['download']['token']}"}
+    data = await client.get(httpx2.URL(restore["download"]["url"]).path, headers=auth)
+    assert data.content == b"hoard rows"
+    id_map = (
+        await client.get(httpx2.URL(restore["id_map"]["url"]).path, headers=auth)
+    ).json()
+    await route_session_to_guild(session, other.guild.id)
+    restored_task = (
+        await session.exec(select(Task).where(Task.title == "Weigh the tea"))
+    ).one()
+    there_ref = await plugin_refs.ensure_plugin_ref(
+        guild_id=other.guild.id, public_id=parts_test.OURS, user_id=there.user.id
+    )
+    assert id_map["initiatives"] == {str(seat.initiative.id): made["initiative_id"]}
+    assert id_map["items"]["task"] == {str(task.id): restored_task.id}
+    assert id_map["members"] == {seat_ref: there_ref, gone_ref: None}
+
+    await parts_test.overdue(session, other.guild.id, job["id"])
+    await _expire(other.guild.id)
+    (part,) = (await parts_test.raw_parts(session, other.guild.id, job["id"])).values()
+    assert (part["state"], part["file_ref"], part["id_map_ref"]) == (
+        "failed",
+        None,
+        None,
+    )

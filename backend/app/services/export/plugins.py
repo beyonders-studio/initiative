@@ -13,6 +13,13 @@ is backed up with the community:
   archive carries, by each item's ref here (``task:12``), as the plug-in
   wrote them: in parts an import reads whole, as a scope's activity is
   (``backup_extras.bounded_parts``), one item's values never split.
+* ``data`` is a container plug-in's own data, uploaded by the plug-in when the
+  backup asked for it (:func:`hand_over`), and ``data.json`` beside it says
+  what it is: the plug-in's format and schema version for it, its size, the
+  scope it was asked for, and what the plug-in calls each member it may
+  name, by the member's handle here, so a restore can name the same people.
+  Only a container this project publishes is asked; another publisher's
+  keeps its own data, and its part is ``kept_by_publisher``.
 
 A tool plug-in's rows stay in their initiatives, and a tool_instance plug-in's
 community rows in ``guild/``: the record names the listing, which is how a
@@ -26,21 +33,49 @@ members' connections and their consents are in tables no backup carries
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from typing import Any
+import asyncio
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.models.tenant.data_job import DataJob
 from app.models.tenant.guild_plugin import GuildPlugin
-from app.schemas.tenant.backup_export import ManifestPlugin, ManifestPluginPart
+from app.schemas.tenant.backup_export import (
+    BackupManifest,
+    ManifestPerson,
+    ManifestPlugin,
+    ManifestPluginPart,
+    PluginPartState,
+)
+from app.services.export.contract import RenderItem, RenderRequest
+
+if TYPE_CHECKING:
+    from app.services.tenant.plugin_parts import Part
 
 INSTALL_TYPE = "plugin-install"
 VALUES_TYPE = "plugin-values"
+DATA_TYPE = "plugin-data"
+
+#: How often a backup looks again at the parts it waits for.
+PART_POLL_SECONDS = 5.0
 
 
 def folder(listing_uid: str) -> str:
     return f"plugins/{listing_uid}"
+
+
+def is_container(install: GuildPlugin) -> bool:
+    """Whether the install is a container plug-in's, which keeps its data in
+    a database of its own."""
+    from app.services.marketplace import registration_lookup
+
+    return registration_lookup.service_public_id(
+        install.definition
+    ) is not None and not registration_lookup.is_declarative(install.definition)
 
 
 async def install_records(
@@ -167,10 +202,225 @@ async def plugin_folders(
     return files, listed
 
 
+async def hand_over(
+    session: AsyncSession,
+    *,
+    guild_id: int,
+    job: DataJob,
+    request: RenderRequest,
+    heartbeat: Callable[[], Awaitable[None]],
+) -> RenderRequest:
+    """``request`` with each container plug-in's own part of the backup
+    ``job`` renders: every container install a community backup holds, and
+    those placed in an initiative an initiative backup holds.
+
+    One this project publishes is asked for its part
+    (``plugin_parts.ask_backup``) with what is left of the backup's upload
+    limit, and the backup waits for the uploads, beating ``heartbeat``, until
+    none is waiting or their deadlines pass. An uploaded part goes in as
+    ``data`` beside its ``data.json``; together they count toward the limit,
+    and one past what is left of it is ``too_large``. Any other container's
+    part is ``kept_by_publisher``. Each is recorded in the manifest.
+    ``session`` is the job's own, routed into the community, and holds the
+    row ``heartbeat`` touches. A request with no manifest is not a backup's,
+    and is answered as it is."""
+    from app.services.export.limits import EXPORT_MAX_BACKUP_UPLOAD_BYTES
+    from app.services.tenant import plugin_parts
+    from app.services.tenant.guild_plugins import placements_by_install
+
+    at = next(
+        (n for n, item in enumerate(request.batch) if item.key == "manifest"), None
+    )
+    if at is None:
+        return request
+    manifest = BackupManifest.model_validate(request.batch[at].data)
+    initiative_id = (
+        manifest.initiatives[0].id
+        if manifest.type == "initiative-backup" and manifest.initiatives
+        else None
+    )
+    installs = [
+        row
+        for row in await session.exec(select(GuildPlugin).order_by(col(GuildPlugin.id)))
+        if is_container(row)
+    ]
+    if initiative_id is not None:
+        placed = await placements_by_install(
+            session, [int(row.id or 0) for row in installs]
+        )
+        installs = [
+            row
+            for row in installs
+            if any(p.initiative_id == initiative_id for p in placed.get(row.id, []))
+        ]
+    if not installs:
+        return request
+
+    left = EXPORT_MAX_BACKUP_UPLOAD_BYTES - sum(a.size_bytes for a in manifest.assets)
+    asked: dict[int, str] = {}
+    for row in installs:
+        part = await plugin_parts.ask_backup(
+            session,
+            guild_id=guild_id,
+            job=job,
+            install=row,
+            initiative_id=initiative_id,
+            upload_limit=max(left, 0),
+        )
+        if part is not None:
+            asked[int(row.id or 0)] = part.part_id
+    if asked:
+        await _wait_for(session, job, set(asked.values()), heartbeat)
+        await plugin_parts.fail_overdue(session, job)
+        await session.commit()
+        await session.refresh(job)
+        await session.commit()
+    parts = {part.id: part for part in plugin_parts.parts_of(job)}
+
+    listed = {plugin.listing_uid: plugin for plugin in manifest.plugins}
+    items = list(request.batch)
+    for row in installs:
+        base = folder(row.listing_uid)
+        part = parts.get(asked.get(int(row.id or 0), ""))
+        state = PluginPartState.kept_by_publisher if part is None else part.state
+        if part is not None and state is PluginPartState.included:
+            if (part.size or 0) > left:
+                state = PluginPartState.too_large
+            else:
+                left -= part.size or 0
+                members = await _members(session, manifest, guild_id, row)
+                items += _data_items(row, part, members, initiative_id)
+        record = listed.get(row.listing_uid)
+        if record is None:
+            record = ManifestPlugin(
+                listing_uid=row.listing_uid,
+                listing_version=row.listing_version,
+                plugin_kind=row.plugin_kind,
+                name=row.name,
+            )
+            listed[row.listing_uid] = record
+            manifest.plugins.append(record)
+        record.parts.append(
+            ManifestPluginPart(key="data", path=f"{base}/data.json", state=state)
+        )
+    items[at] = replace(items[at], data=manifest.model_dump(mode="json"))
+    return replace(request, batch=tuple(items))
+
+
+async def _wait_for(
+    session: AsyncSession,
+    job: DataJob,
+    part_ids: set[str],
+    heartbeat: Callable[[], Awaitable[None]],
+) -> None:
+    """Until none of ``part_ids`` is waiting before its deadline, reading the
+    job again each time and beating ``heartbeat`` between, with no
+    transaction held while it waits."""
+    from app.services.tenant import plugin_parts
+
+    while True:
+        await session.refresh(job)
+        await session.commit()
+        now = datetime.now(UTC)
+        if not any(
+            part.id in part_ids
+            and part.state is PluginPartState.pending
+            and part.expires_at > now
+            for part in plugin_parts.parts_of(job)
+        ):
+            return
+        await heartbeat()
+        await asyncio.sleep(PART_POLL_SECONDS)
+
+
+async def _members(
+    session: AsyncSession, manifest: BackupManifest, guild_id: int, install: GuildPlugin
+) -> dict[str, str]:
+    """What the install's plug-in calls each member of the community it has
+    named, by the member's handle. Each joins the people the import asks
+    about, since the plug-in's part may name them."""
+    from app.core.user_display import handle_of
+    from app.models.platform.user_profile_view import GuildMember, MemberProfile
+    from app.services.marketplace import plugin_refs, registration_lookup
+
+    public_id = registration_lookup.service_public_id(install.definition)
+    refs = (
+        await plugin_refs.member_refs(guild_id=guild_id, public_id=public_id)
+        if public_id
+        else {}
+    )
+    if not refs:
+        return {}
+    profiles = {
+        int(profile.id): profile
+        for profile in await session.exec(
+            select(MemberProfile).where(
+                col(MemberProfile.id).in_(set(refs.values())),
+                col(MemberProfile.id).in_(select(GuildMember.id)),
+            )
+        )
+    }
+    known = {person.handle for person in manifest.people}
+    members: dict[str, str] = {}
+    for ref, user_id in refs.items():
+        profile = profiles.get(user_id)
+        if profile is None:
+            continue
+        members[ref] = handle = handle_of(profile)
+        if handle not in known:
+            known.add(handle)
+            manifest.people.append(
+                ManifestPerson(handle=handle, name=profile.display_name)
+            )
+    return members
+
+
+def _data_items(
+    install: GuildPlugin,
+    part: Part,
+    members: Mapping[str, str],
+    initiative_id: int | None,
+) -> list[RenderItem]:
+    """A part's ``data``, copied from storage, and its ``data.json``."""
+    base = folder(install.listing_uid)
+    return [
+        RenderItem(
+            key=f"{base}/data",
+            data={
+                "storage_key": part.file_ref,
+                "filename": "data",
+                "content_type": "application/octet-stream",
+            },
+            filename=f"{base}/data",
+            format="file",
+        ),
+        RenderItem(
+            key=f"{base}/data.json",
+            data={
+                "type": DATA_TYPE,
+                "schema_version": 1,
+                "listing_uid": install.listing_uid,
+                "part": {
+                    "format": part.format,
+                    "schema_version": part.schema_version,
+                    "size": part.size,
+                },
+                "scope": {"initiative_id": initiative_id},
+                "members": dict(members),
+            },
+            filename=f"{base}/data.json",
+            format="json",
+        ),
+    ]
+
+
 __all__ = [
+    "DATA_TYPE",
     "INSTALL_TYPE",
     "VALUES_TYPE",
     "folder",
+    "hand_over",
     "install_records",
+    "is_container",
     "plugin_folders",
 ]

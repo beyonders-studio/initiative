@@ -494,6 +494,8 @@ def sweeps() -> tuple[Sweep, ...]:
                         col(DataJob.secret_encrypted).is_not(None),
                     )
                 ),
+                # A plug-in's parts, once their job is over.
+                data_jobs.parts_due(),
             ),
             sources=(
                 on_row(
@@ -516,6 +518,21 @@ def sweeps() -> tuple[Sweep, ...]:
                     when=(
                         job_is(DataJobDirection.import_, data_jobs.IMPORT_OVER)
                         + " AND NEW.secret_encrypted IS NOT NULL"
+                    ),
+                ),
+                # A job with plug-in parts is over: a backup's are closed at
+                # once, and a restore's are due at their deadlines.
+                on_row(
+                    "data_jobs",
+                    "now()",
+                    events="UPDATE OF status",
+                    when=(
+                        "NEW.plugin_parts <> '{}'::jsonb AND ("
+                        + " OR ".join(
+                            job_is(direction, data_jobs.IMPORT_OVER)
+                            for direction in DataJobDirection
+                        )
+                        + ")"
                     ),
                 ),
             ),

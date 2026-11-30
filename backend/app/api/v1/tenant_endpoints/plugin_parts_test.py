@@ -14,8 +14,8 @@ import pytest
 
 from app.core.messages import PluginPartMessages
 from app.models.tenant.data_job import DataJobStatus
+from app.schemas.tenant.backup_export import PluginPartState
 from app.services.storage import get_guild_storage
-from app.services.tenant.plugin_parts import PartState
 from app.services.tenant.plugin_parts_test import (
     answering,
     ask,
@@ -93,7 +93,7 @@ class TestUpload:
         assert response.status_code == 204
         part = (await parts(session, guild.id, job.id))[part_id]
         assert (part.state, part.format, part.schema_version, part.size) == (
-            PartState.included,
+            PluginPartState.included,
             "hoard-dump",
             3,
             10,
@@ -147,7 +147,7 @@ class TestUpload:
         assert {r.json()["detail"] for r in refused} == {PluginPartMessages.NOT_FOUND}
         assert token not in "".join(r.text for r in refused)
         assert (await parts(session, guild.id, job.id))[part_id].state is (
-            PartState.pending
+            PluginPartState.pending
         )
 
     @pytest.mark.parametrize("streamed", [False, True])
@@ -168,7 +168,7 @@ class TestUpload:
         assert response.status_code == 413
         assert response.json()["detail"] == PluginPartMessages.TOO_LARGE
         part = (await parts(session, guild.id, job.id))[part_id]
-        assert (part.state, part.file_ref) == (PartState.too_large, None)
+        assert (part.state, part.file_ref) == (PluginPartState.too_large, None)
         again = await client.put(path, content=b"0", headers=_upload_headers(token))
         assert again.status_code == 409
 
@@ -193,7 +193,7 @@ class TestUpload:
         assert response.status_code == 422
         assert response.json()["detail"] == PluginPartMessages.INVALID_HEADERS
         assert (await parts(session, guild.id, job.id))[part_id].state is (
-            PartState.pending
+            PluginPartState.pending
         )
 
 
@@ -222,7 +222,7 @@ class TestRestore:
         assert id_map.json() == {"initiatives": {"7": 70}, "members": {}, "items": {}}
         assert reported.status_code == 204
         part = (await parts(session, guild.id, job.id))[part_id]
-        assert (part.state, part.detail) == (PartState.done, "wrote 12 rows")
+        assert (part.state, part.detail) == (PluginPartState.done, "wrote 12 rows")
         again = await client.post(report, json={"status": "failed"}, headers=auth)
         assert again.status_code == 409
         assert again.json()["detail"] == PluginPartMessages.ALREADY_REPORTED
@@ -255,7 +255,7 @@ class TestRestore:
         assert response.status_code == 422
         assert response.json()["detail"] == PluginPartMessages.INVALID_REPORT
         assert (await parts(session, guild.id, job.id))[part_id].state is (
-            PartState.pending
+            PluginPartState.pending
         )
 
     async def test_a_restore_token_opens_its_own_part_before_its_deadline(
@@ -287,5 +287,5 @@ class TestRestore:
 
         assert [r.status_code for r in refused] == [404] * len(refused)
         assert (await parts(session, guild.id, job.id))[part_id].state is (
-            PartState.pending
+            PluginPartState.pending
         )
