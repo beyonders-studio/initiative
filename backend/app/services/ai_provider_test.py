@@ -806,6 +806,26 @@ async def test_a_reader_who_stops_pays_for_what_was_written(session, monkeypatch
     ]
 
 
+async def test_what_a_stopped_reader_pays_for_output_is_at_most_its_limit(
+    session, monkeypatch
+):
+    """The provider writes no more than the job's ``max_tokens``, so a reply's
+    bytes past it are not counted: "Hello" stopped under a limit of 3 is 3."""
+    brief = Job(purpose="test", max_tokens=3, timeout=5.0)
+    guild_id = await _community(session, monkeypatch, allowance=RESERVED)
+    _Provider(monkeypatch, reply=lambda body: _anthropic_stream("Hello", " there"))
+
+    with _providers_resolve_publicly():
+        stream = ai_provider.stream_text(
+            _target(AIProvider.anthropic, spends=True), brief, PROMPT, guild_id=guild_id
+        )
+        assert await anext(stream) == "Hello"
+        await stream.aclose()
+
+    [(_, units, *_)] = await _spends(session, guild_id)
+    assert units == {"input": 29, "cached_input": 0, "output": 3}
+
+
 def _replying(usage: dict):
     """An Anthropic reply that says it used ``usage``."""
     return lambda body: {**_anthropic_reply("ok"), "usage": usage}

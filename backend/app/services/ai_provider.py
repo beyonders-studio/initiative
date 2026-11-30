@@ -641,7 +641,8 @@ async def stream_text(
     request is held open until the answer ends or the reader stops reading.
 
     A reader that stops before the provider's counts arrive is charged for
-    what was sent and what was written by then, each at most its bytes.
+    what was sent and what was written by then, each at most its bytes, and
+    the output at most the job's ``max_tokens``.
     """
     _check(target)
     if not target.model:
@@ -668,7 +669,7 @@ async def stream_text(
             if failed:
                 used = {}
             elif not used:
-                used = _used(_sent_bytes(prompt, None), 0, written)
+                used = _used(_sent_bytes(prompt, None), 0, min(written, job.max_tokens))
             await _settle(spend, used)
     _log_usage(target, job, guild_id, used)
 
