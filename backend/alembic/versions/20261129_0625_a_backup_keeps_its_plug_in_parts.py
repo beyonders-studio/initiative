@@ -5,8 +5,8 @@ backup or takes back from a restore, keyed by part id
 (``app.services.tenant.plugin_parts``), in ``guild_template`` and every
 ``guild_<id>``. Existing jobs hold none.
 
-Revision ID: 20261129_0624
-Revises: 20261129_0623
+Revision ID: 20261129_0625
+Revises: 20261129_0624
 Create Date: 2026-11-29
 """
 
@@ -16,8 +16,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261129_0624"
-down_revision = "20261129_0623"
+revision = "20261129_0625"
+down_revision = "20261129_0624"
 branch_labels = None
 depends_on = None
 
