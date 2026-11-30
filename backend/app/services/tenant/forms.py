@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, func
+from sqlalchemy import delete, exists, func
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import selectinload, undefer
 from sqlmodel import col, select
@@ -824,8 +824,8 @@ async def forms_needed_by(
     session: AsyncSession, kind: str, entity_id: int
 ) -> list[Form]:
     """The forms ``(kind, entity_id)`` depends on that are there to answer:
-    the far ends of its live ``depends_on`` edges the reader can open, not
-    archived."""
+    the far ends of its live ``depends_on`` edges the reader can open,
+    published and not archived."""
     edge = EntityRelationship
     return list(
         (
@@ -839,6 +839,10 @@ async def forms_needed_by(
                     edge.relationship_type == RelationshipType.depends_on.value,
                     col(edge.removed_at).is_(None),
                     col(Form.archived_at).is_(None),
+                    exists().where(
+                        FormVersion.form_id == Form.id,
+                        col(FormVersion.published_at).is_not(None),
+                    ),
                 )
                 .order_by(Form.id)
             )

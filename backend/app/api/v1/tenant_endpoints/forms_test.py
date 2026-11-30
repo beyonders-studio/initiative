@@ -18,7 +18,7 @@ import pytest
 import sqlalchemy as sa
 from httpx2 import AsyncClient
 from sqlalchemy.exc import DBAPIError
-from sqlmodel import select, update
+from sqlmodel import delete, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import FormMessages, KindMessages
@@ -28,6 +28,7 @@ from app.models.platform.guild import CommunityRole, GuildMembership
 from app.models.tenant.form import Form
 from app.models.tenant.guild_setting import GuildSetting
 from app.models.tenant.metadata import MetadataType
+from app.models.tenant.resource_grant import ResourceGrant
 from app.services.tenant import entry_forms
 from app.testing import (
     create_calendar,
@@ -761,6 +762,23 @@ async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
             json={"form_id": form.id},
         )
     ).status_code == 403
+    # One whose sharing leaves members out asks nobody, so it is never set.
+    narrow = await _community_form(session, admin.initiative, admin.user)
+    await route_session_to_guild(session, admin.guild.id)
+    await session.exec(
+        delete(ResourceGrant).where(
+            ResourceGrant.resource_type == Tool.form,
+            ResourceGrant.resource_id == narrow.id,
+            ResourceGrant.all_initiative_members,
+        )
+    )
+    await session.commit()
+    refused = await client.put(
+        admin.g("/entry-form/"),
+        headers=admin.headers,
+        json={"form_id": narrow.id, "window_hours": 1},
+    )
+    assert refused.json()["detail"] == FormMessages.ENTRY_FORM_INVALID
     set_form = await client.put(
         admin.g("/entry-form/"),
         headers=admin.headers,
@@ -828,13 +846,16 @@ async def test_going_to_an_event_that_depends_on_a_form_takes_an_answer_first(
     event = await create_calendar_event(session, calendar, writer.user)
     form = await create_form(session, writer.initiative, writer.user)
     await create_form_version(session, form, writer.user)
-    await create_relationship(
-        session,
-        writer.guild,
-        source=("calendar_event", event.id),
-        target=("form", form.id),
-        relationship_type=RelationshipType.depends_on,
-    )
+    # One with nothing to fill in yet asks nothing.
+    unpublished = await create_form(session, writer.initiative, writer.user)
+    for needed in (form, unpublished):
+        await create_relationship(
+            session,
+            writer.guild,
+            source=("calendar_event", event.id),
+            target=("form", needed.id),
+            relationship_type=RelationshipType.depends_on,
+        )
     rsvp = writer.g(f"/calendar-events/{event.id}/rsvp")
 
     going = await client.patch(

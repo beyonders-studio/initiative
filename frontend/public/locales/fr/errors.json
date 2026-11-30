@@ -401,7 +401,7 @@
   "FORM_JOIN_FORM_INVALID": "Un formulaire d’adhésion doit être un formulaire publié de la communauté que vous pouvez ouvrir",
   "FORM_AUTO_JOIN_WITH_FORM": "L'adhésion automatique ne peut pas être active tant que rejoindre demande un formulaire",
   "FORM_REQUIRED_TO_RSVP": "Répondez au formulaire de l'événement avant de dire que vous venez",
-  "FORM_ENTRY_FORM_INVALID": "Un formulaire d’entrée doit être un formulaire publié de la communauté que vous pouvez ouvrir",
+  "FORM_ENTRY_FORM_INVALID": "Un formulaire d’entrée doit être un formulaire publié de la communauté que tout le monde dans la communauté peut ouvrir",
   "CALENDAR_EVENT_ENDS_BEFORE_START": "Un événement ne peut pas se terminer avant de commencer",
   "CALENDAR_EVENT_CANNOT_CROSS_SCOPE": "Les événements ne peuvent pas être déplacés entre un calendrier de communauté et le calendrier d'une initiative",
   "CALENDAR_WINDOW_INVALID": "La période doit se terminer après son début et couvrir au plus 400 jours",

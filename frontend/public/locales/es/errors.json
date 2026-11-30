@@ -401,7 +401,7 @@
   "FORM_JOIN_FORM_INVALID": "Un formulario para unirse tiene que ser un formulario publicado de la comunidad que puedas abrir",
   "FORM_AUTO_JOIN_WITH_FORM": "La unión automática no puede estar activa mientras unirse pida un formulario",
   "FORM_REQUIRED_TO_RSVP": "Responde el formulario del evento antes de decir que vas",
-  "FORM_ENTRY_FORM_INVALID": "Un formulario de entrada tiene que ser un formulario publicado de la comunidad que puedas abrir",
+  "FORM_ENTRY_FORM_INVALID": "Un formulario de entrada tiene que ser un formulario publicado de la comunidad que todos en ella puedan abrir",
   "CALENDAR_EVENT_ENDS_BEFORE_START": "Un evento no puede terminar antes de empezar",
   "CALENDAR_EVENT_CANNOT_CROSS_SCOPE": "Los eventos no se pueden mover entre un calendario de comunidad y el calendario de una iniciativa",
   "CALENDAR_WINDOW_INVALID": "El intervalo de fechas debe terminar después de empezar y abarcar como máximo 400 días",

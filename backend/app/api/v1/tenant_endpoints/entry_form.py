@@ -67,7 +67,13 @@ async def set_entry_form(
     settings = await _settings(session)
     if entry_in.form_id is not None:
         form = await forms_service.join_form(session, entry_in.form_id)
-        if form is None or form.initiative_id is not None:
+        if (
+            form is None
+            or form.initiative_id is not None
+            or not (
+                await session.exec(select(entry_forms_service.everyone_reads(form.id)))
+            ).one()
+        ):
             raise forms_service.refusal(FormMessages.ENTRY_FORM_INVALID)
     if entry_in.form_id != settings.entry_form_id:
         settings.entry_form_set_at = (

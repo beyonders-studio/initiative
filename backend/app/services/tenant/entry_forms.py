@@ -5,7 +5,8 @@ A community may name one of its forms as the form somebody answers on joining
 who has submitted no response to it when the window ends, is removed, as an
 admin removes somebody: not banned, so they may join again and answer. Members
 already there when it was set are never asked, and neither is a guest, whose
-inviter lets them into named initiatives. A later Publish that asks people
+inviter lets them into named initiatives. A form whose sharing does not reach
+every member asks nobody. A later Publish that asks people
 again shows the form as missing and removes nobody: any submitted response
 keeps its respondent in.
 
@@ -22,14 +23,16 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
 
-from sqlalchemy import func, literal_column
+from sqlalchemy import and_, exists, func, literal_column
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.tools import Tool
 from app.db import gucs, post_commit
 from app.models.platform.guild import CommunityRole, GuildMembership
 from app.models.tenant.form import Form, FormResponse
 from app.models.tenant.guild_setting import GuildSetting
+from app.models.tenant.resource_grant import ResourceGrant
 
 #: The sweep's timer kind.
 KIND = "entry_forms"
@@ -51,6 +54,17 @@ def _answered(form_id: Any) -> Any:
     )
 
 
+def everyone_reads(form_id: Any) -> Any:
+    """Whether the form's sharing reaches every member of the community,
+    which is what lets it ask a newcomer anything."""
+    return exists().where(
+        ResourceGrant.resource_type == Tool.form,
+        ResourceGrant.resource_id == form_id,
+        col(ResourceGrant.all_initiative_members).is_(True),
+        col(ResourceGrant.plugin_install_id).is_(None),
+    )
+
+
 def _owing(settings: Any, guild_id: Any) -> Any:
     """The community's members who owe its entry form: joined as members after
     it was set, and no submitted response from them."""
@@ -63,15 +77,17 @@ def _owing(settings: Any, guild_id: Any) -> Any:
 
 
 async def _asked(session: AsyncSession) -> tuple[GuildSetting, Form] | None:
-    """The routed community's settings and its entry form, while one is set
-    and takes answers (``forms.join_form``)."""
+    """The routed community's settings and its entry form, while one is set,
+    takes answers (``forms.join_form``) and every member may open it."""
     from app.services.tenant import forms as forms_service
 
     settings = (await session.exec(select(GuildSetting))).first()
     if settings is None or settings.entry_form_set_at is None:
         return None
     form = await forms_service.join_form(session, settings.entry_form_id)
-    return None if form is None else (settings, form)
+    if form is None or not (await session.exec(select(everyone_reads(form.id)))).one():
+        return None
+    return settings, form
 
 
 def next_due(_now: datetime) -> Any:
@@ -90,6 +106,7 @@ def next_due(_now: datetime) -> Any:
             col(settings.entry_form_set_at).is_not(None),
             col(Form.archived_at).is_(None),
             col(Form.deleted_at).is_(None),
+            everyone_reads(Form.id),
             *_owing(settings, literal_column(str(gucs.GUILD_ID))),
         )
     )
@@ -120,16 +137,19 @@ async def bounce(session: AsyncSession, guild_id: int) -> datetime | None:
         if deadline > now:
             later = deadline if later is None else min(later, deadline)
             continue
-        # Removed only while they still owe it: they may have answered since
-        # the list was read.
+        # Removed only as the membership was read, and while they still owe
+        # it: they may have answered, left and joined again, or been made an
+        # admin since the list was read.
         if await guilds_service.remove_user_from_guild(
             session,
             guild_id=guild_id,
             user_id=user_id,
             actor_user_id=None,
             via=VIA,
-            only_if=col(GuildMembership.user_id).not_in(
-                _answered(settings.entry_form_id)
+            only_if=and_(
+                GuildMembership.joined_at == joined_at,
+                GuildMembership.role == CommunityRole.member,
+                col(GuildMembership.user_id).not_in(_answered(settings.entry_form_id)),
             ),
         ):
             post_commit.after_commit(

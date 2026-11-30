@@ -162,7 +162,7 @@ People in that role see who's waiting under **Members**, with **Their answers** 
 
 ## Ask everyone who joins the community a form
 
-A community can ask an entry form of every newcomer: the club rules to agree to, how they heard about you, which nights they can make. This takes the **Members** job, which admins have.
+A community can ask an entry form of every newcomer: the club rules to agree to, how they heard about you, which nights they can make. This takes the **Members** job, which admins have. The entry form has to be one of the [community's own forms](#keep-forms-for-the-whole-community), published, and shared with everyone in the community.
 
 1. Open **Community Settings**.
 2. Open **Users**.
