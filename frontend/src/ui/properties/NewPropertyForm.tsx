@@ -137,10 +137,10 @@ export const DefinitionFields = <D extends DefinitionSettings>({
             disabled={types.length < 2}
           >
             <SelectTrigger>
-              <span className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <TypeIcon className="h-4 w-4 shrink-0" />
                 <span className="truncate">{t(`types.${value.type}`)}</span>
-              </span>
+              </div>
             </SelectTrigger>
             <SelectContent>
               {types.map((type) => {
