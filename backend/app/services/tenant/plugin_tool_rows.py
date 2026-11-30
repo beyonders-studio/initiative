@@ -82,6 +82,7 @@ from app.services.permissions import (
     serialize_grants,
 )
 from app.services.tenant import content_references, descriptions
+from app.services.tenant import metadata as metadata_service
 from app.services.tenant import search as search_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.descriptions import newly_mentioned
@@ -506,13 +507,14 @@ async def serialize(
     rows: Sequence[ToolRow],
 ) -> list[PluginToolRowRead]:
     """``rows`` of ``located``'s table as a read returns them, with their
-    tags, and a tool's row with who it is shared with."""
+    tags and property values, and a tool's row with who it is shared with."""
     parent = parent_column(located)
     ids = [row.id for row in rows]
     grants = await grants_of(session, located.kind, ids) if parent is None else {}
     tags = await tags_service.tags_for(
         session, tags_service.tag_links(routed_tools(session))[located.kind], ids
     )
+    properties = await metadata_service.summaries_by_id(session, located.kind, ids)
     declared = declared_fields(located)
     read: list[PluginToolRowRead] = []
     for row in rows:
@@ -539,6 +541,7 @@ async def serialize(
                 comments_enabled=bool(row.tool.get("comments_enabled", True)),
                 grants=serialize_grants(grants.get(row.id, []), context=context),
                 tags=tag_summaries(tags.get(row.id, [])),
+                properties=properties.get(row.id, []),
                 created_by=row.created_by,
                 created_by_kind=row.created_by_kind,
                 archived_at=row.archived_at,

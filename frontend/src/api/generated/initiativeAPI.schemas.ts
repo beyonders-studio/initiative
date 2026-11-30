@@ -10892,6 +10892,7 @@ export interface PluginToolRowRead {
   comments_enabled: boolean;
   grants: ResourceGrantSchema[];
   tags: TagSummary[];
+  properties: PropertySummary[];
   created_at: string;
   updated_at: string;
   preview: PluginToolRowReadPreview;
