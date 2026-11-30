@@ -101,6 +101,7 @@ class Tool(ToolRefusals, str, Enum):
     post = "post"
     wiki = "wiki"
     contact = "contact"
+    form = "form"
 
     @property
     def plural(self) -> str:
@@ -290,6 +291,16 @@ TOOL_SPECS: dict[Tool, ToolSpec] = {
         report_formats=("csv",),
         community_rows=CommunityRows(granted_writes_row=True),
     ),
+    Tool.form: ToolSpec(
+        code=20,
+        export_formats=("json", "csv", "xlsx"),
+        # One spreadsheet of each form's responses.
+        report_formats=("csv", "xlsx"),
+        # A write grant on a community form lets its holder change the form
+        # and read every response to it: how a team handles an intake form.
+        community_rows=CommunityRows(granted_writes_row=True),
+        item_tables=("form_versions", "form_responses"),
+    ),
 }
 
 
@@ -372,6 +383,8 @@ KINDS: dict[str, Kind] = {
             commentable=True,
             archivable=True,
         ),
+        # Sealed by archiving it, as everything is.
+        Kind("form_response", 21, parent=Tool.form, archivable=True),
         Kind("tag", 13),
     )
 }
@@ -451,11 +464,12 @@ ARCHIVE_TARGETS: tuple[str, ...] = (
 PROPERTY_TARGETS: tuple[str, ...] = CONTENT_KINDS
 
 # Items: the rows a tool lists one by one — every kind that lives inside a tool
-# but the wiki page, which is a document, and the collection, which groups
-# files — and the post, which is the feed's own item. The plug-in kit's
-# contract names the same set (``itemKind``).
+# but the wiki page, which is a document, the collection, which groups files,
+# and the form response, which is somebody's answers — and the post, which is
+# the feed's own item. The plug-in kit's contract names the same set
+# (``itemKind``).
 ITEM_KINDS: tuple[str, ...] = tuple(
-    k for k in CHILD_KINDS if k not in ("wiki_page", "collection")
+    k for k in CHILD_KINDS if k not in ("wiki_page", "collection", "form_response")
 ) + (Tool.post.value,)
 
 # Metadata surfaces: what an installed plug-in keeps its own values on. Every

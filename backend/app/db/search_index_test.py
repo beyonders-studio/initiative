@@ -100,11 +100,13 @@ def test_update_trigger_carries_a_when_clause():
     assert "WHEN (" not in ins
 
 
-def test_comments_are_the_one_source_a_caller_has_to_ask_for():
+def test_comments_and_responses_are_the_sources_a_caller_has_to_ask_for():
     """Everything else answers a query that names no types. Comments are the
-    highest-volume table in a busy guild, so reaching them is a decision."""
+    highest-volume table in a busy guild, and a form's responses each carry
+    its name, so reaching either is a decision."""
     assert set(entity_types()) - set(entity_types(default_scope_only=True)) == {
-        SearchEntityType.comment
+        SearchEntityType.comment,
+        SearchEntityType.form_response,
     }
 
 

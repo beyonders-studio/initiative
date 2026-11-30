@@ -44,6 +44,7 @@ from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolRecord, ToolSet
 from app.core.tools import (
     INSTALL_METADATA_KIND,
     ITEM_KINDS,
+    KIND_BY_TABLE,
     LAYOUT_INSTANCE_TABLES,
     PROPERTY_TARGETS,
     Tool,
@@ -1204,6 +1205,10 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
       community's admin reaches it too (as the item is purged), and whoever
       can read the item reads it where its definition is shown on the item's
       kind.
+    * a form version (a question): an answer, on a response to that version,
+      written by the response's respondent alone, while it is a draft or its
+      form lets people edit after submitting, or by an import restoring it.
+      Whoever reads the response reads it.
 
     The system engine reaches every value.
     """
@@ -1237,6 +1242,15 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
             f"{t}.entity_type = 'task' AND EXISTS (SELECT 1 FROM tasks tk "
             f"WHERE tk.id = {t}.entity_id AND tk.project_id = md.project_id)"
         )
+        answer = (
+            f"{t}.entity_type = 'form_response' AND EXISTS (SELECT 1 FROM "
+            f"form_responses fr WHERE fr.id = {t}.entity_id"
+            f" AND fr.form_version_id = md.form_version_id"
+            f" AND ((fr.respondent_id = {gucs.USER_ID.once}"
+            " AND (fr.submitted_at IS NULL OR EXISTS (SELECT 1 FROM forms f"
+            " WHERE f.id = fr.form_id AND f.edit_after_submit)))"
+            f" OR ({gucs.IMPORTING}) IS TRUE))"
+        )
         # One call asks of the item what its owner's values take: an edit of
         # it, and of a plug-in's, only that it can be read.
         unowned = "md.install_id IS NULL"
@@ -1250,6 +1264,7 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
             f"WHERE md.id = {t}.property_id AND ({unowned} OR {own}"
             f" OR ({_P.admin} AND NOT {on_install})) AND (CASE"
             f" WHEN md.collection_id IS NOT NULL THEN ({field})"
+            f" WHEN md.form_version_id IS NOT NULL THEN ({answer})"
             f" WHEN {on_install} THEN NOT {unowned} AND {t}.entity_id = md.install_id"
             f" ELSE {item} AND (NOT {unowned} OR (CASE WHEN md.project_id IS NOT NULL"
             f" THEN {on_task} ELSE md.initiative_id = {held} END)) END)))"
@@ -1597,8 +1612,30 @@ def _unstamped_leg(t: str, kind_column: str, id_column: str, tools: ToolSet) -> 
     return f"({t}.dac_tool IS NOT NULL OR {reached})"
 
 
+#: Item tables not every reader of their tool reads: each row is reached as
+#: itself, its own RESTRICTIVE read deciding (``app.db.guild_ddl``), and a row
+#: about one, in the search index or the change log, is reached as that row is.
+OWN_READ_TABLES: frozenset[str] = frozenset({"form_responses"})
+
+
+def _own_read_leg(t: str, kind_column: str, id_column: str, *, by_table: bool) -> str:
+    """A search entry or a change about a row of :data:`OWN_READ_TABLES` is
+    reached as that row is; the system engine reaches every one, a change
+    about a row that is gone included. ``by_table`` names the row by its table
+    (the change log) rather than its kind (the index)."""
+    tables = {
+        (table if by_table else KIND_BY_TABLE[table].value): table
+        for table in sorted(OWN_READ_TABLES)
+    }
+    reached = _reached_as_its_row(t, kind_column, id_column, tables)
+    return f"({_P.system} OR {reached})"
+
+
 def named_tool_path(
-    tools: ToolSet, entity: tuple[str, str] | None = None
+    tools: ToolSet,
+    entity: tuple[str, str] | None = None,
+    *,
+    table_named: tuple[str, str] | None = None,
 ) -> InitiativePath:
     """A row about content, reached exactly like the content it describes: the
     search index, and the change log.
@@ -1616,7 +1653,9 @@ def named_tool_path(
 
     ``entity`` names the columns an entry names its thing by, for the index:
     an entry about a kind no sharing governs, or a comment on one, is reached
-    as that row is.
+    as that row is. ``table_named`` names the columns a change names its row
+    by, as its table, for the change log. Either way an entry about a row of
+    :data:`OWN_READ_TABLES` is reached as that row is.
     """
 
     def predicate(t: str, w: bool) -> str:
@@ -1625,9 +1664,13 @@ def named_tool_path(
             f"THEN true "
             f"ELSE {_access(f'{t}.initiative_id', w)} END)"
         )
+        if table_named is not None:
+            own = _own_read_leg(t, *table_named, by_table=True)
+            return f"({gate} AND {own})"
         if entity is None:
             return gate
-        return f"({gate} AND {_unstamped_leg(t, *entity, tools)})"
+        own = _own_read_leg(t, *entity, by_table=False)
+        return f"({gate} AND {_unstamped_leg(t, *entity, tools)} AND {own})"
 
     return InitiativePath(
         predicate=predicate,
@@ -1679,6 +1722,7 @@ def uploads_path() -> InitiativePath:
 #: The built-in tools the paths written by hand name.
 _PROJECTS = BUILTIN_TOOLS.by_kind[Tool.project.value]
 _POSTS = BUILTIN_TOOLS.by_kind[Tool.post.value]
+_FORMS = BUILTIN_TOOLS.by_kind[Tool.form.value]
 #: Collections are part of Files.
 _FILES = BUILTIN_TOOLS.by_kind[Tool.file.value]
 
@@ -1743,16 +1787,25 @@ def metadata_definitions_path() -> InitiativePath:
       alone writes it besides the system engine. It belongs to no
       initiative, and anybody in the community reads it, as they read which
       plug-ins are installed.
+    * A form version's (a question): read by whoever reads the version, and
+      written as the version is, by whoever may write the form.
     """
     project = via(_PROJECTS, "project_id")
     sharing = _dac_via(_PROJECTS, "project_id")
+    question = via_item(_FORMS, "form_versions", "form_version_id")
+    form_sharing = question.dac
 
-    def project_sharing(t: str, c: str, w: bool) -> str | None:
-        # Reading is the project's own SELECT policy, reached by the walk
-        # above; only a write asks the project's sharing.
+    def owner_sharing(t: str, c: str, w: bool) -> str | None:
+        # Reading is the project's or the version's own SELECT policy, reached
+        # by the walk above; only a write asks the owner's sharing.
         if c == "SELECT":
             return None
-        return f"({t}.project_id IS NULL OR {sharing.predicate(t, c, w)})"
+        assert form_sharing is not None
+        return (
+            f"({t}.project_id IS NULL OR {sharing.predicate(t, c, w)})"
+            f" AND ({t}.form_version_id IS NULL"
+            f" OR {form_sharing.predicate(t, c, w)})"
+        )
 
     def predicate(t: str, w: bool) -> str:
         seen = f"EXISTS (SELECT 1 FROM collections c WHERE c.id = {t}.collection_id)"
@@ -1767,15 +1820,18 @@ def metadata_definitions_path() -> InitiativePath:
         return (
             f"(CASE WHEN {t}.install_id IS NOT NULL THEN {plugin}"
             f" WHEN {t}.project_id IS NOT NULL THEN {project.predicate(t, w)}"
+            f" WHEN {t}.form_version_id IS NOT NULL THEN {question.predicate(t, w)}"
             f" ELSE ({_access(f'{t}.initiative_id', w)}"
             f" AND ({t}.collection_id IS NULL OR {seen})) END)"
         )
 
     return InitiativePath(
         predicate=predicate,
-        initiative_expr=lambda r: f"{r}.initiative_id",
+        initiative_expr=lambda r: (
+            f"COALESCE({r}.initiative_id, {question.initiative_expr(r)})"
+        ),
         parents=_no_parents,
-        dac=DacPath(predicate=project_sharing),
+        dac=DacPath(predicate=owner_sharing),
     )
 
 
@@ -1900,7 +1956,9 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         # system, so a subscription's reach is still the scope it names (see
         # outbox_poller's module docstring). Writing is the capture trigger's alone
         # (app.db.guild_ddl._WRITTEN_BY).
-        "event_outbox": named_tool_path(tools),
+        "event_outbox": named_tool_path(
+            tools, table_named=("resource_type", "resource_id")
+        ),
         # An item's history, read by whoever can edit the item now, could reach
         # where each change was made, and can read what it names. Written by
         # the capture trigger (app.db.guild_ddl._WRITTEN_BY).
@@ -2078,6 +2136,9 @@ DAC_WRITE_COMMANDS: dict[str, frozenset[str]] = {
     "calendar_event_attendees": frozenset(),
     # One occurrence's answer, the same gesture as the attendee row's.
     "calendar_event_answers": frozenset(),
+    # Filling a form in is answering it, not editing it: reading the form is
+    # enough, and the table's own policies narrow who reaches which response.
+    "form_responses": frozenset(),
     # A record that this reader was reminded, written where the reminder is
     # sent. Being told about an event is a reader's business, not a change to
     # the calendar.

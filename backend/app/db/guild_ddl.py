@@ -1772,6 +1772,7 @@ _DRAFT_SECTION = """\
 DRAFTS: dict[str, str] = {
     "posts": "posts.published_at IS NULL",
     "wiki_pages": "wiki_pages.is_draft",
+    "form_versions": "form_versions.published_at IS NULL",
 }
 
 
@@ -1795,6 +1796,173 @@ def _draft_block() -> str:
     )
 
 
+_FORMS_SECTION = """\
+-- ===========================================================================
+-- Forms: what a version asks, and what each person answered.
+--
+-- answers_*: a response is changed or cleared by the person who gave it and
+--   whoever may write its form, besides the community's admin, a grant and
+--   the system engine; it is read by them and by whoever reads the item it
+--   is about. It is filed only by the person it names, an
+--   import or the system engine. RESTRICTIVE, on top of the form's own gate.
+--   Search entries and the change log about a response are reached as the
+--   response is (app.db.initiative_rls.OWN_READ_TABLES).
+-- tr_form_responses_owner_guard: who answered, which form and version, and
+--   what it is about never change; only a writer sends a submitted response
+--   back as a draft, and anybody but the respondent may only do that, archive
+--   it or bin it.
+-- published_read: a form's draft, and so its questions, is read by the
+--   form's writers alone.
+-- tr_form_versions_published / tr_metadata_definitions_published: a
+--   published version, and the questions it owns, never change again.
+-- ==========================================================================="""
+
+#: The person writing, or the system engine.
+_RESPONDENT = f"(respondent_id = {_PLUGIN_MEMBER} OR {IN_POLICY.system})"
+
+
+def _form_writer(row: str) -> str:
+    """Whoever may write the form ``row`` names by ``form_id`` (a community
+    form's job holders among them), the community's admin, a grant and the
+    system engine: what a form's writers read that its other readers do
+    not."""
+    return (
+        f"{IN_POLICY.system_or_admin} OR {IN_POLICY.pam_any}"
+        f" OR EXISTS (SELECT 1 FROM forms f WHERE f.id = {row}.form_id"
+        f" AND resource_access('{Tool.form.value}', f.id, {_PLUGIN_MEMBER},"
+        f" f.initiative_id, true, {STANDING}))"
+    )
+
+
+def answers_writer(row: str) -> str:
+    """Who changes or clears a response: its respondent and the form's
+    writers."""
+    return f"({row}.respondent_id = {_PLUGIN_MEMBER} OR {_form_writer(row)})"
+
+
+def answers_reader(row: str) -> str:
+    """Who reads a response, beside its form's own gate: its respondent, the
+    form's writers, and whoever reads the item it is about."""
+    about = (
+        f"({row}.subject_kind IS NOT NULL AND entity_access({row}.subject_kind,"
+        f" {row}.subject_id, false, false, {STANDING}))"
+    )
+    return f"({answers_writer(row)} OR {about})"
+
+
+_ANSWERS_OWNER_GUARD_FN = f"""
+CREATE OR REPLACE FUNCTION public.fn_form_response_owner_guard() RETURNS trigger
+    LANGUAGE plpgsql AS $response_owner$
+DECLARE
+    kept text[] := ARRAY[{", ".join(f"'{c}'" for c in (*LIFECYCLE_COLUMNS, "submitted_at"))}];
+    v_reopened boolean;
+BEGIN
+    IF {IN_POLICY.system} THEN
+        RETURN NEW;
+    END IF;
+    IF (NEW.respondent_id, NEW.form_id, NEW.form_version_id, NEW.subject_kind,
+        NEW.subject_id)
+       IS DISTINCT FROM (OLD.respondent_id, OLD.form_id, OLD.form_version_id,
+                         OLD.subject_kind, OLD.subject_id) THEN
+        RAISE EXCEPTION 'a response keeps who gave it' USING ERRCODE = '42501';
+    END IF;
+    v_reopened := OLD.submitted_at IS NOT NULL AND NEW.submitted_at IS NULL;
+    IF v_reopened AND NOT ({_form_writer("NEW")}) THEN
+        RAISE EXCEPTION 'only a writer sends a response back' USING ERRCODE = '42501';
+    END IF;
+    IF OLD.respondent_id = {gucs.USER_ID.once}
+       OR ((to_jsonb(NEW) - kept) IS NOT DISTINCT FROM (to_jsonb(OLD) - kept)
+           AND (v_reopened
+                OR NEW.submitted_at IS NOT DISTINCT FROM OLD.submitted_at)) THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'only its respondent changes a response' USING ERRCODE = '42501';
+END;
+$response_owner$;
+"""
+
+
+def _published(version: str) -> str:
+    """Whether the form version ``version`` names has been published."""
+    return (
+        f"EXISTS (SELECT 1 FROM form_versions fv WHERE fv.id = {version}"
+        " AND fv.published_at IS NOT NULL)"
+    )
+
+
+#: Changing something a published version holds: the system engine and an
+#: import may, as they restore it.
+_PUBLISHED_EXEMPT = f"{IN_POLICY.system} OR ({gucs.IMPORTING}) IS TRUE"
+
+_PUBLISHED_VERSION_FN = f"""
+CREATE OR REPLACE FUNCTION public.fn_form_version_published() RETURNS trigger
+    LANGUAGE plpgsql AS $published$
+BEGIN
+    IF OLD.published_at IS NULL OR {_PUBLISHED_EXEMPT} THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'a published version does not change' USING ERRCODE = '42501';
+END;
+$published$;
+"""
+
+_PUBLISHED_QUESTION_FN = f"""
+CREATE OR REPLACE FUNCTION public.fn_form_question_published() RETURNS trigger
+    LANGUAGE plpgsql AS $question$
+BEGIN
+    IF (NEW.form_version_id IS NULL OR NOT {_published("NEW.form_version_id")})
+       AND (TG_OP = 'INSERT' OR OLD.form_version_id IS NULL
+            OR NOT {_published("OLD.form_version_id")})
+       OR {_PUBLISHED_EXEMPT} THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'a published version does not change' USING ERRCODE = '42501';
+END;
+$question$;
+"""
+
+
+def _forms_block() -> str:
+    reader = answers_reader("form_responses")
+    writer = answers_writer("form_responses")
+    return "\n".join(
+        [
+            "DROP POLICY IF EXISTS published_read ON form_versions;",
+            "CREATE POLICY published_read ON form_versions AS RESTRICTIVE FOR SELECT",
+            (
+                f"  USING (NOT ({DRAFTS['form_versions']})"
+                f" OR {_form_writer('form_versions')});"
+            ),
+            *_policies(
+                "form_responses",
+                "answers",
+                reader,
+                writer,
+                insert=f"({_RESPONDENT} OR ({gucs.IMPORTING}) IS TRUE)",
+                restrictive=True,
+            ),
+            _ANSWERS_OWNER_GUARD_FN,
+            (
+                "CREATE OR REPLACE TRIGGER tr_form_responses_owner_guard"
+                " BEFORE UPDATE ON form_responses FOR EACH ROW"
+                " EXECUTE FUNCTION public.fn_form_response_owner_guard();"
+            ),
+            _PUBLISHED_VERSION_FN,
+            (
+                "CREATE OR REPLACE TRIGGER tr_form_versions_published"
+                " BEFORE UPDATE ON form_versions FOR EACH ROW"
+                " EXECUTE FUNCTION public.fn_form_version_published();"
+            ),
+            _PUBLISHED_QUESTION_FN,
+            (
+                "CREATE OR REPLACE TRIGGER tr_metadata_definitions_published"
+                " BEFORE INSERT OR UPDATE ON metadata_definitions FOR EACH ROW"
+                " EXECUTE FUNCTION public.fn_form_question_published();"
+            ),
+        ]
+    )
+
+
 _DEFINITIONS_SECTION = """\
 -- ===========================================================================
 -- An initiative's own metadata (metadata_definitions naming no project,
@@ -1811,10 +1979,11 @@ _DEFINITIONS_SECTION = """\
 --   one.
 -- ==========================================================================="""
 
-#: An initiative's own field, as against a project's, a collection's or a
-#: plug-in's, which their owners' policies govern.
+#: An initiative's own field, as against a project's, a collection's, a
+#: plug-in's or a form version's, which their owners' policies govern.
 _INITIATIVE_FIELD = (
     "project_id IS NULL AND collection_id IS NULL AND install_id IS NULL"
+    " AND form_version_id IS NULL"
 )
 
 
@@ -1844,7 +2013,8 @@ DECLARE
     v_new jsonb;
 BEGIN
     IF OLD.project_id IS NOT NULL OR OLD.collection_id IS NOT NULL
-       OR OLD.install_id IS NOT NULL OR {_sets_up("OLD.initiative_id")} THEN
+       OR OLD.install_id IS NOT NULL OR OLD.form_version_id IS NOT NULL
+       OR {_sets_up("OLD.initiative_id")} THEN
         RETURN NEW;
     END IF;
     v_old := {_options("OLD")};
@@ -2132,6 +2302,7 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
     out += "\n\n" + _SHARING_SECTION + "\n\n" + _sharing_block()
     out += "\n\n" + _SHARE_REQUESTS_SECTION + "\n\n" + _share_requests_block()
     out += "\n\n" + _DRAFT_SECTION + "\n\n" + _draft_block()
+    out += "\n\n" + _FORMS_SECTION + "\n\n" + _forms_block()
     out += "\n\n" + _DEFINITIONS_SECTION + "\n\n" + _definitions_block()
     out += "\n\n" + render_holds_ddl(tools)
     out += "\n\n" + render_moderation_log_ddl()
