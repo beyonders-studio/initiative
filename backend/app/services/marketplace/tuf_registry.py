@@ -649,17 +649,22 @@ class VerifiedRepository:
             ) from exc
 
     def package_terms(
-        self, role: DelegatedRole, targets: Targets, uid: str
+        self,
+        role: DelegatedRole,
+        targets: Targets,
+        uid: str,
+        max_bytes: int = package_terms.MAX_TERMS_BYTES,
     ) -> bytes | None:
-        """The terms file the package role signs for listing ``uid``, or
-        ``None`` when it signs none. Read from that role alone."""
+        """The terms file the package role signs for listing ``uid`` (or for
+        the platform), or ``None`` when it signs none. Read from that role
+        alone."""
         path = package_terms.terms_path(uid)
         if not role.is_delegated_path(path):
             return None
         info = targets.targets.get(path)
         if info is None:
             return None
-        return self._download(info, package_terms.MAX_TERMS_BYTES)
+        return self._download(info, max_bytes)
 
     def uncertain(self, path: str) -> bool:
         """Whether ``path`` is covered by a delegation that did not load."""
@@ -913,6 +918,7 @@ async def _apply(
                 # The same repository, trusted under another root than the
                 # shipped one: none of its terms hold here.
                 await package_terms.apply_terms(session, {})
+                status.platform_meters = None
             files = await asyncio.to_thread(repo.verified_files)
             await _keep_files(session, files, now=now)
             _record_attempt(status, anchor, facts, source=source, now=now)
@@ -984,12 +990,14 @@ async def _apply(
             session, present=present, uncertain=repo.uncertain, now=now
         )
         if anchor.builtin:
-            terms, keep = await _read_terms(session, repo, present, result)
+            terms, keep, platform = await _read_terms(session, repo, present, result)
         else:
-            terms, keep = {}, set()
+            terms, keep, platform = {}, set(), None
         await package_terms.apply_terms(
             session, terms, keep=keep, uncertain=repo.uncertain
         )
+        if keep is not None and package_terms.PLATFORM_TERMS not in keep:
+            status.platform_meters = package_terms.platform_meters(platform)
         files = await asyncio.to_thread(repo.verified_files)
         await _keep_files(session, files, now=now)
 
@@ -1012,10 +1020,17 @@ async def _read_terms(
     repo: VerifiedRepository,
     present: set[str],
     result: RefreshResult,
-) -> tuple[dict[str, package_terms.ListingTerms], set[str] | None]:
-    """The package's terms for each listing present, and the uids whose
-    terms could not be read and so stay as they are (``None`` for every one,
-    when the package role itself did not load)."""
+) -> tuple[
+    dict[str, package_terms.ListingTerms],
+    set[str] | None,
+    package_terms.PlatformTerms | None,
+]:
+    """The package's terms for each listing present, the uids whose terms
+    could not be read and so stay as they are (``None`` for every one, when
+    the package role itself did not load), and the platform's meters, kept
+    as they are too when they could not be read
+    (:data:`~app.services.marketplace.package_terms.PLATFORM_TERMS` among
+    those uids)."""
     try:
         package = await asyncio.to_thread(repo.package_role)
     except RegistryError as exc:
@@ -1027,9 +1042,9 @@ async def _read_terms(
         result.skipped.append(
             SkippedEntry(name=package_terms.PACKAGE_ROLE, code=exc.code)
         )
-        return {}, None
+        return {}, None, None
     if package is None:
-        return {}, set()
+        return {}, set(), None
     role, targets = package
     terms: dict[str, package_terms.ListingTerms] = {}
     keep: set[str] = set()
@@ -1053,7 +1068,31 @@ async def _read_terms(
                 )
             )
             keep.add(uid)
-    return terms, keep
+    platform: package_terms.PlatformTerms | None = None
+    try:
+        raw = await asyncio.to_thread(
+            repo.package_terms,
+            role,
+            targets,
+            package_terms.PLATFORM_TERMS,
+            package_terms.MAX_PLATFORM_TERMS_BYTES,
+        )
+        if raw is not None:
+            platform = package_terms.parse_platform_terms(raw)
+    except RegistryError as exc:
+        logger.warning(
+            "marketplace registry: the platform's meters refused (%s): %s",
+            exc.code,
+            exc.detail,
+        )
+        result.skipped.append(
+            SkippedEntry(
+                name=package_terms.terms_path(package_terms.PLATFORM_TERMS),
+                code=exc.code,
+            )
+        )
+        keep.add(package_terms.PLATFORM_TERMS)
+    return terms, keep, platform
 
 
 def _record_attempt(
