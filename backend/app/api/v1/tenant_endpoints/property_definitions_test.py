@@ -35,6 +35,7 @@ from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.tool_layout import ToolLayout
 from app.models.tenant.view_preference import ViewPreference
 from app.models.tenant.wiki import WikiPage
+from app.services import editor_engine
 from app.testing import (
     create_collection,
     create_file,
@@ -1050,13 +1051,19 @@ def _body(*nodes: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _embedded(body: dict[str, Any]) -> list[list[dict[str, Any]]]:
-    """Each embed's property conditions, in the order the body holds them."""
-    [_, container] = body["root"]["children"]
-    return [
-        node["query"]["filters"]["properties"]
-        for node in container["children"][0]["children"]
-    ]
+def _embedded(body: Any) -> list[list[dict[str, Any]]]:
+    """Each embedded task list's property conditions, in the order the body
+    holds them, at any depth."""
+    if isinstance(body, list):
+        return [found for node in body for found in _embedded(node)]
+    if not isinstance(body, dict):
+        return []
+    own = (
+        [body["query"]["filters"]["properties"]]
+        if body.get("type") == "reference-embed"
+        else []
+    )
+    return own + [found for value in body.values() for found in _embedded(value)]
 
 
 def _view(**filters: Any) -> dict[str, Any]:
@@ -1206,6 +1213,37 @@ async def test_deleting_a_property_takes_its_conditions_out_of_every_saved_filte
         (other.user.id, files): _view(),
     }
     assert await _views_of(session, n.guild.id) == {(n.user.id, tasks): theirs}
+
+
+async def test_a_documents_live_copy_loses_the_condition_too(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A page that has been open for editing keeps its body twice: as JSON,
+    and as the Yjs state the next editing session opens on, and an open one
+    merges in. Both lose the condition."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    _, service, laser, due = await _lasers(session, a.initiative)
+    wiki = await create_wiki(session, a.initiative, a.user)
+    content = _body(_embed(a.initiative.id, laser, due))
+    page = await create_wiki_page(
+        session,
+        wiki,
+        a.user,
+        content=content,
+        yjs_state=await editor_engine.bootstrap(content),
+    )
+
+    response = await client.delete(
+        a.g(f"/property-definitions/{service.id}"), headers=a.headers
+    )
+    assert response.status_code == 204, response.text
+
+    stored = await session.exec(
+        select(WikiPage.content, WikiPage.yjs_state).where(WikiPage.id == page.id)
+    )
+    content, state = stored.one()
+    assert _embedded(content) == [[laser]]
+    assert _embedded(await editor_engine.render(state)) == [[laser]]
 
 
 async def test_deleting_several_properties_takes_each_out_of_every_saved_filter(
