@@ -307,14 +307,19 @@ const ItemCards = ({
     const dragged = ordered[from];
     if (!dragged || to === -1) return;
     const rest = ordered.filter((row) => row !== dragged);
+    const position = computeMidpoint(rest, to);
     rest.splice(to, 0, dragged);
     setMoved(rest.map((row) => row.id));
-    update.mutate({
-      rowId: dragged.id,
-      position: computeMidpoint(
-        ordered.filter((row) => row !== dragged),
-        to
-      ),
+    const before = rest[to - 1];
+    const after = rest[to + 1];
+    if ((!before || before.position < position) && (!after || position < after.position)) {
+      update.mutate({ rowId: dragged.id, position });
+      return;
+    }
+    // Rows sharing a position leave no room between them: the list is
+    // numbered again in the order it now has.
+    rest.forEach((row, index) => {
+      if (row.position !== index) update.mutate({ rowId: row.id, position: index });
     });
   };
 

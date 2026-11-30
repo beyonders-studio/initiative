@@ -618,6 +618,20 @@ async def _written(session: AsyncSession, table: sa.Table, statement: Any) -> An
         raise _invalid(field) from None
 
 
+async def next_position(session: AsyncSession, located: Located, under: int) -> Decimal:
+    """Where a row added under ``under`` (an initiative for the tool's rows,
+    the parent row for an item's) goes when it names no position: after the
+    last of the rows there, as a built-in tool's new item does."""
+    table = located.table
+    column = parent_column(located) or "initiative_id"
+    last = (
+        await session.exec(
+            select(sa.func.max(table.c.position)).where(table.c[column] == under)
+        )
+    ).one()
+    return Decimal(0) if last is None else Decimal(last) + 1
+
+
 async def insert(
     session: AsyncSession, table: sa.Table, columns: Mapping[str, Any]
 ) -> int:

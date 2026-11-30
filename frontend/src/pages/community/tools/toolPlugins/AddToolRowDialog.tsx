@@ -82,21 +82,23 @@ export const AddToolRowDialog = ({
   const detail = useMemo(() => toolDetail(table, i18n.language), [table, i18n.language]);
   const blank = useMemo(() => blankRow(table, initiativeId), [table, initiativeId]);
   // A colour the server would pick is picked here, from the same palette, so
-  // the one shown is the one it gets.
+  // the one shown is the one it gets: a fresh one each time it opens.
   const start = useMemo(
     () =>
-      withChange(
-        blank,
-        fieldChanges(
-          table.fields
-            .filter((field) => field.kind === "color" && field.default === "random")
-            .map((field) => [
-              field,
-              records.colors[Math.floor(Math.random() * records.colors.length)] ?? null,
-            ])
-        )
-      ),
-    [table, blank]
+      open
+        ? withChange(
+            blank,
+            fieldChanges(
+              table.fields
+                .filter((field) => field.kind === "color" && field.default === "random")
+                .map((field) => [
+                  field,
+                  records.colors[Math.floor(Math.random() * records.colors.length)] ?? null,
+                ])
+            )
+          )
+        : blank,
+    [open, table, blank]
   );
   // While it is being added its fields' saves change the draft alone.
   const saves = useMemo(() => itemSaves(pluginToolRowSaves(table.kind), 0), [table.kind]);
