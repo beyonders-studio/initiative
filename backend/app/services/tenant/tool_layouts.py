@@ -1201,6 +1201,18 @@ class Restored:
 NOTED_AS = "tool_layout"
 
 
+def form_ids(definition: dict[str, Any]) -> set[int]:
+    """The forms ``definition``'s form parts ask, by id."""
+    return {
+        props["form"]
+        for region in ("header", "main", "side")
+        for node in _nodes(definition.get(region) or [])
+        if node.get("type") == "form"
+        and isinstance(props := node.get("props"), dict)
+        and isinstance(props.get("form"), int)
+    }
+
+
 def placed_forms(definition: dict[str, Any], forms: IdMap) -> dict[str, Any]:
     """``definition`` with each form part on the form ``forms`` maps its id
     to, and left out where that is none."""
@@ -1261,11 +1273,7 @@ async def restore_layouts(
         except HTTPException, CodedError, ValidationError:
             continue
         restored.add((kind, task_type_id))
-        asks_forms = any(
-            node.get("type") == "form"
-            for region in ("header", "main", "side")
-            for node in _nodes(stored.get(region) or [])
-        )
+        asks_forms = bool(form_ids(stored))
         if asks_forms and context is None:
             stored = placed_forms(stored, lambda _form_id: None)
         row = ToolLayout(

@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 from sqlalchemy.orm import undefer
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.file_types import FileType
@@ -340,6 +341,7 @@ async def resolve_references(
     like :meth:`LinkCollector.resolve`: a row the importer cannot read is not
     rewritten.
     """
+    from app.models.tenant.form import Form
     from app.models.tenant.tool_layout import ToolLayout
     from app.services.tenant import content_references, tool_layouts
     from app.services.tenant.relationships import Endpoint
@@ -359,9 +361,31 @@ async def resolve_references(
             layout = await session.get(ToolLayout, entity_id)
             if layout is None:
                 continue
+            # Each form where it lands, kept only while that form is there to
+            # read: one this job made, or the original, not since removed.
+            resolved = {
+                form_id: resolve(format_ref(Tool.form, form_id))
+                for form_id in tool_layouts.form_ids(layout.definition)
+            }
+            found = {form_id for form_id in resolved.values() if form_id is not None}
+            there = (
+                set(
+                    (
+                        await session.exec(
+                            select(Form.id).where(col(Form.id).in_(found))
+                        )
+                    ).all()
+                )
+                if found
+                else set()
+            )
             placed = tool_layouts.placed_forms(
                 layout.definition,
-                lambda form_id: resolve(format_ref(Tool.form, form_id)),
+                {
+                    form_id: landed
+                    for form_id, landed in resolved.items()
+                    if landed in there
+                }.get,
             )
             if placed != layout.definition:
                 layout.definition = placed
