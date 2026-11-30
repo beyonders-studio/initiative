@@ -67,19 +67,11 @@ export const useUpdateForm = forms.useUpdate;
 const formChanged = (formId: number) =>
   compose(q.toolSubtree(Tool.form, formId), q.toolLists(Tool.form));
 
-/** Where one response is read, by its own id. */
-const RESPONSES_PATH = "/api/v1/form-responses";
-
-/** What a response's change makes stale: its form's reads, its own, and the
- *  links that say whether it is still open. */
-const responseChanged = (formId: number) =>
-  compose(
-    formChanged(formId),
-    { communityPrefix: [RESPONSES_PATH] },
-    q.relationships(),
-    // A task a form holds back counts its responses.
-    q.allTasks()
-  );
+/** What a response's change makes stale: its form's reads, every response
+ *  read by its own id, and where it arrived, left, or was submitted or
+ *  reopened (`counted`), what holds back on it. */
+const responseChanged = (formId: number, counted: boolean) =>
+  compose(formChanged(formId), q.formResponses(), ...(counted ? [q.formBlocks()] : []));
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 
@@ -208,7 +200,8 @@ export const useSendFormDrafts = () =>
         sent.add(formId);
       }
     },
-    invalidate: (_done, { drafts }) => invalidate(...[...drafts.keys()].map(responseChanged)),
+    invalidate: (_done, { drafts }) =>
+      invalidate(...[...drafts.keys()].map((formId) => responseChanged(formId, true))),
     errorKey: "forms:fill.error",
   });
 
@@ -220,7 +213,7 @@ export const useCreateFormResponse = (
   useCommunityMutation<FormResponseRead, FormResponseWrite>(
     {
       mutationFn: (communityId, data) => createFormResponse(communityId, formId, data),
-      invalidate: () => invalidate(responseChanged(formId)),
+      invalidate: () => invalidate(responseChanged(formId, true)),
       errorKey: "forms:fill.error",
     },
     options
@@ -235,7 +228,7 @@ export const useUpdateFormResponse = (
     {
       mutationFn: (communityId, { responseId, data }) =>
         updateFormResponse(communityId, responseId, data),
-      invalidate: () => invalidate(responseChanged(formId)),
+      invalidate: (_saved, { data }) => invalidate(responseChanged(formId, data.submit === true)),
       errorKey: "forms:fill.error",
     },
     options
@@ -249,7 +242,7 @@ export const useReopenFormResponse = (
   useCommunityMutation<FormResponseRead, number>(
     {
       mutationFn: (communityId, responseId) => reopenFormResponse(communityId, responseId),
-      invalidate: () => invalidate(responseChanged(formId)),
+      invalidate: () => invalidate(responseChanged(formId, true)),
       errorKey: "forms:response.reopenError",
     },
     options
@@ -337,7 +330,8 @@ export const usePublishForm = (
   useCommunityMutation<FormVersionRead, { ask_again: boolean }>(
     {
       mutationFn: (communityId, data) => publishForm(communityId, formId, data),
-      invalidate: () => invalidate(responseChanged(formId)),
+      // Asking again stops the earlier responses counting.
+      invalidate: (_published, { ask_again }) => invalidate(responseChanged(formId, ask_again)),
       errorKey: "forms:publish.error",
     },
     options
