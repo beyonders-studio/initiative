@@ -68,6 +68,7 @@ __all__ = [
     "ensure_plugin_guild_ref",
     "ensure_plugin_guild_refs",
     "ensure_plugin_ref",
+    "ensure_plugin_refs",
     "existing_plugin_guild_ref",
     "forget_cached_install_refs",
     "forget_guild",
@@ -313,6 +314,33 @@ async def ensure_plugin_ref(*, guild_id: int, public_id: str, user_id: int) -> s
         entity=IdentityEntity.user,
         entity_id=user_id,
     )
+
+
+async def ensure_plugin_refs(
+    *, guild_id: int, public_id: str, user_ids: Iterable[int]
+) -> dict[int, str]:
+    """:func:`ensure_plugin_ref` for several members at once, in one
+    transaction. Empty when the plug-in may not be given a new name in the
+    guild and one of them would need it."""
+    guard = mint_guard(guild_id, public_id)
+    async with cohorts.system_session(guild_id) as session:
+        try:
+            refs = {
+                user_id: await identity_refs.ensure_ref(
+                    session,
+                    entity_type=IdentityEntity.user,
+                    entity_id=user_id,
+                    purpose=_PURPOSE,
+                    sector_guild_id=guild_id,
+                    sector_plugin=public_id,
+                    before_mint=guard,
+                )
+                for user_id in sorted(set(user_ids))
+            }
+        except PluginNameRefused:
+            return {}
+        await session.commit()
+    return refs
 
 
 async def ensure_plugin_guild_ref(*, guild_id: int, public_id: str) -> str:

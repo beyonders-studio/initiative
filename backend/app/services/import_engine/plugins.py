@@ -600,24 +600,19 @@ async def _members(
     from app.services.import_engine.people import initiative_member_id
     from app.services.marketplace import plugin_refs
 
-    named: dict[int, str | None] = {}
-    mapped: dict[str, str | None] = {}
-    for ref, handle in members.items():
-        user_id = initiative_member_id(
-            handle, people=context.people, member_handles=roster
-        )
-        if user_id is None:
-            mapped[ref] = None
-            continue
-        if user_id not in named:
-            try:
-                named[user_id] = await plugin_refs.ensure_plugin_ref(
-                    guild_id=guild_id, public_id=public_id, user_id=user_id
-                )
-            except plugin_refs.PluginNameRefused:
-                named[user_id] = None
-        mapped[ref] = named[user_id]
-    return mapped
+    people = {
+        ref: initiative_member_id(handle, people=context.people, member_handles=roster)
+        for ref, handle in members.items()
+    }
+    named = await plugin_refs.ensure_plugin_refs(
+        guild_id=guild_id,
+        public_id=public_id,
+        user_ids=(user_id for user_id in people.values() if user_id is not None),
+    )
+    return {
+        ref: None if user_id is None else named.get(user_id)
+        for ref, user_id in people.items()
+    }
 
 
 __all__ = [

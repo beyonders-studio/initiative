@@ -90,6 +90,7 @@ __all__ = [
     "close_parts",
     "fail_overdue",
     "id_map",
+    "mark_too_large",
     "parts_of",
     "queue_restore",
     "receive",
@@ -317,6 +318,17 @@ async def fail_overdue(session: AsyncSession, job: DataJob) -> list[str]:
         for part_id in overdue
         if await _move(session, part_id, _closed(PluginPartState.failed, "deadline"))
     ]
+
+
+async def mark_too_large(session: AsyncSession, part_id: str) -> None:
+    """Record an uploaded part the backup had no room left for
+    ``too_large``, on ``session``'s transaction."""
+    await _move(
+        session,
+        part_id,
+        _closed(PluginPartState.too_large),
+        from_states=(PluginPartState.included,),
+    )
 
 
 async def close_parts(

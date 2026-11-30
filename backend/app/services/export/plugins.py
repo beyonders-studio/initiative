@@ -286,6 +286,7 @@ async def hand_over(
         if part is not None and state is PluginPartState.included:
             if (part.size or 0) > left:
                 state = PluginPartState.too_large
+                await plugin_parts.mark_too_large(session, part.id)
             else:
                 left -= part.size or 0
                 members = await _members(session, manifest, guild_id, row)
@@ -303,6 +304,7 @@ async def hand_over(
         record.parts.append(
             ManifestPluginPart(key="data", path=f"{base}/data.json", state=state)
         )
+    await session.commit()
     items[at] = replace(items[at], data=manifest.model_dump(mode="json"))
     return replace(request, batch=tuple(items))
 
