@@ -1597,7 +1597,7 @@ async def create_listing_with_terms(
     public_id: str,
     access: str,
     mandatory: bool = False,
-    meters: Sequence[str] = (),
+    meters: Mapping[str, float] | None = None,
     **overrides: Any,
 ) -> MarketplaceListing:
     """A plug-in listing as the registry carries one a package names terms for.
@@ -1616,7 +1616,7 @@ async def create_listing_with_terms(
     listing.source = "registry"
     listing.access = access
     listing.mandatory = mandatory
-    listing.meters = list(meters)
+    listing.meters = dict(meters or {})
     session.add(listing)
     await session.commit()
     await session.refresh(listing)

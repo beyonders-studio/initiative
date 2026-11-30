@@ -20,17 +20,9 @@ import { StatusMessage } from "@/ui/status-message";
 /** One version's questions as they were asked: each section, and each
  *  question's wording, kind of answer, options, help and whether it was
  *  required. */
-const VersionQuestions = ({
-  communityId,
-  form,
-  versionId,
-}: {
-  communityId: number;
-  form: FormRead;
-  versionId: number;
-}) => {
+const VersionQuestions = ({ form, versionId }: { form: FormRead; versionId: number }) => {
   const { t } = useTranslation(["forms", "properties"]);
-  const version = useFormVersion(communityId, form.id, versionId);
+  const version = useFormVersion(form.id, versionId);
   if (version.isError) return <StatusMessage onRetry={() => void version.refetch()} />;
   if (!version.data) return <Skeleton className="h-40 w-full" />;
   const questions = new Map(
@@ -100,21 +92,19 @@ const VersionQuestions = ({
  * was asked, and Edit from this version starts the draft from it.
  */
 export const FormVersionsTab = ({
-  communityId,
   form,
   onEdit,
 }: {
-  communityId: number;
   form: FormRead;
   /** Takes the writer to the builder, once the draft is started. */
   onEdit: () => void;
 }) => {
   const { t, i18n } = useTranslation("forms");
-  const versions = useFormVersions(communityId, form.id);
+  const versions = useFormVersions(form.id);
   const [opened, setOpened] = useState<FormVersionSummary | null>(null);
   // Starting from a version replaces the draft, so a draft asks first.
   const [replacing, setReplacing] = useState<FormVersionSummary | null>(null);
-  const startDraft = useStartFormDraft(communityId, form.id, {
+  const startDraft = useStartFormDraft(form.id, {
     onSuccess: () => {
       setReplacing(null);
       toast.success(t("versions.editFromDone"));
@@ -213,9 +203,7 @@ export const FormVersionsTab = ({
             </DialogTitle>
           </DialogHeader>
           <DialogBody>
-            {opened ? (
-              <VersionQuestions communityId={communityId} form={form} versionId={opened.id} />
-            ) : null}
+            {opened ? <VersionQuestions form={form} versionId={opened.id} /> : null}
           </DialogBody>
         </DialogContent>
       </Dialog>

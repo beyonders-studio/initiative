@@ -205,6 +205,12 @@ serve side by side.
 - GET /api/v1/settings/ai/platform/mode api path removed without deprecation
 - PUT /api/v1/settings/ai/platform/mode api path removed without deprecation
 
+### An installed plug-in's usage route
+
+Replaced by `/installation/credits/spends`.
+
+- PUT /api/v1/plugin-platform/installation/usage/{meter}/{period} api path removed without deprecation
+
 ### A connection's flow may ask the person to pick an account
 
 A plug-in's `after_connect` may answer several accounts, and an

@@ -21,10 +21,9 @@ import { useTranslation } from "react-i18next";
 
 import { InitiativeJoinPolicy } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
-import { useCommunityForms } from "@/hooks/useForms";
+import { CommunityFormSelect } from "@/components/tools/forms/CommunityFormSelect";
 import { Label } from "@/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 
 /** Every policy, from the most closed to the most open. */
@@ -67,9 +66,6 @@ export interface JoinPolicySectionProps {
   joinForm?: { value: number | null; onChange: (next: number | null) => void };
 }
 
-/** A select's value for no join form. */
-const NO_FORM = "none";
-
 /** The community form somebody answers to join or ask to join, or none. */
 const JoinFormRow = ({
   value,
@@ -83,9 +79,6 @@ const JoinFormRow = ({
   autoJoin: boolean;
 }) => {
   const { t } = useTranslation("initiatives");
-  const forms = useCommunityForms().data?.items ?? [];
-  // One set by someone who can open a form this reader can't.
-  const unknown = value !== null && !forms.some((form) => form.id === value);
   return (
     <div className="border-t pt-4">
       <SettingsRow
@@ -97,26 +90,12 @@ const JoinFormRow = ({
           ) : null
         }
       >
-        <Select
-          value={value === null ? NO_FORM : String(value)}
-          onValueChange={(next) => onChange(next === NO_FORM ? null : Number(next))}
+        <CommunityFormSelect
+          value={value}
+          onChange={onChange}
           disabled={disabled || autoJoin}
-        >
-          <SelectTrigger className="w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NO_FORM}>{t("settings.joinForm.none")}</SelectItem>
-            {unknown ? (
-              <SelectItem value={String(value)}>{t("settings.joinForm.unreadable")}</SelectItem>
-            ) : null}
-            {forms.map((form) => (
-              <SelectItem key={form.id} value={String(form.id)}>
-                {form.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          className="w-56"
+        />
       </SettingsRow>
     </div>
   );

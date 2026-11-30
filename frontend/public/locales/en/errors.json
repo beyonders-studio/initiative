@@ -375,6 +375,7 @@
   "AI_MODEL_REQUIRED": "This connection has no model yet. Pick one from its provider's list.",
   "AI_BUSY": "AI is busy with other requests in this community. Try again in a moment.",
   "AI_OUT_OF_CREDIT": "The AI provider's account is out of credit or has a payment problem. Whoever manages AI here can sort it out with the provider.",
+  "AI_NO_CREDITS": "This community doesn't have enough credits left for this AI request.",
   "AI_SPEND_LIMIT_REACHED": "A spending limit on the AI provider's account has been reached. It lifts on its own, or whoever manages AI here can raise it with the provider.",
   "AI_RATE_LIMITED": "The AI provider is getting too many requests right now. Try again in a moment.",
   "AI_SELECTION_TOO_LONG": "That selection is too long to work on at once. Try a shorter part of it.",

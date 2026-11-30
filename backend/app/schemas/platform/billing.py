@@ -145,6 +145,17 @@ class SyncedPluginStatus(SanitizedBaseModel):
     status: PluginInstallStatus
 
 
+class SyncedCredits(SanitizedBaseModel):
+    """The community's credits, as totals: what the plan gives each month
+    (``None`` is unlimited), and every extra credit ever added, net of
+    removals and refunds."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    monthly_allowance: int | None = Field(ge=0, le=MAX_VERSION, strict=True)
+    extra_credits: int = Field(ge=0, le=MAX_VERSION, strict=True)
+
+
 class CommunityFields(SanitizedBaseModel):
     """What billing holds a community to, whole, at one version. Every field
     is sent every time: billing sends its desired state, never a patch, so a
@@ -183,6 +194,9 @@ class CommunityFields(SanitizedBaseModel):
     plugins: list[SyncedPluginStatus] | None = Field(
         default=None, max_length=MAX_SYNCED_PLUGINS
     )
+    #: The community's credits. A sender that predates the field leaves it
+    #: out, and they stay as they are.
+    credits: SyncedCredits | None = None
 
     @field_validator("plugins")
     @classmethod

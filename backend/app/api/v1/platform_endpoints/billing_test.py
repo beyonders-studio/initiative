@@ -10,7 +10,8 @@ Pinned:
   stands alone; a capability package replaces rather than merges; the
   deployment's custom roles are its own; the pushed storage cap is the one
   uploads are held to; a suspension is never lifted; a hold tells the seat
-  once; the plug-ins' statuses are set whole, never their suspension;
+  once; the plug-ins' statuses are set whole, never their suspension; the
+  community's credits land beside the plan, and stay when left out;
 * ``communities/read``: status, usage, members, guests, name, the version
   held and each statement's version, and nothing for a community that isn't
   there.
@@ -214,6 +215,37 @@ async def test_a_newer_version_lands_and_an_older_one_changes_nothing(
     administration = await _administration(session, guild_id)
     assert administration.tier_name == "Silver"
     assert (await community_plan(session, guild_id))["max_users"] is None
+
+
+async def test_the_credits_land_beside_the_plan(
+    client: AsyncClient, session: AsyncSession
+):
+    guild = await create_guild(session)
+    guild_id = guild.id
+
+    async def held() -> tuple:
+        administration = await _administration(session, guild_id)
+        return (administration.credit_allowance, administration.extra_credits)
+
+    totals = {"monthly_allowance": 120, "extra_credits": 7}
+    await _sync(client, (guild_id, 1, _fields(credits=totals)))
+    assert await held() == (120, 7)
+    # A sender that leaves them out leaves them as they are.
+    await _sync(client, (guild_id, 2, _fields()))
+    assert await held() == (120, 7)
+    unlimited = {"monthly_allowance": None, "extra_credits": 0}
+    await _sync(client, (guild_id, 3, _fields(credits=unlimited)))
+    assert await held() == (None, 0)
+
+    for credits in (
+        {"monthly_allowance": -1, "extra_credits": 0},
+        {"monthly_allowance": 1, "extra_credits": "2"},
+        {"monthly_allowance": 1},
+        {"monthly_allowance": 1, "extra_credits": 0, "other": 1},
+    ):
+        refused = await _sync(client, (guild_id, 4, _fields(credits=credits)))
+        assert refused.json()["results"][0]["error"] == "BILLING_INVALID_PAYLOAD"
+    assert await held() == (None, 0)
 
 
 async def test_each_item_stands_alone(client: AsyncClient, session: AsyncSession):

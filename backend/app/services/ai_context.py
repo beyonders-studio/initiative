@@ -40,7 +40,7 @@ from app.services.tenant import activity_feed, task_queries
 from app.services.tenant import relationships as relationships_service
 
 #: Roughly how many characters a token holds, to keep a prompt near its budget.
-_CHARS_PER_TOKEN = 4
+CHARS_PER_TOKEN = 4
 _COMMENT_PAGE = 100
 
 #: What a model is told of a task: the fields that describe the work.
@@ -87,7 +87,7 @@ async def task_context(
         "project": {"name": task.project.name, "description": task.project.description},
         "linked_tasks": await _open_linked_tasks(session, task.id),  # type: ignore[arg-type]
     }
-    room = budget * _CHARS_PER_TOKEN - len(_dumps(compact.trim(parts, _FREE_FORM)))
+    room = budget * CHARS_PER_TOKEN - len(_dumps(compact.trim(parts, _FREE_FORM)))
     comments, total = await _recent_comments(session, task.id, room=room)  # type: ignore[arg-type]
     parts["comments"] = comments
     data = await _named(session, _dumps(compact.trim(parts, _FREE_FORM)))
@@ -128,7 +128,7 @@ async def activity_context(
         since=start,
         page_size=activity_feed.CANDIDATE_CHANGES,
     )
-    room = budget * _CHARS_PER_TOKEN
+    room = budget * CHARS_PER_TOKEN
     lines: list[str] = []
     for entry in entries:
         line = _dumps(

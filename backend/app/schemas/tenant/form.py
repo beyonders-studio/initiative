@@ -223,7 +223,8 @@ class FormSummary(FormSettings, ToolSummaryBase[ToolCan]):
     current_version_number: int | None = None
     #: The draft, for a reader who may write the form.
     draft_version_id: int | None = None
-    #: The reader's own latest response to the current version.
+    #: The reader's own newest response that still counts: their answer, or
+    #: the draft of one, whichever version it answered.
     my_response: FormResponseBrief | None = None
     #: Responses the reader can read: every one for a writer, their own
     #: otherwise.

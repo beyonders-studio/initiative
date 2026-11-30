@@ -1,3 +1,4 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,12 +11,13 @@ import type {
 import { Person, ResponseState } from "@/components/tools/forms/responseParts";
 import { useFormResponses, useFormVersion } from "@/hooks/useForms";
 import { useCommunityPath } from "@/lib/communityUrl";
+import { questionDefinition } from "@/lib/forms";
 import { formResponseRoute } from "@/lib/tools";
 import { DataTable, type DataTableRowWrapperProps } from "@/ui/data-table";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { TableSkeleton } from "@/ui/page-skeletons";
-import { PropertyValueCell } from "@/ui/properties/PropertyValueCell";
+import { buildPropertyColumns } from "@/ui/properties/propertyColumns";
 import { StatusMessage } from "@/ui/status-message";
 import { TableRow } from "@/ui/table";
 
@@ -32,25 +34,16 @@ const useResponseColumns = (
   const gp = useCommunityPath();
   return useMemo<AppColumnDef<FormResponseRead>[]>(() => {
     const when = dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
-    const questions = (version?.sections ?? []).flatMap((section) => section.questions);
+    const questions = (version?.sections ?? []).flatMap((section) =>
+      section.questions.map((question) => questionDefinition(question.definition))
+    );
     return [
       {
         id: "respondent",
         header: t("responses.respondent"),
         cell: ({ row }) => <Person userId={row.original.respondent_id} />,
       },
-      ...questions.map(
-        (question): AppColumnDef<FormResponseRead> => ({
-          id: `question-${question.key}`,
-          header: question.definition.name,
-          cell: ({ row }) => {
-            const answer = row.original.answers?.find(
-              (each) => each.property_id === question.definition.id
-            );
-            return answer ? <PropertyValueCell summary={answer} variant="cell" /> : null;
-          },
-        })
-      ),
+      ...buildPropertyColumns<FormResponseRead>(questions, (row) => row.answers),
       {
         id: "version",
         header: t("responses.version"),
@@ -85,25 +78,19 @@ const useResponseColumns = (
  * current one unless another is picked, a page at a time. A row opens the
  * response's page.
  */
-export const FormResponsesTab = ({
-  communityId,
-  form,
-}: {
-  communityId: number;
-  form: FormRead;
-}) => {
+export const FormResponsesTab = ({ form }: { form: FormRead }) => {
   const { t } = useTranslation("forms");
   const navigate = useNavigate();
   const gp = useCommunityPath();
   const [versionId, setVersionId] = useState(form.current_version_id);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
-  const version = useFormVersion(communityId, form.id, versionId).data;
+  const version = useFormVersion(form.id, versionId).data;
+  // The page on screen stays while the next one is read.
   const query = useFormResponses(
-    communityId,
     form.id,
     { version_id: versionId, page, page_size: pageSize },
-    versionId !== null
+    { enabled: versionId !== null, placeholderData: keepPreviousData }
   );
   const columns = useResponseColumns(form, version);
 
@@ -136,7 +123,6 @@ export const FormResponsesTab = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground text-sm">{t("responses.count", { count: total })}</p>
         <VersionPicker
-          communityId={communityId}
           form={form}
           value={versionId}
           onChange={(next) => {

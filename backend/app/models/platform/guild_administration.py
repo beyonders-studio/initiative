@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, Optional
 
 from pydantic import ConfigDict
-from sqlalchemy import BigInteger, Column, ForeignKey, Integer, String
+from sqlalchemy import BigInteger, CheckConstraint, Column, ForeignKey, Integer, String
 from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -27,11 +27,21 @@ class GuildAdministration(SQLModel, table=True):
 
     ``status`` deliberately stays on ``guilds``: it is consulted on every single
     guild request, and paying for a join there is not worth it.
+
+    The community's credits are billing's too: what its plan gives each month
+    and the extras it has added. What it spent of them is in its own schema
+    (``app.models.tenant.credits``).
     """
 
     __tablename__ = "guild_administration"
     __allow_unmapped__ = True
     model_config = ConfigDict(arbitrary_types_allowed=True)
+    __table_args__ = (
+        CheckConstraint(
+            "credit_allowance >= 0 AND extra_credits >= 0",
+            name="ck_guild_administration_credits",
+        ),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     # The row is meaningless without its guild, and one guild has exactly one of
@@ -63,6 +73,16 @@ class GuildAdministration(SQLModel, table=True):
     #: no newer than this is answered with it and changes nothing. 0 until
     #: billing first writes.
     billing_version: int = Field(
+        default=0,
+        sa_column=Column(BigInteger, nullable=False, server_default="0"),
+    )
+    #: The credits the plan gives each month, as billing last wrote them:
+    #: NULL is unlimited.
+    credit_allowance: int | None = Field(
+        default=None, sa_column=Column(BigInteger, nullable=True)
+    )
+    #: Every extra credit billing has added, net of removals and refunds.
+    extra_credits: int = Field(
         default=0,
         sa_column=Column(BigInteger, nullable=False, server_default="0"),
     )

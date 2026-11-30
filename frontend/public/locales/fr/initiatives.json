@@ -265,8 +265,6 @@
     "joinForm": {
       "label": "Formulaire d’adhésion",
       "help": "Les gens le remplissent avant de rejoindre ou de demander à rejoindre.",
-      "none": "Aucun",
-      "unreadable": "Un formulaire que vous ne pouvez pas ouvrir",
       "withAutoJoin": "L’adhésion automatique ne demande aucun formulaire. Désactivez-la pour en choisir un."
     }
   },

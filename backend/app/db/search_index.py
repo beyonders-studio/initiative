@@ -678,6 +678,8 @@ NOT_SEARCHABLE: dict[str, str] = {
     "batched_notices": "scheduler bookkeeping",
     "timer_marks": "scheduler bookkeeping",
     "subscription_progress": "notification bookkeeping",
+    "credits": "credit bookkeeping",
+    "credit_spends": "credit bookkeeping",
     "reactions": "a gesture with no text of its own",
     "relationships": "an edge between two things, each indexed on its own",
 }

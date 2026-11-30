@@ -265,8 +265,6 @@
     "joinForm": {
       "label": "Beitrittsformular",
       "help": "Leute beantworten es, bevor sie beitreten oder um Beitritt bitten.",
-      "none": "Keines",
-      "unreadable": "Ein Formular, das du nicht öffnen kannst",
       "withAutoJoin": "Der automatische Beitritt fragt kein Formular ab. Schalte ihn aus, um eines zu wählen."
     }
   },

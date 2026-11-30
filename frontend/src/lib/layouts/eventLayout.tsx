@@ -43,7 +43,6 @@ import {
 import { itemSaves } from "@/hooks/useFieldSave";
 import { useSearchMembers } from "@/hooks/useUsers";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { formAskedIn, getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
 import { referenceRef } from "@/lib/smartChips";
 import { eventRoute } from "@/lib/tools";
@@ -579,22 +578,13 @@ const MyAnswer = ({ event }: { event: CalendarEventRead }) => {
   const { t } = useTranslation("calendars");
   const { occurrenceStart } = useEventLayout();
   const { user } = useAuth();
-  const { fillIn, dialog } = useFillInDialog();
+  const { refused, dialog } = useFillInDialog();
   const answer = useUpdateEventRSVP(event.id, {
     onSuccess: () => toast.success(t("rsvpUpdated")),
   });
+  // The form is about the occurrence or the series, whichever needs it.
   const send = (data: CalendarEventRSVPUpdate) =>
-    answer.mutate(data, {
-      onError: (error) => {
-        const asked = formAskedIn(error);
-        if (asked === null) {
-          toast.error(getErrorMessage(error, "calendars:error"));
-          return;
-        }
-        // About the occurrence or the series, whichever needs the form.
-        fillIn(asked.formId, { kind: "calendar_event", id: asked.subjectId }, () => send(data));
-      },
-    });
+    answer.mutate(data, { onError: refused(() => send(data), "calendars:error") });
   const mine = event.attendees.find((attendee) => attendee.user_id === user?.id);
   if (!mine) return null;
   return (

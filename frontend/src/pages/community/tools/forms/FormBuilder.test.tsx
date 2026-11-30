@@ -46,7 +46,7 @@ const showBuilder = () => {
       return HttpResponse.json({ ...draft, sections: draft.sections });
     })
   );
-  renderPage(() => <FormBuilder communityId={1} form={form} />);
+  renderPage(() => <FormBuilder form={form} />);
   return saved;
 };
 
@@ -105,5 +105,24 @@ describe("the form builder", () => {
     ).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(saved).toEqual([]);
+  });
+
+  it("holds the save while a counter's settings don't hold", async () => {
+    const user = userEvent.setup();
+    const saved = showBuilder();
+
+    await screen.findByDisplayValue("Venue");
+    await user.click(screen.getByRole("combobox", { name: "Type" }));
+    await user.click(await screen.findByRole("option", { name: "Counter" }));
+    await user.type(screen.getByRole("spinbutton", { name: "Minimum" }), "5");
+    await user.type(screen.getByRole("spinbutton", { name: "Maximum" }), "1");
+
+    expect(
+      await screen.findByText("Fix every counter's settings to save your changes.")
+    ).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    // Nothing the server would refuse is sent.
+    const counters = saved.map((body) => body.sections[0].questions?.[0].definition.counter);
+    expect(counters).not.toContainEqual(expect.objectContaining({ min: 5, max: 1 }));
   });
 });

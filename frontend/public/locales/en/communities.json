@@ -509,6 +509,18 @@
     "upgrade": "Upgrade",
     "manageBilling": "Manage billing"
   },
+  "creditsPanel": {
+    "title": "Credits",
+    "thisMonth": "Used this month",
+    "extras": "Extra credits",
+    "extrasLeft": "{{left}} left",
+    "bySpender": "Used this month by",
+    "platform": "AI",
+    "unlistedPlugin": "A plug-in no longer listed",
+    "credits_one": "{{formatted}} credit",
+    "credits_other": "{{formatted}} credits",
+    "unavailable": "Unavailable right now"
+  },
   "billingPanel": {
     "title": "Plan",
     "unavailable": "Billing details are unavailable right now.",

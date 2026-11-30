@@ -235,7 +235,7 @@ export const applyLayout = (
  * Comparing canonically is what lets the editor recognize its own work in the
  * server's copy and stop drawing the local one.
  */
-export const canonicalJson = (value: unknown): string =>
+const canonicalJson = (value: unknown): string =>
   JSON.stringify(value, (_key, raw) => {
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return raw;
     const record = raw as Record<string, unknown>;

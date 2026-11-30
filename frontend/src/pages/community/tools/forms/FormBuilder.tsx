@@ -1,8 +1,8 @@
 /**
  * The Edit tab: the form's own builder. Its sections and their questions,
  * each written, given a kind of answer and options, marked required, moved,
- * copied or taken away; a section shown only on certain answers to an
- * earlier choice; and the settings for how the form takes its answers.
+ * copied or taken away; and a section shown only on certain answers to an
+ * earlier choice. How the form takes its answers is in its settings.
  *
  * Everything here lands in the draft, which is saved as it is written.
  * Publish numbers it and makes it the version people fill in; Discard
@@ -18,30 +18,25 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Copy, GripVertical, Plus, Send, Trash2, Undo2 } from "lucide-react";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  type CurrencyCode,
-  FormAnswersPer,
-  type FormRead,
-  type FormVersionRead,
-  MetadataType,
-  type PropertyOption,
-} from "@/api/generated/initiativeAPI.schemas";
+import type { FormRead, FormVersionRead } from "@/api/generated/initiativeAPI.schemas";
+import { type DraftSave, useDraftSave } from "@/hooks/useDraftSave";
 import {
   useDiscardFormDraft,
   useFormVersion,
   usePublishForm,
-  useUpdateForm,
+  useSaveFormDraft,
 } from "@/hooks/useForms";
 import {
   choicesBefore,
   type DraftQuestion,
   type DraftSection,
   draftOf,
+  draftPayload,
+  draftProblem,
   duplicateQuestion,
-  isChoice,
   newOptionValue,
   newQuestion,
   newSection,
@@ -68,10 +63,7 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
 import { cn } from "@/ui/lib/utils";
-import { CounterSettingsFields } from "@/ui/properties/CounterSettingsFields";
-import { CurrencySelect, useDefaultCurrency } from "@/ui/properties/CurrencySelect";
-import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
-import { RadioGroup, RadioGroupItem } from "@/ui/radio-group";
+import { DefinitionFields } from "@/ui/properties/NewPropertyForm";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 import { Skeleton } from "@/ui/skeleton";
@@ -79,17 +71,15 @@ import { StatusMessage } from "@/ui/status-message";
 import { Switch } from "@/ui/switch";
 import { Textarea } from "@/ui/textarea";
 
-import { useFormDraftEditor } from "./useFormDraftEditor";
-
-type BuilderProps = { communityId: number; form: FormRead };
+type BuilderProps = { form: FormRead };
 
 /** The draft, or the current version until the first edit makes one. */
-export const FormBuilder = ({ communityId, form }: BuilderProps) => {
+export const FormBuilder = ({ form }: BuilderProps) => {
   const versionId = form.draft_version_id ?? form.current_version_id;
-  const versionQuery = useFormVersion(communityId, form.id, versionId);
+  const versionQuery = useFormVersion(form.id, versionId);
   if (versionQuery.isLoading) return <Skeleton className="h-64 w-full" />;
   if (versionQuery.isError) return <StatusMessage onRetry={() => void versionQuery.refetch()} />;
-  return <Builder communityId={communityId} form={form} version={versionQuery.data ?? null} />;
+  return <Builder form={form} version={versionQuery.data ?? null} />;
 };
 
 /** A list reordered by a drag that ended over another of its items. */
@@ -100,19 +90,21 @@ const moved = <T,>(items: T[], keyOf: (item: T) => string, { active, over }: Dra
   return from === -1 || to === -1 ? null : arrayMove(items, from, to);
 };
 
-const Builder = ({
-  communityId,
-  form,
-  version,
-}: BuilderProps & { version: FormVersionRead | null }) => {
+const Builder = ({ form, version }: BuilderProps & { version: FormVersionRead | null }) => {
   const { t } = useTranslation(["forms", "common"]);
   const stored = useMemo(() => draftOf(version?.sections ?? []), [version]);
-  const editor = useFormDraftEditor(communityId, form.id, stored);
-  const { sections, change } = editor;
+  const save = useSaveFormDraft(form.id);
+  // Saved whole on a pause, and held here rather than put back from what the
+  // server answers: a save trims what it is sent.
+  const editor = useDraftSave(stored, (next) => save.mutateAsync(draftPayload(next)), {
+    blocked: (next) => draftProblem(next) !== null,
+  });
+  const { value: sections, change } = editor;
+  const problem = useMemo(() => draftProblem(sections), [sections]);
   const sensors = useDragSensors({ keyboard: true });
   const [publishing, setPublishing] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  const discard = useDiscardFormDraft(communityId, form.id, {
+  const discard = useDiscardFormDraft(form.id, {
     onSuccess: () => {
       editor.reset();
       setDiscarding(false);
@@ -127,7 +119,7 @@ const Builder = ({
     form.draft_version_id !== null || editor.status === "unsaved" || editor.status === "saving";
   const canDiscard = form.current_version_id !== null && hasChanges;
   const canPublish =
-    hasChanges && questionCount > 0 && editor.problem === null && editor.status !== "failed";
+    hasChanges && questionCount > 0 && problem === null && editor.status !== "failed";
 
   const setSection = (index: number, next: DraftSection) =>
     change(sections.map((section, i) => (i === index ? next : section)));
@@ -135,7 +127,7 @@ const Builder = ({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <DraftState editor={editor} />
+        <DraftState editor={editor} problem={problem} />
         <div className="flex flex-wrap gap-2">
           {canDiscard ? (
             <Button type="button" variant="outline" onClick={() => setDiscarding(true)}>
@@ -149,8 +141,6 @@ const Builder = ({
           </Button>
         </div>
       </div>
-
-      <FormSettingsCard form={form} />
 
       {sections.length === 0 ? (
         <Card>
@@ -208,7 +198,6 @@ const Builder = ({
       <PublishDialog
         open={publishing}
         onOpenChange={setPublishing}
-        communityId={communityId}
         form={form}
         flush={editor.flush}
       />
@@ -234,10 +223,16 @@ const Builder = ({
 };
 
 /** Whether what is on screen is saved, quietly: a line, not a banner. */
-const DraftState = ({ editor }: { editor: ReturnType<typeof useFormDraftEditor> }) => {
+const DraftState = ({
+  editor,
+  problem,
+}: {
+  editor: DraftSave<DraftSection[]>;
+  problem: ReturnType<typeof draftProblem>;
+}) => {
   const { t } = useTranslation("forms");
-  const text = editor.problem
-    ? t(`builder.problem.${editor.problem}`)
+  const text = problem
+    ? t(`builder.problem.${problem}`)
     : editor.status === "saving"
       ? t("builder.saving")
       : editor.status === "failed"
@@ -253,97 +248,6 @@ const DraftState = ({ editor }: { editor: ReturnType<typeof useFormDraftEditor> 
     </p>
   );
 };
-
-/** How the form takes its answers, and the introduction above its questions.
- *  Each is saved as it is set; the introduction once it is left. */
-const FormSettingsCard = ({ form }: { form: FormRead }) => {
-  const { t } = useTranslation("forms");
-  const id = useId();
-  const update = useUpdateForm(form.id);
-  const [description, setDescription] = useState(form.description);
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">{t("settings.title")}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <Field label={t("settings.introduction")} hint={t("settings.introductionHint")}>
-          <Textarea
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            onBlur={() => {
-              if (description.trim() !== form.description) {
-                update.mutate({ description: description.trim() });
-              }
-            }}
-            placeholder={t("descriptionPlaceholder")}
-            rows={3}
-            maxLength={10_000}
-          />
-        </Field>
-
-        <fieldset className="space-y-3">
-          <legend className="font-medium text-sm">{t("settings.answers.label")}</legend>
-          <RadioGroup
-            value={form.answers_per}
-            onValueChange={(value) => update.mutate({ answers_per: value as FormAnswersPer })}
-            className="gap-3"
-          >
-            {Object.values(FormAnswersPer).map((choice) => (
-              <div key={choice} className="flex items-start gap-3">
-                <RadioGroupItem id={`${id}-${choice}`} value={choice} className="mt-1" />
-                <div className="space-y-0.5">
-                  <Label htmlFor={`${id}-${choice}`}>{t(`settings.answers.${choice}.label`)}</Label>
-                  <p className="text-muted-foreground text-xs">
-                    {t(`settings.answers.${choice}.help`)}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </RadioGroup>
-        </fieldset>
-
-        <SettingSwitch
-          id={`${id}-one`}
-          label={t("settings.onePerPerson.label")}
-          help={t("settings.onePerPerson.help")}
-          checked={form.one_per_person}
-          onChange={(on) => update.mutate({ one_per_person: on })}
-        />
-        <SettingSwitch
-          id={`${id}-edit`}
-          label={t("settings.editAfterSubmit.label")}
-          help={t("settings.editAfterSubmit.help")}
-          checked={form.edit_after_submit}
-          onChange={(on) => update.mutate({ edit_after_submit: on })}
-        />
-      </CardContent>
-    </Card>
-  );
-};
-
-const SettingSwitch = ({
-  id,
-  label,
-  help,
-  checked,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  help: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) => (
-  <div className="flex items-start justify-between gap-4">
-    <div className="space-y-0.5">
-      <Label htmlFor={id}>{label}</Label>
-      <p className="text-muted-foreground text-xs">{help}</p>
-    </div>
-    <Switch id={id} checked={checked} onCheckedChange={onChange} />
-  </div>
-);
 
 /** The handle a section or a question is dragged by. */
 const DragHandle = ({
@@ -579,28 +483,11 @@ const QuestionEditor = ({
   onDuplicate: () => void;
   onRemove: () => void;
 }) => {
-  const { t } = useTranslation(["forms", "properties"]);
+  const { t } = useTranslation("forms");
   const id = useId();
   const sortable = useSortable({ id: question.key });
-  const defaultCurrency = useDefaultCurrency();
   const { definition } = question;
   const name = definition.name || t("builder.untitled");
-  const TypeIcon = iconForPropertyType(definition.type);
-  const setDefinition = (patch: Partial<DraftQuestion["definition"]>) =>
-    onChange({ ...question, definition: { ...definition, ...patch } });
-
-  const setType = (type: MetadataType) =>
-    setDefinition({
-      type,
-      // A choice keeps the options it had, or starts with one to fill in.
-      options: isChoice(type)
-        ? definition.options?.length
-          ? definition.options
-          : [{ value: newOptionValue(), label: "" }]
-        : null,
-      currency: type === MetadataType.currency ? (definition.currency ?? defaultCurrency) : null,
-      counter: type === MetadataType.counter ? (definition.counter ?? {}) : null,
-    });
 
   return (
     <div
@@ -616,42 +503,28 @@ const QuestionEditor = ({
     >
       <div className="flex items-start gap-2">
         <DragHandle label={t("builder.moveQuestion", { name })} sortable={sortable} />
-        <div className="grid min-w-0 flex-1 grid-cols-pair gap-3">
-          <Field label={t("builder.question")}>
-            <Input
-              value={definition.name}
-              onChange={(event) => setDefinition({ name: event.target.value })}
-              placeholder={t("builder.questionPlaceholder")}
-              maxLength={QUESTION_LENGTH}
-            />
-          </Field>
-          <Field label={t("builder.type")} id={`${id}-type`}>
-            <Select
-              value={definition.type}
-              onValueChange={(value) => setType(value as MetadataType)}
-            >
-              <SelectTrigger id={`${id}-type`}>
-                <span className="flex min-w-0 items-center gap-2">
-                  <TypeIcon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{t(`properties:types.${definition.type}`)}</span>
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                {questionTypes(initiativeId).map((type) => {
-                  const Icon = iconForPropertyType(type);
-                  const label = t(`properties:types.${type}`);
-                  return (
-                    <SelectItem key={type} value={type} textValue={label}>
-                      <span className="flex items-center gap-2">
-                        <Icon className="h-4 w-4 shrink-0" />
-                        {label}
-                      </span>
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-          </Field>
+        <div className="min-w-0 flex-1">
+          <DefinitionFields
+            name={
+              <Field label={t("builder.question")}>
+                <Input
+                  value={definition.name}
+                  onChange={(event) =>
+                    onChange({
+                      ...question,
+                      definition: { ...definition, name: event.target.value },
+                    })
+                  }
+                  placeholder={t("builder.questionPlaceholder")}
+                  maxLength={QUESTION_LENGTH}
+                />
+              </Field>
+            }
+            value={definition}
+            onChange={(next) => onChange({ ...question, definition: next })}
+            types={questionTypes(initiativeId)}
+            optionValue={newOptionValue}
+          />
         </div>
         <RowActionsMenu subject={name}>
           <DropdownMenuItem onSelect={onDuplicate}>
@@ -664,27 +537,6 @@ const QuestionEditor = ({
           </DropdownMenuItem>
         </RowActionsMenu>
       </div>
-
-      {isChoice(definition.type) ? (
-        <OptionsEditor
-          options={definition.options ?? []}
-          onChange={(options) => setDefinition({ options })}
-        />
-      ) : null}
-      {definition.type === MetadataType.currency ? (
-        <Field label={t("properties:currency.label")}>
-          <CurrencySelect
-            value={(definition.currency ?? defaultCurrency) as CurrencyCode}
-            onChange={(currency) => setDefinition({ currency })}
-          />
-        </Field>
-      ) : null}
-      {definition.type === MetadataType.counter ? (
-        <CounterSettingsFields
-          value={definition.counter ?? {}}
-          onChange={(counter) => setDefinition({ counter })}
-        />
-      ) : null}
 
       <Field label={t("builder.help")}>
         <Input
@@ -706,72 +558,16 @@ const QuestionEditor = ({
   );
 };
 
-/** A choice question's options, each a label to write, in order. */
-const OptionsEditor = ({
-  options,
-  onChange,
-}: {
-  options: PropertyOption[];
-  onChange: (options: PropertyOption[]) => void;
-}): ReactNode => {
-  const { t } = useTranslation("properties");
-  return (
-    <fieldset className="space-y-2">
-      <legend className="font-medium text-sm">{t("manager.optionsLabel")}</legend>
-      <ul className="space-y-2">
-        {options.map((option, index) => (
-          <li key={option.value} className="flex items-center gap-2">
-            <Input
-              value={option.label}
-              onChange={(event) =>
-                onChange(
-                  options.map((each, i) =>
-                    i === index ? { ...each, label: event.target.value } : each
-                  )
-                )
-              }
-              placeholder={t("picker.optionLabelPlaceholder")}
-              aria-label={t("picker.optionLabelPlaceholder")}
-              maxLength={100}
-              className="h-8 flex-1"
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => onChange(options.filter((_, i) => i !== index))}
-              aria-label={t("picker.removeOption")}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => onChange([...options, { value: newOptionValue(), label: "" }])}
-      >
-        <Plus className="h-4 w-4" />
-        {t("picker.addOption")}
-      </Button>
-    </fieldset>
-  );
-};
-
 /** "Publish version N": numbers the draft and makes it the version people
  *  fill in, asking again of earlier respondents where the writer says. */
 const PublishDialog = ({
   open,
   onOpenChange,
-  communityId,
   form,
   flush,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  communityId: number;
   form: FormRead;
   flush: () => Promise<boolean>;
 }) => {
@@ -780,7 +576,7 @@ const PublishDialog = ({
   const [askAgain, setAskAgain] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const number = (form.current_version_number ?? 0) + 1;
-  const publish = usePublishForm(communityId, form.id, {
+  const publish = usePublishForm(form.id, {
     onSuccess: (published) => {
       toast.success(t("publish.done", { number: published.version_number ?? number }));
       setAskAgain(false);
