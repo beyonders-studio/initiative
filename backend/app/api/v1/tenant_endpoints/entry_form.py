@@ -12,7 +12,6 @@ from fastapi import APIRouter, Depends
 from sqlmodel import select
 
 from app.api.deps import GuildContextDep, RLSSessionDep, require_surface
-from app.core.messages import FormMessages
 from app.db.guild_standing import GuildContext
 from app.models.platform.guild import AdminSurface
 from app.models.tenant.guild_setting import GuildSetting
@@ -66,15 +65,7 @@ async def set_entry_form(
     has to answer it. Only people who join after a form is set are asked."""
     settings = await _settings(session)
     if entry_in.form_id is not None:
-        form = await forms_service.join_form(session, entry_in.form_id)
-        if (
-            form is None
-            or form.initiative_id is not None
-            or not (
-                await session.exec(select(entry_forms_service.everyone_reads(form.id)))
-            ).one()
-        ):
-            raise forms_service.refusal(FormMessages.ENTRY_FORM_INVALID)
+        await forms_service.require_askable(session, entry_in.form_id)
     if entry_in.form_id != settings.entry_form_id:
         settings.entry_form_set_at = (
             datetime.now(UTC) if entry_in.form_id is not None else None

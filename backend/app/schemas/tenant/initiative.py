@@ -21,6 +21,7 @@ from app.schemas.base import (
 )
 from app.schemas.platform.user import UserSummary
 from app.schemas.query import PageMeta
+from app.schemas.tenant.form import FormResponseRead
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.core.tool_set import ToolSet
@@ -410,10 +411,9 @@ class InitiativeJoinRequestRead(SanitizedBaseModel):
     user: UserSummary
     status: JoinRequestStatus
     message: str | None = None
-    #: Their response to the initiative's join form, when it asks one, and
-    #: the form it answers (which the initiative may since have changed).
-    response_id: int | None = None
-    response_form_id: int | None = None
+    #: Their response to the initiative's join form, when it asks one, with
+    #: its answers: the form it answers may since have changed.
+    response: FormResponseRead | None = None
     created_at: datetime
     resolved_at: datetime | None = None
     resolved_by: int | None = None

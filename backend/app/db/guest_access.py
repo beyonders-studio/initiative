@@ -128,11 +128,13 @@ GUEST_TABLE_ACCESS: dict[str, GuestAccess] = _derive()
 GUEST_TRIGGER_INSERTS: frozenset[str] = frozenset({"resource_grants"})
 
 #: Columns the policies on those tables read while deciding a guest's
-#: statement, in a branch that answers for an installed plug-in. A statement's
+#: statement, in a branch a guest never takes. A statement's
 #: plan is checked against every column its policies name, including those in
 #: a branch it never takes, so they are granted for the policy to be planned.
 GUEST_POLICY_READS: dict[str, tuple[str, ...]] = {
     "plugin_placements": ("install_id", "initiative_id"),
+    # A form response's read policy asks whether a join request names it.
+    "initiative_join_requests": ("response_id",),
 }
 
 _P = IN_POLICY

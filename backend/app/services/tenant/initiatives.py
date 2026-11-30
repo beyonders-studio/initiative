@@ -14,10 +14,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.audit_events import AuditEventType
 from app.core.errors import CodedError
 from app.core.messages import GuildPluginMessages, InitiativeMessages
-from app.db.guild_standing import GuildContext
 from app.db.query import ids_in
 from app.db.session import routed_context, routed_guild_id, routed_tools
-from app.models.platform.guild import GUILD_ADMIN_ROLES, AdminSurface, GuildMembership
+from app.models.platform.guild import GUILD_ADMIN_ROLES, GuildMembership
 from app.models.platform.user import User
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.form import FormResponse
@@ -49,6 +48,7 @@ from app.schemas.tenant.initiative import (
     PluginPermissionRule,
 )
 from app.services import audit as audit_service
+from app.services.tenant import forms as forms_service
 from app.services.tenant.initiative_tools import (
     own_switch,
     switches,
@@ -636,20 +636,6 @@ async def list_directory_entries(
         )
         .exists()
     )
-    # The queue badge, and only for whoever may answer the queue: a manager of
-    # that initiative, or a guild admin who is in it. Everyone else reads a flat
-    # zero instead of a headcount of their peers' knocking, and the CASE means
-    # the count is not computed for them at all.
-    manages = (
-        select(InitiativeMember.user_id)
-        .join(InitiativeRoleModel, InitiativeRoleModel.id == InitiativeMember.role_id)
-        .where(
-            InitiativeMember.initiative_id == Initiative.id,
-            InitiativeMember.user_id == user_id,
-            InitiativeRoleModel.is_manager.is_(True),
-        )
-        .exists()
-    )
     pending_count = (
         select(func.count())
         .select_from(InitiativeJoinRequest)
@@ -659,27 +645,11 @@ async def list_directory_entries(
         )
         .scalar_subquery()
     )
-    # A role given the permission answers it too.
-    given = (
-        select(InitiativeMember.user_id)
-        .join(
-            InitiativeRule,
-            and_(
-                InitiativeRule.initiative_role_id == InitiativeMember.role_id,
-                InitiativeRule.initiative_id == Initiative.id,
-            ),
-        )
-        .where(
-            InitiativeMember.initiative_id == Initiative.id,
-            InitiativeMember.user_id == user_id,
-            InitiativeRule.key == JOIN_REQUESTS_KEY,
-            col(InitiativeRule.enabled).is_(True),
-        )
-        .exists()
-    )
-    may_answer = (
-        or_(manages, given, is_member) if is_guild_admin else or_(manages, given)
-    )
+    # The queue badge, for whoever may answer the queue and is in the
+    # initiative (``answer_join_requests``): everyone else reads a flat zero
+    # instead of a headcount of their peers' knocking, and the CASE means the
+    # count is not computed for them at all.
+    may_answer = and_(is_member, Initiative.actions.contains(["answer_join_requests"]))
     pending_queue_size = case((may_answer, pending_count), else_=0)
 
     statement = (
@@ -1053,17 +1023,6 @@ async def resolve_join_request(
     return membership
 
 
-def handles_join_requests(context: GuildContext, initiative_id: int) -> bool:
-    """Whether this reader answers ``initiative_id``'s join requests: a holder
-    of the community's initiatives, one of its managers, or a role given the
-    permission."""
-    return (
-        context.holds_surface(AdminSurface.initiatives)
-        or initiative_id in context.manager_initiatives
-        or f"{initiative_id}:{JOIN_REQUESTS_KEY}" in context.role_grants
-    )
-
-
 async def manager_user_ids(
     session: AsyncSession,
     *,
@@ -1137,21 +1096,23 @@ async def list_join_requests(
         statement = statement.where(InitiativeJoinRequest.user_id == user_id)
 
     rows = (await session.exec(statement)).all()
-    # The form each answer belongs to, as the reader may read the answer.
+    # Each request's answer to the join form, as the reader may read it.
     answered = {request.response_id for request, _, _ in rows} - {None}
-    forms_of: dict[int | None, int] = (
-        dict(
-            (
-                await session.exec(
-                    select(FormResponse.id, FormResponse.form_id).where(
-                        col(FormResponse.id).in_(answered)
-                    )
-                )
-            ).all()
-        )
+    responses = (
+        (
+            await session.exec(
+                select(FormResponse).where(col(FormResponse.id).in_(answered))
+            )
+        ).all()
         if answered
-        else {}
+        else []
     )
+    answers = {
+        read.id: read
+        for read in await forms_service.read_responses(
+            session, responses, routed_context(session).user_id
+        )
+    }
     return [
         InitiativeJoinRequestRead(
             id=request.id,
@@ -1159,8 +1120,9 @@ async def list_join_requests(
             user=UserSummary.model_validate(user),
             status=request.status,
             message=request.message,
-            response_id=request.response_id,
-            response_form_id=forms_of.get(request.response_id),
+            response=answers.get(request.response_id)  # type: ignore[arg-type]
+            if request.response_id is not None
+            else None,
             created_at=request.created_at,
             resolved_at=request.resolved_at,
             resolved_by=request.resolved_by,

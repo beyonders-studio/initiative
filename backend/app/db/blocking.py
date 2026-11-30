@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Table,
+    and_,
     case,
     exists,
     func,
@@ -76,23 +77,40 @@ def _project_has_work_left(projects: Table) -> ColumnElement:
 Near = tuple[ColumnElement, ColumnElement]
 
 
-def _form_unanswered(forms: Table, near: Near | None) -> ColumnElement:
-    """A form stands in the way until it is answered, as its **Answers**
-    setting says: about the waiting thing by anybody, for a form answered for
-    each item; by the reader, once, for a form answered once per person. Only
-    a submitted response to a version that still counts answers it. Without a
-    waiting end to read, a form answered for each item has no answer.
+#: What a person answers a form for on their own behalf: their RSVP to an
+#: event, their joining an initiative. Anything else that waits on a form
+#: answered for each item waits on anybody's answer about it.
+ANSWERED_BY_EACH = ("calendar_event", "initiative")
 
-    Responses are read as the reader may read them, and one about a thing is
-    read by whoever reads that thing.
-    """
+
+def asks(forms: Table) -> ColumnElement:
+    """Whether the form asks anything: it is published, and neither archived
+    nor in the trash. A form that asks nothing holds nothing up."""
     from sqlmodel import SQLModel
 
-    from app.db import gucs
-
-    responses = SQLModel.metadata.tables["form_responses"]
     versions = SQLModel.metadata.tables["form_versions"]
-    counting = (
+    return and_(
+        forms.c["archived_at"].is_(None),
+        forms.c["deleted_at"].is_(None),
+        exists(
+            select(1)
+            .select_from(versions)
+            .where(
+                versions.c["form_id"] == forms.c["id"],
+                versions.c["published_at"].is_not(None),
+            )
+            .correlate_except(versions)
+        ),
+    )
+
+
+def counting(forms: Table, responses: Table) -> tuple[ColumnElement, ...]:
+    """A response that answers the form: submitted, not in the trash, and to a
+    version that still counts."""
+    from sqlmodel import SQLModel
+
+    versions = SQLModel.metadata.tables["form_versions"]
+    return (
         responses.c["form_id"] == forms.c["id"],
         responses.c["submitted_at"].is_not(None),
         responses.c["deleted_at"].is_(None),
@@ -106,30 +124,51 @@ def _form_unanswered(forms: Table, near: Near | None) -> ColumnElement:
             .correlate_except(versions)
         ),
     )
-    reader = literal_column(str(gucs.USER_ID))
-    # Each lookup reads only the responses: the form, and the edge whose
-    # waiting end ``near`` names, are the enclosing query's rows.
-    by_reader = ~exists(
-        select(1)
-        .select_from(responses)
-        .where(*counting, responses.c["respondent_id"] == reader)
-        .correlate_except(responses)
-    )
-    about = (
-        null()
-        if near is None
-        else ~exists(
+
+
+def _form_unanswered(forms: Table, near: Near | None) -> ColumnElement:
+    """A form stands in the way until it is answered, as its **Answers**
+    setting says: once by the reader, for a form answered once per person;
+    about the waiting thing, for a form answered for each item, by the reader
+    where they answer it for themselves (:data:`ANSWERED_BY_EACH`) and by
+    anybody otherwise. Only a response :func:`counting` answers it, and a form
+    that :func:`asks` nothing has no answer. Without a waiting end to read, a
+    form answered for each item has none either.
+
+    Responses are read as the reader may read them, and one about a thing is
+    read by whoever reads that thing.
+    """
+    from sqlmodel import SQLModel
+
+    from app.db import gucs
+
+    responses = SQLModel.metadata.tables["form_responses"]
+    answer = counting(forms, responses)
+    by_reader = responses.c["respondent_id"] == literal_column(str(gucs.USER_ID))
+
+    def unanswered(*where: ColumnElement) -> ColumnElement:
+        # Each lookup reads only the responses: the form, and the edge whose
+        # waiting end ``near`` names, are the enclosing query's rows.
+        return ~exists(
             select(1)
             .select_from(responses)
-            .where(
-                *counting,
-                responses.c["subject_kind"] == near[0],
-                responses.c["subject_id"] == near[1],
-            )
+            .where(*answer, *where)
             .correlate_except(responses)
         )
+
+    per_person = (forms.c["answers_per"] == "person", unanswered(by_reader))
+    if near is None:
+        return case((~asks(forms), null()), per_person, else_=null())
+    about = (
+        responses.c["subject_kind"] == near[0],
+        responses.c["subject_id"] == near[1],
     )
-    return case((forms.c["answers_per"] == "person", by_reader), else_=about)
+    return case(
+        (~asks(forms), null()),
+        per_person,
+        (near[0].in_(ANSWERED_BY_EACH), unanswered(*about, by_reader)),
+        else_=unanswered(*about),
+    )
 
 
 #: Table name -> "this row is still outstanding" for whatever is waiting on it,

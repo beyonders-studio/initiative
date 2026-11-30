@@ -16,7 +16,7 @@ from pydantic import (
 from app.core.currencies import CURRENCY_CODES
 from app.core.identity_boundary import names_withheld, responding_to_install
 from app.core.messages import PropertyMessages
-from app.models.tenant.metadata import PLUGIN_ONLY_TYPES, MetadataType
+from app.models.tenant.metadata import CHOICE_TYPES, PLUGIN_ONLY_TYPES, MetadataType
 from app.schemas.base import SanitizedBaseModel
 from app.schemas.platform.user import PluginPerson
 
@@ -28,7 +28,6 @@ MAX_BULK_DEFINITIONS = 100
 
 _SLUG_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_\-]*$"
 _HEX_COLOR_PATTERN = r"^#[0-9A-Fa-f]{6}$"
-_SELECT_TYPES = {MetadataType.select, MetadataType.multi_select}
 
 if TYPE_CHECKING:
     # Built below from the ISO list at runtime; to a type checker, a str enum.
@@ -103,7 +102,7 @@ class PropertyDefinitionBase(SanitizedBaseModel):
     def _validate_options(self) -> PropertyDefinitionBase:
         if self.type in PLUGIN_ONLY_TYPES:
             raise ValueError("only a plug-in's metadata is of this type")
-        if self.type in _SELECT_TYPES:
+        if self.type in CHOICE_TYPES:
             if not self.options:
                 raise ValueError(PropertyMessages.OPTIONS_REQUIRED)
             slugs = [opt.value for opt in self.options]

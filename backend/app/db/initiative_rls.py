@@ -1278,7 +1278,7 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
     )
 
 
-def _administration(surface: AdminSurface) -> str:
+def administration(surface: AdminSurface) -> str:
     """Who administers ``surface``: its holder, a settings rung writing beside
     a read_write grant, or the system engine."""
     return (
@@ -1293,8 +1293,23 @@ def managed_write(initiative_expr: str) -> str:
     structural initiative tables' ``managed_*`` policies, and a shared page's
     views."""
     return (
-        f"({_administration(AdminSurface.initiatives)} OR ({_P.this_guild}"
+        f"({administration(AdminSurface.initiatives)} OR ({_P.this_guild}"
         f" AND ({initiative_expr}) = ANY ({_P.field('manager_initiatives')})))"
+    )
+
+
+def join_handler(initiative_expr: str) -> str:
+    """Who answers an initiative's join requests: whoever manages it
+    (:func:`managed_write`), and a member of it whose role is given the
+    permission (``JOIN_REQUESTS_KEY``). The queue's policies, the membership a
+    handler writes for an approved request, and, read in a gate's body, the
+    ``answer_join_requests`` action the routes ask."""
+    from app.models.tenant.initiative import JOIN_REQUESTS_KEY
+
+    return (
+        f"({managed_write(initiative_expr)} OR ({_P.this_guild} AND NOT {_P.guest}"
+        f" AND (({initiative_expr})::text || ':{JOIN_REQUESTS_KEY}')"
+        f" = ANY ({_P.field('role_grants')})))"
     )
 
 
