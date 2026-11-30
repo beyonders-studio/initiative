@@ -56,13 +56,15 @@ from app.api.deps import (
 from app.core.identify import presented_credential
 from app.core.rate_limit import limiter
 from app.schemas.platform.plugin_service import (
-    MAX_CHOICE_LENGTH,
     PluginConnectionChoose,
     PluginConnectionFinish,
     PluginConnectionFinished,
 )
 from app.services.tenant import plugin_connection_flows as flows_service
-from app.services.tenant.connection_flow_state import PluginConnectionOutcome
+from app.services.tenant.connection_flow_state import (
+    MAX_CHOICE_LENGTH,
+    PluginConnectionOutcome,
+)
 
 router = APIRouter(include_in_schema=False)
 #: The app's own call, which is part of the API.

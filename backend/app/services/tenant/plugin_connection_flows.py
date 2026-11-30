@@ -137,7 +137,9 @@ from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import plugin_config as plugin_config_service
 from app.services.tenant import plugin_connections as connections_service
 from app.services.tenant.connection_flow_state import (
+    MAX_CHOICE_LENGTH,
     MAX_INSTALLATION_ID_LENGTH,
+    STATE_MAX_AGE_SECONDS,
     ConnectingApp,
     ConnectionFlowState,
     FlowStateError,
@@ -1533,10 +1535,14 @@ async def _finish(
             )
         )
     if choices:
-        choosing = state.choosing(choices, asdict(kept) if kept is not None else None)
+        issued = await _issue_choice(
+            state.choosing(choices, asdict(kept) if kept is not None else None)
+        )
+        if issued is None:
+            return Finished("not_recorded")
         return Finished(
             "choose",
-            choice=encode_state(choosing),
+            choice=issued,
             labels=tuple(choice["account_label"] for choice in choices),
         )
     install = target.flow.get("install_url")
@@ -1658,6 +1664,42 @@ async def _store(
     return outcome
 
 
+async def _issue_choice(state: ConnectionFlowState) -> str | None:
+    """``state`` sealed for the person to pick from, with a record its pick
+    spends, so the pick is made once; ``None`` when the accounts make it
+    wider than a pick may send back. Only the record's digest is kept."""
+    choice = encode_state(state)
+    if len(choice) > MAX_CHOICE_LENGTH:
+        logger.warning(
+            "plug-in connection: %d accounts do not fit a pick", len(state.choices)
+        )
+        return None
+    async with cohorts.system_session(None) as session:
+        await challenge_service.create(
+            session,
+            user_id=state.started_by,
+            purpose=challenge_service.ChallengePurpose.plugin_connection_choice,
+            value=choice,
+            ttl=timedelta(seconds=STATE_MAX_AGE_SECONDS),
+        )
+        await session.commit()
+    return choice
+
+
+async def _spend_choice(choice: str) -> bool:
+    """Spend the record ``choice`` was issued with; ``False`` when it was
+    already spent or has run out."""
+    async with cohorts.system_session(None) as session:
+        issued = await challenge_service.claim_attempt(
+            session,
+            value=choice,
+            purposes=[challenge_service.ChallengePurpose.plugin_connection_choice],
+        )
+        spent = issued is not None and await challenge_service.consume(session, issued)
+        await session.commit()
+    return spent
+
+
 def _choosing(choice: str | None) -> ConnectionFlowState | None:
     """The flow a ``choice`` names, while its person may still pick."""
     try:
@@ -1687,14 +1729,16 @@ async def choose(
 ) -> Finished:
     """Store the account the person picked, by its position among the flow's
     choices, as the flow stores a single answer, and answer how it ended. Only
-    the person who started the flow picks, and a community's connection only
-    while they still hold its seat."""
+    the person who started the flow picks, once, and a community's connection
+    only while they still hold its seat."""
     state = _choosing(choice)
     if state is None or not 0 <= position < len(state.choices):
         return Finished("expired")
     outcome = await _person_outcome(state, signed_in)
     if outcome is not None:
         return Finished(outcome)
+    if not await _spend_choice(choice or ""):
+        return Finished("expired")
     picked = state.choices[position]
     return Finished(
         await _store(

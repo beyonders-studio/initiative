@@ -86,6 +86,30 @@ describe("a connection handed back", () => {
     expect(finished).toHaveLength(1);
   });
 
+  it("keeps the verifier for a flow that goes on to the install page", async () => {
+    onPlatform("android");
+    const answers = [
+      { outcome: "install", choice: null, labels: [], connect_url: "https://github.test/install" },
+      { outcome: "connected", choice: null, labels: [], connect_url: null },
+    ];
+    server.use(
+      http.post("*/plugin-connections/finish", async ({ request }) => {
+        finished.push(await request.json());
+        return HttpResponse.json(answers.shift());
+      })
+    );
+    const handback = await started("code=first");
+
+    expect((await finishConnect(handback))?.outcome).toBe("install");
+    const back = new URL(handback);
+    back.searchParams.set("code", "second");
+    expect((await finishConnect(back))?.outcome).toBe("connected");
+
+    const [first, second] = finished as { code: string; code_verifier: string }[];
+    expect([first.code, second.code]).toEqual(["first", "second"]);
+    expect(second.code_verifier).toBe(first.code_verifier);
+  });
+
   it("finds its own verifier while another connection is under way", async () => {
     onPlatform("android");
     const first = await started("code=one");

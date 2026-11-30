@@ -45,6 +45,7 @@ from app.core.encryption import (
 
 __all__ = [
     "HANDBACKS",
+    "MAX_CHOICE_LENGTH",
     "PHASES",
     "STATE_MAX_AGE_SECONDS",
     "ConnectingApp",
@@ -74,6 +75,10 @@ _VERIFIER_BYTES = 64
 
 #: The widest installation id a vendor's setup address may hand back.
 MAX_INSTALLATION_ID_LENGTH = 64
+
+#: The widest ``choose`` state a flow issues and a pick sends back: the flow
+#: sealed with its accounts, each only its managed values and a label.
+MAX_CHOICE_LENGTH = 32 * 1024
 
 
 class ConnectingApp(StrEnum):

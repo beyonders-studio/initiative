@@ -128,18 +128,24 @@ const ended = (outcome: PluginConnectionOutcome): PluginConnectionFinished => ({
  * where it goes on (the accounts to pick from, or the vendor's install page):
  * null when this app did not begin it, or began it on another server. A
  * handback that carries no code is an ending the server reached on its own,
- * such as an install waiting on an owner.
+ * such as an install waiting on an owner. A flow that goes on to the install
+ * page comes back under the same challenge, so its verifier is kept for it.
  */
 export const finishConnect = async (url: URL): Promise<PluginConnectionFinished | null> => {
-  const pending = takePending(url.searchParams.get("challenge"));
-  if (!pending) return null;
+  const challenge = url.searchParams.get("challenge");
+  const pending = takePending(challenge);
+  if (!challenge || !pending) return null;
   const code = url.searchParams.get("code");
   if (!code) {
     const outcome = url.searchParams.get("outcome");
     return ended(isOutcome(outcome) ? outcome : PluginConnectionOutcome.expired);
   }
   try {
-    return await finishPluginConnection({ code, code_verifier: pending.verifier });
+    const finished = await finishPluginConnection({ code, code_verifier: pending.verifier });
+    if (finished.outcome === PluginConnectionOutcome.install) {
+      await writePending({ ...readPending(), [challenge]: { ...pending, startedAt: Date.now() } });
+    }
+    return finished;
   } catch {
     return ended(PluginConnectionOutcome.not_recorded);
   }

@@ -661,7 +661,19 @@ class TestMemberFlow:
 
     @pytest.mark.parametrize(
         ("status", "answer"),
-        [(500, None), (200, {"choices": [{"values": {"login": "alice"}}]})],
+        [
+            (500, None),
+            (200, {"choices": [{"values": {"login": "alice"}}]}),
+            (
+                200,
+                {
+                    "choices": [
+                        {"values": {"login": "a"}, "account_label": f"{n:0200d}"}
+                        for n in range(200)
+                    ]
+                },
+            ),
+        ],
     )
     async def test_a_hook_that_fails_is_not_recorded(
         self,
@@ -673,8 +685,8 @@ class TestMemberFlow:
         status,
         answer,
     ):
-        """A hook that fails, or answers an account nobody could pick by its
-        label."""
+        """A hook that fails, answers an account nobody could pick by its
+        label, or answers more accounts than a pick can send back."""
         vendor.hook_status = status
         vendor.after_connect_answer = answer
         a = await acting_user(guild_role=CommunityRole.member)
@@ -1128,8 +1140,13 @@ class TestInstallationStyleFlow:
         picked = await client.post(
             CHOOSE_ROUTE, json={"choice": choice, "position": 1}, headers=a.headers
         )
+        # A pick is made once: the same list picked again changes nothing.
+        again = await client.post(
+            CHOOSE_ROUTE, json={"choice": choice, "position": 0}, headers=a.headers
+        )
 
         assert picked.json()["outcome"] == "connected"
+        assert again.json()["outcome"] == "expired"
         stored = await _reload(session, a.guild.id, plugin.id)
         assert stored.config["workspace"] == {"owner": "acme", "installation_id": "42"}
         assert (await _indexed(session, a.guild.id, plugin.id)).hook_route == "42"

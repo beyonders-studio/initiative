@@ -20,7 +20,10 @@ from app.models.platform.plugin_service_registration import (
 from app.schemas.base import RawTextStr, SanitizedBaseModel
 from app.schemas.platform.passkey import AppVerifier
 from app.schemas.query import PageMeta
-from app.services.tenant.connection_flow_state import PluginConnectionOutcome
+from app.services.tenant.connection_flow_state import (
+    MAX_CHOICE_LENGTH,
+    PluginConnectionOutcome,
+)
 
 __all__ = [
     "PluginBetaCommunityRead",
@@ -90,11 +93,6 @@ class PluginConnectionFinish(SanitizedBaseModel):
 
     code: str = Field(max_length=4096)
     code_verifier: AppVerifier = Field(min_length=43, max_length=128)
-
-
-#: The widest sealed flow a pick may send back: the state with the accounts
-#: the plug-in answered, each only its managed values and a label.
-MAX_CHOICE_LENGTH = 32 * 1024
 
 
 class PluginConnectionFinished(SanitizedBaseModel):
