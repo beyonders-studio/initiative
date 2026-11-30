@@ -406,6 +406,10 @@ REFUSALS: dict[str, tuple[Callable[[dict], None], str]] = {
         lambda body: _tool(body)["actions"][0].__setitem__("on", "ghost"),
         "neither the tool's key",
     ),
+    "an action with an icon not drawn": (
+        lambda body: _tool(body)["actions"][0].__setitem__("icon", "sparkles"),
+        "icon",
+    ),
     "an action asking for another table's field": (
         lambda body: next(
             action for action in _tool(body)["actions"] if action["id"] == "reset_all"

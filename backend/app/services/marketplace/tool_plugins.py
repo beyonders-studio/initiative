@@ -980,6 +980,8 @@ def _actions(raw: Any, *, tables: dict[str, set[str]]) -> list[dict[str, Any]]:
         confirm = localized_text(action.get("confirm"), MAX_TEXT_LENGTH)
         if confirm is not None:
             cleaned["confirm"] = confirm
+        if action.get("icon") is not None:
+            cleaned["icon"] = _choice(action["icon"], TOOL_ICONS, what=f"{what} icon")
         actions.append(cleaned)
     return actions
 

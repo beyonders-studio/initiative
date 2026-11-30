@@ -236,6 +236,7 @@
       "palette",
       "puzzle",
       "receipt",
+      "rotate-ccw",
       "shield",
       "shopping-cart",
       "star",
@@ -2521,6 +2522,10 @@
         "confirm": {
           "ref": "localizedText",
           "description": "A question Initiative asks before running it. Absent: it runs at once."
+        },
+        "icon": {
+          "enum": "toolIcon",
+          "description": "The icon drawn before its name, from the list Initiative draws. Absent: its name alone."
         }
       },
       "additionalProperties": false

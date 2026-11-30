@@ -79,6 +79,7 @@ export const TOOL_PLUGIN_ICONS: Readonly<Record<string, () => Promise<{ default:
   palette: () => import("lucide-react/icons/palette"),
   puzzle: () => import("lucide-react/icons/puzzle"),
   receipt: () => import("lucide-react/icons/receipt"),
+  "rotate-ccw": () => import("lucide-react/icons/rotate-ccw"),
   shield: () => import("lucide-react/icons/shield"),
   "shopping-cart": () => import("lucide-react/icons/shopping-cart"),
   star: () => import("lucide-react/icons/star"),

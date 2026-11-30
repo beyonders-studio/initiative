@@ -187,6 +187,8 @@ class PluginToolActionRead(SanitizedBaseModel):
     params: list[str] = Field(default_factory=list)
     #: What to ask before it runs, where it asks.
     confirm: LocalizedText | None = None
+    #: The icon drawn before its name, one of the tool icons.
+    icon: str | None = None
 
 
 class PluginToolRead(SanitizedBaseModel):

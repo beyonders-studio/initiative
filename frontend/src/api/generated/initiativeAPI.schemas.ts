@@ -10743,6 +10743,7 @@ export interface PluginToolActionRead {
   on: string;
   params?: string[];
   confirm?: PluginToolActionReadConfirm;
+  icon?: string | null;
 }
 
 export type PluginToolActionRunFields = {

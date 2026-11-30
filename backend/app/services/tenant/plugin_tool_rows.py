@@ -161,6 +161,7 @@ def declaration(located: Located) -> PluginToolRead:
                 on=kind(action["on"]),
                 params=action.get("params", []),
                 confirm=action.get("confirm"),
+                icon=action.get("icon"),
             )
             for action in block.get("actions", [])
         ],
