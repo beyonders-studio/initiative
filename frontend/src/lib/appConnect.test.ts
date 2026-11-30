@@ -24,7 +24,12 @@ beforeEach(async () => {
   server.use(
     http.post("*/plugin-connections/finish", async ({ request }) => {
       finished.push(await request.json());
-      return HttpResponse.json({ outcome: "connected" });
+      return HttpResponse.json({
+        outcome: "connected",
+        choice: null,
+        labels: [],
+        connect_url: null,
+      });
     })
   );
 });
@@ -72,7 +77,7 @@ describe("a connection handed back", () => {
     onPlatform("electron");
     const handback = await started("code=h");
 
-    expect(await finishConnect(handback)).toBe("connected");
+    expect((await finishConnect(handback))?.outcome).toBe("connected");
     expect(finished).toEqual([
       { code: "h", code_verifier: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) },
     ]);
@@ -112,10 +117,10 @@ describe("a connection handed back", () => {
     expect(await finishConnect(stranger)).toBeNull();
 
     onPlatform("android");
-    expect(await finishConnect(await started("outcome=awaiting_approval"))).toBe(
+    expect((await finishConnect(await started("outcome=awaiting_approval")))?.outcome).toBe(
       "awaiting_approval"
     );
-    expect(await finishConnect(await started("outcome=edited"))).toBe("expired");
+    expect((await finishConnect(await started("outcome=edited")))?.outcome).toBe("expired");
     expect(finished).toEqual([]);
   });
 });

@@ -10,7 +10,11 @@
  */
 import { Capacitor } from "@capacitor/core";
 
-import { type ConnectingApp, PluginConnectionOutcome } from "@/api/generated/initiativeAPI.schemas";
+import {
+  type ConnectingApp,
+  type PluginConnectionFinished,
+  PluginConnectionOutcome,
+} from "@/api/generated/initiativeAPI.schemas";
 import { finishPluginConnection } from "@/api/generated/plugin-platform/plugin-platform";
 import { pkcePair } from "@/lib/nativeSignIn";
 import { openExternal } from "@/lib/openExternal";
@@ -111,23 +115,32 @@ const takePending = (challenge: string | null): PendingConnect | null => {
   return isFresh(pending) && pending.origin === storedServerOrigin() ? pending : null;
 };
 
+/** A flow that ended with `outcome` and goes on nowhere. */
+const ended = (outcome: PluginConnectionOutcome): PluginConnectionFinished => ({
+  outcome,
+  choice: null,
+  labels: [],
+  connect_url: null,
+});
+
 /**
- * Finish a connection handed back to this app, and answer how it ended: null
- * when this app did not begin it, or began it on another server. A handback that carries no code is an ending the
- * server reached on its own, such as an install waiting on an owner.
+ * Finish a connection handed back to this app, and answer how it ended or
+ * where it goes on (the accounts to pick from, or the vendor's install page):
+ * null when this app did not begin it, or began it on another server. A
+ * handback that carries no code is an ending the server reached on its own,
+ * such as an install waiting on an owner.
  */
-export const finishConnect = async (url: URL): Promise<PluginConnectionOutcome | null> => {
+export const finishConnect = async (url: URL): Promise<PluginConnectionFinished | null> => {
   const pending = takePending(url.searchParams.get("challenge"));
   if (!pending) return null;
   const code = url.searchParams.get("code");
   if (!code) {
     const outcome = url.searchParams.get("outcome");
-    return isOutcome(outcome) ? outcome : PluginConnectionOutcome.expired;
+    return ended(isOutcome(outcome) ? outcome : PluginConnectionOutcome.expired);
   }
   try {
-    const { outcome } = await finishPluginConnection({ code, code_verifier: pending.verifier });
-    return outcome;
+    return await finishPluginConnection({ code, code_verifier: pending.verifier });
   } catch {
-    return PluginConnectionOutcome.not_recorded;
+    return ended(PluginConnectionOutcome.not_recorded);
   }
 };
