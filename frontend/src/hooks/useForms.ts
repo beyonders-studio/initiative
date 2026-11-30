@@ -5,7 +5,7 @@
  */
 
 import { type keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -182,28 +182,46 @@ export const formResponseSaves = (formId: number) => {
   return kind;
 };
 
-/** Send the answers given while an item was added, each as a submitted
- *  response about it, or the reader's saved draft finished, once it is made. A form in `sent` is not sent again, so
- *  Add pressed again after one failed finishes the rest. */
-export const useSendFormDrafts = () =>
-  useCommunityMutation<
+/**
+ * Make an item, then answer about it the forms its page requires: each as a
+ * submitted response, or the reader's saved draft of it finished. Called
+ * again after either failed, it finishes what is left: the item made is not
+ * made again, nor a form answered about it sent again. A failure is said,
+ * and rejects.
+ */
+export const useAddWithForms = <R extends { id: number }>() => {
+  const made = useRef<R | null>(null);
+  const sent = useRef(new Set<number>());
+  const answer = useCommunityMutation<
     void,
-    { drafts: ReadonlyMap<number, FormDraft>; subject: FormSubject; sent: Set<number> }
+    { drafts: ReadonlyMap<number, FormDraft>; subject: FormSubject }
   >({
-    mutationFn: async (communityId, { drafts, subject, sent }) => {
+    mutationFn: async (communityId, { drafts, subject }) => {
       for (const [formId, draft] of drafts) {
-        if (draft === ASKS_NOTHING || sent.has(formId)) continue;
+        if (draft === ASKS_NOTHING || sent.current.has(formId)) continue;
         const write = draftResponse(draft, subject);
         await (draft.saved
           ? updateFormResponse(communityId, draft.saved.id, write)
           : createFormResponse(communityId, formId, write));
-        sent.add(formId);
+        sent.current.add(formId);
       }
     },
     invalidate: (_done, { drafts }) =>
       invalidate(...[...drafts.keys()].map((formId) => responseChanged(formId, true))),
     errorKey: "forms:fill.error",
   });
+  return async (
+    make: () => Promise<R>,
+    drafts: ReadonlyMap<number, FormDraft>,
+    subjectOf: (item: R) => FormSubject
+  ): Promise<R> => {
+    made.current ??= await make();
+    if (drafts.size > 0) {
+      await answer.mutateAsync({ drafts, subject: subjectOf(made.current) });
+    }
+    return made.current;
+  };
+};
 
 /** Answer the form's current version, as a draft or submitted. */
 export const useCreateFormResponse = (
