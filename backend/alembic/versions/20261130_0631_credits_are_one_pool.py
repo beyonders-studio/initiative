@@ -8,9 +8,9 @@ listing:
   ``extra_credits``. Billing writes them, through a column grant, in the same
   versioned write as the plan.
 * ``marketplace_listings.meters`` becomes an object, each meter with its
-  credits per unit. Nothing carries over: nobody is billable yet, and the
-  next refresh reads the listings' terms again, as it does the platform's
-  own meters, kept in ``marketplace_registry_status.platform_meters``.
+  credits per unit. Nothing carries over: the next refresh reads the
+  listings' terms again, as it does the platform's own meters, kept in
+  ``marketplace_registry_status.platform_meters``.
 * ``plugin_usage`` goes, with its trigger and the function the trigger
   called: a community's spending is recorded in its own schema now.
 * ``public.billing_credit_usage``: the month's totals for one spender, put on

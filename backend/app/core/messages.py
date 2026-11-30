@@ -1899,15 +1899,16 @@ class PluginChannelMessages:
     outside what the pinned manifest declared.
     """
 
-    # --- entitlements and usage ---
+    # --- entitlements and credits ---
     #: This deployment holds no entitlement statement for the install's
     #: community and listing.
     NO_ENTITLEMENT = "NO_ENTITLEMENT"
-    #: The meter is not one the listing's terms let this plug-in report: every
-    #: meter, on a deployment whose listings carry no terms.
+    #: The install's listing may not spend the community's credits: only a
+    #: listing the package marks mandatory may, which is none on a deployment
+    #: whose listings carry no terms.
+    CREDITS_NOT_ALLOWED = "CREDITS_NOT_ALLOWED"
+    #: The meter is not one the listing's terms rate.
     METER_NOT_ALLOWED = "METER_NOT_ALLOWED"
-    #: The total is lower than the one already reported for that period.
-    USAGE_TOTAL_DECREASED = "USAGE_TOTAL_DECREASED"
 
     # --- the install being addressed ---
     #: No install of this plug-in in that guild — never installed, uninstalled, or
@@ -1991,6 +1992,8 @@ class AIMessages:
     BUSY = "AI_BUSY"
     #: The provider account has run out of credit or has a payment problem.
     OUT_OF_CREDIT = "AI_OUT_OF_CREDIT"
+    #: The community's credits don't cover the request.
+    NO_CREDITS = "AI_NO_CREDITS"
     #: A spend limit set on the provider account stopped the request.
     SPEND_LIMIT_REACHED = "AI_SPEND_LIMIT_REACHED"
     #: The provider kept refusing for too many requests.

@@ -20,9 +20,11 @@ definer function ``public.billing_change_row`` (migration ``20261021_0532``):
   ``public.billing_plugin_status`` (migration ``20261115_0609``), which the
   system engine also calls for every install of a registration suspended or
   lifted;
-* by the trigger on ``plugin_usage``: ``plugin.usage`` with ``listing_uid``,
-  ``meter``, ``period`` (``YYYY-MM``, UTC) and ``quantity``, the meter's
-  running total for the month;
+* by the trigger on each community's ``credit_spends`` (``app.db.credits``),
+  through ``public.billing_credit_usage`` (migration ``20261130_0631``):
+  ``credit.usage`` with ``spender`` (a listing's uid, or ``platform``),
+  ``period`` (``YYYY-MM``, UTC), ``credits`` and ``units`` (by meter), the
+  spender's running totals for the month;
 * by :func:`storage_moved`, from the system engine: ``community.storage`` with
   ``bytes``, the stored total, at most once per community per
   :data:`STORAGE_WINDOW_SECONDS`, since a row per upload would be too chatty.
@@ -43,9 +45,8 @@ Rows name the community by billing's reference: captured when the row was
 written if it had one (a purge's always does, since the references go after
 the row), or resolved here, minting on first use. A row for a community that
 no longer exists and never had a reference is skipped: billing never knew it.
-A usage row for a listing no package names terms for is skipped too: there
-is nothing for billing to bill. Every other plug-in row is served whatever
-the listing costs, since billing sets the status of every install.
+Every plug-in row is served whatever the listing costs, since billing sets
+the status of every install.
 
 A committed row is announced on :data:`CHANNEL`, and each process that hears
 it sends billing one ping (:func:`hint`), collapsed over :data:`PING_DEBOUNCE_SECONDS`.
@@ -73,9 +74,6 @@ CHANNEL = "billing_changes"
 RETENTION = timedelta(days=30)
 STORAGE_WINDOW_SECONDS = 30.0
 PING_DEBOUNCE_SECONDS = 1.0
-
-#: The kinds served only for a listing a package names terms for.
-_BILLED_KINDS = frozenset({"plugin.usage"})
 
 
 class CursorInvalid(ValueError):
@@ -190,22 +188,14 @@ async def _served(
     members: dict[int, dict[str, int]],
 ) -> list[dict[str, Any]]:
     from app.models.platform.identity_ref import IdentityEntity
-    from app.services.marketplace.plugin_entitlements import listing_terms
     from app.services.platform.identity_refs import billing_ref
 
     refs: dict[int, str] = {}
-    terms: dict[str, bool] = {}
     out: list[dict[str, Any]] = []
     for row in rows:
         data: dict[str, Any] = dict(row.data or {})
         if row.kind == "community.members":
             data = dict(members.get(row.guild_id, {"members": 0, "guests": 0}))
-        if row.kind in _BILLED_KINDS:
-            uid = str(data.get("listing_uid") or "")
-            if uid not in terms:
-                terms[uid] = await listing_terms(uid) is not None
-            if not terms[uid]:
-                continue
         ref = row.community_ref
         if ref is None:
             if row.guild_id not in alive:

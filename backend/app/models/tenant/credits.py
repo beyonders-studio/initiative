@@ -36,6 +36,7 @@ from app.models.platform.marketplace import UID_LENGTH
 
 __all__ = [
     "KEY_MAX_LENGTH",
+    "MAX_METERS",
     "METER_PATTERN",
     "PERIOD_PATTERN",
     "PLATFORM_SPENDER",
@@ -45,6 +46,8 @@ __all__ = [
 
 #: A meter's name: what a package's terms rate and a spend counts.
 METER_PATTERN = r"^[a-z][a-z0-9_]{0,63}$"
+#: The most meters one spender may have.
+MAX_METERS = 32
 #: A period: one calendar month, ``YYYY-MM``, UTC.
 PERIOD_PATTERN = r"^[0-9]{4}-(0[1-9]|1[0-2])$"
 #: The longest key a spender may give a spend.

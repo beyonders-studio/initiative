@@ -29,7 +29,7 @@ from app.schemas.ai_generation import (
     AIWriteAction,
     AIWriteRequest,
 )
-from app.schemas.ai_settings import ResolvedAISettings
+from app.schemas.ai_settings import ConnectionScope, ResolvedAISettings
 from app.services import ai_provider
 from app.services import audit as audit_service
 from app.services import fields as fields_registry
@@ -64,8 +64,6 @@ _SUMMARY_BUDGET = 100_000
 #: How much of a document writing help is sent, in tokens: the selection,
 #: and as much of the text either side of it as fits beside it.
 _WRITING_BUDGET = 1500
-#: Roughly how many characters a token holds.
-_CHARS_PER_TOKEN = 4
 #: How much of what changed a catch-up is told, in tokens.
 _CATCH_UP_BUDGET = 6000
 
@@ -178,7 +176,7 @@ async def summarize(
     markdown = editor_markdown(content, reading=True)
     if not markdown.strip():
         raise AIRequestError(AIMessages.DOCUMENT_EMPTY)
-    read = _fitted(markdown, _SUMMARY_BUDGET * _CHARS_PER_TOKEN)
+    read = _fitted(markdown, _SUMMARY_BUDGET * ai_provider.CHARS_PER_TOKEN)
     cut = len(read) < len(markdown)
     prompt = _build_summary_prompt(title, read, cut=cut, locale=user.locale or "en")
     head = [{"cut": {"percent": len(read) * 100 // len(markdown)}}] if cut else []
@@ -264,7 +262,7 @@ async def write(
     :func:`summarize`'s, without a cut: the selection always goes in whole,
     and only the text around it is trimmed to fit). Recorded as sent once the
     selection is known to fit."""
-    room = _WRITING_BUDGET * _CHARS_PER_TOKEN - len(request.text)
+    room = _WRITING_BUDGET * ai_provider.CHARS_PER_TOKEN - len(request.text)
     if room < 0:
         raise AIRequestError(AIMessages.SELECTION_TOO_LONG)
     await record_request(session, user=user, guild_id=guild_id, purpose="writing")
@@ -670,6 +668,7 @@ async def _target(
         api_key=resolved.api_key,
         base_url=resolved.base_url,
         allow_private=resolved.allow_private,
+        spends=resolved.scope is ConnectionScope.platform,
     )
 
 

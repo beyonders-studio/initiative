@@ -59,7 +59,7 @@ from app.models.platform.marketplace import (
     MarketplaceListing,
 )
 from app.models.platform.publisher import publisher_prefix
-from app.models.tenant.credits import METER_PATTERN, PLATFORM_SPENDER
+from app.models.tenant.credits import MAX_METERS, METER_PATTERN, PLATFORM_SPENDER
 from app.services.marketplace.catalog import REGISTRY_SOURCE
 from app.services.marketplace.registry_entries import RegistryError, listing_path
 
@@ -88,8 +88,6 @@ TERMS_DIR = "entitlements/"
 MAX_TERMS_BYTES = 4 * 1024
 #: The platform's meters rate every model it names.
 MAX_PLATFORM_TERMS_BYTES = 64 * 1024
-#: The most meters one listing's terms may name.
-MAX_METERS = 32
 #: The most models the platform's AI meter may name.
 MAX_MODELS = 256
 #: The name the platform's own meters are signed under.

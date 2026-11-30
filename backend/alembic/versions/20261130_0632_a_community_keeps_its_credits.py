@@ -4,8 +4,7 @@ In ``guild_template`` and every ``guild_<id>``:
 
 * ``credits`` — one row: the period, what this period drew from the
   allowance, what has been drawn from the extras, and this period's totals by
-  spender. Created empty, with nothing used: nobody is billable yet, so
-  nothing carries over.
+  spender. Created empty, with nothing used.
 * ``credit_spends`` — each spend, by its spender's key.
 
 Their row security, and the trigger on ``credit_spends`` that is the only

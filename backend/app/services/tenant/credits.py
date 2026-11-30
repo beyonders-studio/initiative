@@ -24,15 +24,22 @@ from sqlalchemy import func, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db import cohorts
+from app.db import session as db_session
 from app.db.credits import NO_CREDITS_CONSTRAINT
 from app.db.errors import dbapi_constraint
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.guild import Guild
 from app.models.platform.guild_administration import GuildAdministration
+from app.models.platform.marketplace_registry import (
+    STATUS_ROW_ID,
+    MarketplaceRegistryStatus,
+)
 from app.models.tenant.credits import PLATFORM_SPENDER, Credits, CreditSpend
+from app.services.marketplace import package_terms
 
 __all__ = [
     "PLATFORM_SPENDER",
@@ -42,6 +49,7 @@ __all__ = [
     "Spent",
     "credits_for",
     "metered",
+    "platform_rates",
     "read_pool",
     "record",
     "reserve",
@@ -105,6 +113,26 @@ def metered() -> bool:
     return billing_managed()
 
 
+async def platform_rates(model: str) -> Mapping[str, Decimal] | None:
+    """The platform AI's credits per million tokens for ``model``, as the
+    package signs them: its own by exact id, else the default, else ``None``.
+    ``None`` too under a root other than the one shipped in the image."""
+    from app.services.marketplace.tuf_registry import configured_root_is_builtin
+
+    if not configured_root_is_builtin():
+        return None
+    async with db_session.SystemSessionLocal() as session:
+        stored = (
+            await session.exec(
+                select(MarketplaceRegistryStatus.platform_meters).where(
+                    MarketplaceRegistryStatus.id == STATUS_ROW_ID
+                )
+            )
+        ).first()
+    terms = package_terms.stored_platform_terms(stored)
+    return terms.for_model(model) if terms is not None else None
+
+
 def credits_for(
     units: Mapping[str, int], rates: Mapping[str, Decimal], *, per: int = 1
 ) -> int:
@@ -115,34 +143,41 @@ def credits_for(
     return -(-tenths // (10 * per))
 
 
+async def _read(session: AsyncSession, guild_id: int) -> Pool:
+    """Where ``guild_id``'s credits stand, on a session routed there. Without
+    billing the allowance is unlimited."""
+    row = (
+        await session.exec(
+            select(
+                Guild.status,
+                GuildAdministration.credit_allowance,
+                GuildAdministration.extra_credits,
+                col(Credits.period) == _PERIOD,
+                Credits.allowance_used,
+                Credits.extras_used,
+                Credits.spent,
+            )
+            .join(GuildAdministration, GuildAdministration.guild_id == Guild.id)
+            .outerjoin(Credits, col(Credits.id) == 1)
+            .where(Guild.id == guild_id)
+        )
+    ).one()
+    status, allowance, extra, this_period, used, extras_used, spent = row
+    billed = metered()
+    return Pool(
+        status=str(status),
+        allowance=allowance if billed else None,
+        used=int(used or 0) if this_period else 0,
+        extras_left=max(int(extra) - int(extras_used or 0), 0) if billed else 0,
+        spent=(spent or {}) if this_period else {},
+    )
+
+
 async def read_pool(guild_id: int) -> Pool:
     """Where ``guild_id``'s credits stand, read on the system engine."""
     async with cohorts.system_session(guild_id) as session:
         await set_rls_context(session, SystemGuild(guild_id, read_only=True))
-        row = (
-            await session.exec(
-                select(
-                    Guild.status,
-                    GuildAdministration.credit_allowance,
-                    GuildAdministration.extra_credits,
-                    col(Credits.period) == _PERIOD,
-                    Credits.allowance_used,
-                    Credits.extras_used,
-                    Credits.spent,
-                )
-                .join(GuildAdministration, GuildAdministration.guild_id == Guild.id)
-                .outerjoin(Credits, col(Credits.id) == 1)
-                .where(Guild.id == guild_id)
-            )
-        ).one()
-    status, allowance, extra, this_period, used, extras_used, spent = row
-    return Pool(
-        status=str(status),
-        allowance=allowance,
-        used=int(used or 0) if this_period else 0,
-        extras_left=max(int(extra) - int(extras_used or 0), 0),
-        spent=(spent or {}) if this_period else {},
-    )
+        return await _read(session, guild_id)
 
 
 def _spent(row: Any) -> Spent:
@@ -171,9 +206,10 @@ async def _insert(
     units: Mapping[str, int],
     credits: int,
     settled: bool,
-) -> Any:
-    """Write one spend, and answer its row. A key the spender already spent
-    under answers the first spend's row and writes nothing."""
+) -> tuple[Any, Pool]:
+    """Write one spend, and answer its row and where the credits stand after
+    it. A key the spender already spent under answers the first spend's row
+    and writes nothing."""
     statement = (
         insert(CreditSpend)
         .values(
@@ -189,8 +225,9 @@ async def _insert(
         await set_rls_context(session, SystemGuild(guild_id))
         try:
             row = (await session.exec(statement)).one()  # type: ignore[call-overload]
+            pool = await _read(session, guild_id)
             await session.commit()
-            return row
+            return row, pool
         except IntegrityError as exc:
             await session.rollback()
             named = dbapi_constraint(exc)
@@ -199,13 +236,14 @@ async def _insert(
             if named != _SPEND_KEY:
                 raise
         await set_rls_context(session, SystemGuild(guild_id, read_only=True))
-        return (
+        row = (
             await session.exec(
                 select(*_COLUMNS).where(
                     CreditSpend.spender == spender, CreditSpend.key == key
                 )
             )
         ).one()
+        return row, await _read(session, guild_id)
 
 
 async def record(
@@ -215,20 +253,15 @@ async def record(
     key: str,
     units: Mapping[str, int],
     credits: int,
-) -> Spent:
+) -> tuple[Spent, Pool]:
     """Record a spend made after the work, whatever is left: what the
-    allowance and the extras don't cover is ``uncovered``. Sending the same
-    ``key`` again answers the first spend."""
-    return _spent(
-        await _insert(
-            guild_id,
-            spender=spender,
-            key=key,
-            units=units,
-            credits=credits,
-            settled=True,
-        )
+    allowance and the extras don't cover is ``uncovered``. Answers it, and
+    where the credits stand now. Sending the same ``key`` again answers the
+    first spend, and writes nothing."""
+    row, pool = await _insert(
+        guild_id, spender=spender, key=key, units=units, credits=credits, settled=True
     )
+    return _spent(row), pool
 
 
 async def reserve(
@@ -242,7 +275,7 @@ async def reserve(
     """Reserve the most a piece of work can cost before it starts. Raises
     :class:`NoCredits`, drawing nothing, when what is left doesn't cover it or
     the community isn't active."""
-    row = await _insert(
+    row, _pool = await _insert(
         guild_id, spender=spender, key=key, units=units, credits=credits, settled=False
     )
     return Reservation(guild_id=guild_id, id=int(row.id), credits=int(row.credits))
