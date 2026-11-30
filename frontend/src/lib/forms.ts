@@ -28,7 +28,7 @@ import {
   type PropertySummary,
   type PropertyValueInput,
 } from "@/api/generated/initiativeAPI.schemas";
-import { PROPERTY_TYPES } from "@/ui/properties/NewPropertyForm";
+import { definitionProblem, PROPERTY_TYPES } from "@/ui/properties/NewPropertyForm";
 import {
   isEmptyPropertyValue,
   normalizeOptionList,
@@ -288,18 +288,17 @@ export const draftOf = (sections: FormSectionRead[]): DraftSection[] =>
 export const offeredOptions = (definition: PropertyDefinitionBase): PropertyOption[] =>
   normalizeOptionList((definition.options ?? []).filter((option) => option.label.trim()));
 
-/** Why the draft can't be saved yet: a question with nothing written, or a
- *  choice with no option. Null once it can. */
-export const draftProblem = (sections: DraftSection[]): "unwritten" | "noOptions" | null => {
+/** Why the draft can't be saved yet: a question with nothing written, or one
+ *  whose kind of answer the kit can't define as it stands (a choice with no
+ *  option, a counter whose settings don't hold). Null once it can. */
+export const draftProblem = (
+  sections: DraftSection[]
+): "unwritten" | NonNullable<ReturnType<typeof definitionProblem>> | null => {
   const questions = sections.flatMap((section) => section.questions);
   if (questions.some((question) => !question.definition.name.trim())) return "unwritten";
-  if (
-    questions.some(
-      (question) =>
-        isChoice(question.definition.type) && offeredOptions(question.definition).length === 0
-    )
-  ) {
-    return "noOptions";
+  for (const question of questions) {
+    const problem = definitionProblem(question.definition);
+    if (problem) return problem;
   }
   return null;
 };

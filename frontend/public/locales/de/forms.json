@@ -110,7 +110,6 @@
     "moveQuestion": "{{name}} verschieben",
     "question": "Frage",
     "questionPlaceholder": "Was möchtest du wissen?",
-    "type": "Antwort",
     "help": "Hilfetext",
     "helpPlaceholder": "Unter der Frage angezeigt (optional)",
     "required": "Pflichtfeld",
@@ -128,7 +127,8 @@
     "notSaved": "Änderungen nicht gespeichert. Sie werden mit deiner nächsten Änderung erneut gesendet.",
     "problem": {
       "unwritten": "Schreib jede Frage aus, um deine Änderungen zu speichern.",
-      "noOptions": "Gib jeder Auswahl eine Option, um deine Änderungen zu speichern."
+      "noOptions": "Gib jeder Auswahl eine Option, um deine Änderungen zu speichern.",
+      "counter": "Korrigiere die Einstellungen jedes Zählers, um deine Änderungen zu speichern."
     },
     "saveError": "Deine Änderungen wurden nicht gespeichert",
     "discard": "Änderungen verwerfen",

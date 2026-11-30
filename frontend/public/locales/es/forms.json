@@ -110,7 +110,6 @@
     "moveQuestion": "Mover {{name}}",
     "question": "Pregunta",
     "questionPlaceholder": "¿Qué quieres saber?",
-    "type": "Respuesta",
     "help": "Texto de ayuda",
     "helpPlaceholder": "Se muestra bajo la pregunta (opcional)",
     "required": "Obligatoria",
@@ -128,7 +127,8 @@
     "notSaved": "Cambios sin guardar. Se envían de nuevo con tu próximo cambio.",
     "problem": {
       "unwritten": "Escribe cada pregunta para guardar tus cambios.",
-      "noOptions": "Da una opción a cada selección para guardar tus cambios."
+      "noOptions": "Da una opción a cada selección para guardar tus cambios.",
+      "counter": "Corrige los ajustes de cada contador para guardar tus cambios."
     },
     "saveError": "Tus cambios no se guardaron",
     "discard": "Descartar cambios",

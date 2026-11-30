@@ -1,5 +1,5 @@
-import { Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -9,6 +9,7 @@ import {
   type PropertyOption,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
+import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
@@ -63,6 +64,155 @@ export type CreateProperty<D extends PropertyDefinition = PropertyDefinition> = 
   create(property: NewProperty): Promise<D>;
 }["create"];
 
+/** What a property is defined as besides its name: its type, and what that
+ *  type asks for. */
+export type DefinitionSettings = Pick<NewProperty, "type" | "options" | "currency" | "counter">;
+
+/** Why a definition can't be made as it stands, or null: a select that
+ *  offers no option with a label, or a counter whose settings don't hold. */
+export const definitionProblem = ({
+  type,
+  options,
+  counter,
+}: DefinitionSettings): "noOptions" | "counter" | null => {
+  if (typeRequiresOptions(type) && !(options ?? []).some((option) => option.label.trim())) {
+    return "noOptions";
+  }
+  if (type === MetadataType.counter && !counterSettingsValid(counter ?? {})) return "counter";
+  return null;
+};
+
+/**
+ * A property's type, picked from `types` beside its `name` field, and what
+ * the type asks for under them: a select's options, money's currency, a
+ * counter's step and bounds. Changing the type keeps what the new type uses
+ * and drops the rest; a select starts with one option to fill in. A new
+ * option's value is `optionValue`'s, or none, for its label to name it as it
+ * is made.
+ */
+export const DefinitionFields = <D extends DefinitionSettings>({
+  name,
+  value,
+  onChange,
+  types = PROPERTY_TYPES,
+  optionValue = () => "",
+}: {
+  name: ReactNode;
+  value: D;
+  onChange: (next: D) => void;
+  types?: readonly MetadataType[];
+  optionValue?: () => string;
+}) => {
+  const { t } = useTranslation("properties");
+  const defaultCurrency = useDefaultCurrency();
+  const TypeIcon = iconForPropertyType(value.type);
+  const options = value.options ?? [];
+  const newOption = (): PropertyOption => ({ value: optionValue(), label: "" });
+  const setOptions = (next: PropertyOption[]) => onChange({ ...value, options: next });
+  const setType = (type: MetadataType) =>
+    onChange({
+      ...value,
+      type,
+      options: typeRequiresOptions(type) ? (options.length > 0 ? options : [newOption()]) : null,
+      currency: type === MetadataType.currency ? (value.currency ?? defaultCurrency) : null,
+      counter: type === MetadataType.counter ? (value.counter ?? {}) : null,
+    });
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-pair gap-3">
+        {name}
+        <Field label={t("picker.typeLabel")}>
+          <Select value={value.type} onValueChange={(next) => setType(next as MetadataType)}>
+            <SelectTrigger>
+              <span className="flex min-w-0 items-center gap-2">
+                <TypeIcon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t(`types.${value.type}`)}</span>
+              </span>
+            </SelectTrigger>
+            <SelectContent>
+              {types.map((type) => {
+                const Icon = iconForPropertyType(type);
+                const label = t(`types.${type}`);
+                return (
+                  <SelectItem key={type} value={type} textValue={label}>
+                    <span className="flex items-center gap-2">
+                      <Icon className="h-4 w-4 shrink-0" />
+                      {label}
+                    </span>
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+        </Field>
+      </div>
+
+      {value.type === MetadataType.currency ? (
+        <Field label={t("currency.label")}>
+          <CurrencySelect
+            value={value.currency ?? defaultCurrency}
+            onChange={(currency) => onChange({ ...value, currency })}
+          />
+        </Field>
+      ) : null}
+
+      {value.type === MetadataType.counter ? (
+        <CounterSettingsFields
+          value={value.counter ?? {}}
+          onChange={(counter) => onChange({ ...value, counter })}
+        />
+      ) : null}
+
+      {typeRequiresOptions(value.type) ? (
+        <fieldset className="space-y-2">
+          <legend className="font-medium text-sm">{t("manager.optionsLabel")}</legend>
+          <ul className="space-y-2">
+            {options.map((option, index) => (
+              // Keyed by place, not by what is typed: keying on the label
+              // remounts the input on every keystroke and steals focus.
+              <li key={index} className="flex items-center gap-2">
+                <Input
+                  value={option.label}
+                  onChange={(event) =>
+                    setOptions(
+                      options.map((each, i) =>
+                        i === index ? { ...each, label: event.target.value } : each
+                      )
+                    )
+                  }
+                  placeholder={t("picker.optionLabelPlaceholder")}
+                  aria-label={t("picker.optionLabelPlaceholder")}
+                  maxLength={100}
+                  className="h-8 flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => setOptions(options.filter((_, i) => i !== index))}
+                  aria-label={t("picker.removeOption")}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setOptions([...options, newOption()])}
+          >
+            <Plus className="h-4 w-4" />
+            {t("picker.addOption")}
+          </Button>
+        </fieldset>
+      ) : null}
+    </div>
+  );
+};
+
 /**
  * A new property for an initiative, or metadata of one of its projects or
  * collections: its name, its type and, for a select, its options, for money
@@ -100,41 +250,30 @@ export const NewPropertyForm = ({
 }) => {
   const { t } = useTranslation(["properties", "ui"]);
   const [newName, setNewName] = useState(startName);
-  const [newType, setNewType] = useState<MetadataType>(startType);
   // An owner's metadata, until the initiative's property is asked for.
   const [owned, setOwned] = useState(owner !== undefined);
-  const [newOptions, setNewOptions] = useState<PropertyOption[]>(() =>
-    typeRequiresOptions(startType) ? [{ value: "", label: "" }] : []
-  );
   const defaultCurrency = useDefaultCurrency();
-  const [newCurrency, setNewCurrency] = useState<CurrencyCode>(defaultCurrency);
-  const [newCounter, setNewCounter] = useState<CounterSettingsInput>({});
+  const [definition, setDefinition] = useState<DefinitionSettings>(() => ({
+    type: startType,
+    options: typeRequiresOptions(startType) ? [{ value: "", label: "" }] : null,
+    currency: startType === MetadataType.currency ? defaultCurrency : null,
+    counter: startType === MetadataType.counter ? {} : null,
+  }));
   const [pending, setPending] = useState(false);
-
-  const handleAddOption = () => setNewOptions((prev) => [...prev, { value: "", label: "" }]);
-  const handleOptionChange = (index: number, patch: Partial<PropertyOption>) =>
-    setNewOptions((prev) =>
-      prev.map((option, i) => (i === index ? { ...option, ...patch } : option))
-    );
-  const handleOptionRemove = (index: number) =>
-    setNewOptions((prev) => prev.filter((_, i) => i !== index));
+  const canSubmit = newName.trim() !== "" && definitionProblem(definition) === null;
 
   const handleCreate = async () => {
     const name = newName.trim();
-    if (!name) return;
-    let options: PropertyOption[] | undefined;
-    if (typeRequiresOptions(newType)) {
-      options = normalizeOptionList(newOptions);
-      if (options.length === 0) return;
-    }
+    if (!canSubmit) return;
+    const { type, options, currency, counter } = definition;
     const payload: NewProperty = {
       name,
-      type: newType,
+      type,
       ...(initiativeId === undefined ? {} : { initiative_id: initiativeId }),
       ...ownerColumns(owned ? owner : undefined),
-      options,
-      ...(newType === MetadataType.currency ? { currency: newCurrency } : {}),
-      ...(newType === MetadataType.counter ? { counter: newCounter } : {}),
+      options: typeRequiresOptions(type) ? normalizeOptionList(options ?? []) : undefined,
+      ...(type === MetadataType.currency ? { currency } : {}),
+      ...(type === MetadataType.counter ? { counter } : {}),
     };
     setPending(true);
     onPendingChange?.(true);
@@ -147,15 +286,6 @@ export const NewPropertyForm = ({
       onPendingChange?.(false);
     }
   };
-
-  const canSubmit = useMemo(() => {
-    if (!newName.trim()) return false;
-    if (typeRequiresOptions(newType)) {
-      return normalizeOptionList(newOptions).length > 0;
-    }
-    if (newType === MetadataType.counter) return counterSettingsValid(newCounter);
-    return true;
-  }, [newName, newType, newOptions, newCounter]);
 
   return (
     <div className="space-y-3 p-3">
@@ -185,111 +315,20 @@ export const NewPropertyForm = ({
           </Select>
         </div>
       ) : null}
-      <div className="space-y-2">
-        <Label htmlFor="property-new-name" className="font-normal text-xs">
-          {t("properties:picker.namePlaceholder")}
-        </Label>
-        <Input
-          id="property-new-name"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          placeholder={t("properties:picker.namePlaceholder")}
-          autoFocus
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="property-new-type" className="font-normal text-xs">
-          {t("properties:picker.typeLabel")}
-        </Label>
-        <Select
-          value={newType}
-          onValueChange={(value) => {
-            const nextType = value as MetadataType;
-            setNewType(nextType);
-            if (!typeRequiresOptions(nextType)) {
-              setNewOptions([]);
-            } else if (newOptions.length === 0) {
-              setNewOptions([{ value: "", label: "" }]);
-            }
-          }}
-        >
-          <SelectTrigger id="property-new-type">
-            <div className="flex min-w-0 items-center gap-2">
-              {(() => {
-                const Icon = iconForPropertyType(newType);
-                return <Icon className="h-4 w-4 shrink-0" />;
-              })()}
-              <span className="truncate">{t(`properties:types.${newType}`)}</span>
-            </div>
-          </SelectTrigger>
-          <SelectContent>
-            {PROPERTY_TYPES.map((typeValue) => {
-              const Icon = iconForPropertyType(typeValue);
-              const label = t(`properties:types.${typeValue}`);
-              return (
-                <SelectItem key={typeValue} value={typeValue} textValue={label}>
-                  <div className="flex items-center gap-2">
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{label}</span>
-                  </div>
-                </SelectItem>
-              );
-            })}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {newType === MetadataType.currency ? (
-        <div className="space-y-2">
-          <Label className="font-normal text-xs">{t("properties:currency.label")}</Label>
-          <CurrencySelect value={newCurrency} onChange={setNewCurrency} />
-        </div>
-      ) : null}
-
-      {newType === MetadataType.counter ? (
-        <CounterSettingsFields value={newCounter} onChange={setNewCounter} />
-      ) : null}
-
-      {typeRequiresOptions(newType) ? (
-        <div className="space-y-2">
-          <Label className="font-normal text-xs">{t("properties:manager.optionsLabel")}</Label>
-          <ul className="space-y-2">
-            {newOptions.map((option, index) => (
-              // Key by index, not by the edited field: keying on
-              // ``option.value``/``label`` remounts the input on every
-              // keystroke and steals focus. Inputs are controlled and
-              // rows only change via add/remove, so the index is correct.
-              <li key={index} className="flex items-center gap-2">
-                <Input
-                  value={option.label}
-                  onChange={(e) => handleOptionChange(index, { label: e.target.value })}
-                  placeholder={t("properties:picker.optionLabelPlaceholder")}
-                  className="h-8 flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => handleOptionRemove(index)}
-                  aria-label={t("properties:picker.removeOption")}
-                >
-                  <Plus className="h-4 w-4 rotate-45" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-full"
-            onClick={handleAddOption}
-          >
-            <Plus className="h-4 w-4" />
-            {t("properties:picker.addOption")}
-          </Button>
-        </div>
-      ) : null}
+      <DefinitionFields
+        name={
+          <Field label={t("properties:picker.namePlaceholder")}>
+            <Input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder={t("properties:picker.namePlaceholder")}
+              autoFocus
+            />
+          </Field>
+        }
+        value={definition}
+        onChange={setDefinition}
+      />
 
       <div className="flex gap-2">
         <Button

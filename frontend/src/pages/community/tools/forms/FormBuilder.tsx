@@ -18,16 +18,13 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Copy, GripVertical, Plus, Send, Trash2, Undo2 } from "lucide-react";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
-  type CurrencyCode,
   FormAnswersPer,
   type FormRead,
   type FormVersionRead,
-  MetadataType,
-  type PropertyOption,
 } from "@/api/generated/initiativeAPI.schemas";
 import {
   useDiscardFormDraft,
@@ -41,7 +38,6 @@ import {
   type DraftSection,
   draftOf,
   duplicateQuestion,
-  isChoice,
   newOptionValue,
   newQuestion,
   newSection,
@@ -68,9 +64,7 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
 import { cn } from "@/ui/lib/utils";
-import { CounterSettingsFields } from "@/ui/properties/CounterSettingsFields";
-import { CurrencySelect, useDefaultCurrency } from "@/ui/properties/CurrencySelect";
-import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
+import { DefinitionFields } from "@/ui/properties/NewPropertyForm";
 import { RadioGroup, RadioGroupItem } from "@/ui/radio-group";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
@@ -574,28 +568,11 @@ const QuestionEditor = ({
   onDuplicate: () => void;
   onRemove: () => void;
 }) => {
-  const { t } = useTranslation(["forms", "properties"]);
+  const { t } = useTranslation("forms");
   const id = useId();
   const sortable = useSortable({ id: question.key });
-  const defaultCurrency = useDefaultCurrency();
   const { definition } = question;
   const name = definition.name || t("builder.untitled");
-  const TypeIcon = iconForPropertyType(definition.type);
-  const setDefinition = (patch: Partial<DraftQuestion["definition"]>) =>
-    onChange({ ...question, definition: { ...definition, ...patch } });
-
-  const setType = (type: MetadataType) =>
-    setDefinition({
-      type,
-      // A choice keeps the options it had, or starts with one to fill in.
-      options: isChoice(type)
-        ? definition.options?.length
-          ? definition.options
-          : [{ value: newOptionValue(), label: "" }]
-        : null,
-      currency: type === MetadataType.currency ? (definition.currency ?? defaultCurrency) : null,
-      counter: type === MetadataType.counter ? (definition.counter ?? {}) : null,
-    });
 
   return (
     <div
@@ -611,42 +588,28 @@ const QuestionEditor = ({
     >
       <div className="flex items-start gap-2">
         <DragHandle label={t("builder.moveQuestion", { name })} sortable={sortable} />
-        <div className="grid min-w-0 flex-1 grid-cols-pair gap-3">
-          <Field label={t("builder.question")}>
-            <Input
-              value={definition.name}
-              onChange={(event) => setDefinition({ name: event.target.value })}
-              placeholder={t("builder.questionPlaceholder")}
-              maxLength={QUESTION_LENGTH}
-            />
-          </Field>
-          <Field label={t("builder.type")} id={`${id}-type`}>
-            <Select
-              value={definition.type}
-              onValueChange={(value) => setType(value as MetadataType)}
-            >
-              <SelectTrigger id={`${id}-type`}>
-                <span className="flex min-w-0 items-center gap-2">
-                  <TypeIcon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{t(`properties:types.${definition.type}`)}</span>
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                {questionTypes(initiativeId).map((type) => {
-                  const Icon = iconForPropertyType(type);
-                  const label = t(`properties:types.${type}`);
-                  return (
-                    <SelectItem key={type} value={type} textValue={label}>
-                      <span className="flex items-center gap-2">
-                        <Icon className="h-4 w-4 shrink-0" />
-                        {label}
-                      </span>
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-          </Field>
+        <div className="min-w-0 flex-1">
+          <DefinitionFields
+            name={
+              <Field label={t("builder.question")}>
+                <Input
+                  value={definition.name}
+                  onChange={(event) =>
+                    onChange({
+                      ...question,
+                      definition: { ...definition, name: event.target.value },
+                    })
+                  }
+                  placeholder={t("builder.questionPlaceholder")}
+                  maxLength={QUESTION_LENGTH}
+                />
+              </Field>
+            }
+            value={definition}
+            onChange={(next) => onChange({ ...question, definition: next })}
+            types={questionTypes(initiativeId)}
+            optionValue={newOptionValue}
+          />
         </div>
         <RowActionsMenu subject={name}>
           <DropdownMenuItem onSelect={onDuplicate}>
@@ -659,27 +622,6 @@ const QuestionEditor = ({
           </DropdownMenuItem>
         </RowActionsMenu>
       </div>
-
-      {isChoice(definition.type) ? (
-        <OptionsEditor
-          options={definition.options ?? []}
-          onChange={(options) => setDefinition({ options })}
-        />
-      ) : null}
-      {definition.type === MetadataType.currency ? (
-        <Field label={t("properties:currency.label")}>
-          <CurrencySelect
-            value={(definition.currency ?? defaultCurrency) as CurrencyCode}
-            onChange={(currency) => setDefinition({ currency })}
-          />
-        </Field>
-      ) : null}
-      {definition.type === MetadataType.counter ? (
-        <CounterSettingsFields
-          value={definition.counter ?? {}}
-          onChange={(counter) => setDefinition({ counter })}
-        />
-      ) : null}
 
       <Field label={t("builder.help")}>
         <Input
@@ -698,60 +640,6 @@ const QuestionEditor = ({
         <Label htmlFor={`${id}-required`}>{t("builder.required")}</Label>
       </div>
     </div>
-  );
-};
-
-/** A choice question's options, each a label to write, in order. */
-const OptionsEditor = ({
-  options,
-  onChange,
-}: {
-  options: PropertyOption[];
-  onChange: (options: PropertyOption[]) => void;
-}): ReactNode => {
-  const { t } = useTranslation("properties");
-  return (
-    <fieldset className="space-y-2">
-      <legend className="font-medium text-sm">{t("manager.optionsLabel")}</legend>
-      <ul className="space-y-2">
-        {options.map((option, index) => (
-          <li key={option.value} className="flex items-center gap-2">
-            <Input
-              value={option.label}
-              onChange={(event) =>
-                onChange(
-                  options.map((each, i) =>
-                    i === index ? { ...each, label: event.target.value } : each
-                  )
-                )
-              }
-              placeholder={t("picker.optionLabelPlaceholder")}
-              aria-label={t("picker.optionLabelPlaceholder")}
-              maxLength={100}
-              className="h-8 flex-1"
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => onChange(options.filter((_, i) => i !== index))}
-              aria-label={t("picker.removeOption")}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => onChange([...options, { value: newOptionValue(), label: "" }])}
-      >
-        <Plus className="h-4 w-4" />
-        {t("picker.addOption")}
-      </Button>
-    </fieldset>
   );
 };
 

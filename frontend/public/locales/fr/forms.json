@@ -110,7 +110,6 @@
     "moveQuestion": "Déplacer {{name}}",
     "question": "Question",
     "questionPlaceholder": "Que voulez-vous savoir ?",
-    "type": "Réponse",
     "help": "Texte d’aide",
     "helpPlaceholder": "Affiché sous la question (facultatif)",
     "required": "Obligatoire",
@@ -128,7 +127,8 @@
     "notSaved": "Modifications non enregistrées. Elles sont renvoyées avec votre prochaine modification.",
     "problem": {
       "unwritten": "Écrivez chaque question pour enregistrer vos modifications.",
-      "noOptions": "Donnez une option à chaque choix pour enregistrer vos modifications."
+      "noOptions": "Donnez une option à chaque choix pour enregistrer vos modifications.",
+      "counter": "Corrigez les réglages de chaque compteur pour enregistrer vos modifications."
     },
     "saveError": "Vos modifications n’ont pas été enregistrées",
     "discard": "Annuler les modifications",

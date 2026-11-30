@@ -110,7 +110,6 @@
     "moveQuestion": "Move {{name}}",
     "question": "Question",
     "questionPlaceholder": "What would you like to know?",
-    "type": "Answer",
     "help": "Help text",
     "helpPlaceholder": "Shown under the question (optional)",
     "required": "Required",
@@ -128,7 +127,8 @@
     "notSaved": "Changes not saved. They're sent again with your next change.",
     "problem": {
       "unwritten": "Write every question to save your changes.",
-      "noOptions": "Give every choice an option to save your changes."
+      "noOptions": "Give every choice an option to save your changes.",
+      "counter": "Fix every counter's settings to save your changes."
     },
     "saveError": "Your changes weren't saved",
     "discard": "Discard changes",
