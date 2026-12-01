@@ -145,6 +145,18 @@ Each initiative picks which [tools](tools.md) it uses. Its managers and communit
 
 The tool's tab appears in the initiative for the people you chose. To decide role by role instead, see [Initiative roles](../sharing/initiative-roles.md). Turning a tool off asks you to confirm with **Turn it off**, and it hides the tool and everything in it from everyone, managers included. Nothing is deleted, and turning it back on brings it all back. A switch with a lock on it was set by your community for every initiative, and only a community admin can change that.
 
+## Pin tools to the sidebar { #pin-tools-to-the-sidebar }
+
+In the sidebar, each tool of an initiative lists what its managers have pinned beneath it: pinned files under **Files**, wikis under **Wikis**, projects under **Projects**, and the same for a calendar, a dashboard, a link to another site or a plug-in's tool. Everyone in the initiative sees the same pins, less anything they can't open, so pinning something doesn't share it with anybody new. The order is yours: drag a tool's cards on its page by their handles, and your sidebar lists its pins in that order. A pinned link opens its address in a new tab.
+
+The initiative's managers and community admins pin and unpin:
+
+- **One tool:** select the pin (**Pin to the sidebar**) beside its bookmark, on its page or in its list. Select it again to unpin.
+- **The whole list:** open **Initiative settings**. It opens on **Details**. Under **Pinned**, at the bottom, pick a tool to pin, or unpin one.
+- **New ones as they're made:** under **Tools**, select the pin on a tool's card. New projects are pinned to start with, so they appear in the sidebar as they're made. A template never is.
+
+A tool moved to another initiative leaves its pin behind; pin it again there if you want it.
+
 ## Rename an initiative or change its color
 
 The initiative's managers and community admins can do this.
