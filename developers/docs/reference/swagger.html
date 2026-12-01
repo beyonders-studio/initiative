@@ -9,7 +9,13 @@
         href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css"
         integrity="sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc"
         crossorigin="anonymous">
-  <style>body { margin: 0; } .swagger-ui .topbar { display: none; }</style>
+  <!-- The framing page has the title; nothing here can be sent. -->
+  <style>
+    body { margin: 0; }
+    .swagger-ui .topbar,
+    .swagger-ui .information-container,
+    .swagger-ui .scheme-container { display: none; }
+  </style>
 </head>
 <body>
   <div id="swagger-ui"></div>

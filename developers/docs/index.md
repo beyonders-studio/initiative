@@ -2,15 +2,15 @@
 icon: lucide/code
 ---
 
-# Build on Initiative
+# Initiative Developers
 
-Initiative's own apps run on the same API you get, so most of what a person does in a community, your code can do too. It acts as somebody, sees what they see, and stops where they would.
-
-| You want | Use | Start at |
+| Build | With | Docs |
 |---|---|---|
-| A script or a service that reads and changes a community's content | The REST API, with a personal API key | [Using the API](api/index.md) |
-| Your service told when something changes | Webhooks | [Webhooks](api/webhooks.md) |
-| An AI assistant that works in Initiative | The MCP server | [MCP](api/mcp.md) |
-| Something communities install: tiles on dashboards, fields on tasks, a tool of its own, a connected account | A plug-in, built with the SDK | [Building a plug-in](plugins/index.md) |
+| Scripts, services | REST API, API key | [Using the API](api/index.md) |
+| Change notifications | Webhooks | [Webhooks](api/webhooks.md) |
+| AI assistants | MCP server | [MCP](api/mcp.md) |
+| Installable extensions: widgets, item fields, tools, connected accounts | Plug-in SDK | [Plug-ins](plugins/index.md) |
 
-Every Initiative server is its own, so your code talks to the one the community is on, at that server's address. The [API reference](reference/rest-api.md) lists every route this release serves, and [Initiative Help](https://beyonders-studio.github.io/initiative/en/) covers the app itself.
+Base URL: `https://<server>/api/v1`. Each deployment serves its own API; there is no central endpoint.
+
+Reference: [REST API](reference/rest-api.md), [Plug-in API](reference/plugin-api.md).
