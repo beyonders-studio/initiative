@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Archiving and the trash are written to the audit log.** Nobody can edit an archived item, so archive is how you lock a finished entry, such as a log's. Archiving and unarchiving an item, putting it in the trash and restoring it are now each recorded with who did it and when, beside purges, which already were. If an item was unarchived, changed and archived again, the audit log shows it.
 - **Backups bring their plug-ins.** A backup holds every installed plug-in with where it's placed, what each role can do and the values it keeps on items, plus the data Initiative's own plug-ins such as Hoard keep on their service. Restoring installs the plug-ins you tick and gives each its data back.
 - **Copy the community's own calendars, contacts and dashboards.** **Duplicate** on one keeps the copy in the community, for anyone who holds its community job. Pick an initiative to copy it there instead.
+- **A developer site.** [Initiative Developers](https://beyonders-studio.github.io/initiative/developers/) sits beside the help center for anyone building on Initiative: the API with its full reference, webhooks, MCP and the guide to writing a plug-in.
 
 ### Changed
 

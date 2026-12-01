@@ -94,9 +94,29 @@ Everything English lives under `docs/en/` so another language can sit beside it:
 
 The app's Help panel searches only the English pages (`LANGUAGE` in `backend/scripts/build_help_index.py`), so that script needs the new language too.
 
+## The developer site
+
+A second site, Initiative Developers, lives in `developers/` for people writing code against Initiative: the API, webhooks, MCP and the plug-in guide. It has its own `zensical.toml`, nav and search, so none of its pages turn up in the app's Help panel. The same house standard applies to the pages written here, in `developers/docs/`.
+
+Three parts of it come from elsewhere, and `developers/build.sh` brings them in before it builds:
+
+| Part | Comes from |
+|---|---|
+| `plugins/` | The SDK's `docs/` folder, at the release `backend/vendor/plugin-kit/KIT_REVISION` names. A page the SDK adds needs a line in `developers/zensical.toml` when that release is vendored. |
+| `reference/openapi.json` and `reference/plugin-api.json` | `backend/scripts/export_openapi.py`, run against this checkout |
+| The MCP tools and webhook fields tables | The same script's `--mcp` and `--webhooks`, written to `developers/generated/` and included from there |
+
+```bash
+developers/build.sh                                               # builds into developers/site
+developers/build.sh serve                                         # preview at http://127.0.0.1:8081
+SDK_DOCS=../initiative-plugin-sdk/docs developers/build.sh serve  # with an SDK checkout's pages
+```
+
+It needs `uv`, for the backend's dependencies, as well as Zensical. Everything it fetches or exports is ignored by git.
+
 ## Publishing
 
-`.github/workflows/docs.yml` builds the site and deploys it to GitHub Pages when a push to `main` changes `docs/`, `zensical.toml`, `backend/scripts/build_help_index.py` or the workflow, and whenever it's run by hand. It runs only in `beyonders-studio/initiative`, so a fork publishes nothing. Pages has to be set to **Source: GitHub Actions** under the repository's **Settings → Pages**.
+`.github/workflows/docs.yml` builds both sites and deploys them to GitHub Pages when a push to `main` changes `docs/`, `zensical.toml`, `developers/`, `backend/app/`, the vendored plug-in kit, `backend/scripts/build_help_index.py`, `backend/scripts/export_openapi.py` or the workflow, and whenever it's run by hand. The developer site is published at `developers/` under the help center's address. It runs only in `beyonders-studio/initiative`, so a fork publishes nothing. Pages has to be set to **Source: GitHub Actions** under the repository's **Settings → Pages**.
 
 Docs changes go to `dev` like everything else, and appear on the site when `dev` reaches `main`. `site_url` in `zensical.toml` names the published address (`https://beyonders-studio.github.io/initiative/`), which search, the sitemap and link previews use.
 
