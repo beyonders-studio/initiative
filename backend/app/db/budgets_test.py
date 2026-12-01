@@ -46,10 +46,12 @@ pytestmark = pytest.mark.budget
 #: of these for every community it has served. 5.77 MB on 2026-11-20, 232 KB of
 #: it the test tool plug-in's two tables; 5.83 MB on 2026-11-29, with 16 KB for
 #: ``revisions``, the least a table's policies take, and 8 KB more for a body's
-#: save writing its history there on the system engine.
-POLICY_MEMORY_PER_COMMUNITY = 5_976 * 1024
+#: save writing its history there on the system engine. 6.39 MB on 2026-12-01,
+#: with the forms tool: 432 KB of it its three tables.
+POLICY_MEMORY_PER_COMMUNITY = 6_544 * 1024
 
-#: The same for one table. 264 KB (``metadata_values``) on 2026-10-27.
+#: The same for one table. 272 KB (``metadata_values``, ``task_assignees``) on
+#: 2026-12-01.
 POLICY_MEMORY_PER_TABLE = 280 * 1024
 
 _POLICY_MEMORY = (
