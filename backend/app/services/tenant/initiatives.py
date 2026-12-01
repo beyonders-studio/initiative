@@ -49,6 +49,7 @@ from app.schemas.tenant.initiative import (
 )
 from app.services import audit as audit_service
 from app.services.tenant import forms as forms_service
+from app.services.tenant import pins as pins_service
 from app.services.tenant.initiative_tools import (
     own_switch,
     switches,
@@ -1205,6 +1206,9 @@ async def create_imported_initiative(
     # had switches names no state for them, and restoring it must not produce
     # an initiative with neither.
     await write_switches(session, initiative.id, switches(tools, routed_tools(session)))
+    await pins_service.write_auto_pins(
+        session, initiative.id, pins_service.default_auto_pins(routed_tools(session))
+    )
 
     roles = await create_builtin_roles(session, initiative_id=initiative.id)
     session.add(

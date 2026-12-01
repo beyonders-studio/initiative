@@ -295,6 +295,14 @@
     "add": "Ajouter aux signets",
     "remove": "Retirer des signets"
   },
+  "pin": {
+    "add": "Épingler dans la barre latérale",
+    "remove": "Retirer de la barre latérale"
+  },
+  "reorder": {
+    "label": "Réorganiser",
+    "error": "Impossible de le déplacer."
+  },
   "subscribe": {
     "add": "S'abonner",
     "remove": "Se désabonner"

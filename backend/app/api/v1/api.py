@@ -92,6 +92,7 @@ from app.api.v1.tenant_endpoints import (
     history,
     holds,
     imports,
+    initiative_pins,
     initiatives,
     me_tools,
     me_trash,
@@ -336,6 +337,10 @@ guild_router.include_router(
     ai_settings.router, prefix="/settings", tags=["ai-settings"]
 )
 guild_router.include_router(ai.router, prefix="/ai", tags=["ai"])
+# Ahead of the initiatives' routes by id, so ``/initiatives/pins`` is the list.
+guild_router.include_router(
+    initiative_pins.router, prefix="/initiatives", tags=["initiatives"]
+)
 guild_router.include_router(
     initiatives.router, prefix="/initiatives", tags=["initiatives"]
 )

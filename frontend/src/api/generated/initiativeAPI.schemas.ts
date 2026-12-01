@@ -8034,7 +8034,47 @@ export interface InitiativeMemberUpdate {
   role_id: number;
 }
 
+/**
+ * One tool pinned to an initiative's sidebar: enough to draw its icon and
+ * link to it without a fetch per kind, and nothing of its content.
+ */
+export interface InitiativePinRead {
+  id: number;
+  initiative_id: number;
+  community_id: number;
+  entity_type: string;
+  entity_id: number;
+  name: string;
+  archived: boolean;
+  icon: string | null;
+  color: string | null;
+  file_type: string | null;
+  mime_type: string | null;
+  original_filename: string | null;
+  smart_link_url: string | null;
+  can_edit: boolean;
+}
+
+/**
+ * A tool, by its kind and id.
+ */
+export interface InitiativePinRef {
+  entity_type: string;
+  entity_id: number;
+}
+
+/**
+ * Everything an initiative pins: what is listed is pinned there, and what
+ * the writer can read that is left out is unpinned.
+ */
+export interface InitiativePinsWrite {
+  /** @maxItems 200 */
+  pins?: InitiativePinRef[];
+}
+
 export type InitiativeReadTools = { [key: string]: boolean };
+
+export type InitiativeReadAutoPin = { [key: string]: boolean };
 
 /**
  * An initiative: the row, its headcount, what the caller may do in it and
@@ -8055,6 +8095,7 @@ export interface InitiativeRead {
   created_at: string;
   updated_at: string;
   tools: InitiativeReadTools;
+  auto_pin: InitiativeReadAutoPin;
   can: InitiativeCan;
   member_count: number;
   role_display_name: string | null;
@@ -8333,6 +8374,8 @@ export interface InitiativeToolLayoutsRead {
 
 export type InitiativeUpdateTools = { [key: string]: boolean };
 
+export type InitiativeUpdateAutoPin = { [key: string]: boolean };
+
 export interface InitiativeUpdate {
   name?: string | null;
   description?: string | null;
@@ -8342,6 +8385,7 @@ export interface InitiativeUpdate {
   keep_content_in?: boolean | null;
   join_form_id?: number | null;
   tools?: InitiativeUpdateTools;
+  auto_pin?: InitiativeUpdateAutoPin;
 }
 
 /**
@@ -13004,6 +13048,15 @@ export interface ToolPluginLayoutWrite {
   definition: ToolPluginLayoutWriteDefinition;
 }
 
+/**
+ * The reader's own order for the start of a tool's list: these rows first,
+ * in this order, and the rest after them where they stood.
+ */
+export interface ToolReorderRequest {
+  /** @maxItems 500 */
+  ids?: number[];
+}
+
 export interface TrashItem {
   entity_type: string;
   entity_id: number;
@@ -14859,6 +14912,10 @@ export type ReadActivityParams = {
    * @maximum 50
    */
   page_size?: number;
+};
+
+export type ListInitiativePinsParams = {
+  initiative_id?: number | null;
 };
 
 export type ListInitiativesParams = {

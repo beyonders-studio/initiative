@@ -21,19 +21,29 @@ import {
 } from "react";
 
 import { useDragSensors } from "@/ui/lib/useDragSensors";
+import { cn } from "@/ui/lib/utils";
 
 type DragHandleProps = HTMLAttributes<HTMLButtonElement> & { ref: Ref<HTMLButtonElement> };
 
 const DragHandleContext = createContext<DragHandleProps | null>(null);
 
 /** The grip a card is dragged by. Nothing outside a list that can be dragged. */
-export const ToolIndexDragHandle = ({ label }: { label: string }) => {
+export const ToolIndexDragHandle = ({
+  label,
+  iconSize = "md",
+}: {
+  label: string;
+  iconSize?: "sm" | "md";
+}) => {
   const handle = useContext(DragHandleContext);
   if (!handle) return null;
   return (
     <button
       type="button"
-      className="inline-flex h-9 w-9 cursor-grab items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        "inline-flex cursor-grab items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        iconSize === "sm" ? "h-7 w-7" : "h-9 w-9"
+      )}
       {...handle}
       aria-label={label}
     >

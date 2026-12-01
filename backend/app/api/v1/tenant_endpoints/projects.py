@@ -19,7 +19,7 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core.messages import ProjectMessages
+from app.core.messages import InitiativeMessages, ProjectMessages
 from app.core.tools import Tool
 from app.db.session import require_actor_context
 from app.models.platform.user import User
@@ -44,7 +44,6 @@ from app.schemas.tenant.project import (
 )
 from app.schemas.tenant.tool import serialize_tool
 from app.services import notifications as notifications_service
-from app.services import permissions as permissions_service
 from app.services import reachability
 from app.services.tenant import archive as archive_service
 from app.services.tenant import attachments as attachments_service
@@ -52,6 +51,7 @@ from app.services.tenant import metadata as metadata_service
 from app.services.tenant import named_people, project_grants, tool_listing
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import personal_items as personal_items_service
+from app.services.tenant import pins as pins_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_statuses as task_statuses_service
 from app.services.tenant import task_types as task_types_service
@@ -190,6 +190,7 @@ async def _project_reads(
     await tags_service.annotate_tags(session, projects)
     await metadata_service.annotate_properties(session, projects)
     await ownership_service.annotate_owner_plugins(session, projects)
+    await pins_service.annotate_pinned(session, Tool.project.value, projects)
     context = require_actor_context(session)
     return [
         serialize_tool(ProjectRead, project, context=context, user_id=user_id)
@@ -227,7 +228,7 @@ def _slim_project_reads(
                 updated_at=project.updated_at,
                 is_template=project.is_template,
                 archived_at=project.archived_at,
-                pinned_at=project.pinned_at,
+                pinned_at=getattr(project, pins_service.PINNED_AT, None),
                 community_id=context.guild_id,
                 can=project_can(project, user_id, context=context),
             ).model_copy(
@@ -253,6 +254,7 @@ async def serialize_project_page(
     """
     if slim:
         await ownership_service.annotate_owner_plugins(session, projects)
+        await pins_service.annotate_pinned(session, Tool.project.value, projects)
         return _slim_project_reads(
             projects, user_id, context=require_actor_context(session)
         )
@@ -396,13 +398,27 @@ async def update_project(
         session, Tool.project, project_id, current_user, guild_context, access="write"
     )
     update_data = project_in.model_dump(exclude_unset=True)
-    # Pinning configures the project itself rather than describing it: it
-    # needs a project manager, the project owner, or a guild admin, where plain
-    # write access is enough for the rest of the payload.
+    # Pinning lists the project in its initiative's sidebar, which is the
+    # initiative's to arrange: it needs whoever manages the initiative, where
+    # plain write access is enough for the rest of the payload.
     if "pinned" in update_data:
-        permissions_service.require_project_configure(project, context=guild_context)
         pinned = update_data.pop("pinned")
-        project.pinned_at = datetime.now(UTC) if pinned else None
+        if not pins_service.manages(guild_context, project.initiative_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=InitiativeMessages.MANAGER_REQUIRED,
+            )
+        if pinned:
+            await pins_service.pin(
+                session,
+                initiative_id=project.initiative_id,
+                kind=Tool.project.value,
+                entity_id=project.id,
+            )
+        else:
+            await pins_service.unpin(
+                session, kind=Tool.project.value, entity_id=project.id
+            )
 
     for field, value in update_data.items():
         setattr(project, field, value)

@@ -557,14 +557,15 @@ describe("the file index page", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens its table newest first, and remembers another order for the next visit", async () => {
+  it("opens its table in the reader's own order, and remembers another for the next visit", async () => {
     const requests = stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
     const kept = keepViewPreferences(1);
 
+    // No sort asked for: the server lists the files in the order the reader
+    // dragged them into, newest first until they do, as projects are.
     const first = renderIn("list");
     await screen.findByText("Brief");
-    expect(requests.at(-1)?.get("sort_by")).toBe("updated_at");
-    expect(requests.at(-1)?.get("sort_dir")).toBe("desc");
+    expect(requests.at(-1)?.get("sort_by")).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: shared("name") }));
     await waitFor(() => expect(requests.at(-1)?.get("sort_by")).toBe("name"));

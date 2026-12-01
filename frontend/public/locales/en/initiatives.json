@@ -269,6 +269,19 @@
     }
   },
   "advancedTools": "Tools",
+  "pins": {
+    "title": "Pinned",
+    "description": "What this initiative lists in everyone's sidebar, beneath each tool. Each person sees only what they can open, in the order they keep that tool's list in.",
+    "empty": "Nothing is pinned yet.",
+    "addPlaceholder": "Pin a tool from this initiative",
+    "unpin": "Unpin {{name}}",
+    "opensInNewTab": "{{name}} (opens in a new tab)",
+    "pinError": "Couldn't pin that tool.",
+    "unpinError": "Couldn't unpin that tool.",
+    "saveError": "Couldn't save the pinned tools.",
+    "autoPinOn": "New ones are pinned to the sidebar. Click to stop.",
+    "autoPinOff": "Pin new ones to the sidebar"
+  },
   "advancedToolsDescription": "Choose what this initiative is made of. Projects and files are on to begin with; the rest are yours to add.",
   "calendarsFeature": "Calendar",
   "calendarsFeatureDescription": "Things that happen at a time. RSVPs, reminders, and one place to look before anyone asks whether it's this Thursday.",

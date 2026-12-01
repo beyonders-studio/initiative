@@ -1187,7 +1187,8 @@ async def test_project_counts_by_initiative(
 async def test_plain_write_edits_but_cannot_pin(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Pinning is project configuration and the escalation is per-field:
+    """Pinning lists the project in its initiative's sidebar, which is the
+    initiative's managers' to arrange, and the escalation is per-field:
     renaming a project is still plain write."""
     owner = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -1205,7 +1206,7 @@ async def test_plain_write_edits_but_cannot_pin(
 
     response = await client.patch(url, json={"pinned": True}, headers=editor.headers)
     assert response.status_code == 403
-    assert response.json()["detail"] == "PROJECT_CONFIGURE_REQUIRED"
+    assert response.json()["detail"] == "INITIATIVE_MANAGER_REQUIRED"
 
     response = await client.patch(
         url, json={"name": "Renamed by an editor"}, headers=editor.headers

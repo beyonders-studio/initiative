@@ -41,9 +41,9 @@ export const ToolCard = ({
   return (
     <Link to={gp(to)} className={cardVariants({ variant: "tile" })}>
       {preview}
-      {/* With nothing above it, the body stops short of the bookmark the list
-          puts on the card's corner. */}
-      <div className={cn("flex items-start gap-3 p-4", !preview && "pr-14")}>
+      {/* With nothing above it, the body stops short of the pin, bookmark
+          and drag handle the list puts on the card's corner, as a project's. */}
+      <div className={cn("flex items-start gap-3 p-4", !preview && "pr-34")}>
         {mark}
         <div className="min-w-0 flex-1 space-y-1">
           <TooltipProvider delayDuration={300}>

@@ -84,6 +84,7 @@ from app.services.platform import users as users_service
 from app.services.tenant import forms as forms_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import initiatives as initiatives_service
+from app.services.tenant import pins as pins_service
 from app.services.tenant.initiative_tools import switches, write_switches
 from app.services.tenant.names import ensure_name_free
 
@@ -873,6 +874,9 @@ async def create_initiative(
     await write_switches(
         session, initiative.id, switches(initiative_in.tools, guild_context.tools)
     )
+    await pins_service.write_auto_pins(
+        session, initiative.id, pins_service.default_auto_pins(guild_context.tools)
+    )
 
     # Create built-in roles for this initiative
     roles = await initiatives_service.create_builtin_roles(
@@ -924,6 +928,8 @@ async def update_initiative(
     update_data = initiative_in.model_dump(exclude_unset=True)
     tools = dict(update_data.pop("tools", None) or {})
     _require_known(tools, guild_context.tools.by_kind)
+    auto_pin = dict(update_data.pop("auto_pin", None) or {})
+    _require_known(auto_pin, guild_context.tools.by_kind)
     if tools:
         defaults = await initiatives_service.community_defaults(session)
         if any(
@@ -995,6 +1001,9 @@ async def update_initiative(
     by_kind = guild_context.tools.by_kind
     await write_switches(
         session, initiative_id, {by_kind[kind]: on for kind, on in tools.items()}
+    )
+    await pins_service.write_auto_pins(
+        session, initiative_id, {by_kind[kind]: on for kind, on in auto_pin.items()}
     )
     members = await _member_ids(session, initiative_id) if tools else []
     await session.commit()

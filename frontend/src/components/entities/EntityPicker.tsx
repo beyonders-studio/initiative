@@ -44,6 +44,9 @@ interface EntityPickerProps {
   value: LinkableSuggestion | null;
   onChange: (value: LinkableSuggestion | null) => void;
   disabled?: boolean;
+  /** What a kind is called, for a kind the search's own words do not name: a
+   *  tool plug-in's. */
+  kindLabel?: (kind: string) => string | undefined;
 }
 
 /**
@@ -88,6 +91,7 @@ export const EntityPicker = ({
   value,
   onChange,
   disabled,
+  kindLabel,
 }: EntityPickerProps) => {
   const { t } = useTranslation(["relations", "search"]);
   const [query, setQuery] = useState("");
@@ -116,10 +120,12 @@ export const EntityPicker = ({
         value: `${item.entity_type}:${item.entity_id}`,
         label: item.title,
         icon: hitIcon(item),
-        hint: t(`search:types.${item.entity_type}`, { defaultValue: item.entity_type }),
+        hint:
+          kindLabel?.(item.entity_type) ??
+          t(`search:types.${item.entity_type}`, { defaultValue: item.entity_type }),
         sublabel: whereItLives(item, initiativeId),
       })),
-    [suggestions.items, initiativeId, t]
+    [suggestions.items, initiativeId, t, kindLabel]
   );
 
   return (

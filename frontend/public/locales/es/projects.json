@@ -87,12 +87,6 @@
     "closeError": "No se pudo cerrar la pestaña.",
     "closeSomeError": "No se pudieron cerrar algunas pestañas."
   },
-  "pin": {
-    "pinned": "Proyecto fijado",
-    "unpin": "Desfijar proyecto",
-    "pin": "Fijar proyecto",
-    "error": "No se pudo fijar ni desfijar el proyecto."
-  },
   "taskComposer": {
     "createTask": "Crear tarea"
   },

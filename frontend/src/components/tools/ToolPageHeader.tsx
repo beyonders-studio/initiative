@@ -28,6 +28,7 @@ import { useFieldDraft } from "@/ui/layouts/editing";
 import { cn } from "@/ui/lib/utils";
 
 import { BookmarkButton } from "./BookmarkButton";
+import { PinButton } from "./PinButton";
 import { SubscribeButton } from "./SubscribeButton";
 import { ToolBreadcrumb, type ToolBreadcrumbSegment } from "./ToolBreadcrumb";
 
@@ -143,6 +144,7 @@ export const ToolPageHeader = ({
                   name={typeof title === "string" ? title : undefined}
                   initiativeId={initiativeId}
                 />
+                <PinButton tool={kind} entityId={starId} initiativeId={initiativeId} />
                 <SubscribeButton kind={kind} entityId={starId} />
                 {builtIn ? <SendButton kind={builtIn} entityId={starId} /> : null}
               </div>

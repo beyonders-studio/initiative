@@ -269,6 +269,19 @@
     }
   },
   "advancedTools": "Outils",
+  "pins": {
+    "title": "Épinglés",
+    "description": "Ce que cette initiative affiche dans la barre latérale de chacun, sous chaque outil. Chaque personne ne voit que ce qu'elle peut ouvrir, dans l'ordre où elle range la liste de cet outil.",
+    "empty": "Rien n'est encore épinglé.",
+    "addPlaceholder": "Épingler un outil de cette initiative",
+    "unpin": "Retirer {{name}}",
+    "opensInNewTab": "{{name}} (s'ouvre dans un nouvel onglet)",
+    "pinError": "Impossible d'épingler cet outil.",
+    "unpinError": "Impossible de retirer cet outil.",
+    "saveError": "Impossible d'enregistrer les outils épinglés.",
+    "autoPinOn": "Les nouveaux sont épinglés dans la barre latérale. Cliquez pour arrêter.",
+    "autoPinOff": "Épingler les nouveaux dans la barre latérale"
+  },
   "advancedToolsDescription": "Choisissez ce qui compose cette initiative. Les projets et les fichiers sont actifs dès le départ ; le reste, c'est à vous de l'ajouter.",
   "calendarsFeature": "Calendrier",
   "calendarsFeatureDescription": "Ce qui se passe à une heure donnée. Réponses, rappels, et un seul endroit où regarder avant que quelqu'un demande si c'est ce jeudi.",

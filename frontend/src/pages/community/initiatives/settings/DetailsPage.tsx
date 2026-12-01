@@ -24,6 +24,7 @@ import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 
+import { PinnedToolsSection } from "./PinnedToolsSection";
 import { type ToolAudience, ToolDisableDialog, ToolEnableDialog } from "./ToolAudienceDialogs";
 
 interface InitiativeSettingsDetailsTabProps {
@@ -39,6 +40,10 @@ interface InitiativeSettingsDetailsTabProps {
   /** Master-switch value per tool, by kind. */
   toolSwitches: Partial<Record<string, boolean>>;
   onToggleTool: (tool: string, value: boolean) => void;
+  /** Whether a new one of each tool is pinned to the sidebar, by kind. */
+  autoPin: Partial<Record<string, boolean>>;
+  onToggleAutoPin: (tool: string, value: boolean) => void;
+  initiativeId: number;
   canManageMembers: boolean;
   isSaving: boolean;
   onSaveDetails: (event: FormEvent<HTMLFormElement>) => void;
@@ -60,6 +65,9 @@ const InitiativeSettingsDetailsTab = ({
   tools,
   toolSwitches,
   onToggleTool,
+  autoPin,
+  onToggleAutoPin,
+  initiativeId,
   canManageMembers,
   isSaving,
   onSaveDetails,
@@ -125,7 +133,10 @@ const InitiativeSettingsDetailsTab = ({
         onGrantToEveryone={onGrantToEveryone}
         onManageRoles={onManageRoles}
         setByCommunity={defaults?.tools}
+        autoPin={autoPin}
+        onToggleAutoPin={onToggleAutoPin}
       />
+      <PinnedToolsSection initiativeId={initiativeId} disabled={!canManageMembers} />
     </div>
   );
 };
@@ -265,6 +276,11 @@ export const DetailsPage = () => {
         tools={tools}
         toolSwitches={initiative.tools}
         onToggleTool={handleToggleTool}
+        autoPin={initiative.auto_pin}
+        onToggleAutoPin={(kind, value) =>
+          updateInitiative.mutate({ initiativeId, data: { auto_pin: { [kind]: value } } })
+        }
+        initiativeId={initiativeId}
         canManageMembers={canManageMembers}
         isSaving={isSaving}
         onSaveDetails={handleSaveDetails}

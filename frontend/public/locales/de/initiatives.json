@@ -269,6 +269,19 @@
     }
   },
   "advancedTools": "Werkzeuge",
+  "pins": {
+    "title": "Angeheftet",
+    "description": "Was diese Initiative in der Seitenleiste aller unter jedem Werkzeug anzeigt. Jede Person sieht nur, was sie öffnen kann, in der Reihenfolge, in der sie die Liste dieses Werkzeugs hält.",
+    "empty": "Noch nichts angeheftet.",
+    "addPlaceholder": "Ein Werkzeug dieser Initiative anheften",
+    "unpin": "{{name}} lösen",
+    "opensInNewTab": "{{name}} (öffnet in einem neuen Tab)",
+    "pinError": "Das Werkzeug konnte nicht angeheftet werden.",
+    "unpinError": "Das Werkzeug konnte nicht gelöst werden.",
+    "saveError": "Die angehefteten Werkzeuge konnten nicht gespeichert werden.",
+    "autoPinOn": "Neue werden an die Seitenleiste angeheftet. Klicken zum Beenden.",
+    "autoPinOff": "Neue an die Seitenleiste anheften"
+  },
   "advancedToolsDescription": "Wähle, woraus diese Initiative besteht. Projekte und Dateien sind von Anfang an aktiv; den Rest fügst du selbst hinzu.",
   "calendarsFeature": "Kalender",
   "calendarsFeatureDescription": "Dinge, die zu einer Zeit stattfinden. Zusagen, Erinnerungen und ein Ort zum Nachsehen, bevor jemand fragt, ob das diesen Donnerstag ist.",

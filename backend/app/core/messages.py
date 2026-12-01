@@ -402,6 +402,10 @@ class InitiativeMessages:
     CUSTOM_ROLES_OFF = "INITIATIVE_CUSTOM_ROLES_OFF"
     # A tool switch or role permission names a tool the community does not have.
     TOOL_UNKNOWN = "INITIATIVE_TOOL_UNKNOWN"
+    # A pin names a tool that lives in another initiative, or in none.
+    PIN_OTHER_INITIATIVE = "INITIATIVE_PIN_OTHER_INITIATIVE"
+    # A template is not listed in the sidebar.
+    PIN_TEMPLATE = "INITIATIVE_PIN_TEMPLATE"
     # Only the community's admins set what every initiative starts from.
     DEFAULTS_ADMIN_ONLY = "INITIATIVE_DEFAULTS_ADMIN_ONLY"
     # A PAM grant confers content read/write for a window; a membership row
