@@ -4,99 +4,72 @@ icon: lucide/terminal
 
 # Using the API
 
-The web, phone and desktop apps are clients of this API, so most things a person does in a community, a script can do as that person. It sees what they see and changes what they may change, which is a comfort the first time it runs unattended at three in the morning.
+Base URL: `https://<server>/api/v1`. A request runs as the key's owner, under the same access checks as the app.
 
-Every server is its own. There is no central host: a request goes to the server the community is on, at its own address.
+## Authentication
 
-```text
-https://initiative.example.com/api/v1
+```http
+Authorization: Bearer ppk_…
 ```
 
-## Authenticate with an API key
+Keys are created under **My Settings › Security › API keys** ([help](https://beyonders-studio.github.io/initiative/en/account/api-keys-and-integrations/)). A key cannot create or delete keys.
 
-Make a key under **My Settings › Security › API keys**. [API keys & integrations](https://beyonders-studio.github.io/initiative/en/account/api-keys-and-integrations/) in the help center walks through it. Send the key on every request:
-
-```bash
-curl https://initiative.example.com/api/v1/communities/ \
-  -H "Authorization: Bearer ppk_your_key_here"
-```
-
-A key acts as the person who made it, within the limits they set on it:
-
-| Set when it's made | What it does |
+| Key option | Effect |
 |---|---|
-| **Read-only** | Only `GET`, `HEAD` and `OPTIONS` are accepted |
-| **Community access** | Only that community answers; every other one refuses |
-| **Expiration** | The key stops working at that time |
+| Read-only | `GET`, `HEAD`, `OPTIONS` only |
+| Community access | One community; others return `403` |
+| Expiration | Rejected after this time |
 
-Keys are made and deleted from a signed-in browser or app, never with another key.
-
-| Status | `detail` | When |
+| Status | `detail` | Cause |
 |---|---|---|
-| `401` | `NOT_AUTHENTICATED` | No key was sent |
-| `401` | `COULD_NOT_VALIDATE_CREDENTIALS` | The key is unknown, expired or disabled |
-| `403` | `USER_API_KEY_READ_ONLY` | A read-only key sent a write |
-| `403` | `USER_API_KEY_RESOURCE_ONLY` | A key made for one thing, like a calendar's subscription link, was used for another |
-| `403` | `COMMUNITY_ACCESS_DENIED` | The key is limited to another community, or its owner isn't in this one |
-| `403` | `COMMUNITY_API_KEYS_REFUSED` | The community has switched off API access for the key's owner |
+| `401` | `NOT_AUTHENTICATED` | No credential |
+| `401` | `COULD_NOT_VALIDATE_CREDENTIALS` | Unknown, expired or disabled key |
+| `403` | `USER_API_KEY_READ_ONLY` | Write with a read-only key |
+| `403` | `USER_API_KEY_RESOURCE_ONLY` | Single-resource key (calendar feed) used elsewhere |
+| `403` | `COMMUNITY_ACCESS_DENIED` | Key limited to another community, or owner not a member |
+| `403` | `COMMUNITY_API_KEYS_REFUSED` | Community disabled API access for the owner |
 
-A key also stops working while its owner's account is suspended, or while the server asks for a second factor its owner hasn't set up. The help center lists [every case](https://beyonders-studio.github.io/initiative/en/account/api-keys-and-integrations/#why-a-key-says-disabled).
+Keys also fail while the owner is suspended or lacks a second factor the server requires ([all cases](https://beyonders-studio.github.io/initiative/en/account/api-keys-and-integrations/#why-a-key-says-disabled)).
 
-## Address a community
+## Paths
 
-A community's content lives under its id:
-
-| Path | What's there |
+| Path | Scope |
 |---|---|
-| `/api/v1/communities/` | The communities the key's owner is in, each with its `id` |
-| `/api/v1/c/{community_id}/…` | That community's initiatives, projects, tasks, files and everything else in it |
-| `/api/v1/me/…` | The owner's own things across communities, like `/api/v1/me/tasks` |
+| `/communities/` | Communities the owner belongs to, with `id` |
+| `/c/{community_id}/…` | That community's content |
+| `/me/…` | The owner's items across communities |
 
-Content in an initiative the key's owner isn't in answers `404`, exactly as if it didn't exist.
+Content in an initiative the owner cannot access returns `404`.
 
-## Lists come in pages
+## Pagination
 
-A list takes `page` (from 1) and `page_size`, and answers with the page beside the items:
+Query: `page` (from 1), `page_size`. Default and maximum vary by route, usually 20 and 100; see the [reference](../reference/rest-api.md).
 
 ```json
-{
-  "items": [],
-  "total_count": 57,
-  "page": 2,
-  "page_size": 20,
-  "has_next": true,
-  "has_prev": true
-}
+{"items": [], "total_count": 57, "page": 2, "page_size": 20, "has_next": true, "has_prev": true}
 ```
-
-Each list sets its own default and largest `page_size`; 20 and 100 are the usual pair. The [API reference](../reference/rest-api.md) gives each one.
 
 ## Errors
 
-A refusal's `detail` is a code, not a sentence, so match on the code:
+`detail` is a machine-readable code, e.g. `{"detail": "USER_API_KEY_READ_ONLY"}`. All codes: [`messages.py`](https://github.com/beyonders-studio/initiative/blob/main/backend/app/core/messages.py).
 
-```json
-{ "detail": "USER_API_KEY_READ_ONLY" }
-```
-
-The codes are listed in [`backend/app/core/messages.py`](https://github.com/beyonders-studio/initiative/blob/main/backend/app/core/messages.py). A body the route can't accept answers `422`, with `detail` listing each problem's `loc`, `msg` and `type`.
+`422`: `detail` is a list of `{loc, msg, type}`.
 
 ## Rate limits
 
-A server allows 100 requests a minute by default, and its operator can change that (`RATE_LIMIT_DEFAULT`). Requests made with an API key are counted against the address they come from. A few routes have tighter limits of their own; a calendar feed allows 30 a minute. Past the limit, the answer is `429`:
+| | |
+|---|---|
+| Default | 100/minute, set by `RATE_LIMIT_DEFAULT` |
+| Counted by | Client address, for API-key requests |
+| Calendar feed | 30/minute |
+| Exceeded | `429`, `{"error": "Rate limit exceeded: 100 per 1 minute"}` |
 
-```json
-{ "error": "Rate limit exceeded: 100 per 1 minute" }
-```
+Some other routes set their own limits.
 
-## Versions
+## Versioning
 
-Every route is under `/api/v1`. `GET /api/v1/version` answers the release a server runs, with no key:
-
-```json
-{ "version": "0.80.2" }
-```
-
-Each [release on GitHub](https://github.com/beyonders-studio/initiative/releases) carries its `openapi.json`. An operation is named after the route's handler (`list_projects`, `create_task`), so a client generated from it gets readable names.
-
-Every change to the API is checked against the last release's `openapi.json`. A change that would break a client written for that release is made only on purpose, and listed in [`backend/api-breaking-changes.md`](https://github.com/beyonders-studio/initiative/blob/dev/backend/api-breaking-changes.md) until the release carrying it ships, so that file is where to watch for what the next release breaks.
+- Prefix `/api/v1`.
+- `GET /version` returns `{"version": "0.80.2"}`, no auth.
+- Each [GitHub release](https://github.com/beyonders-studio/initiative/releases) attaches `openapi.json` and `initiative-plugin-api.json`.
+- `operationId` is the handler name (`list_projects`).
+- Every change is diffed against the last release's spec. Intentional breaks are listed in [`api-breaking-changes.md`](https://github.com/beyonders-studio/initiative/blob/dev/backend/api-breaking-changes.md) until they ship.

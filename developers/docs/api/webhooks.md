@@ -4,61 +4,71 @@ icon: lucide/webhook
 
 # Webhooks
 
-A webhook tells your service when something changes in a community: a task moved, an event was added, a file went in the trash. Initiative posts a short note to your address after each change, and your service reads the details back through the API, where it sees exactly what its key may see.
+Initiative `POST`s a signed notice to your URL after each transaction. A notice names what changed, never the new values; read current state through the API.
 
-- **A subscription belongs to the community**, not to whoever made it, and keeps running after that person leaves.
-- **The note says what changed, never what it now says**: which item, and which fields.
-- **A delivery your service doesn't accept is tried again** for a little under two hours, and later changes wait behind it so everything arrives in order.
+## Subscriptions
 
-There's no webhook screen in the app; subscriptions are made through the API, with a key that isn't read-only. A read-only key can list them.
+`/api/v1/c/{community_id}/webhooks/subscriptions`. API only; writes need a key that is not read-only.
 
-## Subscribe
-
-The endpoints are under `/api/v1/c/{community_id}/webhooks/subscriptions`:
-
-| Request | Body | Answer |
+| Request | Body | Response |
 |---|---|---|
-| `POST /` | `target_url` (required), `event_types` (required, at least one), `fields` (optional, at least one if given), `initiative_id` (optional) | `201` with the subscription and `hmac_secret` |
-| `GET /` | | Every subscription you can reach |
-| `PATCH /{id}` | Any of `target_url`, `event_types`, `fields`, `active` | The subscription |
+| `POST /` | `target_url`\*, `event_types`\* (≥ 1), `fields` (≥ 1 if set), `initiative_id` | `201`, subscription + `hmac_secret` |
+| `GET /` | | Subscriptions the caller can reach |
+| `PATCH /{id}` | Any of `target_url`, `event_types`, `fields`, `active` | Subscription |
 | `DELETE /{id}` | | `204` |
 
-A subscription reads back as `id`, `community_ref`, `initiative_id`, `created_by_ref`, `target_url`, `event_types`, `fields`, `active`, `dead_letter_count`, `created_at` and `updated_at`. `hmac_secret` (64 characters) is returned once, on create. Lost it? Delete the subscription and make a new one.
+Subscription fields: `id`, `community_ref`, `initiative_id`, `created_by_ref`, `target_url`, `event_types`, `fields`, `active`, `dead_letter_count`, `created_at`, `updated_at`. `hmac_secret` (64 chars) is returned on create only.
 
-`initiative_id` narrows a subscription to one initiative; any member of that initiative, or a community admin, can create, change and remove it, whoever made it. Left out, the subscription covers the community, and only holders of the **Webhooks** admin job see or change it. `PATCH` with `"active": false` pauses deliveries without deleting; `true` resumes them. A community may hold any number of subscriptions.
+| Scope | Managed by |
+|---|---|
+| `initiative_id` set | Members of that initiative, community admins |
+| `initiative_id` omitted | Holders of the **Webhooks** admin job |
+
+- `"active": false` pauses; `true` resumes.
+- Owned by the community; outlives its creator's membership.
+- No limit per community.
 
 ## Target URL
 
-`https` only, a host name, no `user:password@`, at most 2048 characters. Every address the host resolves to must be public and routable. It's checked on create, on `PATCH`, and again before every delivery, and the connection goes to the address that passed.
+- `https`, host name, no userinfo, ≤ 2048 chars.
+- Every resolved address must be public. Checked on create, `PATCH` and each delivery; the connection uses the checked address.
 
-## Event types
+## Events
 
-An event type is `<resource>.created`, `<resource>.updated` or `<resource>.deleted`, for each resource in the table below. Moving something to the trash sends `deleted`, and restoring it sends `created`. Posts send nothing until published, and wiki pages nothing while they're drafts.
+`<resource>.created`, `<resource>.updated`, `<resource>.deleted`.
 
-Changes to parts of a resource arrive as an `updated` on it: task statuses and types as `projects` with `statuses` or `types`, initiative roles, their permissions and the initiative's tool switches as `initiatives` with `roles`, members as `initiatives` with `members`, poll votes as `posts` with `poll`.
+- Trash: `deleted`. Restore: `created`.
+- Posts: nothing until published. Wiki pages: nothing while draft.
+- Tool plug-in rows: `<kind>.<action>`, e.g. `counter_group.tsjvtcm0s7gv2x.updated`. Fields: the plug-in's declared fields plus those every row has.
+- Plug-in events: `plugin.<public id>.<event>`.
 
-A tool plug-in installed in the community adds the resources its tool keeps, named by their kind (`counter_group.tsjvtcm0s7gv2x.updated`); their fields are the plug-in's declared fields and the ones every tool's rows have. A plug-in can also declare events of its own, named `plugin.<plug-in public id>.<event>`.
+| Change | Event | `changed` |
+|---|---|---|
+| Task statuses, types | `projects.updated` | `statuses`, `types` |
+| Initiative roles, permissions, tool switches | `initiatives.updated` | `roles` |
+| Initiative members | `initiatives.updated` | `members` |
+| Poll votes | `posts.updated` | `poll` |
 
-`fields` narrows `updated` events to changes in those names; `created` and `deleted` always arrive. A name must belong to one of the subscription's resources:
+`fields` filters `updated` events to those names; `created` and `deleted` always arrive. Valid names:
 
 --8<-- "webhook-fields.md"
 
 ## Errors
 
-| Code | Status | When |
+| Code | Status | Cause |
 |---|---|---|
-| `WEBHOOK_INVALID_TARGET_URL` | `400` | Not an `https` URL with a host, carries a user name or password, or the host doesn't resolve |
-| `WEBHOOK_PRIVATE_TARGET_URL` | `400` | The host resolves to an address that isn't public |
-| `WEBHOOK_UNKNOWN_EVENT_TYPE` | `400` | An event type that doesn't exist |
-| `WEBHOOK_UNKNOWN_FIELD` | `400` | A field none of the chosen resources has |
-| `WEBHOOK_SUBSCRIPTION_NOT_FOUND` | `404` | No subscription by that id that you can reach |
-| `USER_API_KEY_READ_ONLY` | `403` | A write with a read-only key |
+| `WEBHOOK_INVALID_TARGET_URL` | `400` | Not `https` with a host, has userinfo, or does not resolve |
+| `WEBHOOK_PRIVATE_TARGET_URL` | `400` | Resolves to a non-public address |
+| `WEBHOOK_UNKNOWN_EVENT_TYPE` | `400` | Unknown event type |
+| `WEBHOOK_UNKNOWN_FIELD` | `400` | Field on none of the chosen resources |
+| `WEBHOOK_SUBSCRIPTION_NOT_FOUND` | `404` | No reachable subscription with that id |
+| `USER_API_KEY_READ_ONLY` | `403` | Write with a read-only key |
 
-A malformed body (an empty `event_types`, say) gets `422`.
+Malformed body: `422`.
 
-## What a delivery holds
+## Delivery
 
-A delivery is a `POST` of one JSON envelope for each transaction that touched the subscription:
+One compact-JSON envelope per transaction:
 
 ```json
 {
@@ -81,19 +91,26 @@ A delivery is a `POST` of one JSON envelope for each transaction that touched th
 }
 ```
 
-The body is compact JSON (no spaces). `community_ref` and `actor_ref` are names for the community and the person made for this subscription, not account ids; `actor_ref` is `null` for a change the system made. `actor_plugin` is the public id of the plug-in that made the change, if one did. `parents` runs innermost first, and `changed` is empty for `created` and `deleted`. A plug-in's own event carries `event_type`, `initiative_id`, `plugin` and `payload`.
+| Field | |
+|---|---|
+| `community_ref`, `actor_ref` | Per-subscription pseudonyms, not ids. `actor_ref` is `null` for system changes |
+| `actor_plugin` | Public id of the acting plug-in, or `null` |
+| `parents` | Innermost first |
+| `changed` | Empty for `created`, `deleted` |
 
-## Check the signature
+A plug-in event's change carries `event_type`, `initiative_id`, `plugin`, `payload`.
+
+## Headers
 
 | Header | Value |
 |---|---|
 | `Content-Type` | `application/json` |
 | `User-Agent` | `initiative-webhooks/1` |
-| `X-Initiative-Event-ID` | The envelope's `event_id`, the same on every retry. Skip one you've already handled. |
-| `X-Initiative-Timestamp` | Unix seconds when this attempt was signed. |
-| `X-Initiative-Signature` | `sha256=` and the lowercase hex HMAC-SHA256 of `<timestamp>.<raw body>`, keyed with `hmac_secret` as UTF-8. |
+| `X-Initiative-Event-ID` | `event_id`; same on retries, use for dedup |
+| `X-Initiative-Timestamp` | Unix seconds at signing |
+| `X-Initiative-Signature` | `sha256=` + hex HMAC-SHA256 of `<timestamp>.<raw body>`, key `hmac_secret` (UTF-8) |
 
-Check the signature over the body exactly as received, compare in constant time, and turn away a timestamp more than about 5 minutes old:
+Verify against the raw body, compare in constant time, reject timestamps older than 300 s:
 
 ```python
 import hashlib
@@ -108,10 +125,16 @@ def verify(secret: str, timestamp: str, signature: str, body: bytes) -> bool:
     return hmac.compare_digest("sha256=" + mac.hexdigest(), signature)
 ```
 
-## Retries and order
+## Retries
 
-Only a `2xx` answer counts; redirects aren't followed. Each attempt has 3 seconds to connect, 5 to read and 15 end to end, and at most 1 MiB of the answer is read.
+| | |
+|---|---|
+| Success | `2xx`; redirects not followed |
+| Timeouts | Connect 3 s, read 5 s, total 15 s |
+| Response read | ≤ 1 MiB |
+| Backoff | 5 s, 30 s, 2 min, 10 min, 30 min, 1 h |
+| 7th failure | Batch dead-lettered, `dead_letter_count` + 1, queue resumes |
+| Order | Per subscription, oldest first, ≤ 50 per pass; a failing batch blocks later ones |
+| Retention | 7 days |
 
-After a failure the waits are 5 seconds, 30 seconds, 2 minutes, 10 minutes, 30 minutes and 1 hour. The seventh failed attempt sets the batch aside for good, adds it to `dead_letter_count`, and lets the deliveries behind it through. Nothing switches the subscription off or notifies anybody, so a `dead_letter_count` above zero means the receiving end wants a look.
-
-Per subscription, transactions go out oldest first, up to 50 a pass, and a failing one holds back the rest until it's delivered or set aside. Changes are kept for 7 days, which also bounds what `dead_letter_count` can see.
+Subscriptions are never disabled automatically, and failures send no alert.

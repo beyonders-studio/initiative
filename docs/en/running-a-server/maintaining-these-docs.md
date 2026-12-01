@@ -96,7 +96,7 @@ The app's Help panel searches only the English pages (`LANGUAGE` in `backend/scr
 
 ## The developer site
 
-A second site, Initiative Developers, lives in `developers/` for people writing code against Initiative: the API, webhooks, MCP and the plug-in guide. It has its own `zensical.toml`, nav and search, so none of its pages turn up in the app's Help panel. The same house standard applies to the pages written here, in `developers/docs/`.
+A second site, Initiative Developers, lives in `developers/` for people writing code against Initiative: the API, webhooks, MCP and the plug-in guide. It has its own `zensical.toml`, nav and search, so none of its pages turn up in the app's Help panel. Its pages, in `developers/docs/`, are written for developers: technical facts, as short as possible, in tables and code where they fit. The help center's voice doesn't apply there.
 
 Three parts of it come from elsewhere, and `developers/build.sh` brings them in before it builds:
 
