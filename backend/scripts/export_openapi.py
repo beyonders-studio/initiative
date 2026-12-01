@@ -1,11 +1,15 @@
 """Export the OpenAPI spec to a JSON file without starting the server.
 
 ``--plugin`` exports the plug-in API's spec instead: what an installed plug-in may call.
+``--mcp`` and ``--webhooks`` write markdown tables for the developer site: the MCP
+server's tools, and the resources a webhook may name with the fields each reports.
 """
 
+import asyncio
 import json
 import os
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 # Add backend to path so imports work
@@ -18,15 +22,61 @@ os.environ.setdefault(
     "SECRET_KEY", "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 )
 
+from app.core import webhook_events
 from app.main import app, plugin_openapi
+from app.mcp_server import build_mcp_server
+
+
+def mcp_tools() -> str:
+    """The MCP server's tools, each filed under its route's tag: the reads
+    (``GET`` routes, which a read-only key may call), then the writes."""
+    operations = {
+        op["operationId"]: (method, op["tags"][0])
+        for ops in app.openapi()["paths"].values()
+        for method, op in ops.items()
+    }
+    groups: dict[str, defaultdict[str, list[str]]] = {
+        "Reads": defaultdict(list),
+        "Writes": defaultdict(list),
+    }
+    for tool in asyncio.run(build_mcp_server(app).list_tools()):
+        method, tag = operations[tool.name]
+        groups["Reads" if method == "get" else "Writes"][tag].append(tool.name)
+    lines = []
+    for title, by_tag in groups.items():
+        count = sum(map(len, by_tag.values()))
+        lines += [f"### {title} ({count})", "", "| Tag | Tools |", "|---|---|"]
+        lines += [
+            f"| `{tag}` | {', '.join(f'`{name}`' for name in sorted(names))} |"
+            for tag, names in sorted(by_tag.items())
+        ]
+        lines.append("")
+    return "\n".join(lines)
+
+
+def webhook_fields() -> str:
+    """Each resource the built-in tools' webhooks name, and the fields an
+    update to it may report."""
+    lines = ["| Resource | Fields |", "|---|---|"]
+    for resource in sorted(webhook_events.resources()):
+        fields = sorted(webhook_events.fields_for(resource))
+        lines.append(f"| `{resource}` | {', '.join(f'`{f}`' for f in fields)} |")
+    return "\n".join(lines) + "\n"
+
+
+MARKDOWN = {"--mcp": mcp_tools, "--webhooks": webhook_fields}
 
 
 def main():
     args = sys.argv[1:]
-    spec = plugin_openapi() if "--plugin" in args else app.openapi()
-    paths = [arg for arg in args if arg != "--plugin"]
+    table = next((MARKDOWN[arg] for arg in args if arg in MARKDOWN), None)
+    if table is not None:
+        content = table()
+    else:
+        spec = plugin_openapi() if "--plugin" in args else app.openapi()
+        content = json.dumps(spec, indent=2)
+    paths = [arg for arg in args if not arg.startswith("--")]
     output = paths[0] if paths else "-"
-    content = json.dumps(spec, indent=2)
     if output == "-":
         print(content)
     else:

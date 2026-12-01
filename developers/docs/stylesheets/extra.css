@@ -1,0 +1,11 @@
+/* The API reference pages frame Swagger UI (reference/swagger.html), so its
+   styles and the theme's stay apart. */
+.md-typeset .api-reference {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 14rem);
+  min-height: 30rem;
+  border: 0;
+  border-radius: 0.2rem;
+  background: #fff;
+}
