@@ -867,11 +867,32 @@ async def test_an_assertion_that_does_not_verify_counts_against_no_plugin(
     assert (await _ask(client)).status_code == 200
 
 
+async def test_refusals_before_any_plugin_is_verified_are_counted_by_address(
+    client: AsyncClient, session: AsyncSession, monkeypatch, two_grants_each
+):
+    """Past the address's allowance, each is answered 429. A plug-in verified
+    from the same address is not counted there, and is answered as before."""
+    monkeypatch.setattr(rate_limit, "UNVERIFIED_TOKEN_REQUESTS", parse("3/minute"))
+    await _register(session, CLIENT, "TOKENCLIENT001")
+
+    for _ in range(3):
+        forged = await _ask(client, assertion=_assertion(key="foreign-rsa"))
+        assert forged.status_code == 401 and _error(forged) == "invalid_client"
+    _limited(await _ask(client, assertion=_assertion(key="foreign-rsa")))
+    _limited(await client.post(TOKEN_URL, data={"grant_type": "client_credentials"}))
+    _limited(await client.post(TOKEN_URL, json={"grant_type": "client_credentials"}))
+
+    issued = await _ask(client)
+    assert issued.status_code == 200, issued.text
+    refused = await _sign_in_grant(client)
+    assert refused.status_code == 400 and _error(refused) == "invalid_grant"
+
+
 async def test_the_endpoint_is_not_counted_by_address(
     client: AsyncClient, session: AsyncSession, rate_limit_of_one_per_minute
 ):
     """The default limit, one a minute here, holds the rest of the API to an
-    address; a plug-in's grants are counted by the plug-in alone."""
+    address; a verified plug-in's grants are counted by the plug-in alone."""
     await _register(session, CLIENT, "TOKENCLIENT001")
 
     for _ in range(3):

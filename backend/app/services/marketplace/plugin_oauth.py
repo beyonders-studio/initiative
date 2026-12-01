@@ -29,8 +29,9 @@ signs with a key its registration publishes (RFC 7523 §2.2,
 Every grant is counted against the plug-in its assertion verified as, once it
 has (:func:`take_grant`): its token grants in one allowance, and Sign in with
 Initiative's grants in another, so neither kind holds up the other, and no
-plug-in's grants hold up another's. A request whose assertion does not verify
-counts against no plug-in.
+plug-in's grants hold up another's. A request refused before any plug-in is
+verified as asking (:class:`Unverified`) counts against no plug-in: the
+endpoint counts it against its address instead (:func:`refuse_unverified`).
 
 Everything here runs on the system engine. A community's rows are read on a
 system session from its cohort, routed by ``guild_id`` alone, as any sweep
@@ -48,6 +49,7 @@ from typing import Any
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import ed25519
+from limits import RateLimitItem
 from sqlalchemy import Row, TextClause, text
 from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
@@ -107,8 +109,10 @@ __all__ = [
     "InstallationListing",
     "IssuedToken",
     "OAuthError",
+    "Unverified",
     "issue_token",
     "list_installations",
+    "refuse_unverified",
     "spend_jti",
     "take_grant",
     "token_endpoint_url",
@@ -156,8 +160,19 @@ class OAuthError(Exception):
         self.retry_after = retry_after
 
 
+class Unverified(OAuthError):
+    """A refusal made before any plug-in was verified as asking: the request
+    or its assertion was refused."""
+
+
 def _invalid_client(description: str) -> OAuthError:
-    return OAuthError("invalid_client", description, status_code=401)
+    return Unverified("invalid_client", description, status_code=401)
+
+
+def _unverified_grant(description: str) -> OAuthError:
+    """A member grant whose assertion, which also authenticates the client,
+    was refused."""
+    return Unverified("invalid_grant", description)
 
 
 def _invalid_grant(description: str) -> OAuthError:
@@ -249,7 +264,7 @@ async def verify_member_assertion(
     (``invalid_grant``) on any failure.
     """
     if not assertion:
-        raise _invalid_grant("an assertion is required")
+        raise _unverified_grant("an assertion is required")
     return await _verify_signed_assertion(
         session, assertion=assertion, client_id=client_id, now=now, member=True
     )
@@ -282,7 +297,7 @@ async def _verify_signed_assertion(
     """The one verification both assertions share: one key lookup, one
     signature, one ``jti`` spent. ``member`` selects the member grant's shape
     and error code."""
-    fail = _invalid_grant if member else _invalid_client
+    fail = _unverified_grant if member else _invalid_client
 
     try:
         header = jwt.get_unverified_header(assertion)
@@ -416,12 +431,28 @@ async def take_grant(client: RegistrationSnapshot, *, sign_in: bool = False) -> 
         else (rate_limit.PLUGIN_TOKEN_GRANTS, "plugin-token-grants")
     )
     if not await rate_limit.take_allowance(allowance, namespace, client.public_id):
-        raise OAuthError(
-            "temporarily_unavailable",
-            "too many token requests: try again later",
-            status_code=429,
-            retry_after=allowance.get_expiry(),
-        )
+        raise _too_many(allowance)
+
+
+async def refuse_unverified(refusal: Unverified, address: str) -> OAuthError:
+    """What to answer a request refused before any plug-in was verified as
+    asking: ``refusal`` itself while ``address`` has room left in
+    :data:`~app.core.rate_limit.UNVERIFIED_TOKEN_REQUESTS`, and 429
+    (``temporarily_unavailable``) once it has none. A verified plug-in's
+    requests from the same address are never counted here."""
+    allowance = rate_limit.UNVERIFIED_TOKEN_REQUESTS
+    if await rate_limit.take_allowance(allowance, "plugin-token-unverified", address):
+        return refusal
+    return _too_many(allowance)
+
+
+def _too_many(allowance: RateLimitItem) -> OAuthError:
+    return OAuthError(
+        "temporarily_unavailable",
+        "too many token requests: try again later",
+        status_code=429,
+        retry_after=allowance.get_expiry(),
+    )
 
 
 @dataclass(frozen=True)
@@ -760,18 +791,18 @@ async def issue_token(
 ) -> IssuedToken:
     """Answer one token request, or raise :class:`OAuthError`."""
     if not grant_type:
-        raise OAuthError("invalid_request", "grant_type is required")
+        raise Unverified("invalid_request", "grant_type is required")
     if grant_type == GRANT_JWT_BEARER:
         if level is not None:
-            raise OAuthError("invalid_request", "a member token takes no level")
+            raise Unverified("invalid_request", "a member token takes no level")
         # The assertion is the client's authentication too (RFC 7523 §3), and
         # names the install itself.
         if client_assertion_type is not None or client_assertion is not None:
-            raise OAuthError(
+            raise Unverified(
                 "invalid_request", "the assertion authenticates the client"
             )
         if installation is not None:
-            raise OAuthError("invalid_request", "the assertion names the installation")
+            raise Unverified("invalid_request", "the assertion names the installation")
         client, claims = await verify_member_assertion(
             session, assertion=assertion, client_id=client_id
         )
@@ -780,9 +811,9 @@ async def issue_token(
             session, client, claims, scope=scope, resource=resource
         )
     if grant_type != GRANT_CLIENT_CREDENTIALS:
-        raise OAuthError("unsupported_grant_type", "unsupported grant_type")
+        raise Unverified("unsupported_grant_type", "unsupported grant_type")
     if assertion is not None:
-        raise OAuthError("invalid_request", "assertion belongs to the jwt-bearer grant")
+        raise Unverified("invalid_request", "assertion belongs to the jwt-bearer grant")
 
     client = await verify_client_assertion(
         session,

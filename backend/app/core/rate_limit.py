@@ -159,6 +159,10 @@ PLUGIN_TOKEN_GRANTS = parse("600/minute")
 #: endpoint answers one plug-in in one window, counted apart from its token
 #: grants, so its sign-ins never hold up its installs' tokens.
 PLUGIN_SIGN_IN_GRANTS = parse("600/minute")
+#: Requests the plug-in token endpoint refuses before any plug-in is verified
+#: as asking, from one address in one window: past it, each is answered 429.
+#: A verified plug-in's grants are never counted here.
+UNVERIFIED_TOKEN_REQUESTS = parse("100/minute")
 
 
 async def take_allowance(item: RateLimitItem, namespace: str, key: str) -> bool:
