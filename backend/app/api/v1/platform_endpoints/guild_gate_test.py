@@ -18,7 +18,13 @@ from app.api.v1.platform_endpoints.auth_test import _wire_fake_idp
 from app.core.login_methods import LoginMethod
 from app.core.rules import SignInRequirement
 from app.models.platform.auth_session import AuthSession
-from app.models.platform.guild import CommunityRole, GuildMembership
+from app.models.platform.guild import (
+    CommunityCategory,
+    CommunityJoinPolicy,
+    CommunityRole,
+    GuildMembership,
+)
+from app.models.platform.platform_provider_default import PlatformProviderDefault
 from app.services.platform import rules
 from app.testing.factories import (
     NARROWED_CLAIM,
@@ -105,18 +111,47 @@ async def test_a_communitys_page_offers_the_deployments_sign_in(
     client: AsyncClient, session: AsyncSession
 ):
     """A community lists the ways in it counts as its own. They are the
-    deployment's ways in, so the buttons lead there."""
-    guild = await create_guild(session)
+    deployment's ways in, so the buttons lead there. The page is titled with
+    the community's name only when the community is listed."""
     provider = await create_auth_provider(session, slug="corp")
-    await create_guild_provider_connection(session, guild=guild, provider=provider)
+    private = await create_guild(session)
+    listed = await create_guild(
+        session,
+        join_policy=CommunityJoinPolicy.request.value,
+        categories=[CommunityCategory.other.value],
+        has_adult_content=False,
+    )
+    for guild in (private, listed):
+        await create_guild_provider_connection(session, guild=guild, provider=provider)
 
-    response = await client.get(f"/api/v1/auth/c/{guild.id}/providers")
+    response = await client.get(f"/api/v1/auth/c/{private.id}/providers")
 
     assert response.status_code == 200, response.text
     body = response.json()
     assert [row["slug"] for row in body["providers"]] == ["corp"]
     assert body["providers"][0]["login_url"] == "/api/v1/auth/corp/login"
-    assert body["community_name"] == guild.name
+    assert body["community_name"] is None
+
+    response = await client.get(f"/api/v1/auth/c/{listed.id}/providers")
+    assert response.json()["community_name"] == listed.name
+
+
+async def test_a_private_community_answers_like_an_unknown_id(
+    client: AsyncClient, session: AsyncSession
+):
+    """With a deployment default every id lists it; a private community's
+    answer and an unknown id's are the same."""
+    provider = await create_auth_provider(session, slug="corp")
+    session.add(PlatformProviderDefault(provider_id=provider.id, enabled=True))
+    await session.commit()
+    private = await create_guild(session)
+
+    known = await client.get(f"/api/v1/auth/c/{private.id}/providers")
+    unknown = await client.get(f"/api/v1/auth/c/{2_147_483_000}/providers")
+
+    assert known.status_code == unknown.status_code == 200
+    assert [row["slug"] for row in known.json()["providers"]] == ["corp"]
+    assert known.json() == unknown.json()
 
 
 async def test_a_provider_it_does_not_connect_to_is_not_listed(
