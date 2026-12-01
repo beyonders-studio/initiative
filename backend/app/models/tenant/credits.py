@@ -10,12 +10,16 @@ engine alone (``app.db.tenancy.LEDGER_TABLES``):
   used by meter and the credits they came to, and what the allowance, the
   extras and nothing covered.
 
+Every amount of credits is exact to a tenth (:data:`CREDIT_AMOUNT`). The
+allowance and the extras billing gives are whole credits.
+
 What billing gave, the allowance and the extras, is on
 ``public.guild_administration``. ``credits`` changes only in the trigger on
 ``credit_spends`` (``app.db.credits``), which applies the spending rules.
 """
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
@@ -25,6 +29,7 @@ from sqlalchemy import (
     DateTime,
     Index,
     Integer,
+    Numeric,
     String,
     UniqueConstraint,
     text,
@@ -54,6 +59,8 @@ PERIOD_PATTERN = r"^[0-9]{4}-(0[1-9]|1[0-2])$"
 KEY_MAX_LENGTH = 128
 #: The spender that is Initiative itself: its AI.
 PLATFORM_SPENDER = "platform"
+#: An amount of credits: exact to a tenth.
+CREDIT_AMOUNT = Numeric(20, 1)
 
 
 class Credits(SQLModel, table=True):
@@ -73,12 +80,14 @@ class Credits(SQLModel, table=True):
     id: int = Field(default=1, sa_column=Column(Integer, primary_key=True))
     period: str = Field(sa_column=Column(String(7), nullable=False))
     #: What this period has drawn from the allowance.
-    allowance_used: int = Field(
-        default=0, sa_column=Column(BigInteger, nullable=False, server_default="0")
+    allowance_used: Decimal = Field(
+        default=Decimal(0),
+        sa_column=Column(CREDIT_AMOUNT, nullable=False, server_default="0"),
     )
     #: What has ever been drawn from the extras, net of what was put back.
-    extras_used: int = Field(
-        default=0, sa_column=Column(BigInteger, nullable=False, server_default="0")
+    extras_used: Decimal = Field(
+        default=Decimal(0),
+        sa_column=Column(CREDIT_AMOUNT, nullable=False, server_default="0"),
     )
     #: This period's totals by spender: ``{spender: {"credits": n, "units":
     #: {meter: n}}}``.
@@ -114,16 +123,19 @@ class CreditSpend(SQLModel, table=True):
     #: The listing that spent, by uid, or ``platform``.
     spender: str = Field(sa_column=Column(String(UID_LENGTH), nullable=False))
     units: dict[str, int] = Field(sa_column=Column(JSONB, nullable=False))
-    credits: int = Field(sa_column=Column(BigInteger, nullable=False))
+    credits: Decimal = Field(sa_column=Column(CREDIT_AMOUNT, nullable=False))
     #: What the allowance, the extras and nothing covered: set by the trigger.
-    from_allowance: int = Field(
-        default=0, sa_column=Column(BigInteger, nullable=False, server_default="0")
+    from_allowance: Decimal = Field(
+        default=Decimal(0),
+        sa_column=Column(CREDIT_AMOUNT, nullable=False, server_default="0"),
     )
-    from_extras: int = Field(
-        default=0, sa_column=Column(BigInteger, nullable=False, server_default="0")
+    from_extras: Decimal = Field(
+        default=Decimal(0),
+        sa_column=Column(CREDIT_AMOUNT, nullable=False, server_default="0"),
     )
-    uncovered: int = Field(
-        default=0, sa_column=Column(BigInteger, nullable=False, server_default="0")
+    uncovered: Decimal = Field(
+        default=Decimal(0),
+        sa_column=Column(CREDIT_AMOUNT, nullable=False, server_default="0"),
     )
     #: The month it was spent in, set by the trigger.
     period: str | None = Field(

@@ -2,11 +2,13 @@
 
 Read on the settings surface by its usage rung, as the storage figure beside
 it is: the allowance, what this month drew from it, the extras left, and what
-each spender used this month, a plug-in by its listing's name. ``metered`` is
-false where no billing sets the plans.
+each spender used this month, a plug-in by its listing's name, each exact to a
+tenth. ``metered`` is false where no billing sets the plans.
 """
 
 from __future__ import annotations
+
+from decimal import Decimal
 
 from httpx2 import AsyncClient
 from sqlalchemy import text
@@ -41,7 +43,7 @@ async def test_the_pool_and_what_each_spender_used(
     )
     await session.commit()
     await credits.record(
-        a.guild.id, spender=LISTING, key="a", units={"step": 3}, credits=3
+        a.guild.id, spender=LISTING, key="a", units={"step": 3}, credits=Decimal("2.5")
     )
     await credits.record(
         a.guild.id,
@@ -57,12 +59,12 @@ async def test_the_pool_and_what_each_spender_used(
     assert response.json() == {
         "metered": True,
         "allowance": 50,
-        "used": 12,
+        "used": 11.5,
         "extras_left": 5,
-        "remaining": 43,
+        "remaining": 43.5,
         "spenders": [
             {"spender": "platform", "name": None, "credits": 9},
-            {"spender": LISTING, "name": "Tracker", "credits": 3},
+            {"spender": LISTING, "name": "Tracker", "credits": 2.5},
         ],
     }
 

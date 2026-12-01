@@ -60,6 +60,7 @@ from app.models.platform.marketplace import (
 )
 from app.models.platform.publisher import publisher_prefix
 from app.models.tenant.credits import MAX_METERS, METER_PATTERN, PLATFORM_SPENDER
+from app.schemas.base import json_number
 from app.services.marketplace.catalog import REGISTRY_SOURCE
 from app.services.marketplace.registry_entries import RegistryError, listing_path
 
@@ -182,10 +183,7 @@ def rates(stored: Mapping[str, Any]) -> dict[str, Decimal]:
 
 def _stored(meters: Mapping[str, Decimal]) -> dict[str, int | float]:
     """Rates as JSON keeps them: a whole rate as an integer."""
-    return {
-        meter: int(rate) if rate == rate.to_integral_value() else float(rate)
-        for meter, rate in meters.items()
-    }
+    return {meter: json_number(rate) for meter, rate in meters.items()}
 
 
 def parse_terms(raw: bytes, *, uid: str) -> ListingTerms:

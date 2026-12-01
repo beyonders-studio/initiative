@@ -29,7 +29,7 @@ from pydantic import ConfigDict, Field, StringConstraints
 
 from app.core.tools import METADATA_TARGETS
 from app.models.tenant.credits import KEY_MAX_LENGTH, MAX_METERS, METER_PATTERN
-from app.schemas.base import RawTextStr, SanitizedBaseModel
+from app.schemas.base import DecimalNumber, RawTextStr, SanitizedBaseModel
 
 __all__ = [
     "CreditSpendRead",
@@ -218,7 +218,7 @@ class PluginEntitlementRead(SanitizedBaseModel):
 
 
 #: The most one spend may count of one meter.
-MAX_UNITS = 2**31 - 1
+MAX_UNITS = 1_000_000
 
 MeterName = Annotated[
     str, StringConstraints(min_length=1, max_length=64, pattern=METER_PATTERN)
@@ -237,11 +237,12 @@ class InstallationCreditsRead(SanitizedBaseModel):
     statement_active: bool
     #: The plan's monthly credits: ``None`` is unlimited.
     allowance: int | None
-    #: What this month has drawn from the allowance.
-    used: int
-    extras_left: int
+    #: What this month has drawn from the allowance, exact to a tenth, as are
+    #: the extras left and what remains.
+    used: DecimalNumber
+    extras_left: DecimalNumber
     #: What is left to spend: ``None`` while the allowance is unlimited.
-    remaining: int | None
+    remaining: DecimalNumber | None
     #: This listing's credits per unit of each meter.
     rates: dict[str, float]
 
@@ -259,13 +260,17 @@ class CreditSpendRequest(SanitizedBaseModel):
 
 
 class CreditSpendRead(SanitizedBaseModel):
-    """What a spend came to, what covered it, and what is left after it."""
+    """What a spend came to, what covered it, and what is left after it,
+    each exact to a tenth; and the community's status and the install's
+    statement, as :class:`InstallationCreditsRead` answers them."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    credits: int
-    from_allowance: int
-    from_extras: int
+    credits: DecimalNumber
+    from_allowance: DecimalNumber
+    from_extras: DecimalNumber
     #: What neither the allowance nor the extras covered.
-    uncovered: int
-    remaining: int | None
+    uncovered: DecimalNumber
+    remaining: DecimalNumber | None
+    status: str
+    statement_active: bool

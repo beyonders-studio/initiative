@@ -22,6 +22,8 @@ only writer of ``credits``, and applies the spending rules there:
   back.
 - **The period** is the UTC month. The first spend of a new one starts the
   allowance afresh; the extras carry on.
+- **Exact to a tenth.** Every amount spent, drawn and totalled is a numeric
+  with one decimal place; the allowance and the extras are whole credits.
 - **Usage to billing.** Each spend recorded or settled sends the month's
   totals for its spender, in credits and units, to billing's change log
   (``public.billing_credit_usage``). ``credits.spent`` keeps this period's
@@ -47,11 +49,11 @@ _SECTION = """\
 #: the units ``p_add`` added and ``p_take`` taken away.
 _ADD_UNITS = """
 CREATE OR REPLACE FUNCTION public.fn_credit_totals(
-    p_totals jsonb, p_credits bigint, p_add jsonb, p_take jsonb
+    p_totals jsonb, p_credits numeric, p_add jsonb, p_take jsonb
 ) RETURNS jsonb
     LANGUAGE sql IMMUTABLE AS $totals$
 SELECT jsonb_build_object(
-    'credits', COALESCE((p_totals ->> 'credits')::bigint, 0) + p_credits,
+    'credits', COALESCE((p_totals ->> 'credits')::numeric, 0) + p_credits,
     'units', COALESCE((
         SELECT jsonb_object_agg(meter, total)
           FROM (SELECT meter, sum(n)::bigint AS total
@@ -78,18 +80,18 @@ DECLARE
     v_extra bigint;
     v_status text;
     v_held_period text;
-    v_used bigint;
-    v_extras_used bigint;
+    v_used numeric;
+    v_extras_used numeric;
     v_spent jsonb;
-    v_allowance_left bigint;
-    v_extras_left bigint;
-    v_back bigint;
-    v_back_extras bigint;
-    v_back_allowance bigint := 0;
-    v_old_credits bigint := 0;
+    v_allowance_left numeric;
+    v_extras_left numeric;
+    v_back numeric;
+    v_back_extras numeric;
+    v_back_allowance numeric := 0;
+    v_old_credits numeric := 0;
     v_old_units jsonb := '{{}}';
     v_totals jsonb;
-    v_month_credits bigint;
+    v_month_credits numeric;
     v_month_units jsonb;
 BEGIN
     IF TG_OP = 'DELETE' THEN
@@ -190,7 +192,7 @@ BEGIN
            extras_used = v_extras_used, spent = v_spent
      WHERE id = 1;
     PERFORM public.billing_credit_usage(
-        NEW.spender, NEW.period, (v_totals ->> 'credits')::bigint, v_totals -> 'units');
+        NEW.spender, NEW.period, (v_totals ->> 'credits')::numeric, v_totals -> 'units');
     RETURN NEW;
 END;
 $credit_spends$;

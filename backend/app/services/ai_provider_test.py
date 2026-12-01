@@ -623,11 +623,12 @@ async def test_what_the_account_needs_is_named(
 
 # --- the community's credits --------------------------------------------------
 
-#: Credits per million tokens: one a token of input, half one of cached input,
-#: two of output.
+#: Credits per million tokens: a token of input is one credit, of cached input
+#: three hundredths of one, of output two. A request is charged what its tokens
+#: come to, rounded up to the tenth.
 RATES = {
     "input": Decimal(1_000_000),
-    "cached_input": Decimal(500_000),
+    "cached_input": Decimal(30_000),
     "output": Decimal(2_000_000),
 }
 #: What :data:`PROMPT` is reserved at: its 29 bytes as 29 tokens of input,
@@ -682,23 +683,24 @@ async def _spends(session, guild_id: int) -> list[tuple]:
 @pytest.mark.parametrize(
     ("provider", "reply", "units", "spent"),
     [
+        # 10 + 0.06 + 10 credits, to the tenth above.
         (
             AIProvider.anthropic,
             _anthropic_reply,
             {"input": 10, "cached_input": 2, "output": 5},
-            21,
+            Decimal("20.1"),
         ),
         (
             AIProvider.openai,
             _responses_reply,
             {"input": 8, "cached_input": 2, "output": 5},
-            19,
+            Decimal("18.1"),
         ),
         (
             AIProvider.groq,
             _chat_reply,
             {"input": 10, "cached_input": 0, "output": 5},
-            20,
+            Decimal(20),
         ),
     ],
 )
@@ -782,8 +784,16 @@ async def test_a_streamed_answer_settles_to_its_counts(session, monkeypatch):
         ):
             pass
 
+    spent = Decimal("20.1")
     assert await _spends(session, guild_id) == [
-        ("platform", {"input": 10, "cached_input": 2, "output": 5}, 21, 21, 0, True)
+        (
+            "platform",
+            {"input": 10, "cached_input": 2, "output": 5},
+            spent,
+            spent,
+            0,
+            True,
+        )
     ]
 
 

@@ -10,7 +10,8 @@ import { Progress } from "@/ui/progress";
 const PLATFORM_SPENDER = "platform";
 
 /** The community's credits: this month's allowance and what has drawn on it,
- *  the extra credits left, and what each spender used this month.
+ *  the extra credits left, and what each spender used this month. Credits are
+ *  counted to a tenth, so a figure shows one decimal place when it isn't whole.
  *
  *  On the seat's Usage tab, read on the settings rung like the figures above
  *  it. Where no billing sets the plans there is no pool, and nothing shows. */
@@ -18,7 +19,9 @@ export const CommunityCreditsPanel = () => {
   const { t, i18n } = useTranslation(["communities", "common"]);
   const communityId = useActiveCommunityId();
   const { data, isError } = useReadCredits(communityId);
-  const format = numberFormat(i18n.resolvedLanguage ?? i18n.language);
+  const format = numberFormat(i18n.resolvedLanguage ?? i18n.language, {
+    maximumFractionDigits: 1,
+  });
 
   if (isError) {
     return (

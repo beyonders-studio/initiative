@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Update notices stay until you close them.** "Updated to version X", the desktop app's "Restart to finish", and the notice that a server's update isn't one Initiative published no longer disappear on their own.
 - **A list filtered on a field that no longer exists, or one you can't see, now shows nothing** instead of ignoring that filter.
 - **Deleting a field takes it out of the saved views that filter on it.** A list's saved filters, everyone's own views of the community's lists, and task lists shown in pages, documents and notices lose their conditions on the field and keep the rest, so "Device type is Laser and Next service is before today" becomes "Device type is Laser" rather than an empty list. Archived and trashed ones change too. Before you confirm, the delete says how many saved views filter on the field. Merging fields points those filters at the merged field. Your own views across communities, such as My Tasks, keep their filters, since they don't say which community's field they mean.
+- **Credits are counted to a tenth.** A plug-in's run or an AI request now uses exactly the credits it came to, to one decimal place, instead of a whole credit rounded up each time, and the Usage tab shows a figure such as 2.5 when it isn't whole.
 
 ### Fixed
 

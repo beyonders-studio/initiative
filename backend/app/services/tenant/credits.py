@@ -9,7 +9,7 @@ system engine routed to the community by its id alone, and the trigger on
 Two spenders: a listing the package marks mandatory, through its install
 (``/installation/credits``), and Initiative's own AI (:data:`PLATFORM_SPENDER`,
 ``app.services.ai_provider``). Units become credits in one place,
-:func:`credits_for`, at the package's rates. With no billing
+:func:`credits_for`, at the package's rates, exact to a tenth. With no billing
 (:func:`metered`) there is no pool, and nothing is spent.
 """
 
@@ -59,6 +59,7 @@ __all__ = [
 #: The UTC month, as the trigger reads it.
 _PERIOD = func.to_char(func.timezone("UTC", func.now()), "YYYY-MM")
 _SPEND_KEY = "uq_credit_spends_spender_key"
+_ZERO = Decimal(0)
 
 
 class NoCredits(Exception):
@@ -73,27 +74,27 @@ class Pool:
     #: The plan's monthly credits: ``None`` is unlimited.
     allowance: int | None
     #: What this period drew from the allowance.
-    used: int
-    extras_left: int
+    used: Decimal
+    extras_left: Decimal
     #: This period's totals by spender: ``{spender: {"credits", "units"}}``.
     spent: Mapping[str, Any] = field(default_factory=dict)
 
     @property
-    def remaining(self) -> int | None:
+    def remaining(self) -> Decimal | None:
         """What is left to spend: ``None`` while the allowance is unlimited."""
         if self.allowance is None:
             return None
-        return max(self.allowance - self.used, 0) + self.extras_left
+        return max(self.allowance - self.used, _ZERO) + self.extras_left
 
 
 @dataclass(frozen=True)
 class Spent:
     """What one spend came to, and what covered it."""
 
-    credits: int
-    from_allowance: int
-    from_extras: int
-    uncovered: int
+    credits: Decimal
+    from_allowance: Decimal = _ZERO
+    from_extras: Decimal = _ZERO
+    uncovered: Decimal = _ZERO
 
 
 @dataclass(frozen=True)
@@ -134,12 +135,13 @@ async def platform_rates(model: str) -> Mapping[str, Decimal] | None:
 
 def credits_for(
     units: Mapping[str, int], rates: Mapping[str, Decimal], *, per: int = 1
-) -> int:
+) -> Decimal:
     """``units`` at ``rates`` (credits for each ``per`` units of a meter),
-    rounded up to a whole credit. Every rate has at most one decimal place,
-    so the sum is taken in tenths."""
+    exact to a tenth. Every rate has at most one decimal place, so the sum is
+    taken in tenths; rated per more than one unit, it is rounded up to the
+    tenth."""
     tenths = sum(count * int(rates[meter] * 10) for meter, count in units.items())
-    return -(-tenths // (10 * per))
+    return Decimal(-(-tenths // per)).scaleb(-1)
 
 
 async def _read(session: AsyncSession, guild_id: int) -> Pool:
@@ -166,8 +168,8 @@ async def _read(session: AsyncSession, guild_id: int) -> Pool:
     return Pool(
         status=str(status),
         allowance=allowance if billed else None,
-        used=int(used or 0) if this_period else 0,
-        extras_left=max(int(extra) - int(extras_used or 0), 0) if billed else 0,
+        used=(used or _ZERO) if this_period else _ZERO,
+        extras_left=max(extra - (extras_used or _ZERO), _ZERO) if billed else _ZERO,
         spent=(spent or {}) if this_period else {},
     )
 
@@ -181,10 +183,10 @@ async def read_pool(guild_id: int) -> Pool:
 
 def _spent(row: Any) -> Spent:
     return Spent(
-        credits=int(row.credits),
-        from_allowance=int(row.from_allowance),
-        from_extras=int(row.from_extras),
-        uncovered=int(row.uncovered),
+        credits=row.credits,
+        from_allowance=row.from_allowance,
+        from_extras=row.from_extras,
+        uncovered=row.uncovered,
     )
 
 
@@ -203,7 +205,7 @@ async def _insert(
     spender: str,
     key: str,
     units: Mapping[str, int],
-    credits: int,
+    credits: Decimal,
     settled: bool,
 ) -> tuple[Any, Pool]:
     """Write one spend, and answer its row and where the credits stand after
@@ -251,7 +253,7 @@ async def record(
     spender: str,
     key: str,
     units: Mapping[str, int],
-    credits: int,
+    credits: Decimal,
 ) -> tuple[Spent, Pool]:
     """Record a spend made after the work, whatever is left: what the
     allowance and the extras don't cover is ``uncovered``. Answers it, and
@@ -269,7 +271,7 @@ async def reserve(
     spender: str,
     key: str,
     units: Mapping[str, int],
-    credits: int,
+    credits: Decimal,
 ) -> Reservation:
     """Reserve the most a piece of work can cost before it starts. Raises
     :class:`NoCredits`, drawing nothing, when what is left doesn't cover it or
@@ -281,7 +283,7 @@ async def reserve(
 
 
 async def settle(
-    reservation: Reservation, *, units: Mapping[str, int], credits: int
+    reservation: Reservation, *, units: Mapping[str, int], credits: Decimal
 ) -> None:
     """Settle a reservation to what the work used, or to nothing for work
     that failed. It draws no more than it reserved: what the work used past

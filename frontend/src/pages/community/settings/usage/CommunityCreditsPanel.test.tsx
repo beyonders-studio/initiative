@@ -18,13 +18,13 @@ import { CommunityCreditsPanel } from "./CommunityCreditsPanel";
 const pool = (over: Partial<CommunityCreditsRead> = {}): CommunityCreditsRead => ({
   metered: true,
   allowance: 200,
-  used: 50,
-  extras_left: 30,
-  remaining: 180,
+  used: 50.5,
+  extras_left: 29.5,
+  remaining: 179,
   spenders: [
     { spender: "platform", name: null, credits: 40 },
     { spender: "LISTING0000001", name: "Tracker", credits: 1 },
-    { spender: "LISTING0000002", name: null, credits: 9 },
+    { spender: "LISTING0000002", name: null, credits: 9.5 },
   ],
   ...over,
 });
@@ -38,20 +38,21 @@ describe("CommunityCreditsPanel", () => {
   it("draws the month against the allowance, the extras and each spender", () => {
     renderWithProviders(<CommunityCreditsPanel />);
     expect(screen.getByText("Credits")).toBeInTheDocument();
-    expect(screen.getByText("50 of 200")).toBeInTheDocument();
+    expect(screen.getByText("50.5 of 200")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
-    expect(screen.getByText("30 left")).toBeInTheDocument();
+    expect(screen.getByText("29.5 left")).toBeInTheDocument();
     expect(screen.getByText("AI")).toBeInTheDocument();
     expect(screen.getByText("40 credits")).toBeInTheDocument();
     expect(screen.getByText("Tracker")).toBeInTheDocument();
     expect(screen.getByText("1 credit")).toBeInTheDocument();
     expect(screen.getByText("A plug-in no longer listed")).toBeInTheDocument();
+    expect(screen.getByText("9.5 credits")).toBeInTheDocument();
   });
 
   it("draws an unlimited allowance without a bar", () => {
     state.data = pool({ allowance: null, remaining: null, spenders: [] });
     renderWithProviders(<CommunityCreditsPanel />);
-    expect(screen.getByText("50 used · Unlimited")).toBeInTheDocument();
+    expect(screen.getByText("50.5 used · Unlimited")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.queryByText("Used this month by")).not.toBeInTheDocument();
   });

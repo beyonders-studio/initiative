@@ -6,9 +6,11 @@
 * ``GET /installation/credits`` answers where the community's credits stand,
   whether the install's statement is active, and the listing's rates;
 * ``POST /installation/credits/spends`` records work done at the listing's
-  rates, once per key, refusing a listing that may not spend (403
-  ``CREDITS_NOT_ALLOWED``), a meter its terms don't rate (403
-  ``METER_NOT_ALLOWED``) and a malformed spend (422).
+  rates, exact to a tenth and once per key, and answers the community's status
+  and the statement as the read does; it refuses a listing that may not spend
+  (403 ``CREDITS_NOT_ALLOWED``), a meter its terms don't rate (403
+  ``METER_NOT_ALLOWED``) and a malformed spend, or one past the most units a
+  meter may count (422).
 """
 
 from __future__ import annotations
@@ -142,6 +144,7 @@ async def test_the_pool_and_the_rates_are_answered(
     )
 
     response = await client.get(f"{BASE}/credits", headers=_headers(installed))
+    spent = await _spend(client, installed, call=1)
 
     assert response.status_code == 200, response.text
     assert response.json() == {
@@ -152,6 +155,16 @@ async def test_the_pool_and_the_rates_are_answered(
         "extras_left": 20,
         "remaining": 120,
         "rates": {"step": 1.0, "call": 2.5},
+    }
+    # The spend answers the status and the statement as the read does.
+    assert spent.json() == {
+        "credits": 2.5,
+        "from_allowance": 2.5,
+        "from_extras": 0,
+        "uncovered": 0,
+        "remaining": 117.5,
+        "status": "active",
+        "statement_active": False,
     }
 
 
@@ -167,26 +180,29 @@ async def test_a_spend_is_priced_drawn_and_kept_once(
     installed = await _spender(session, acting_user, role_session)
     await _allowance(session, installed.guild.id, 4, extras=1)
 
-    # One step and one call come to 3.5 credits, rounded up to 4.
+    # One step and one call come to exactly 3.5 credits.
     first = await _spend(client, installed, step=1, call=1)
     again = await _spend(client, installed, step=9)
     over = await _spend(client, installed, key="spend-2", call=1)
 
+    standing = {"status": "active", "statement_active": True}
     assert first.status_code == 200, first.text
     assert first.json() == {
-        "credits": 4,
-        "from_allowance": 4,
+        "credits": 3.5,
+        "from_allowance": 3.5,
         "from_extras": 0,
         "uncovered": 0,
-        "remaining": 1,
+        "remaining": 1.5,
+        **standing,
     }
     assert again.json() == first.json()
     assert over.json() == {
-        "credits": 3,
-        "from_allowance": 0,
+        "credits": 2.5,
+        "from_allowance": 0.5,
         "from_extras": 1,
-        "uncovered": 2,
+        "uncovered": 1,
         "remaining": 0,
+        **standing,
     }
     pool = (await client.get(f"{BASE}/credits", headers=_headers(installed))).json()
     assert (pool["used"], pool["extras_left"]) == (4, 0)
@@ -206,6 +222,8 @@ async def test_without_billing_nothing_is_recorded(
         "from_extras": 0,
         "uncovered": 0,
         "remaining": None,
+        "status": "active",
+        "statement_active": True,
     }
     assert (pool.json()["allowance"], pool.json()["used"]) == (None, 0)
 
@@ -256,6 +274,7 @@ async def test_no_listing_may_spend_without_terms(
         {"key": "k", "units": {"step": -1}},
         {"key": "k", "units": {"step": 1.5}},
         {"key": "k", "units": {"step": "3"}},
+        {"key": "k", "units": {"step": 1_000_001}},
         {"key": "k", "units": {"step": 1}, "credits": 1},
     ],
 )

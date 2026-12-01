@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import html
+from decimal import Decimal
 from enum import Enum
 from functools import cache
 from typing import Annotated, Any, Final, get_args, get_origin, get_type_hints
 
 import nh3
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, PlainSerializer, field_validator, model_validator
 
 from app.core.identity_boundary import LEXICAL_MENTIONS, MARKDOWN_MENTIONS
 
@@ -47,6 +48,18 @@ RichMentionStr = Annotated[RichTextStr, MARKDOWN_MENTIONS]
 
 #: A Lexical editor state: a file's, a post's or a wiki page's body.
 LexicalState = Annotated[dict[str, Any], LEXICAL_MENTIONS]
+
+
+def json_number(value: Decimal) -> int | float:
+    """``value`` as a JSON number: a whole one as an integer."""
+    return int(value) if value == value.to_integral_value() else float(value)
+
+
+#: A decimal sent as a JSON number rather than a string, a whole one as an
+#: integer.
+DecimalNumber = Annotated[
+    Decimal, PlainSerializer(json_number, return_type=float, when_used="json")
+]
 
 
 # ``#`` and ``@`` are syntax wherever a name is written or read back. A comment
