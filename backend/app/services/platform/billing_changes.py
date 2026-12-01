@@ -27,7 +27,13 @@ definer function ``public.billing_change_row`` (migration ``20261021_0532``):
   (by meter), the spender's running totals for the month;
 * by :func:`storage_moved`, from the system engine: ``community.storage`` with
   ``bytes``, the stored total, at most once per community per
-  :data:`STORAGE_WINDOW_SECONDS`, since a row per upload would be too chatty.
+  :data:`STORAGE_WINDOW_SECONDS`, since a row per upload would be too chatty;
+* by :func:`plugin_forgotten`, from the system engine: ``plugin.forgotten``
+  with ``listing_uid``, in the transaction that drops a plug-in's names in a
+  community once it has erased its data there
+  (``app.services.marketplace.plugin_refs.forget_plugin``). The plug-in's name
+  for the community, which billing signs that listing's statements with
+  (``plugin-refs/read``), is gone, and the one it is given next is new.
 
 A new kind is a trigger (or a call to ``billing_change_row`` on the system
 engine) plus a line in billing's ``billing/sync/changes.py``. Every count is a
@@ -280,6 +286,24 @@ async def _report_storage(guild_id: int) -> None:
     except Exception:
         # Billing's reconciliation reads usage too; a lost report costs latency.
         logger.exception("billing: storage report for guild %s not written", guild_id)
+
+
+# --- a plug-in's names dropped ---------------------------------------------------
+
+
+async def plugin_forgotten(
+    session: AsyncSession, *, guild_id: int, listing_uid: str
+) -> None:
+    """Write ``plugin.forgotten`` for the listing's plug-in in the community,
+    in ``session``'s transaction on the system engine. Nothing is written
+    unless billing manages plans (``public.billing_change_row``)."""
+    await session.exec(
+        text(
+            "SELECT public.billing_change_row("
+            "CAST(:g AS integer), 'plugin.forgotten', CAST(:d AS jsonb))"
+        ),
+        params={"g": guild_id, "d": json.dumps({"listing_uid": listing_uid})},
+    )
 
 
 # --- the ping ------------------------------------------------------------------

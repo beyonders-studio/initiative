@@ -72,7 +72,8 @@ the soonest answered row past :data:`DONE_RETENTION`, which the visit deletes.
 
 An ``erase`` that is ``delivered`` or ``not_taken`` drops the plug-in's
 references in the community, in the transaction that finishes it, and tells the
-entitlement issuer; one that is not answered keeps them, and is asked again.
+entitlement issuer, through billing's change log (``plugin.forgotten``); one
+that is not answered keeps them, and is asked again.
 One given up on drops them all the same, since erasing is the community's
 request, and goes on the audit stream (``plugin.erase_abandoned``). While an
 erase is unfinished the plug-in cannot be installed again (:func:`erase_pending`).
@@ -133,7 +134,6 @@ from app.models.platform.plugin_install import (
 )
 from app.services.marketplace import plugin_refs, registration_lookup
 from app.services.marketplace.registration_lookup import RegistrationSnapshot
-from app.services.platform import identity_refs
 
 if TYPE_CHECKING:
     from app.services.tenant.plugin_connection_flows import HookAnswer
@@ -749,10 +749,8 @@ async def _settle(
             # it does not keep the names, it only loses the chance to say it
             # erased. Dropped in the transaction that finishes the erase, so
             # nothing can see it finished and still find the names.
-            dropped = await identity_refs.drop_sector_refs(
-                session,
-                sector_guild_id=row.guild_id,
-                sector_plugin=row.public_id,
+            dropped = await plugin_refs.forget_plugin(
+                session, guild_id=row.guild_id, public_id=row.public_id
             )
         await session.commit()
     if erased:
@@ -1221,8 +1219,8 @@ async def hooks_unfinished(session: AsyncSession, *, guild_id: int) -> bool:
             )
         ).all()
         for public_id, _hook, install_id in (r for r in given_up if r.hook == "erase"):
-            await identity_refs.drop_sector_refs(
-                session, sector_guild_id=guild_id, sector_plugin=public_id
+            await plugin_refs.forget_plugin(
+                session, guild_id=guild_id, public_id=public_id
             )
             await audit_service.record(
                 session,

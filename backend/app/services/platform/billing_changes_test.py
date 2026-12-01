@@ -6,7 +6,8 @@ Pinned:
   where billing manages plans: a community made (with its name and its
   owner, who is the first superadmin even when staff made it), renamed,
   deleted, restored, suspended, unsuspended and purged; its member and guest
-  counts; its stored bytes; a plug-in's status and suspension in it;
+  counts; its stored bytes; a plug-in's status and suspension in it; a
+  plug-in's names in it dropped, with its listing;
 * every row names the community by billing's reference, and a purge's
   reference is the one it had;
 * the cursor never skips a row that commits late, and an aborted
@@ -341,6 +342,31 @@ async def _resumed_at(session: AsyncSession, listing_uid: str) -> dict[int, Any]
             )
         ).all()
     )
+
+
+async def test_a_plugins_names_dropped_are_told_with_its_listing(
+    session: AsyncSession,
+):
+    """Only when a name went, and only for a plug-in a listing speaks for."""
+    from app.services.marketplace import plugin_refs
+
+    listing_uid = "FORGOTTEN00001"
+    await create_plugin_service_registration(
+        session, public_id="tests.forgotten", listing_uid=listing_uid
+    )
+    await create_plugin_service_registration(session, public_id="tests.unlisted")
+    guild_id = (await create_guild(session)).id
+    await plugin_refs.ensure_plugin_guild_refs(
+        [(guild_id, "tests.forgotten"), (guild_id, "tests.unlisted")],
+        require_install=False,
+    )
+
+    async with billing_manages_plans(session):
+        for public_id in ("tests.forgotten", "tests.forgotten", "tests.unlisted"):
+            await plugin_refs.drop_plugin_refs(guild_id=guild_id, public_id=public_id)
+        told = await change_rows(session, guild_id, kinds=("plugin.forgotten",))
+
+    assert told == [("plugin.forgotten", {"listing_uid": listing_uid})]
 
 
 async def test_stored_bytes_are_reported_as_a_total(session: AsyncSession, monkeypatch):

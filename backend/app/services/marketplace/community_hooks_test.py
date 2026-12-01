@@ -705,6 +705,39 @@ class TestErasing:
         )
         assert emitted(capfd, AuditEventType.PLUGIN_ERASE_ABANDONED) == []
 
+    async def test_an_answered_erase_tells_billing_the_plugins_name_is_gone(
+        self, session, monkeypatch
+    ):
+        """In the transaction that drops the names: billing's name for the
+        community, and the listing whose statements it signed with the
+        plug-in's. A second erase, with nothing left to drop, tells nothing."""
+        from app.models.platform.identity_ref import IdentityEntity as Entity
+        from app.services.platform.identity_refs import billing_ref
+        from app.testing.billing_boundary import change_rows, served_changes
+        from app.testing.billing_managed import billing_manages_plans
+
+        _user, guild, _install = await _setup(session)
+        guild_id = guild.id
+        community = await billing_ref(Entity.guild, guild_id)
+        await plugin_refs.ensure_plugin_guild_ref(
+            guild_id=guild_id, public_id=PUBLIC_ID
+        )
+        _answering(monkeypatch, hooked=[204])
+
+        async with billing_manages_plans(session):
+            for _ in range(2):
+                await _deliver(guild_id, hook="erase")
+                await _visit(guild_id)
+            rows = await change_rows(session, guild_id, kinds=("plugin.forgotten",))
+            served, _ = await served_changes()
+
+        assert rows == [("plugin.forgotten", {"listing_uid": LISTING_UID})]
+        assert [
+            (c["community_ref"], c["listing_uid"])
+            for c in served
+            if c["kind"] == "plugin.forgotten" and c["community_ref"] == community
+        ] == [(community, LISTING_UID)]
+
     async def test_an_erase_is_finished_and_its_names_dropped_together(
         self, session, monkeypatch
     ):
