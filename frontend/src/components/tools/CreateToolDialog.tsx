@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { ResourceGrantSchema, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { CreateAccessSection } from "@/components/access/CreateAccessSection";
 import { DEFAULT_GRANTS } from "@/components/access/grants";
+import { BrowseMarketplaceButton } from "@/components/tools/BrowseMarketplaceButton";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useToolCreateAccess } from "@/hooks/useInitiativeAccess";
 import { useInitiatives } from "@/hooks/useInitiatives";
@@ -265,7 +266,10 @@ export const CreateToolDialog = ({
           pending={isCreating}
           disabled={!canSubmit}
           onSubmit={handleSubmit}
-        />
+        >
+          {/* A ready-made one, for a tool the marketplace has a shelf for. */}
+          <BrowseMarketplaceButton tool={tool} className="sm:mr-auto" />
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -236,6 +236,11 @@ describe("the tool index page", () => {
 
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).getByText(copy(tool, "createDescription"))).toBeInTheDocument();
+      // A ready-made one from the tool's shelf, where the marketplace has one.
+      const kind = toolListingKind(tool);
+      const browse = within(dialog).queryByRole("link", { name: "Browse the marketplace" });
+      if (kind) expect(browse).toHaveAttribute("href", `/c/1/marketplace?kind=${kind}`);
+      else expect(browse).not.toBeInTheDocument();
       await userEvent.type(
         within(dialog).getByLabelText(translate("name", { ns: toolCamelPlural(tool) })),
         "Fresh"
