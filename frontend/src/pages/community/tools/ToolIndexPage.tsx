@@ -45,6 +45,10 @@ import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateAc
 import { UnreadDot } from "@/components/notifications/UnreadDot";
 import { TagBadgeList } from "@/components/tags/TagBadge";
 import { BookmarkButton } from "@/components/tools/BookmarkButton";
+import {
+  BrowseMarketplaceButton,
+  BrowseMarketplaceMenuItem,
+} from "@/components/tools/BrowseMarketplaceButton";
 import { CreateToolDialog } from "@/components/tools/CreateToolDialog";
 import { ContactCard, ContactMark } from "@/components/tools/contacts/ContactCard";
 import { CreateContactDialog } from "@/components/tools/contacts/CreateContactDialog";
@@ -130,7 +134,6 @@ import { PaginationBar } from "@/ui/pagination-bar";
 import { parsePropertyFilters } from "@/ui/properties/PropertyFilter";
 import { StatusMessage } from "@/ui/status-message";
 
-import { BrowseMarketplaceButton, BrowseMarketplaceMenuItem } from "./BrowseMarketplaceButton";
 import { SelectableGridItem } from "./SelectableGridItem";
 import { TagBrowseLayout } from "./TagBrowseLayout";
 import { SortableCards, ToolIndexDragHandle } from "./ToolIndexSortable";

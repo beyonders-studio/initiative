@@ -10,30 +10,30 @@ import { DropdownMenuItem } from "@/ui/dropdown-menu";
 
 type BrowseMarketplaceButtonProps = {
   /** Whose shelf to open. A tool with no listing kind renders nothing, so a
-   *  list can offer the button unconditionally. */
+   *  list or a dialog can offer the button unconditionally. */
   tool: Tool;
+  className?: string;
 };
 
 /**
- * "Browse the marketplace", beside the "create your first…" button of a tool
- * list that is still empty: adding a ready-made one is the same kind of answer
- * as making one from scratch. Once the list has something in it, the shelf is
- * an entry in the toolbar's More actions menu instead
- * ({@link BrowseMarketplaceMenuItem}).
+ * "Browse the marketplace", wherever somebody is about to make one of a tool
+ * from scratch: beside the "create your first…" button of a list that is still
+ * empty, and in the tool's create dialog. Adding a ready-made one is the same
+ * kind of answer. Once the list has something in it, the list's own entry is
+ * in the toolbar's More actions menu instead ({@link BrowseMarketplaceMenuItem}).
  */
-export const BrowseMarketplaceButton = ({ tool }: BrowseMarketplaceButtonProps) => {
+export const BrowseMarketplaceButton = ({ tool, className }: BrowseMarketplaceButtonProps) => {
   const { t } = useTranslation("marketplace");
   const gp = useCommunityPath();
   const kind = toolListingKind(tool);
 
   if (!kind) return null;
 
-  const label = t("browse");
   return (
-    <Button variant="outline" asChild>
+    <Button variant="outline" className={className} asChild>
       <Link to={gp("/marketplace")} search={{ kind }}>
         <Store className="h-4 w-4" />
-        {label}
+        {t("browse")}
       </Link>
     </Button>
   );
