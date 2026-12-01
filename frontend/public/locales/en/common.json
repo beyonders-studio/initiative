@@ -295,6 +295,14 @@
     "add": "Bookmark",
     "remove": "Remove bookmark"
   },
+  "pin": {
+    "add": "Pin to the sidebar",
+    "remove": "Unpin from the sidebar"
+  },
+  "reorder": {
+    "label": "Reorder",
+    "error": "Couldn't move that."
+  },
   "subscribe": {
     "add": "Subscribe",
     "remove": "Unsubscribe"

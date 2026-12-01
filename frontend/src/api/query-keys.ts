@@ -277,6 +277,11 @@ const initiative = (initiativeId: number): Spec => ({
   communityExact: [`/api/v1/initiatives/${initiativeId}`],
 });
 
+/** The tools the initiatives pin to the sidebar, every initiative's list and
+ *  each one's own (one path, the initiative in its params). A pin shows its
+ *  tool's name and look, so any change to a tool makes them stale too. */
+const initiativePins = (): Spec => ({ communityExact: ["/api/v1/initiatives/pins"] });
+
 const initiativeRoles = (initiativeId: number): Spec => ({
   communityExact: [`/api/v1/initiatives/${initiativeId}/roles`],
 });
@@ -590,9 +595,11 @@ const toolCounts = (): Spec => ({ communityExact: ["/api/v1/tools/counts/by-init
  * leaves those where they were.
  */
 const toolLists = (which: Tool): Spec => {
-  const lists = compose(resourceAndMe(toolRouteSegment(which)), {
-    communityPrefix: [`/api/v1/tools/${which}/counts`],
-  });
+  const lists = compose(
+    resourceAndMe(toolRouteSegment(which)),
+    { communityPrefix: [`/api/v1/tools/${which}/counts`] },
+    initiativePins()
+  );
   if (which === Tool.calendar) return compose(lists, allCalendarEvents());
   // An initiative's list of layouts names its projects by name. The entries
   // carry projects by their dates and posts by their polls' closing.
@@ -699,6 +706,7 @@ export const q = {
   allCollections,
   allCommunities,
   allInitiatives,
+  initiativePins,
   allPosts,
   allProjects,
   allProperties,

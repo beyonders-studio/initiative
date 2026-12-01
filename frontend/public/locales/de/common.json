@@ -295,6 +295,14 @@
     "add": "Lesezeichen setzen",
     "remove": "Lesezeichen entfernen"
   },
+  "pin": {
+    "add": "An die Seitenleiste anheften",
+    "remove": "Von der Seitenleiste lösen"
+  },
+  "reorder": {
+    "label": "Neu anordnen",
+    "error": "Das konnte nicht verschoben werden."
+  },
   "subscribe": {
     "add": "Abonnieren",
     "remove": "Abo beenden"

@@ -87,12 +87,6 @@
     "closeError": "Impossible de fermer l'onglet.",
     "closeSomeError": "Certains onglets n'ont pas pu être fermés."
   },
-  "pin": {
-    "pinned": "Projet épinglé",
-    "unpin": "Désépingler le projet",
-    "pin": "Épingler le projet",
-    "error": "Impossible d'épingler ou de désépingler le projet."
-  },
   "taskComposer": {
     "createTask": "Créer la tâche"
   },

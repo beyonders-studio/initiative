@@ -295,6 +295,14 @@
     "add": "Agregar a marcadores",
     "remove": "Quitar de marcadores"
   },
+  "pin": {
+    "add": "Fijar en la barra lateral",
+    "remove": "Quitar de la barra lateral"
+  },
+  "reorder": {
+    "label": "Reordenar",
+    "error": "No se pudo mover."
+  },
   "subscribe": {
     "add": "Suscribirse",
     "remove": "Cancelar suscripción"

@@ -84,7 +84,7 @@ export const DashboardCard = ({ dashboard }: { dashboard: DashboardSummary }) =>
       {dashboard.preview ? (
         <DashboardPreview dashboard={dashboard} preview={dashboard.preview} />
       ) : null}
-      <div className={cn("space-y-1 p-4", !dashboard.preview && "pr-14")}>
+      <div className={cn("space-y-1 p-4", !dashboard.preview && "pr-34")}>
         <h3 className="line-clamp-1 font-semibold text-lg leading-tight">
           <Link
             to={gp(toolDetailRoute(Tool.dashboard, dashboard.initiative_id, dashboard.id))}

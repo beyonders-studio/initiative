@@ -14,6 +14,7 @@ import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
 import { TagBadgeList } from "@/components/tags/TagBadge";
 import { BookmarkButton } from "@/components/tools/BookmarkButton";
+import { PinButton } from "@/components/tools/PinButton";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import type { GridToggleOptions } from "@/hooks/useGridSelection";
 import { useProperties } from "@/hooks/useProperties";
@@ -140,6 +141,13 @@ export const ToolIndexTable = ({
             tool={tool}
             entityId={row.original.id}
             name={row.original.name}
+            initiativeId={row.original.initiative_id}
+            iconSize="sm"
+            className="-my-1.5"
+          />
+          <PinButton
+            tool={tool}
+            entityId={row.original.id}
             initiativeId={row.original.initiative_id}
             iconSize="sm"
             className="-my-1.5"

@@ -52,6 +52,7 @@ import { CreateFileDialog } from "@/components/tools/files/CreateFileDialog";
 import { AddToCollectionButton } from "@/components/tools/files/collections/AddToCollectionButton";
 import { CollectionFilterField } from "@/components/tools/files/collections/CollectionFilterField";
 import { useFileColumns } from "@/components/tools/files/fileColumns";
+import { PinButton } from "@/components/tools/PinButton";
 import {
   readToolListFilters,
   SearchTagFields,
@@ -79,6 +80,7 @@ import { useReorderProjects } from "@/hooks/useProjects";
 import { useKnownTagIds } from "@/hooks/useTags";
 import { useTagTreeSelection } from "@/hooks/useTagTreeSelection";
 import { useToolCounts } from "@/hooks/useToolCounts";
+import { useReorderTool } from "@/hooks/useToolOrder";
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { useCommunityPath } from "@/lib/communityUrl";
 import {
@@ -131,7 +133,7 @@ import { StatusMessage } from "@/ui/status-message";
 import { BrowseMarketplaceButton, BrowseMarketplaceMenuItem } from "./BrowseMarketplaceButton";
 import { SelectableGridItem } from "./SelectableGridItem";
 import { TagBrowseLayout } from "./TagBrowseLayout";
-import { SortableCards } from "./ToolIndexSortable";
+import { SortableCards, ToolIndexDragHandle } from "./ToolIndexSortable";
 import { TABLE_SORT_FIELDS, ToolIndexTable, toolTableStorageKey } from "./ToolIndexTable";
 
 // ---------------------------------------------------------------------------
@@ -417,6 +419,7 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
     fileDrop: { label: "dropToUpload" },
     // The rows are files, which is what these columns read.
     table: { useColumns: useFileColumns as unknown as () => AppColumnDef<ToolIndexRow>[] },
+    reorder: { useReorder: () => useReorderTool(Tool.file) },
     untagged: true,
     FilterField: CollectionFilterField,
     BulkActions: ({ initiativeId, rows, onDone }) => (
@@ -441,6 +444,7 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
       emptyTitle: "noDashboards",
       emptyBody: "noDashboardsDescription",
     },
+    reorder: { useReorder: () => useReorderTool(Tool.dashboard) },
   },
 
   [Tool.contact]: {
@@ -466,6 +470,7 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
     csvImport: { label: "importCsv" },
     // The rows are contacts, which is what these columns read.
     table: { useColumns: useContactColumns as unknown as () => AppColumnDef<ToolIndexRow>[] },
+    reorder: { useReorder: () => useReorderTool(Tool.contact) },
   },
 
   [Tool.form]: {
@@ -477,6 +482,7 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
       emptyTitle: "noForms",
       emptyBody: "noFormsDescription",
     },
+    reorder: { useReorder: () => useReorderTool(Tool.form) },
   },
 
   [Tool.wiki]: {
@@ -488,6 +494,7 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
       emptyTitle: "noWikis",
       emptyBody: "noWikisDescription",
     },
+    reorder: { useReorder: () => useReorderTool(Tool.wiki) },
   },
 };
 
@@ -858,22 +865,32 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
       ? "grid grid-cols-fill-36/4 gap-4"
       : "grid grid-cols-fill-36/5 gap-4"
     : "grid grid-cols-fill-60/3 gap-4";
-  // The list's own marks on a card's top corner, outside the card's link: the
-  // bookmark (unless the card draws its own), and the unread dot in the corner
-  // itself.
+  // The list's own marks on a card's top corner, outside the card's link, as
+  // a project card draws its own: the pin, the bookmark and the drag handle
+  // (unless the card draws them itself), and the unread dot in the corner.
+  const cornerSize = entry.tiles ? "sm" : "md";
   const cardOf = (row: ToolIndexRow) => (
     <div className="relative">
       {row.card}
       {entry.cardHasBookmark ? null : (
-        <BookmarkButton
-          tool={builtIn}
-          entityId={row.id}
-          name={row.name}
-          initiativeId={row.initiative_id}
-          iconSize="sm"
-          suppressNavigation
-          className="absolute top-4 right-6 z-10 bg-card/80 backdrop-blur-sm"
-        />
+        <div className="absolute top-3 right-7 z-10 flex items-center gap-1 rounded-md bg-card/80 backdrop-blur-sm">
+          <PinButton
+            tool={builtIn}
+            entityId={row.id}
+            initiativeId={row.initiative_id}
+            iconSize={cornerSize}
+            suppressNavigation
+          />
+          <BookmarkButton
+            tool={builtIn}
+            entityId={row.id}
+            name={row.name}
+            initiativeId={row.initiative_id}
+            iconSize={cornerSize}
+            suppressNavigation
+          />
+          <ToolIndexDragHandle label={t("common:reorder.label")} iconSize={cornerSize} />
+        </div>
       )}
       {unread.hasResource(communityId, tool, row.id) ? (
         <UnreadDot className="absolute top-3 right-3" />
