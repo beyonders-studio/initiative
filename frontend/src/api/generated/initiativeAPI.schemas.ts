@@ -13340,7 +13340,7 @@ export interface UsernameClaim {
 }
 
 /**
- * Name parts nobody holds yet, best first.
+ * Name parts that can still be handed out, best first.
  */
 export interface UsernameSuggestionsResponse {
   suggestions: string[];
