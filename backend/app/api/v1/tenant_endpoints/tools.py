@@ -52,7 +52,8 @@ async def reorder_tool(
     given first, in that order, then the rest of the list where it stood. Ids
     the reader cannot see are ignored. The list follows it, and so do the
     tool's pins in the reader's sidebar."""
-    if tool not in Tool._value2member_map_:
+    kind = Tool._value2member_map_.get(tool)
+    if kind not in tool_lists.READER_ORDERED:
         raise kind_refusal(tool, KindMessages.NOT_FOUND, 404)
     kind = Tool(tool)
     current = await tool_lists.reader_order(session, guild_context, kind)

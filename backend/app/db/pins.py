@@ -10,6 +10,7 @@ plug-in's alike, so a new tool needs nothing of its own:
   one.
 - **A tool moved** to another initiative is unpinned: its pin was the old
   initiative's.
+- **A tool made a template** is unpinned: a template is never pinned.
 
 The pins' own policies admit these writes (``app.db.initiative_rls``); the
 initiative's managers write the rest (``app.services.tenant.pins``).
@@ -30,12 +31,21 @@ _SECTION = """\
 -- made, where the initiative pins its kind, and unpinned as it moves away.
 -- ==========================================================================="""
 
-#: Attached to each tool's own table with its kind and its auto-pin key. Shared,
-#: in ``public``; the pin lands in the schema the trigger fired in.
+#: Attached to each tool's own table with its kind and its auto-pin key, and,
+#: on a table that holds templates, once more with ``unpin`` for a row made one.
+#: Shared, in ``public``; the pin lands in the schema the trigger fired in.
 PIN_WHAT_IT_CREATES = """
 CREATE OR REPLACE FUNCTION public.fn_pin_what_it_creates() RETURNS trigger
     LANGUAGE plpgsql AS $pin$
 BEGIN
+    IF TG_NARGS > 2 AND TG_ARGV[2] = 'unpin' THEN
+        EXECUTE format(
+            'DELETE FROM %I.initiative_pins'
+            ' WHERE entity_type = $1 AND entity_id = $2',
+            TG_TABLE_SCHEMA
+        ) USING TG_ARGV[0], NEW.id;
+        RETURN NULL;
+    END IF;
     IF TG_OP = 'UPDATE' THEN
         IF NEW.initiative_id IS DISTINCT FROM OLD.initiative_id THEN
             EXECUTE format(
@@ -64,28 +74,38 @@ $pin$;
 """
 
 
-def pin_trigger(table: str, kind: str, pin_key: str, *, templates: bool) -> str:
-    """The trigger that keeps ``table``'s rows pinned as their initiative
-    says. A table that holds ``templates`` leaves them out: a template is
-    never pinned."""
+def pin_triggers(table: str, kind: str, pin_key: str, *, templates: bool) -> list[str]:
+    """The triggers that keep ``table``'s rows pinned as their initiative
+    says. A table that holds ``templates`` leaves them out, and unpins a row
+    as it becomes one: a template is never pinned."""
     when = " WHEN (NOT NEW.is_template)" if templates else ""
-    return (
+    pins = (
         f"CREATE OR REPLACE TRIGGER {object_name('tr', table, 'pin')}"
         f" AFTER INSERT OR UPDATE OF initiative_id ON {table} FOR EACH ROW{when}"
         f" EXECUTE FUNCTION public.fn_pin_what_it_creates('{kind}', '{pin_key}');"
     )
+    if not templates:
+        return [pins]
+    unpins = (
+        f"CREATE OR REPLACE TRIGGER {object_name('tr', table, 'unpin_template')}"
+        f" AFTER UPDATE OF is_template ON {table} FOR EACH ROW"
+        " WHEN (NEW.is_template AND NOT OLD.is_template)"
+        f" EXECUTE FUNCTION public.fn_pin_what_it_creates('{kind}', '{pin_key}', 'unpin');"
+    )
+    return [pins, unpins]
 
 
 def render_pins_ddl(tools: ToolSet) -> str:
     """The function, then one trigger on each tool's own table. Run with the
     search_path on the community's schema."""
     triggers = [
-        pin_trigger(
+        trigger
+        for tool in tools
+        for trigger in pin_triggers(
             tool.table.name,
             tool.kind,
             tool.pin_key,
             templates="is_template" in tool.table.c,
         )
-        for tool in tools
     ]
     return "\n".join([_SECTION, PIN_WHAT_IT_CREATES, *triggers])

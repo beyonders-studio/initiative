@@ -692,6 +692,21 @@ def _reader_order(*columns: Any) -> Callable[[ListRequest], list]:
     return order
 
 
+#: The tools whose list reads the reader's own order. A notice's feed keeps
+#: its own, newest first with what is pinned to its top.
+READER_ORDERED: frozenset[Tool] = frozenset(
+    {
+        Tool.project,
+        Tool.file,
+        Tool.calendar,
+        Tool.dashboard,
+        Tool.wiki,
+        Tool.contact,
+        Tool.form,
+    }
+)
+
+
 async def reader_order(
     session: AsyncSession,
     guild_context: ActorContext,

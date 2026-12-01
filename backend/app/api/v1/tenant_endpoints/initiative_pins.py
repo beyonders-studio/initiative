@@ -54,11 +54,17 @@ async def _tool_here(
     kind: str,
     entity_id: int,
 ) -> int:
-    """A tool of ``initiative_id`` the caller can read, by kind and id: its id."""
+    """A tool of ``initiative_id`` the caller can read, by kind and id, that is
+    not a template: its id."""
     require_kind(context.tools, kind, Tool, items=False)
     row = await resource_access.load_kind(
         session, kind, entity_id, current_user, context
     )
+    if getattr(row, "is_template", False):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=InitiativeMessages.PIN_TEMPLATE,
+        )
     if await service.entity_initiative(session, kind, row.id) != initiative_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

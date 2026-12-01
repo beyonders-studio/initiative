@@ -322,3 +322,42 @@ async def test_the_project_api_pins_through_the_initiative(
     assert response.status_code == 200, response.text
     assert response.json()["pinned_at"] is None
     assert await _pins(client, manager) == []
+
+
+async def test_a_tool_made_a_template_is_unpinned_and_a_template_is_not_pinned(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    project = await create_project(session, manager.initiative, manager.user)
+    await _pin(client, manager, manager.initiative.id, Tool.project.value, project.id)
+
+    await route_session_to_guild(session, manager.guild.id)
+    await session.exec(
+        update(Project).where(col(Project.id) == project.id).values(is_template=True)
+    )
+    await session.commit()
+    assert await _pins(client, manager) == []
+
+    response = await _pin(
+        client, manager, manager.initiative.id, Tool.project.value, project.id
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == InitiativeMessages.PIN_TEMPLATE
+
+
+async def test_a_tool_whose_list_keeps_no_reader_order_is_not_reordered(
+    client: AsyncClient, acting_user
+):
+    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    response = await client.post(
+        manager.g("/tools/post/reorder"), json={"ids": []}, headers=manager.headers
+    )
+    assert response.status_code == 404
+
+
+def test_every_tool_a_reader_orders_reads_their_order_first():
+    """A tool that takes a reader's order is one whose list reads it."""
+    from app.api.v1.tenant_endpoints.tool_lists import READER_ORDERED, TOOL_LISTS
+
+    for tool in READER_ORDERED:
+        assert TOOL_LISTS[tool].refine is not None, tool

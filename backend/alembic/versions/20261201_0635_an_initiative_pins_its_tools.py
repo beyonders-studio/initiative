@@ -50,25 +50,33 @@ _BUILT_IN_PIN_KEYS = (
 _PIN_KEYS = ", ".join(f"'{key}'" for key in _BUILT_IN_PIN_KEYS)
 
 
-def _held(table: str, *statements: str) -> None:
-    """Run ``statements`` on ``table`` with its row security unforced and its
-    user triggers held, both restored after. A table this schema lacks is
-    passed over."""
+def _held(tables: str | tuple[str, ...], *statements: str) -> None:
+    """Run ``statements`` with each of ``tables`` (every one they read or
+    write) unforced and its user triggers held, all restored after. Passed
+    over where this schema lacks one of them."""
     bind = op.get_bind()
-    forced = bind.execute(
-        sa.text("SELECT relforcerowsecurity FROM pg_class WHERE oid = to_regclass(:t)"),
-        {"t": table},
-    ).scalar()
-    if forced is None:
+    names = (tables,) if isinstance(tables, str) else tables
+    forced = {
+        table: bind.execute(
+            sa.text(
+                "SELECT relforcerowsecurity FROM pg_class WHERE oid = to_regclass(:t)"
+            ),
+            {"t": table},
+        ).scalar()
+        for table in names
+    }
+    if None in forced.values():
         return
-    if forced:
-        bind.exec_driver_sql(f"ALTER TABLE {table} NO FORCE ROW LEVEL SECURITY")
-    bind.exec_driver_sql(f"ALTER TABLE {table} DISABLE TRIGGER USER")
+    for table, force in forced.items():
+        if force:
+            bind.exec_driver_sql(f"ALTER TABLE {table} NO FORCE ROW LEVEL SECURITY")
+        bind.exec_driver_sql(f"ALTER TABLE {table} DISABLE TRIGGER USER")
     for statement in statements:
         bind.exec_driver_sql(statement)
-    bind.exec_driver_sql(f"ALTER TABLE {table} ENABLE TRIGGER USER")
-    if forced:
-        bind.exec_driver_sql(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
+    for table, force in forced.items():
+        bind.exec_driver_sql(f"ALTER TABLE {table} ENABLE TRIGGER USER")
+        if force:
+            bind.exec_driver_sql(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
 
 
 def _rule_check() -> str | None:
@@ -138,8 +146,10 @@ def _apply_upgrade() -> None:
             " AND initiative_id IS NOT NULL AND initiative_role_id IS NULL"
             " AND key = 'projects_pinned'))"
         )
+    # Every initiative, private ones included: the read of ``initiatives`` is
+    # held to its row security too, which a migration has no standing for.
     _held(
-        "initiative_rules",
+        ("initiative_rules", "initiatives"),
         "INSERT INTO initiative_rules (initiative_id, key, enabled)"
         " SELECT id, 'projects_pinned', true FROM initiatives"
         " ON CONFLICT ON CONSTRAINT uq_initiative_rules_subject DO NOTHING",
