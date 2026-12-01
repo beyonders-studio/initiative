@@ -139,6 +139,22 @@ describe("refreshing the kit", () => {
     expect(check()).toBe("");
   });
 
+  it("takes the version in each section that declares the package", () => {
+    const manifest = JSON.parse(readFileSync(path.join(plugin, "package.json"), "utf8"));
+    manifest.dependencies["lucide-react"] = "^0.1.0";
+    manifest.devDependencies = { ...manifest.devDependencies, "lucide-react": "^0.2.0" };
+    writeFileSync(path.join(plugin, "package.json"), JSON.stringify(manifest));
+    run("--from", root);
+    const theirs = JSON.parse(readFileSync(path.join(frontend, "package.json"), "utf8"));
+    const mine = JSON.parse(readFileSync(path.join(plugin, "package.json"), "utf8"));
+    const version = theirs.dependencies["lucide-react"];
+    expect([mine.dependencies["lucide-react"], mine.devDependencies["lucide-react"]]).toEqual([
+      version,
+      version,
+    ]);
+    expect(check()).toBe("");
+  });
+
   it("lists the kit's packages for Dependabot to leave alone, and refuses a stale list", () => {
     const file = path.join(plugin, ".github/dependabot.yml");
     mkdirSync(path.dirname(file), { recursive: true });

@@ -203,16 +203,20 @@ const pin = (from, files) => {
   const manifest = JSON.parse(readFileSync("package.json", "utf8"));
   const moved = [];
   for (const [name, version] of packages) {
-    const section =
-      manifest.devDependencies?.[name] !== undefined ? "devDependencies" : "dependencies";
-    const had = manifest[section]?.[name];
-    if (had === version) continue;
-    moved.push(`${name} ${had ?? "(new)"} -> ${version}`);
-    manifest[section] = { ...manifest[section], [name]: version };
-    if (had === undefined) {
-      manifest[section] = Object.fromEntries(
-        Object.entries(manifest[section]).sort(([a], [b]) => (a < b ? -1 : 1))
-      );
+    // Wherever the plug-in declares it, or in its dependencies when nowhere.
+    const declaring = ["dependencies", "devDependencies"].filter(
+      (section) => manifest[section]?.[name] !== undefined
+    );
+    for (const section of declaring.length > 0 ? declaring : ["dependencies"]) {
+      const had = manifest[section]?.[name];
+      if (had === version) continue;
+      moved.push(`${name} ${had ?? "(new)"} -> ${version}`);
+      manifest[section] = { ...manifest[section], [name]: version };
+      if (had === undefined) {
+        manifest[section] = Object.fromEntries(
+          Object.entries(manifest[section]).sort(([a], [b]) => (a < b ? -1 : 1))
+        );
+      }
     }
   }
   if (moved.length > 0) writeFileSync("package.json", `${JSON.stringify(manifest, null, 2)}\n`);
