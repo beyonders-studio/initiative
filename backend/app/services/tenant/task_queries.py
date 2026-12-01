@@ -12,6 +12,7 @@ import re
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cache
 from operator import attrgetter
 from typing import Any, Final
 
@@ -860,7 +861,7 @@ async def list_global_tasks(
             stmt,
             Task,
             q.user_conditions,
-            allowed_ops=fields_registry.allowed_ops("tasks"),
+            allowed_ops=_condition_ops(),
             allowed_fields=_build_task_filter_fields(
                 guild_id=guild_id,
                 current_user_id=current_user.id,
@@ -905,6 +906,17 @@ def _property_value_leaves(
     return [cond for cond in iter_leaf_conditions(conditions) if cond.field == field]
 
 
+@cache
+def _condition_ops() -> dict[str, frozenset[FilterOp]]:
+    """What the task list's ``conditions`` take: the task dataset's fields, and
+    ``community_ids``, by which the cross-community list picks the
+    communities it reads rather than narrowing their rows."""
+    return {
+        **fields_registry.allowed_ops("tasks"),
+        "community_ids": frozenset({FilterOp.in_}),
+    }
+
+
 def check_task_conditions(
     conditions: str | None,
 ) -> list[FilterCondition | FilterGroup]:
@@ -914,7 +926,7 @@ def check_task_conditions(
     user_conditions = parse_conditions(conditions)
     # Operators are checked here rather than at query-build time so an
     # unsupported one is refused like any other malformed filter.
-    check_ops(user_conditions, fields_registry.allowed_ops("tasks"))
+    check_ops(user_conditions, _condition_ops())
     if (
         len(_property_value_leaves(user_conditions))
         + len(_property_value_leaves(user_conditions, "plugin_values"))
@@ -1127,7 +1139,7 @@ async def guild_task_query_builder(
             Task,
             q.user_conditions,
             allowed_fields=filter_fields,
-            allowed_ops=fields_registry.allowed_ops("tasks"),
+            allowed_ops=_condition_ops(),
         )
 
     return build
