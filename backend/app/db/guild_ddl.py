@@ -83,6 +83,7 @@ from app.db.initiative_rls import (
     render_content_item_fn,
     render_entity_access_fn,
     render_entity_initiative_fn,
+    render_form_answer_open_fn,
     render_plugin_field_shown_on_fn,
     render_revision_readable_fn,
 )
@@ -2436,6 +2437,8 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         + render_entity_initiative_fn(tools)
         + "\n"
         + render_plugin_field_shown_on_fn()
+        + "\n"
+        + render_form_answer_open_fn()
         + "\n"
         + render_content_item_fn(tools)
         + "\n"
