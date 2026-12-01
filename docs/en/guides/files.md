@@ -62,7 +62,7 @@ A smart link shows something that lives elsewhere, right on its own page in Init
 5. Type a **Title**.
 6. Select **Create smart link**.
 
-These show inside the page: YouTube, Vimeo, Loom, Figma, Miro, Google Docs, Airtable and Office files. A OneDrive, SharePoint or Airtable share link needs its "embed" version, and the dialog says how to get it when you paste one. Any other address opens in a new tab with **Open in new tab**.
+These show inside the page: YouTube, Vimeo, Loom, Figma, Miro, Google Docs, Airtable and Office files. A OneDrive, SharePoint or Airtable share link needs its "embed" version, and the dialog says how to get it when you paste one. A clinic's Jane site (`yourclinic.janeapp.com`, or `.janeapp.co.uk` in the UK) shows Jane's mark and opens in a new tab, since it asks for the clinic's sign-in; pinned to an initiative's sidebar, it opens there straight away (see [Pin tools to the sidebar](initiatives.md#pin-tools-to-the-sidebar)). Any other address opens in a new tab with **Open in new tab**.
 
 ## Open, preview or download an upload
 
