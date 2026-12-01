@@ -175,7 +175,7 @@
     "initiative-desktop-plugins": "link:electron/plugins",
     "jsdom": "^31.0.0",
     "lint-staged": "^17.6.0",
-    "msw": "^3.0.3",
+    "msw": "^3.0.8",
     "orval": "^8.46.0",
     "tailwindcss-animate": "^1.0.7",
     "typescript": "^7.0.2",
