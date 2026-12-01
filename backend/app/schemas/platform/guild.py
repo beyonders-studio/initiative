@@ -608,6 +608,10 @@ class PlatformCommunityStorageListResponse(PageMeta):
     #: Whether the deployment has somewhere to send help requests. A
     #: community's help requests can only be switched on while it does.
     support_bound: bool = False
+    #: Whether the billing service sets each community's caps and
+    #: entitlements. The tab then shows them read-only and offers only a
+    #: suspension as a status change.
+    billing_manages_plans: bool = False
 
 
 class PlatformCommunityRestore(SanitizedBaseModel):

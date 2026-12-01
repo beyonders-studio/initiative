@@ -83,7 +83,7 @@ const stubConfig = (billing: { url: string } | null, extra: Record<string, unkno
   http.get("/api/v1/config", () =>
     HttpResponse.json({
       captcha: null,
-      billing: billing ? { ...billing, operator_handoff: false } : null,
+      billing,
       max_upload_bytes: 1024,
       community_directory_enabled: false,
       community_age_gate_enabled: true,

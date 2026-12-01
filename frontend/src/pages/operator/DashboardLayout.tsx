@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { SettingsTabsNav } from "@/components/settings/SettingsTabsNav";
-import { useAppConfig } from "@/hooks/useAppConfig";
 import { useAuth } from "@/hooks/useAuth";
 import {
   Capability,
@@ -22,7 +21,6 @@ import { SettingsPaneSkeleton } from "@/ui/page-skeletons";
 export const DashboardLayout = () => {
   const { t } = useTranslation("settings");
   const { user } = useAuth();
-  const { billing } = useAppConfig();
 
   const tabs = useMemo(() => {
     // Each tab is visible if the user holds ANY of its capabilities.
@@ -52,7 +50,7 @@ export const DashboardLayout = () => {
         capabilities: [Capability.announcementsManage],
       },
       // Only on a server connected to a billing service that can open it.
-      ...(billing?.insights || billing?.contracts || billing?.directory || billing?.control
+      ...(user?.can_open_billing
         ? [
             {
               value: "billing",
@@ -75,7 +73,7 @@ export const DashboardLayout = () => {
       },
     ];
     return all.filter((tab) => tab.capabilities.some((c) => hasCapability(user, c)));
-  }, [t, user, billing?.insights, billing?.contracts, billing?.directory, billing?.control]);
+  }, [t, user]);
 
   if (!canAccessOperatorDashboard(user)) {
     return <Navigate to={canManagePlatformConfig(user) ? "/settings/platform" : "/"} replace />;

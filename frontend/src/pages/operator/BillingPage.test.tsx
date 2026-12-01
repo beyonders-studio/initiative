@@ -5,21 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildUser } from "@/__tests__/factories";
 import { renderWithProviders } from "@/__tests__/helpers/render";
 
-let billingConfig: {
-  url: string;
-  operator_handoff: boolean;
-  insights?: boolean;
-  contracts?: boolean;
-  directory?: boolean;
-  control?: boolean;
-} | null = {
-  url: "https://billing.example.com",
-  operator_handoff: true,
-  insights: true,
-  contracts: true,
-  directory: true,
-  control: true,
-};
+let billingConfig = { url: "https://billing.example.com" };
+
+// Whether the server says this account can open the billing service's pages.
+let canOpenBilling = true;
 
 vi.mock("@/hooks/useAppConfig", () => ({
   useAppConfig: () => ({ billing: billingConfig }),
@@ -40,7 +29,7 @@ import { BillingPage } from "./BillingPage";
 
 const renderPage = (role: "owner" | "operator" | "moderator" = "operator") =>
   renderWithProviders(<BillingPage />, {
-    auth: { user: buildUser({ role }) },
+    auth: { user: buildUser({ role, can_open_billing: canOpenBilling }) },
   });
 
 describe("BillingPage", () => {
@@ -49,14 +38,8 @@ describe("BillingPage", () => {
     mintContractsHandoff.mockReset();
     mintDirectoryHandoff.mockReset();
     mintControlHandoff.mockReset();
-    billingConfig = {
-      url: "https://billing.example.com",
-      operator_handoff: true,
-      insights: true,
-      contracts: true,
-      directory: true,
-      control: true,
-    };
+    billingConfig = { url: "https://billing.example.com" };
+    canOpenBilling = true;
   });
 
   it.each([
@@ -92,7 +75,7 @@ describe("BillingPage", () => {
   });
 
   it("does not double the slash when the billing URL ends in one", async () => {
-    billingConfig = { url: "https://example.com/billing/", operator_handoff: true, insights: true };
+    billingConfig = { url: "https://example.com/billing/" };
     const location = { href: "" };
     const tab = { opener: {} as unknown, location, close: vi.fn() };
     const openSpy = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
@@ -118,12 +101,7 @@ describe("BillingPage", () => {
   });
 
   it("offers no button when the deployment cannot open the page", async () => {
-    billingConfig = {
-      url: "https://billing.example.com",
-      operator_handoff: true,
-      insights: false,
-      contracts: false,
-    };
+    canOpenBilling = false;
     renderPage();
 
     expect(await screen.findAllByText(/no billing service to open/i)).toHaveLength(2);

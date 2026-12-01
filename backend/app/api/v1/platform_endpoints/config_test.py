@@ -71,38 +71,22 @@ async def test_config_reports_no_captcha_unless_it_is_fully_configured(
     assert response.json()["captcha"] is None
 
 
-async def test_config_exposes_billing_url_when_set(client: AsyncClient, monkeypatch):
-    """With a URL configured, the SPA gets the base URL to build its
-    link-out buttons. The operator route reports itself unavailable until the
-    handoff key is configured."""
-    monkeypatch.setattr(settings, "BILLING_URL", "https://billing.example.com")
-    monkeypatch.setattr(settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
-
-    response = await client.get("/api/v1/config")
-
-    assert response.status_code == 200
-    assert response.json()["billing"] == {
-        "url": "https://billing.example.com",
-        "operator_handoff": False,
-        "manages_plans": False,
-        "insights": False,
-        "contracts": False,
-        "directory": False,
-        "control": False,
-    }
-
-
-async def test_config_reports_operator_handoff_when_signing_configured(
-    client: AsyncClient, monkeypatch, handoff_signing_key
+@pytest.mark.parametrize("signing", [True, False])
+async def test_config_exposes_only_the_billing_url_when_set(
+    client: AsyncClient, monkeypatch, handoff_signing_key, signing
 ):
-    """A portal and the handoff key ⇒ the admin Guilds tab may render its
-    control."""
+    """With a URL configured, the SPA gets the base URL to build its
+    link-out buttons, and nothing else about billing: what the operator
+    dashboard can open there is told to the accounts that may open it
+    (``can_open_billing`` on ``/me``)."""
     monkeypatch.setattr(settings, "BILLING_URL", "https://billing.example.com")
+    if not signing:
+        monkeypatch.setattr(settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
 
     response = await client.get("/api/v1/config")
 
     assert response.status_code == 200
-    assert response.json()["billing"]["operator_handoff"] is True
+    assert response.json()["billing"] == {"url": "https://billing.example.com"}
 
 
 # --- Captcha exposure -----------------------------------------------------

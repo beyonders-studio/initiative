@@ -137,16 +137,16 @@ const communitiesData: PlatformCommunityStorageRead[] = [
 // The rows the mocked list serves. Each test starts from the owner's view.
 let served: PlatformCommunityStorageRead[] = communitiesData;
 
-// The billing column only renders when a portal is configured; flip this to
-// exercise the self-hosted case (no portal, no column).
-let billingConfig: {
-  url: string;
-  operator_handoff: boolean;
-  manages_plans?: boolean;
-} | null = {
-  url: "https://billing.example.com",
-  operator_handoff: true,
-};
+// The billing portal the consoles open in.
+const billingConfig = { url: "https://billing.example.com" };
+
+// The billing column only renders for an account the server says can open
+// billing from here; flip this for a server that cannot (no portal, or no way
+// to sign the handoff into it).
+let canOpenBilling = true;
+
+// Whether the billing service sets each community's plan, served with the list.
+let billingManagesPlans = false;
 
 const mintHandoff = vi.fn();
 
@@ -234,7 +234,11 @@ vi.mock("@/hooks/useSettings", () => ({
       };
     }, []);
     return {
-      data: { ...buildPage(served), support_bound: supportBound },
+      data: {
+        ...buildPage(served),
+        support_bound: supportBound,
+        billing_manages_plans: billingManagesPlans,
+      },
       isLoading: false,
       isError: false,
     };
@@ -265,7 +269,7 @@ import { CommunitiesPage } from "./CommunitiesPage";
 
 const renderPage = (role: UserRole = "owner") =>
   renderInRouter(CommunitiesPage, {
-    auth: { user: buildUser({ role }) },
+    auth: { user: buildUser({ role, can_open_billing: canOpenBilling }) },
   });
 
 /** Render the page, ready to be clicked. */
@@ -301,7 +305,8 @@ describe("CommunitiesPage", () => {
     setSuspension.mockClear();
     served = communitiesData;
     mintHandoff.mockReset();
-    billingConfig = { url: "https://billing.example.com", operator_handoff: true };
+    canOpenBilling = true;
+    billingManagesPlans = false;
     supportBound = true;
     pluginSummaries = {};
     pluginSummariesFail = false;
@@ -727,14 +732,8 @@ describe("CommunitiesPage", () => {
   });
 
   describe("billing column", () => {
-    it.each([
-      ["no billing portal is configured", null],
-      [
-        "the operator route into the portal is not wired",
-        { url: "https://billing.example.com", operator_handoff: false },
-      ],
-    ])("is absent when %s", async (_label, billing) => {
-      billingConfig = billing;
+    it("is absent when billing cannot be opened from here", async () => {
+      canOpenBilling = false;
       renderPage();
 
       expect(await screen.findByText("Capped Community")).toBeInTheDocument();
@@ -780,11 +779,7 @@ describe("CommunitiesPage", () => {
 
   describe("where billing sets plans", () => {
     beforeEach(() => {
-      billingConfig = {
-        url: "https://billing.example.com",
-        operator_handoff: true,
-        manages_plans: true,
-      };
+      billingManagesPlans = true;
     });
 
     it("shows the plan, does not let it be set, and opens the operator console to change it", async () => {

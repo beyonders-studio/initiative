@@ -144,19 +144,24 @@ async def test_no_other_status_is_the_operators(
 
 
 @pytest.mark.parametrize("managed", [True, False])
-async def test_the_app_says_whether_billing_sets_plans(
-    client: AsyncClient, monkeypatch, managed
+async def test_the_guilds_tab_says_whether_billing_sets_plans(
+    client: AsyncClient, acting_user, monkeypatch, managed
 ):
+    """Said beside the list the tab reads, to the readers of that list, and
+    not in the app's public configuration."""
     from app.core.config import settings
 
+    support = await acting_user("support")
     monkeypatch.setattr(settings, "BILLING_URL", "https://billing.example.com")
     if managed:
         _billing_sets_plans(monkeypatch)
 
-    resp = await client.get("/api/v1/config")
+    resp = await client.get(GUILDS, headers=support.headers)
+    config = await client.get("/api/v1/config")
 
     assert resp.status_code == 200, resp.text
-    assert resp.json()["billing"]["manages_plans"] is managed
+    assert resp.json()["billing_manages_plans"] is managed
+    assert config.json()["billing"] == {"url": "https://billing.example.com"}
 
 
 async def test_the_billing_grant_takes_the_second_factor(

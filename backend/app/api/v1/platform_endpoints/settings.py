@@ -1176,6 +1176,7 @@ async def list_platform_community_storage(
     return PlatformCommunityStorageListResponse(
         **build_paginated_response(items, total_count, actual_page, page_size),
         support_bound=await stream_is_bound(IntakeStream.support),
+        billing_manages_plans=billing_service.billing_managed(),
     )
 
 
