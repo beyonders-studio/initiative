@@ -135,6 +135,6 @@ def verify(secret: str, timestamp: str, signature: str, body: bytes) -> bool:
 | Backoff | 5 s, 30 s, 2 min, 10 min, 30 min, 1 h |
 | 7th failure | Batch dead-lettered, `dead_letter_count` + 1, queue resumes |
 | Order | Per subscription, oldest first, ≤ 50 per pass; a failing batch blocks later ones |
-| Retention | 7 days |
+| Retention | 7 days. `dead_letter_count` counts dead-lettered batches still retained, not all-time failures |
 
 Subscriptions are never disabled automatically, and failures send no alert.
