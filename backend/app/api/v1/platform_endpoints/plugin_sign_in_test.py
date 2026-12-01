@@ -19,8 +19,10 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from httpx2 import AsyncClient
+from limits import parse
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import rate_limit
 from app.core.config import settings
 from app.core.messages import PluginSignInMessages
 from app.models.platform.guild import CommunityRole
@@ -385,6 +387,47 @@ async def test_a_code_spent_without_its_request_is_refused(
 
     assert response.status_code == 400
     assert response.json()["error"] == "invalid_grant"
+
+
+async def test_a_code_refused_for_the_plugins_allowance_is_not_spent(
+    client: AsyncClient,
+    session: AsyncSession,
+    acting_user,
+    role_session,
+    monkeypatch,
+):
+    """Sign-in grants are counted before the code is spent, so a code refused
+    while the plug-in has no room left is spent once it has some."""
+    installed = await _offered(session, acting_user, role_session)
+    headers = await signed_in_headers(session, installed.seat.user)
+    request = _request()
+    returned = await _code(client, headers, request, community_id=installed.guild.id)
+    monkeypatch.setattr(rate_limit.limiter, "enabled", True)
+    monkeypatch.setattr(rate_limit, "PLUGIN_SIGN_IN_GRANTS", parse("1/minute"))
+    rate_limit.limiter.reset()
+    spend = {
+        "grant_type": "authorization_code",
+        "code": returned["code"],
+        "redirect_uri": REDIRECT,
+        "code_verifier": request["_verifier"],
+    }
+
+    try:
+        unknown = await _spend(
+            client, grant_type="refresh_token", refresh_token="irt_never-issued"
+        )
+        assert unknown.json()["error"] == "invalid_grant"
+        held_up = await _spend(client, **spend)
+        assert held_up.status_code == 429
+        assert held_up.json()["error"] == "temporarily_unavailable"
+
+        rate_limit.limiter.reset()
+        spent = await _spend(client, **spend)
+    finally:
+        rate_limit.limiter.reset()
+
+    assert spent.status_code == 200, spent.text
+    assert "id_token" in spent.json()
 
 
 # ---------------------------------------------------------------------------

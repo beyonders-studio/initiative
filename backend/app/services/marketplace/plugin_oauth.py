@@ -26,6 +26,12 @@ signs with a key its registration publishes (RFC 7523 §2.2,
   installation token, and a consent bound to an initiative is only used by a
   token narrowed to it.
 
+Every grant is counted against the plug-in its assertion verified as, once it
+has (:func:`take_grant`): its token grants in one allowance, and Sign in with
+Initiative's grants in another, so neither kind holds up the other, and no
+plug-in's grants hold up another's. A request whose assertion does not verify
+counts against no plug-in.
+
 Everything here runs on the system engine. A community's rows are read on a
 system session from its cohort, routed by ``guild_id`` alone, as any sweep
 reads them.
@@ -47,6 +53,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import rate_limit
 from app.core.audit_events import AuditEventType
 from app.core.config import API_V1_STR, settings
 from app.core.plugin_access_token import (
@@ -103,6 +110,7 @@ __all__ = [
     "issue_token",
     "list_installations",
     "spend_jti",
+    "take_grant",
     "token_endpoint_url",
     "verify_client_assertion",
     "verify_member_assertion",
@@ -128,13 +136,24 @@ _MAX_INITIATIVE_ID = 2**31 - 1
 
 
 class OAuthError(Exception):
-    """An error response the token endpoint owes its caller (RFC 6749 §5.2)."""
+    """An error response the token endpoint owes its caller (RFC 6749 §5.2).
 
-    def __init__(self, error: str, description: str, status_code: int = 400) -> None:
+    ``retry_after`` is the seconds to wait before asking again, for an answer
+    that says "not now" rather than "no"."""
+
+    def __init__(
+        self,
+        error: str,
+        description: str,
+        status_code: int = 400,
+        *,
+        retry_after: int | None = None,
+    ) -> None:
         super().__init__(f"{error}: {description}")
         self.error = error
         self.description = description
         self.status_code = status_code
+        self.retry_after = retry_after
 
 
 def _invalid_client(description: str) -> OAuthError:
@@ -379,6 +398,30 @@ async def spend_jti(
 
 
 # --- grants -------------------------------------------------------------------
+
+
+async def take_grant(client: RegistrationSnapshot, *, sign_in: bool = False) -> None:
+    """Count one grant against ``client``, the plug-in a verified assertion
+    named, before the grant does anything else. Raises :class:`OAuthError`
+    (429, ``temporarily_unavailable``) once the plug-in's allowance for the
+    window is spent.
+
+    ``sign_in`` counts a Sign in with Initiative grant, in an allowance of its
+    own (:data:`~app.core.rate_limit.PLUGIN_SIGN_IN_GRANTS`); every other grant
+    counts in :data:`~app.core.rate_limit.PLUGIN_TOKEN_GRANTS`.
+    """
+    allowance, namespace = (
+        (rate_limit.PLUGIN_SIGN_IN_GRANTS, "plugin-sign-in-grants")
+        if sign_in
+        else (rate_limit.PLUGIN_TOKEN_GRANTS, "plugin-token-grants")
+    )
+    if not await rate_limit.take_allowance(allowance, namespace, client.public_id):
+        raise OAuthError(
+            "temporarily_unavailable",
+            "too many token requests: try again later",
+            status_code=429,
+            retry_after=allowance.get_expiry(),
+        )
 
 
 @dataclass(frozen=True)
@@ -732,6 +775,7 @@ async def issue_token(
         client, claims = await verify_member_assertion(
             session, assertion=assertion, client_id=client_id
         )
+        await take_grant(client)
         return await _member_token(
             session, client, claims, scope=scope, resource=resource
         )
@@ -746,6 +790,7 @@ async def issue_token(
         assertion=client_assertion,
         client_id=client_id,
     )
+    await take_grant(client)
 
     if installation is None:
         if _requested_scopes(scope) is not None:

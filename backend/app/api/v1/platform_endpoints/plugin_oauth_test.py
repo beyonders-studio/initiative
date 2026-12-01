@@ -12,10 +12,12 @@ from datetime import UTC, datetime
 
 import pytest
 from httpx2 import AsyncClient
+from limits import parse
 from sqlalchemy import text
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import rate_limit
 from app.core.audit_events import AuditEventType
 from app.core.plugin_access_token import (
     ACCESS_TOKEN_PREFIX,
@@ -23,12 +25,13 @@ from app.core.plugin_access_token import (
     PluginAccessToken,
     unseal_access_token,
 )
+from app.core.rate_limit import limiter
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.services.marketplace import plugin_installs, plugin_keys, plugin_oauth
 from app.services.marketplace.plugin_refs import ensure_plugin_guild_ref
 from app.services.marketplace.registration_lookup import invalidate_registrations
 from app.services.tenant import plugin_updates
-from app.testing import route_session_to_guild
+from app.testing import create_plugin_service_registration, route_session_to_guild
 from app.testing.audit import emitted
 from app.testing.plugin_clients import (
     CLIENT,
@@ -753,3 +756,124 @@ async def test_an_installation_token_does_not_list_installs(
     )
 
     assert response.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Limits
+# ---------------------------------------------------------------------------
+
+OTHER_CLIENT = "tests.other-client"
+
+
+@pytest.fixture
+def two_grants_each(client, monkeypatch):
+    """The limiter on, with two token grants and two sign-in grants a window
+    for each plug-in. Takes ``client``, whose setup turns the limiter off."""
+    monkeypatch.setattr(limiter, "enabled", True)
+    monkeypatch.setattr(rate_limit, "PLUGIN_TOKEN_GRANTS", parse("2/minute"))
+    monkeypatch.setattr(rate_limit, "PLUGIN_SIGN_IN_GRANTS", parse("2/minute"))
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
+async def _register(session: AsyncSession, client_id: str, listing_uid: str) -> None:
+    await create_plugin_service_registration(
+        session, public_id=client_id, listing_uid=listing_uid, jwks=client_jwks()
+    )
+
+
+async def _sign_in_grant(client: AsyncClient, client_id: str = CLIENT):
+    """A renewal the plug-in was handed by nobody: counted, then refused."""
+    return await client.post(
+        TOKEN_URL,
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": "irt_never-issued",
+            "client_assertion_type": ASSERTION_TYPE,
+            "client_assertion": _assertion(client_id=client_id),
+        },
+    )
+
+
+def _limited(response) -> None:
+    assert response.status_code == 429, response.text
+    assert _error(response) == "temporarily_unavailable"
+    assert response.headers["retry-after"] == "60"
+    assert response.headers["cache-control"] == "no-store"
+
+
+async def test_sign_in_grants_leave_the_plugins_token_grants_alone(
+    client: AsyncClient,
+    session: AsyncSession,
+    acting_user,
+    role_session,
+    two_grants_each,
+):
+    installed = await install_plugin(
+        session, acting_user, role_session, granted=["files:read"]
+    )
+    installation = await _installation(installed)
+
+    for _ in range(2):
+        refused = await _sign_in_grant(client)
+        assert refused.status_code == 400 and _error(refused) == "invalid_grant"
+    _limited(await _sign_in_grant(client))
+
+    issued = await _ask(client, installation=installation)
+    assert issued.status_code == 200, issued.text
+    # A member grant shares the token allowance.
+    member = await client.post(
+        TOKEN_URL,
+        data={
+            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            "assertion": _assertion(
+                subject="upl_nobody", extra={"installation": installation}
+            ),
+        },
+    )
+    assert member.status_code == 400 and _error(member) == "invalid_grant"
+    _limited(await _ask(client, installation=installation))
+    _limited(await _sign_in_grant(client))
+
+
+async def test_each_plugin_is_counted_on_its_own(
+    client: AsyncClient, session: AsyncSession, two_grants_each
+):
+    """Both ask from one address; neither's grants are the other's."""
+    await _register(session, CLIENT, "TOKENCLIENT001")
+    await _register(session, OTHER_CLIENT, "OTHERCLIENT001")
+
+    for _ in range(2):
+        assert (await _ask(client)).status_code == 200
+        assert (await _sign_in_grant(client)).status_code == 400
+    _limited(await _ask(client))
+    _limited(await _sign_in_grant(client))
+
+    other = await _ask(client, assertion=_assertion(client_id=OTHER_CLIENT))
+    assert other.status_code == 200, other.text
+    assert (await _sign_in_grant(client, OTHER_CLIENT)).status_code == 400
+
+
+async def test_an_assertion_that_does_not_verify_counts_against_no_plugin(
+    client: AsyncClient, session: AsyncSession, two_grants_each
+):
+    await _register(session, CLIENT, "TOKENCLIENT001")
+
+    for _ in range(5):
+        forged = await _ask(client, assertion=_assertion(key="foreign-rsa"))
+        assert forged.status_code == 401 and _error(forged) == "invalid_client"
+
+    assert (await _ask(client)).status_code == 200
+
+
+async def test_the_endpoint_is_not_counted_by_address(
+    client: AsyncClient, session: AsyncSession, rate_limit_of_one_per_minute
+):
+    """The default limit, one a minute here, holds the rest of the API to an
+    address; a plug-in's grants are counted by the plug-in alone."""
+    await _register(session, CLIENT, "TOKENCLIENT001")
+
+    for _ in range(3):
+        response = await _ask(client)
+        assert response.status_code == 200, response.text

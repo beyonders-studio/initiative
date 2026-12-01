@@ -9,6 +9,11 @@ itself (RFC 7523 §2.1); see :mod:`app.services.marketplace.plugin_oauth`. Sign 
 with Initiative's ``authorization_code`` and ``refresh_token`` grants are answered
 here too (:mod:`app.services.marketplace.plugin_sign_in`).
 
+The endpoint takes no part in the default limit, which counts by address: each
+grant is counted against the plug-in its assertion verified as, in an
+allowance for its token grants and another for its sign-in grants
+(:func:`app.services.marketplace.plugin_oauth.take_grant`).
+
 ``GET /plugin-platform/installations`` takes a **plug-in token** and lists the plug-in's
 installs, a page at a time, each named by the reference the plug-in asks for an
 installation token with.
@@ -29,6 +34,7 @@ from app.core.identify import bearer_plugin_token
 from app.core.messages import AuthMessages
 from app.core.plugin_access_token import PluginAccessToken
 from app.core.plugin_scopes import InstallLevel
+from app.core.rate_limit import limiter
 from app.schemas.platform.plugin_oauth import (
     PluginAccessTokenResponse,
     PluginInstallationRead,
@@ -109,10 +115,13 @@ _TOKEN_REQUEST_BODY: dict[str, Any] = {
 
 
 def _oauth_error(exc: plugin_oauth.OAuthError) -> JSONResponse:
+    headers = dict(_NO_STORE)
+    if exc.retry_after is not None:
+        headers["Retry-After"] = str(exc.retry_after)
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": exc.error, "error_description": exc.description},
-        headers=_NO_STORE,
+        headers=headers,
     )
 
 
@@ -162,6 +171,7 @@ async def _read_form(request: Request) -> dict[str, str | None]:
     },
     openapi_extra=_TOKEN_REQUEST_BODY,
 )
+@limiter.exempt
 async def issue_plugin_access_token(
     request: Request, session: SystemSessionDep
 ) -> JSONResponse:

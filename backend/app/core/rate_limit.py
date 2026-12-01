@@ -150,6 +150,16 @@ PLUGIN_HUB_CALLS_PER_TARGET = parse("60/minute")
 #: counted per install.
 PLUGIN_ACTIONS_PER_MEMBER = parse("30/minute")
 
+#: Grants the plug-in token endpoint answers one plug-in in one window, counted
+#: by the plug-in its assertion verified as: plug-in, installation and member
+#: tokens together. A token lasts ten minutes, so a plug-in renewing one per
+#: install as each runs out stays within it across thousands of installs.
+PLUGIN_TOKEN_GRANTS = parse("600/minute")
+#: Sign in with Initiative's grants (a code spent, a sign-in renewed) the token
+#: endpoint answers one plug-in in one window, counted apart from its token
+#: grants, so its sign-ins never hold up its installs' tokens.
+PLUGIN_SIGN_IN_GRANTS = parse("600/minute")
+
 
 async def take_allowance(item: RateLimitItem, namespace: str, key: str) -> bool:
     """Count one against ``key`` under ``item``; whether it was within the
