@@ -12,8 +12,8 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { cn } from "@/ui/lib/utils";
 
-/** What the picker offers to pin: every built-in tool, nothing inside one. */
-const PINNABLE: SearchEntityType[] = Object.values(SearchEntityType).filter(isBuiltInTool);
+/** The built-in tools the picker offers to pin: no kind inside one. */
+const BUILT_IN_PINNABLE: SearchEntityType[] = Object.values(SearchEntityType).filter(isBuiltInTool);
 
 /**
  * The initiative's pins, edited together: what its sidebar lists for everyone
@@ -60,7 +60,15 @@ export const PinnedToolsSection = ({
         <Field label={t("pins.addPlaceholder")}>
           <EntityPicker
             initiativeId={initiativeId}
-            types={PINNABLE}
+            // The built-in tools, then the tool plug-ins placed here, whose rows
+            // the search finds by their kind.
+            types={[
+              ...BUILT_IN_PINNABLE,
+              ...(tools
+                .filter((tool) => !tool.builtIn)
+                .map((tool) => tool.kind) as SearchEntityType[]),
+            ]}
+            kindLabel={(kind) => tools.find((tool) => !tool.builtIn && tool.kind === kind)?.name}
             value={null}
             disabled={busy}
             onChange={(picked) => {

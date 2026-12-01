@@ -874,13 +874,15 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
       {row.card}
       {entry.cardHasBookmark ? null : (
         <div className="absolute top-3 right-7 z-10 flex items-center gap-1 rounded-md bg-card/80 backdrop-blur-sm">
-          <PinButton
-            tool={builtIn}
-            entityId={row.id}
-            initiativeId={row.initiative_id}
-            iconSize={cornerSize}
-            suppressNavigation
-          />
+          {view === "templates" ? null : (
+            <PinButton
+              tool={builtIn}
+              entityId={row.id}
+              initiativeId={row.initiative_id}
+              iconSize={cornerSize}
+              suppressNavigation
+            />
+          )}
           <BookmarkButton
             tool={builtIn}
             entityId={row.id}
@@ -1101,6 +1103,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
               initiativeId={fixedInitiativeId}
               rows={list.rows}
               useColumns={entry.table.useColumns}
+              pinnable={view !== "templates"}
               selection={selection}
               sorting={tableState.sorting}
               onSortingChange={(next) => {

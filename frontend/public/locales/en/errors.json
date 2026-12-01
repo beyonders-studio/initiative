@@ -77,6 +77,7 @@
   "INITIATIVE_CUSTOM_ROLES_OFF": "Your community keeps initiatives to their built-in roles.",
   "INITIATIVE_TOOL_UNKNOWN": "That tool isn't in this community.",
   "INITIATIVE_PIN_OTHER_INITIATIVE": "That tool isn't in this initiative, so it can't be pinned here.",
+  "INITIATIVE_PIN_TEMPLATE": "A template can't be pinned to the sidebar.",
   "INITIATIVE_DEFAULTS_ADMIN_ONLY": "Only community admins can set what every initiative starts with.",
   "INITIATIVE_GRANT_CANNOT_MANAGE_MEMBERS": "Temporary access can't be used to join an initiative",
   "INITIATIVE_NOT_REQUESTABLE": "This initiative isn't accepting join requests",

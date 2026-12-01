@@ -63,6 +63,9 @@ type ToolIndexTableProps = {
   /** Mounts only the rows near the view, for a list that keeps loading as
    *  it is scrolled. */
   virtualize?: boolean;
+  /** Whether a row carries its pin: not on a list of templates, which are
+   *  never pinned. */
+  pinnable?: boolean;
   selection: TableSelection;
   sorting: SortingState;
   onSortingChange: (sorting: SortingState) => void;
@@ -84,6 +87,7 @@ export const ToolIndexTable = ({
   laidOut,
   onOpen,
   virtualize,
+  pinnable = true,
   selection,
   sorting,
   onSortingChange,
@@ -145,13 +149,15 @@ export const ToolIndexTable = ({
             iconSize="sm"
             className="-my-1.5"
           />
-          <PinButton
-            tool={tool}
-            entityId={row.original.id}
-            initiativeId={row.original.initiative_id}
-            iconSize="sm"
-            className="-my-1.5"
-          />
+          {pinnable ? (
+            <PinButton
+              tool={tool}
+              entityId={row.original.id}
+              initiativeId={row.original.initiative_id}
+              iconSize="sm"
+              className="-my-1.5"
+            />
+          ) : null}
         </div>
       ),
       enableSorting: true,
@@ -243,6 +249,7 @@ export const ToolIndexTable = ({
     columns,
     laidOut,
     onOpen,
+    pinnable,
   ]);
 
   return (

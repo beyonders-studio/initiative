@@ -24,12 +24,14 @@ export const ProjectCard = ({ project }: { project: ProjectRead }) => {
       {/* Outside the link, so each stays its own button inside a card that is
           an anchor. */}
       <div className="absolute top-3 right-7 z-10 flex items-center gap-1">
-        <PinButton
-          tool={Tool.project}
-          entityId={project.id}
-          initiativeId={project.initiative_id}
-          suppressNavigation
-        />
+        {project.is_template ? null : (
+          <PinButton
+            tool={Tool.project}
+            entityId={project.id}
+            initiativeId={project.initiative_id}
+            suppressNavigation
+          />
+        )}
         <BookmarkButton
           tool={Tool.project}
           entityId={project.id}
