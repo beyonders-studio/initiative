@@ -277,10 +277,6 @@ html[data-event-theme="christmas"] {
   --event-border: linear-gradient(-45deg, #d42426 25%, #fff 25% 50%, #d42426 50% 75%, #fff 75%);
 }
 
-html[data-event-theme="christmas"] .event-wordmark {
-  animation: none;
-}
-
 /* New Year: gold foil, with a glint sweeping across it. */
 html[data-event-theme="newYear"] {
   --event-wordmark: linear-gradient(90deg, #a87b00, #d4a017 30%, #fff1a8 50%, #d4a017 70%, #a87b00);
@@ -349,8 +345,12 @@ html[data-event-theme] [data-slot="button"].bg-primary:hover {
   filter: brightness(1.08);
 }
 
-/* Christmas: the candy cane ticks along a frame at a time, like stop-motion:
-   four jumps to each red-and-white pair. */
+/* Christmas: the wordmark holds still, and the candy cane ticks along a frame
+   at a time, like stop-motion: four jumps to each red-and-white pair. */
+html[data-event-theme="christmas"] .event-wordmark {
+  animation: none;
+}
+
 html[data-event-theme="christmas"] [data-slot="button"].bg-primary {
   background-size:
     auto,
