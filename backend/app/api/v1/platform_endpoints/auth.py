@@ -326,6 +326,7 @@ async def _registration_gate(
     whether the address is already held.
     """
     is_first_user = not await any_account_exists(session)
+    invite = (invite or "").strip() or None
 
     # Registration is closed without an invite that can still be redeemed when
     # public registration or guild creation is off. The very first account
