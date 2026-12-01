@@ -27,6 +27,7 @@ from app.services.platform import notify_bus
 from app.testing import (
     create_guild,
     create_guild_plugin,
+    create_marketplace_listing,
     create_plugin_service_registration,
     create_user,
     set_beta_communities,
@@ -188,6 +189,34 @@ async def test_the_snapshot_carries_a_beta_plugins_list(session):
     assert snapshot.beta_communities == {picked.id}
     assert snapshot.live_in(picked.id)
     assert snapshot.state_in(other.id) is PluginState.suspended
+
+
+async def test_a_listing_is_spoken_for_by_the_registration_its_version_names(
+    session,
+):
+    """One registration speaking for a listing is its plug-in. Two, left by a
+    version that named another service, are told apart by the latest
+    version."""
+    assert await registration_lookup.listing_registration(LISTING) is None
+    await create_plugin_service_registration(
+        session, public_id=PUBLIC_ID, listing_uid=LISTING
+    )
+    found = await registration_lookup.listing_registration(LISTING)
+    assert found is not None and found.public_id == PUBLIC_ID
+
+    renamed = f"{PUBLIC_ID}-renamed"
+    await create_plugin_service_registration(
+        session, public_id=renamed, listing_uid=LISTING
+    )
+    await create_marketplace_listing(
+        session,
+        uid=LISTING,
+        public_id=PUBLIC_ID,
+        kind="plugin",
+        definition={"plugin_kind": "service", "service": {"public_id": renamed}},
+    )
+    found = await registration_lookup.listing_registration(LISTING)
+    assert found is not None and found.public_id == renamed
 
 
 @pytest.mark.parametrize("moved", ["suspension", "availability", "beta_list"])

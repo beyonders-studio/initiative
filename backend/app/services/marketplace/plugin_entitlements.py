@@ -14,6 +14,12 @@ deployment's own use: the install gate and the delivery's dedup. What a
 plug-in spends is recorded in the community's credits
 (:mod:`app.services.tenant.credits`).
 
+**The statement's subject.** A statement names the community twice: by the
+issuer's reference (``community_ref``), which this deployment finds it by,
+and by the plug-in's own (``sub``), the ``community_ref`` that plug-in's
+tokens carry there (:func:`statement_plugin`). The issuer asks for the second
+before it signs, and a statement whose ``sub`` is not it is refused.
+
 Only a listing with terms takes part (:func:`listing_terms`): its
 ``access`` comes from the package serving it, under the root shipped in the
 image. Every other listing has no statement, no meter and no gate.
@@ -49,7 +55,7 @@ from app.models.platform.marketplace import ACCESS_ENTITLED, MarketplaceListing
 from app.models.platform.plugin_entitlement import PluginEntitlement
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.plugin_hook_delivery import PluginHookDelivery
-from app.services.marketplace import registration_lookup
+from app.services.marketplace import plugin_refs, registration_lookup
 from app.services.marketplace.catalog import REGISTRY_SOURCE
 from app.services.marketplace.package_terms import ListingTerms, rates
 
@@ -69,9 +75,11 @@ __all__ = [
     "listing_terms",
     "read_statement",
     "statement_active",
+    "statement_plugin",
     "statement_reason",
     "statements_for",
     "store_statement",
+    "subject_matches",
     "terms_for_listings",
 ]
 
@@ -179,6 +187,28 @@ async def listing_terms(
 
 
 # --- statements ---------------------------------------------------------------------
+
+
+async def statement_plugin(listing_uid: str) -> str | None:
+    """The plug-in a statement for ``listing_uid`` is for, by its
+    registration's ``public_id``: the sector whose name for a community the
+    statement's ``sub`` carries. ``None`` when no registration speaks for the
+    listing."""
+    registration = await registration_lookup.listing_registration(listing_uid)
+    return None if registration is None else registration.public_id
+
+
+async def subject_matches(guild_id: int, listing_uid: str, sub: str) -> bool:
+    """Whether ``sub`` is the name the listing's plug-in has for the community:
+    the ``community_ref`` its tokens there carry. Mints nothing, since the
+    issuer signs only with a name this deployment handed it."""
+    public_id = await statement_plugin(listing_uid)
+    if public_id is None:
+        return False
+    held = await plugin_refs.existing_plugin_guild_ref(
+        guild_id=guild_id, public_id=public_id
+    )
+    return held is not None and held == sub
 
 
 async def read_statement(guild_id: int, listing_uid: str) -> Statement | None:

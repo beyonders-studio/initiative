@@ -251,12 +251,18 @@ class PluginNameRefused(Exception):
     still answered."""
 
 
-def mint_guard(guild_id: int, public_id: str) -> Callable[[], Awaitable[None]]:
+def mint_guard(
+    guild_id: int, public_id: str, *, require_install: bool = True
+) -> Callable[[], Awaitable[None]]:
     """What ``identity_refs.ensure_ref`` runs before it mints a name in
     ``public_id``'s sector in the community: raises :class:`PluginNameRefused`
     unless the community has a live install of the plug-in, no erase of it is
     pending, and no purge of the community has begun. Asked once however many
-    names are minted with it, and only when one is."""
+    names are minted with it, and only when one is.
+
+    ``require_install`` false leaves out the install: the name the community
+    is given before the plug-in is installed, for a statement signed ahead of
+    the install (:func:`ensure_plugin_guild_refs`)."""
     allowed: list[bool] = []
 
     async def check() -> None:
@@ -264,8 +270,11 @@ def mint_guard(guild_id: int, public_id: str) -> Callable[[], Awaitable[None]]:
             from app.services.marketplace import community_hooks
 
             allowed.append(
-                await current_install_id(guild_id=guild_id, public_id=public_id)
-                is not None
+                (
+                    not require_install
+                    or await current_install_id(guild_id=guild_id, public_id=public_id)
+                    is not None
+                )
                 and not await community_hooks.naming_closed(
                     guild_id=guild_id, public_id=public_id
                 )
@@ -377,11 +386,16 @@ async def existing_plugin_guild_ref(*, guild_id: int, public_id: str) -> str | N
 
 
 async def ensure_plugin_guild_refs(
-    sectors: Iterable[tuple[int, str]],
+    sectors: Iterable[tuple[int, str]], *, require_install: bool = True
 ) -> dict[tuple[int, str], str]:
     """:func:`ensure_plugin_guild_ref` for several ``(guild_id, public_id)`` at
     once, in one transaction. A sector refused a new name
-    (:class:`PluginNameRefused`) is left out of the answer."""
+    (:class:`PluginNameRefused`) is left out of the answer.
+
+    ``require_install`` false also names a community the plug-in is not
+    installed in yet (:func:`mint_guard`): the name billing signs the
+    listing's statements for that community with, which an install made later
+    is handed in its tokens."""
     refs: dict[tuple[int, str], str] = {}
     async with db_session.SystemSessionLocal() as session:
         for guild_id, public_id in sectors:
@@ -393,7 +407,9 @@ async def ensure_plugin_guild_refs(
                     purpose=_PURPOSE,
                     sector_guild_id=guild_id,
                     sector_plugin=public_id,
-                    before_mint=mint_guard(guild_id, public_id),
+                    before_mint=mint_guard(
+                        guild_id, public_id, require_install=require_install
+                    ),
                 )
             except PluginNameRefused:
                 continue

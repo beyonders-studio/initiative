@@ -254,6 +254,22 @@ class CommunitiesReadRequest(BillingBatch):
     community_refs: list[CommunityRef] = Field(min_length=1, max_length=BATCH_MAX)
 
 
+class PluginRefsReadRequest(BillingBatch):
+    """Body of ``plugin-refs/read``."""
+
+    items: list[Any] = Field(min_length=1, max_length=BATCH_MAX)
+
+
+class PluginRefItem(SanitizedBaseModel):
+    """One (community, listing) whose plug-in's name for the community billing
+    asks for, to sign the listing's statements for that community with."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    community_ref: CommunityRef
+    listing_uid: str = Field(min_length=UID_LENGTH, max_length=UID_LENGTH, strict=True)
+
+
 class NoticesRequest(BillingBatch):
     """Body of ``notices``."""
 

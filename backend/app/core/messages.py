@@ -2064,6 +2064,16 @@ class BillingMessages:
     #: ``iss``, every claim present with its type, and a signature by the
     #: statement key.
     INVALID_STATEMENT = "BILLING_INVALID_STATEMENT"
+    #: A statement whose ``sub`` is not the name the listing's plug-in has for
+    #: the community it names. Nothing is stored.
+    STATEMENT_SUBJECT_MISMATCH = "BILLING_STATEMENT_SUBJECT_MISMATCH"
+    #: A listing no plug-in registration on this deployment speaks for, so no
+    #: plug-in has a name for any community under it.
+    LISTING_UNKNOWN = "BILLING_LISTING_UNKNOWN"
+    #: The plug-in has no name for the community yet and may not be given one
+    #: now: the community is erasing the plug-in's data, or is being purged.
+    #: Asking again once an erase has finished is answered.
+    PLUGIN_REF_REFUSED = "BILLING_PLUGIN_REF_REFUSED"
     #: A batch item refused because it couldn't be applied; the rest of the
     #: batch is answered on its own.
     ITEM_FAILED = "BILLING_ITEM_FAILED"
