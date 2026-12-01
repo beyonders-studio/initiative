@@ -1,6 +1,7 @@
 """Version endpoint."""
 
 import asyncio
+import functools
 import logging
 import re
 import time
@@ -8,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx2
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.core.version import __version__
 from app.schemas.platform.version import ChangelogEntry, ChangelogResponse
@@ -111,56 +112,64 @@ async def get_latest_release_version() -> dict[str, str | None]:
         return {"version": _latest.version}
 
 
+#: The most changelog entries one request answers with.
+MAX_CHANGELOG_LIMIT = 50
+
+#: One released section: ``## [version] - date`` and everything up to the next
+#: ``## `` heading or the end of the file. ``[Unreleased]`` has no date, so it
+#: is not one.
+_RELEASE_SECTION = re.compile(
+    r"## \[([^\]]+)\] - ([^\n]+)\n(.*?)(?=\n## |\Z)", re.DOTALL
+)
+
+
+def _changelog_path() -> Path | None:
+    """CHANGELOG.md beside the app: ``/app`` in the image, the repository root
+    in development."""
+    here = Path(__file__)
+    for root in (here.parents[4], here.parents[5]):
+        path = root / "CHANGELOG.md"
+        if path.exists():
+            return path
+    return None
+
+
+@functools.cache
+def _releases() -> tuple[ChangelogEntry, ...]:
+    """Every released section of CHANGELOG.md, newest first.
+
+    Read and parsed once per process: the file ships with the code and does
+    not change while it runs.
+    """
+    path = _changelog_path()
+    if path is None:
+        return ()
+    try:
+        content = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        logger.warning("Could not read the changelog: %s", exc)
+        return ()
+    return tuple(
+        ChangelogEntry(version=version, date=date, changes=changes.strip())
+        for version, date, changes in _RELEASE_SECTION.findall(content)
+    )
+
+
 @router.get("/changelog")
-def get_changelog(version: str | None = None, limit: int = 1) -> ChangelogResponse:
+def get_changelog(
+    version: str | None = None,
+    limit: int = Query(default=1, ge=1, le=MAX_CHANGELOG_LIMIT),
+    offset: int = Query(default=0, ge=0),
+) -> ChangelogResponse:
     """
     Get changelog entries.
 
-    If version is provided, returns changes for that specific version.
-    If not provided, returns the most recent N versions (default 1).
+    With ``version``, the entry for that version. Without it, up to ``limit``
+    entries newest first, starting ``offset`` entries in.
     """
-    try:
-        # Try Docker path first: /app/app/api/v1/endpoints/version.py -> /app/CHANGELOG.md
-        changelog_path = (
-            Path(__file__).parent.parent.parent.parent.parent / "CHANGELOG.md"
+    releases = _releases()
+    if version:
+        return ChangelogResponse(
+            entries=[entry for entry in releases if entry.version == version]
         )
-
-        if not changelog_path.exists():
-            # Fall back to development path: backend/app/api/v1/endpoints/version.py -> ../../../../../CHANGELOG.md
-            changelog_path = (
-                Path(__file__).parent.parent.parent.parent.parent.parent
-                / "CHANGELOG.md"
-            )
-
-        if not changelog_path.exists():
-            return ChangelogResponse(entries=[])
-
-        content = changelog_path.read_text()
-
-        # Parse changelog sections
-        # Format: ## [version] - date
-        # Captures the version, date, and everything until the next ## or end of file
-        pattern = r"## \[([^\]]+)\] - ([^\n]+)\n(.*?)(?=\n## |\Z)"
-        matches = re.findall(pattern, content, re.DOTALL)
-
-        entries: list[ChangelogEntry] = []
-        max_entries = limit if not version else len(matches)
-
-        for version_num, date, changes in matches:
-            # Skip if user requested a specific version and this isn't it
-            if version and version_num != version:
-                continue
-
-            entries.append(
-                ChangelogEntry(version=version_num, date=date, changes=changes.strip())
-            )
-
-            # If we've collected enough entries, stop
-            if len(entries) >= max_entries:
-                break
-
-        return ChangelogResponse(entries=entries)
-
-    except Exception as e:
-        print(f"Failed to read changelog: {e}")
-        return ChangelogResponse(entries=[])
+    return ChangelogResponse(entries=list(releases[offset : offset + limit]))

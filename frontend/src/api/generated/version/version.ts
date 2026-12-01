@@ -282,8 +282,8 @@ export function useGetLatestReleaseVersion<
 /**
  * Get changelog entries.
  *
- * If version is provided, returns changes for that specific version.
- * If not provided, returns the most recent N versions (default 1).
+ * With ``version``, the entry for that version. Without it, up to ``limit``
+ * entries newest first, starting ``offset`` entries in.
  * @summary Get Changelog
  */
 export const getChangelog = (

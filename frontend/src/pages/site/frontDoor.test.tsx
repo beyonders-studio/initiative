@@ -527,6 +527,41 @@ describe("WhatsNewPage", () => {
     expect(within(earlier).getByText("Search finds archived wikis")).toBeInTheDocument();
   });
 
+  it("shows older posts a page at a time, until a short page", async () => {
+    const releases = Array.from({ length: 13 }, (_, index) => ({
+      version: `0.50.${12 - index}`,
+      date: "2026-09-01",
+      changes: "### Fixed\n\n- **Something small.**",
+    }));
+    const asked: Array<{ limit: string | null; offset: string | null }> = [];
+    server.use(
+      http.get("/api/v1/changelog", ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        asked.push({ limit: params.get("limit"), offset: params.get("offset") });
+        const offset = Number(params.get("offset"));
+        const limit = Number(params.get("limit"));
+        return HttpResponse.json({ entries: releases.slice(offset, offset + limit) });
+      })
+    );
+    renderPage(WhatsNewPage, signedOut);
+
+    fireEvent.click(await screen.findByRole("button", { name: landing.whatsNew.older }));
+
+    const earlier = screen.getByRole("region", { name: landing.whatsNew.earlier });
+    expect(
+      await within(earlier).findByRole("heading", {
+        level: 3,
+        name: landing.whatsNew.postTitle.replace("{{version}}", "0.50.0"),
+      })
+    ).toBeInTheDocument();
+    expect(within(earlier).getAllByRole("article")).toHaveLength(12);
+    expect(screen.queryByRole("button", { name: landing.whatsNew.older })).toBeNull();
+    expect(asked).toEqual([
+      { limit: "10", offset: "0" },
+      { limit: "10", offset: "10" },
+    ]);
+  });
+
   it("says so when the changelog can't be read", async () => {
     server.use(http.get("/api/v1/changelog", () => HttpResponse.json({}, { status: 500 })));
     renderPage(WhatsNewPage, signedOut);

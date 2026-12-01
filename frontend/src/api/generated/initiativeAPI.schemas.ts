@@ -13987,7 +13987,13 @@ export type GetLatestReleaseVersion200 = { [key: string]: string | null };
 
 export type GetChangelogParams = {
   version?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
   limit?: number;
+  /** @minimum 0 */
+  offset?: number;
 };
 
 export type GetBundleManifest200 = { [key: string]: unknown };
