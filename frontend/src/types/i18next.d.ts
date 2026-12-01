@@ -52,6 +52,10 @@ declare module "i18next" {
     defaultNS: "common";
     fallbackNS: "common";
     returnNull: false;
+    returnEmptyString: true;
+    // `t` is handed to helpers typed `(key, options) => string`, the kit's
+    // among them, which i18next 27's stricter `t` no longer fits.
+    strictInterpolationChecks: false;
     returnObjects: false;
     resources: {
       access: typeof access;
