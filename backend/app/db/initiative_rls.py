@@ -1079,6 +1079,36 @@ $plugin_field_shown_on$;
 """
 
 
+#: Whether the writer may answer a form's question on a response.
+FORM_ANSWER_OPEN_FN = "form_answer_open"
+
+
+def render_form_answer_open_fn() -> str:
+    """Whether the writer may answer the question of version ``p_version_id``
+    on response ``p_response_id``: the response is to that version and is
+    theirs, while it is a draft or its form lets people edit after
+    submitting, or an import is restoring it. Every write policy of a value
+    asks it of the one row written, so it is a ``plpgsql`` function, run as
+    the caller like :func:`render_entity_access_fn`, rather than a lookup
+    parsed into each of them.
+    """
+    return f"""
+CREATE OR REPLACE FUNCTION {FORM_ANSWER_OPEN_FN}(p_response_id integer, p_version_id integer)
+    RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS $form_answer_open$
+BEGIN
+    RETURN EXISTS (SELECT 1 FROM form_responses fr
+        WHERE fr.id = p_response_id AND fr.form_version_id = p_version_id
+          AND ((fr.respondent_id = {gucs.USER_ID}
+                AND (fr.submitted_at IS NULL OR EXISTS (SELECT 1 FROM forms f
+                     WHERE f.id = fr.form_id AND f.edit_after_submit)))
+               OR ({gucs.IMPORTING}) IS TRUE));
+END;
+$form_answer_open$;
+"""
+
+
 #: The item a change counts for, for every reader of the change log that asks.
 CONTENT_ITEM_FN = "content_item_of"
 
@@ -1233,8 +1263,8 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
       kind.
     * a form version (a question): an answer, on a response to that version,
       written by the response's respondent alone, while it is a draft or its
-      form lets people edit after submitting, or by an import restoring it.
-      Whoever reads the response reads it.
+      form lets people edit after submitting, or by an import restoring it
+      (:data:`FORM_ANSWER_OPEN_FN`). Whoever reads the response reads it.
 
     The system engine reaches every value.
     """
@@ -1269,13 +1299,8 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
             f"WHERE tk.id = {t}.entity_id AND tk.project_id = md.project_id)"
         )
         answer = (
-            f"{t}.entity_type = 'form_response' AND EXISTS (SELECT 1 FROM "
-            f"form_responses fr WHERE fr.id = {t}.entity_id"
-            f" AND fr.form_version_id = md.form_version_id"
-            f" AND ((fr.respondent_id = {gucs.USER_ID.once}"
-            " AND (fr.submitted_at IS NULL OR EXISTS (SELECT 1 FROM forms f"
-            " WHERE f.id = fr.form_id AND f.edit_after_submit)))"
-            f" OR ({gucs.IMPORTING}) IS TRUE))"
+            f"{t}.entity_type = 'form_response'"
+            f" AND {FORM_ANSWER_OPEN_FN}({t}.entity_id, md.form_version_id)"
         )
         # One call asks of the item what its owner's values take: an edit of
         # it, and of a plug-in's, only that it can be read.
@@ -1795,22 +1820,30 @@ def metadata_definitions_path() -> InitiativePath:
       plug-ins are installed.
     * A form version's (a question): read by whoever reads the version, and
       written as the version is, by whoever may write the form.
+
+    The owner's sharing is asked of :data:`ENTITY_ACCESS_FN`, which reads the
+    project or the form as the writer does: one call each, where the leg
+    written out would be parsed into every write policy of the table.
     """
     project = via(_PROJECTS, "project_id")
-    sharing = _dac_via(_PROJECTS, "project_id")
     question = via_item(_FORMS, "form_versions", "form_version_id")
-    form_sharing = question.dac
 
     def owner_sharing(t: str, c: str, w: bool) -> str | None:
         # Reading is the project's or the version's own SELECT policy, reached
         # by the walk above; only a write asks the owner's sharing.
         if c == "SELECT":
             return None
-        assert form_sharing is not None
+
+        def shared(kind: str, owner: str) -> str:
+            return f"{ENTITY_ACCESS_FN}('{kind}', {owner}, false, {_sql_bool(w)}, {STANDING})"
+
+        form = (
+            f"(SELECT fv.form_id FROM form_versions fv"
+            f" WHERE fv.id = {t}.form_version_id)"
+        )
         return (
-            f"({t}.project_id IS NULL OR {sharing.predicate(t, c, w)})"
-            f" AND ({t}.form_version_id IS NULL"
-            f" OR {form_sharing.predicate(t, c, w)})"
+            f"({t}.project_id IS NULL OR {shared(_PROJECTS.kind, f'{t}.project_id')})"
+            f" AND ({t}.form_version_id IS NULL OR {shared(_FORMS.kind, form)})"
         )
 
     def predicate(t: str, w: bool) -> str:
