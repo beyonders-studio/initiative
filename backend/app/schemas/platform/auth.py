@@ -29,8 +29,8 @@ class LoginProvidersResponse(SanitizedBaseModel):
 
     providers: list[LoginProviderEntry]
     # Guild-addressed listings only: the guild's display name for its login
-    # page. Set exactly when the listing is non-empty, so a guild without
-    # login-ready providers stays indistinguishable from an unknown id.
+    # page, set when the listing is non-empty and the guild is listed in the
+    # directory. A private guild's listing is nameless, like an unknown id's.
     community_name: str | None = Field(
         default=None, validation_alias=AliasChoices("community_name", "guild_name")
     )
