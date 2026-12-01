@@ -392,6 +392,9 @@ CREATED_BY_EXEMPT_TABLES: frozenset[str] = frozenset(
         # writer that records it has nobody of its own to name.
         "idea_votes",
         "personal_items",
+        # The initiative's own list, kept by its managers or by the trigger
+        # that pins a new tool: what it holds is which tools, in what order.
+        "initiative_pins",
         # A value belongs to its definition's owner, not to whoever set it.
         "metadata_values",
         # Machinery. Written by a trigger, a poller or a scheduler rather than

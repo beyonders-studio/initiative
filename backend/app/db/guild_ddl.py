@@ -2420,6 +2420,7 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
     from app.db.guest_access import render_guest_rls_ddl
     from app.db.holds import render_holds_ddl
     from app.db.moderation_log import render_moderation_log_ddl
+    from app.db.pins import render_pins_ddl
     from app.db.presence import render_presence_policies
 
     paths = paths_for(tools)
@@ -2499,6 +2500,7 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
     ledgers = [_ledger_block(t, p) for t, p in sorted(LEDGER_TABLES.items())]
     out += "\n\n" + _LEDGER_SECTION + "\n\n" + "\n\n".join(ledgers)
     out += "\n\n" + render_credits_ddl()
+    out += "\n\n" + render_pins_ddl(tools)
     # The sweep timers' marks: open to whatever write arms a timer, so the
     # plug-in policies below are what keep an install to its triggers.
     out += "\n\n" + "\n".join(_open_lines("timer_marks"))

@@ -174,6 +174,11 @@ _SHAPES: dict[str, dict[str, Any]] = {
     "evidence": {"report_id": _Parent("moderation_reports")},
     # A layout of a project names the project.
     "tool_layouts": {"tool": Tool.project.value, "tool_id": _Parent("projects")},
+    # A pin names a tool of its own initiative.
+    "initiative_pins": {
+        "entity_type": Tool.project.value,
+        "entity_id": _Parent("projects"),
+    },
     # An upload that names an initiative has been claimed.
     "uploads": {"claimed_at": datetime(2026, 1, 1, tzinfo=UTC)},
     # A personal row holds something.

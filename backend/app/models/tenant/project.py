@@ -63,10 +63,6 @@ class Project(
         sa_column=Column(DateTime(timezone=True), nullable=False),
     )
     is_template: bool = Field(default=False, nullable=False)
-    pinned_at: datetime | None = Field(
-        default=None,
-        sa_column=Column(DateTime(timezone=True), nullable=True),
-    )
 
     initiative: Optional["Initiative"] = Relationship(back_populates="projects")
 

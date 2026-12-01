@@ -775,7 +775,7 @@ TOOL_COPIERS: dict[Tool, ToolCopier] = {
     Tool.project: ToolCopier(
         copies=frozenset({Task}),
         contents=_project_contents,
-        reset={"is_template": False, "pinned_at": None},
+        reset={"is_template": False},
         announce=_announce_project,
     ),
     Tool.file: ToolCopier(

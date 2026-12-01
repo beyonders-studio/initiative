@@ -47,7 +47,6 @@ from app.db.guild_standing import ActorContext, InstallContext
 from app.db.tool_rows import ToolRow
 from app.models.platform.guild import GuildMembership
 from app.models.tenant.initiative import InitiativeMember, InitiativeRoleModel
-from app.models.tenant.project import Project
 from app.models.tenant.resource_grant import (
     ResourceAccessLevel,
     ResourceGrant,
@@ -752,14 +751,3 @@ def client_access(
         return {}
     held = actions_of(row)
     return {action.value: action.value in held for action in TOOL_CAN}
-
-
-def require_project_configure(
-    project: Project, *, context: ActorContext | None
-) -> None:
-    """Raise 403 unless the request may configure the project itself — pin it,
-    set its default view and its views: a guild admin, a manager of the owning initiative, or the
-    project's owner, on a live project."""
-    require_access(
-        DAC_RESOURCES[Tool.project], project, context=context, action=Action.configure
-    )

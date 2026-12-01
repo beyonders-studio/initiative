@@ -1,6 +1,6 @@
 """What one member keeps about one item: their last open, a bookmark, a
-subscription or an unsubscription, a reminder, and where they put a project in
-their own list.
+subscription or an unsubscription, a reminder, and where they put a tool in
+their own list of it.
 
 One row per ``(user_id, entity_type, entity_id)``, in the item's community's
 schema, its initiative resolved through the item it names. ``entity_id`` is a
@@ -43,6 +43,10 @@ def _bookmark_check(tools: Iterable[str]) -> str:
     return f"bookmarked_at IS NULL OR entity_type IN ({listed(tools)})"
 
 
+def _sort_order_check(tools: Iterable[str]) -> str:
+    return f"sort_order IS NULL OR entity_type IN ({listed(tools)})"
+
+
 _SOURCES = ", ".join(f"'{source.value}'" for source in ViewSource)
 
 
@@ -50,8 +54,9 @@ class PersonalItem(SQLModel, table=True):
     """One member's own state about one tool, or one thing inside a tool.
 
     Only that member reaches the row (``PRIVATE_ROW_TABLES``). Opening any
-    content kind records a view; only a tool is bookmarked, and only a project is
-    ordered, since only projects have a list of the reader's own to order.
+    content kind records a view; only a tool is bookmarked, and only a tool is
+    ordered: each tool's list is the reader's to put in an order of their own,
+    which its pins in the sidebar follow.
     """
 
     __tablename__ = "personal_items"
@@ -72,9 +77,11 @@ class PersonalItem(SQLModel, table=True):
             info={FROM_REGISTRY: lambda tools: _bookmark_check(t.kind for t in tools)},
         ),
         CheckConstraint(
-            f"sort_order IS NULL OR entity_type = '{Tool.project.value}'",
-            name="ck_personal_items_sort_order_project",
-            info={FROM_REGISTRY: True},
+            _sort_order_check(TOOL_KINDS),
+            name="ck_personal_items_sort_order_tool",
+            info={
+                FROM_REGISTRY: lambda tools: _sort_order_check(t.kind for t in tools)
+            },
         ),
         CheckConstraint(
             "(viewed_at IS NULL) = (view_source IS NULL)",
