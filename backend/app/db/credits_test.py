@@ -9,6 +9,8 @@ either; and every spend sends its spender's month to billing's change log.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -48,9 +50,11 @@ async def _community(session, *, allowance, extras: int = 0) -> int:
     return guild.id
 
 
-async def _record(guild_id: int, amount: int, key: str, spender: str = SPENDER):
+async def _record(
+    guild_id: int, amount: int | Decimal, key: str, spender: str = SPENDER
+):
     return await credits.record(
-        guild_id, spender=spender, key=key, units={"work": amount}, credits=amount
+        guild_id, spender=spender, key=key, units={"work": int(amount)}, credits=amount
     )
 
 
@@ -88,17 +92,30 @@ async def _ended(session, guild_id: int) -> None:
 
 
 async def test_a_spend_after_the_work_draws_the_allowance_then_the_extras(session):
+    """Each amount is exact to a tenth."""
     guild_id = await _community(session, allowance=10, extras=5)
 
-    first, pool = await _record(guild_id, 8, "a")
-    assert (first.from_allowance, first.from_extras, first.uncovered) == (8, 0, 0)
-    assert pool.remaining == 7
+    first, pool = await _record(guild_id, Decimal("8.5"), "a")
+    assert (first.from_allowance, first.from_extras, first.uncovered) == (
+        Decimal("8.5"),
+        0,
+        0,
+    )
+    assert pool.remaining == Decimal("6.5")
     second, pool = await _record(guild_id, 5, "b")
-    assert (second.from_allowance, second.from_extras, second.uncovered) == (2, 3, 0)
-    assert pool.remaining == 2
+    assert (second.from_allowance, second.from_extras, second.uncovered) == (
+        Decimal("1.5"),
+        Decimal("3.5"),
+        0,
+    )
+    assert pool.remaining == Decimal("1.5")
     # What neither covers is recorded, and the pool reads nothing left.
     third, pool = await _record(guild_id, 4, "c")
-    assert (third.from_allowance, third.from_extras, third.uncovered) == (0, 2, 2)
+    assert (third.from_allowance, third.from_extras, third.uncovered) == (
+        0,
+        Decimal("1.5"),
+        Decimal("2.5"),
+    )
     assert (pool.used, pool.extras_left, pool.remaining) == (10, 0, 0)
 
 
@@ -168,11 +185,13 @@ async def test_a_settle_puts_back_the_extras_first(session):
     guild_id = await _community(session, allowance=4, extras=10)
     reservation = await _reserve(guild_id, 8, "a")
 
-    await credits.settle(reservation, units={"output": 3}, credits=3)
+    await credits.settle(reservation, units={"output": 3}, credits=Decimal("2.5"))
 
-    assert await _spends(session, guild_id) == [("a", 3, 3, 0, 0, True)]
+    assert await _spends(session, guild_id) == [
+        ("a", Decimal("2.5"), Decimal("2.5"), 0, 0, True)
+    ]
     pool = await credits.read_pool(guild_id)
-    assert (pool.used, pool.extras_left) == (3, 10)
+    assert (pool.used, pool.extras_left) == (Decimal("2.5"), 10)
 
 
 async def test_a_reservation_settles_once_drawing_no_more_than_it_held(
@@ -234,7 +253,11 @@ async def test_each_spend_sends_its_spenders_month_to_billing(session):
             guild_id, spender=SPENDER, key="a", units={"run": 1}, credits=1
         )
         await credits.record(
-            guild_id, spender=SPENDER, key="b", units={"run": 2, "edit": 1}, credits=3
+            guild_id,
+            spender=SPENDER,
+            key="b",
+            units={"run": 2, "edit": 1},
+            credits=Decimal("3.5"),
         )
         await credits.record(
             guild_id, spender=OTHER, key="a", units={"run": 1}, credits=2
@@ -247,14 +270,14 @@ async def test_each_spend_sends_its_spenders_month_to_billing(session):
     period = next(iter(rows))[1]["period"]
     assert [(data["spender"], data["credits"], data["units"]) for _k, data in rows] == [
         (SPENDER, 1, {"run": 1}),
-        (SPENDER, 4, {"run": 3, "edit": 1}),
+        (SPENDER, 4.5, {"run": 3, "edit": 1}),
         (OTHER, 2, {"run": 1}),
         (credits.PLATFORM_SPENDER, 50, {"output": 50}),
         (credits.PLATFORM_SPENDER, 7, {"output": 7}),
     ]
     assert {data["period"] for _k, data in rows} == {period}
     assert pool.spent == {
-        SPENDER: {"credits": 4, "units": {"run": 3, "edit": 1}},
+        SPENDER: {"credits": 4.5, "units": {"run": 3, "edit": 1}},
         OTHER: {"credits": 2, "units": {"run": 1}},
         credits.PLATFORM_SPENDER: {"credits": 7, "units": {"output": 7}},
     }

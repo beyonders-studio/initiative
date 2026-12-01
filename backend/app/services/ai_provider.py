@@ -11,7 +11,8 @@ A connection always names its model; nothing here picks one.
 
 A request through one of the platform's own connections spends the
 community's credits (``app.services.tenant.credits``): the most it can use is
-reserved before it is sent, and settled to what the reply says it used.
+reserved before it is sent, and settled to what the reply says it used, each
+priced to the tenth above what its tokens come to.
 """
 
 from __future__ import annotations

@@ -4,12 +4,14 @@ Where the community stands with the credits billing gives it: the allowance,
 what this month drew from it, the extras left, and what each spender used
 this month. Read on the settings surface by whoever holds the community's
 usage page, or a settings grant at either rung, as the storage figure beside
-it is (``storage.py``). ``metered`` is false where billing sets no plans: there
-is no pool there, and the tab shows none.
+it is (``storage.py``). Every amount but the allowance is exact to a tenth.
+``metered`` is false where billing sets no plans: there is no pool there, and
+the tab shows none.
 """
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -19,7 +21,7 @@ from app.api.deps import GuildContext, require_surface
 from app.db import session as db_session
 from app.models.platform.guild import AdminSurface
 from app.models.platform.marketplace import MarketplaceListing
-from app.schemas.base import SanitizedBaseModel
+from app.schemas.base import DecimalNumber, SanitizedBaseModel
 from app.services.tenant import credits as credits_service
 
 router = APIRouter()
@@ -31,7 +33,7 @@ class CreditSpenderRead(SanitizedBaseModel):
 
     spender: str
     name: str | None
-    credits: int
+    credits: DecimalNumber
 
 
 class CommunityCreditsRead(SanitizedBaseModel):
@@ -39,10 +41,10 @@ class CommunityCreditsRead(SanitizedBaseModel):
     #: The plan's monthly credits: ``None`` is unlimited.
     allowance: int | None
     #: What this month drew from the allowance.
-    used: int
-    extras_left: int
+    used: DecimalNumber
+    extras_left: DecimalNumber
     #: What is left to spend: ``None`` while the allowance is unlimited.
-    remaining: int | None
+    remaining: DecimalNumber | None
     spenders: list[CreditSpenderRead]
 
 
@@ -76,7 +78,7 @@ async def read_credits(
                 CreditSpenderRead(
                     spender=spender,
                     name=names.get(spender),
-                    credits=int(totals.get("credits", 0)),
+                    credits=Decimal(str(totals.get("credits", 0))),
                 )
                 for spender, totals in pool.spent.items()
             ),

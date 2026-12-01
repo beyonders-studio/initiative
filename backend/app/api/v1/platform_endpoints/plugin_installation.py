@@ -369,6 +369,15 @@ async def _spender(
     return plugin.listing_uid, terms
 
 
+async def _statement_active(installation: Installation, listing_uid: str) -> bool:
+    """Whether the install's entitlement statement is active: it is while
+    none is held."""
+    statement = await plugin_entitlements.read_statement(
+        installation.guild_id, listing_uid
+    )
+    return statement is None or plugin_entitlements.statement_active(statement.values)
+
+
 @router.get("/credits", response_model=InstallationCreditsRead)
 async def read_installation_credits(
     installation: InstallationDep, session: SystemSessionDep
@@ -376,21 +385,17 @@ async def read_installation_credits(
     """Where the install's community stands with its credits: its status,
     whether the statement billing holds for this install is active, the
     allowance (``null`` is unlimited), what this month has drawn from it, the
-    extras left and what remains; and this listing's credits per unit of each
-    meter, so work can be priced before it is done. Without billing the
-    allowance is unlimited.
+    extras left and what remains, each exact to a tenth; and this listing's
+    credits per unit of each meter, so work can be priced before it is done.
+    Without billing the allowance is unlimited.
 
     403 ``CREDITS_NOT_ALLOWED`` for a listing that may not spend them.
     """
     listing_uid, terms = await _spender(session, installation)
-    statement = await plugin_entitlements.read_statement(
-        installation.guild_id, listing_uid
-    )
     pool = await credits_service.read_pool(installation.guild_id)
     return InstallationCreditsRead(
         status=pool.status,
-        statement_active=statement is None
-        or plugin_entitlements.statement_active(statement.values),
+        statement_active=await _statement_active(installation, listing_uid),
         allowance=pool.allowance,
         used=pool.used,
         extras_left=pool.extras_left,
@@ -407,11 +412,13 @@ async def spend_installation_credits(
     session: SystemSessionDep,
 ) -> CreditSpendRead:
     """Spend the community's credits on work already done: ``units`` by
-    meter, priced at the listing's rates and rounded up to a whole credit. The
-    allowance is drawn first, then the extras, and what neither covers is
-    ``uncovered``. Answers the spend and what remains (``null`` while the
-    allowance is unlimited). The same ``key`` again answers the first spend
-    and charges nothing. Without billing nothing is recorded.
+    meter, priced exactly at the listing's rates. The allowance is drawn
+    first, then the extras, and what neither covers is ``uncovered``. Answers
+    the spend and what remains (``null`` while the allowance is unlimited),
+    with the community's status and whether the install's statement is
+    active, as ``GET /installation/credits`` answers them. The same ``key``
+    again answers the first spend and charges nothing. Without billing
+    nothing is recorded.
 
     403 ``CREDITS_NOT_ALLOWED`` for a listing that may not spend them, and
     ``METER_NOT_ALLOWED`` for a meter its terms don't rate.
@@ -423,27 +430,25 @@ async def spend_installation_credits(
             detail=PluginChannelMessages.METER_NOT_ALLOWED,
         )
     credits = credits_service.credits_for(payload.units, terms.meters)
-    if not credits_service.metered():
-        return CreditSpendRead(
+    if credits_service.metered():
+        spent, pool = await credits_service.record(
+            installation.guild_id,
+            spender=listing_uid,
+            key=payload.key,
+            units=payload.units,
             credits=credits,
-            from_allowance=0,
-            from_extras=0,
-            uncovered=0,
-            remaining=None,
         )
-    spent, pool = await credits_service.record(
-        installation.guild_id,
-        spender=listing_uid,
-        key=payload.key,
-        units=payload.units,
-        credits=credits,
-    )
+    else:
+        spent = credits_service.Spent(credits)
+        pool = await credits_service.read_pool(installation.guild_id)
     return CreditSpendRead(
         credits=spent.credits,
         from_allowance=spent.from_allowance,
         from_extras=spent.from_extras,
         uncovered=spent.uncovered,
         remaining=pool.remaining,
+        status=pool.status,
+        statement_active=await _statement_active(installation, listing_uid),
     )
 
 
