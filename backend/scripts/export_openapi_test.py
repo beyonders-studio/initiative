@@ -9,7 +9,6 @@ test-scope derivation (which maps changed dirs to pytest targets) collects
 tests for scripts-only PRs rather than exiting with "no tests ran".
 """
 
-import json
 import os
 import subprocess
 import sys
@@ -22,10 +21,16 @@ SCRIPT = BACKEND_DIR / "scripts" / "export_openapi.py"
 
 
 @pytest.mark.parametrize(
-    ("flags", "path"), [([], "/api/v1/auth/token"), (["--plugin"], "/projects/")]
+    ("flags", "expected"),
+    [
+        ([], '"/api/v1/auth/token"'),
+        (["--plugin"], '"/projects/"'),
+        (["--mcp"], "`list_communities`"),
+        (["--webhooks"], "| `tasks` |"),
+    ],
 )
-def test_export_runs_without_app_env(tmp_path, flags, path):
-    out = tmp_path / "openapi.json"
+def test_export_runs_without_app_env(tmp_path, flags, expected):
+    out = tmp_path / "export"
     env = {
         k: v
         for k, v in os.environ.items()
@@ -44,6 +49,4 @@ def test_export_runs_without_app_env(tmp_path, flags, path):
     )
     assert result.returncode == 0, result.stderr
 
-    spec = json.loads(out.read_text())
-    assert spec["info"]["title"]
-    assert path in spec["paths"]
+    assert expected in out.read_text()
