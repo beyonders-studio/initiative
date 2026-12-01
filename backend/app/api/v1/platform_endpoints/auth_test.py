@@ -445,26 +445,28 @@ async def test_closed_registration_says_nothing_about_the_address(
     client: AsyncClient, session: AsyncSession, monkeypatch
 ):
     """Where registration needs an invite, a held address and a free one are
-    refused the same way: whether one is held is only told to somebody the
-    deployment would register."""
+    refused the same way, with no invite or with a code no invite has: whether
+    one is held is only told to somebody the deployment would register."""
 
     await rules.put(session, "public_registration_enabled", False)
     await session.commit()
     await create_user(session, email="held-closed@example.com")
 
     answers = []
-    for email in ("held-closed@example.com", "free-closed@example.com"):
-        response = await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": email,
-                "username": "closed",
-                "password": "password1234",
-            },
-        )
-        answers.append((response.status_code, response.json()["detail"]))
+    for params in ({}, {"invite_code": "no-such-invite"}):
+        for email in ("held-closed@example.com", "free-closed@example.com"):
+            response = await client.post(
+                "/api/v1/auth/register",
+                params=params,
+                json={
+                    "email": email,
+                    "username": "closed",
+                    "password": "password1234",
+                },
+            )
+            answers.append((response.status_code, response.json()["detail"]))
 
-    assert answers == [(403, "REGISTRATION_REQUIRES_INVITE")] * 2
+    assert answers == [(403, "REGISTRATION_REQUIRES_INVITE")] * 4
 
 
 async def test_register_persists_browser_timezone(

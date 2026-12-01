@@ -327,13 +327,13 @@ async def _registration_gate(
     """
     is_first_user = not await any_account_exists(session)
 
-    # Registration is closed without an invite when public registration or
-    # guild creation is off. The very first account bootstraps the deployment
-    # and is always allowed.
+    # Registration is closed without an invite that can still be redeemed when
+    # public registration or guild creation is off. The very first account
+    # bootstraps the deployment and is always allowed.
     if (
-        not invite
-        and not is_first_user
+        not is_first_user
         and not await app_settings_service.registration_open(session)
+        and not (invite and await guilds_service.invite_admits(session, code=invite))
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
