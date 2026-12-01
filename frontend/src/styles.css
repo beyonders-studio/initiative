@@ -270,10 +270,10 @@ html[data-event-theme="pride"] {
   --event-border: var(--event-wordmark);
 }
 
-/* Christmas: a candy-red wordmark, held still, and candy-cane borders (one
-   16px tile of stripes, which the button rule below steps along). */
+/* Christmas: a wordmark in wintery blues, held still, and candy-cane borders
+   (one 16px tile of stripes, which the button rule below steps along). */
 html[data-event-theme="christmas"] {
-  --event-wordmark: linear-gradient(#d42426 0 0);
+  --event-wordmark: linear-gradient(90deg, #1e5aa8, #6ec1f0, #1e5aa8);
   --event-border: linear-gradient(-45deg, #d42426 25%, #fff 25% 50%, #d42426 50% 75%, #fff 75%);
 }
 
