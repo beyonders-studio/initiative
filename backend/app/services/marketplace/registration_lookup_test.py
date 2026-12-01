@@ -39,6 +39,8 @@ GUILD = 7
 OPERATIONS = 8
 LISTING = "STATESNAPSHOT1"
 PUBLIC_ID = "tests.states"
+#: A listing uid the catalog takes, for a test that publishes one.
+_RENAMED_LISTING = "RENAMEDAPP0001"
 
 
 #: Out of reach: limited to the operations community, or beta with the
@@ -197,25 +199,25 @@ async def test_a_listing_is_spoken_for_by_the_registration_its_version_names(
     """One registration speaking for a listing is its plug-in. Two, left by a
     version that named another service, are told apart by the latest
     version."""
-    assert await registration_lookup.listing_registration(LISTING) is None
+    assert await registration_lookup.listing_registration(_RENAMED_LISTING) is None
     await create_plugin_service_registration(
-        session, public_id=PUBLIC_ID, listing_uid=LISTING
+        session, public_id=PUBLIC_ID, listing_uid=_RENAMED_LISTING
     )
-    found = await registration_lookup.listing_registration(LISTING)
+    found = await registration_lookup.listing_registration(_RENAMED_LISTING)
     assert found is not None and found.public_id == PUBLIC_ID
 
     renamed = f"{PUBLIC_ID}-renamed"
     await create_plugin_service_registration(
-        session, public_id=renamed, listing_uid=LISTING
+        session, public_id=renamed, listing_uid=_RENAMED_LISTING
     )
     await create_marketplace_listing(
         session,
-        uid=LISTING,
+        uid=_RENAMED_LISTING,
         public_id=PUBLIC_ID,
         kind="plugin",
         definition={"plugin_kind": "service", "service": {"public_id": renamed}},
     )
-    found = await registration_lookup.listing_registration(LISTING)
+    found = await registration_lookup.listing_registration(_RENAMED_LISTING)
     assert found is not None and found.public_id == renamed
 
 
