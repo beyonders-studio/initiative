@@ -11,6 +11,9 @@ Every amount of credits a community keeps is exact to one decimal place:
 * ``public.billing_credit_usage`` takes the month's total as a numeric, so
   ``credit.usage`` carries it exactly.
 
+The downgrade rounds each amount to the nearest whole credit and adds each
+spender's total for the period up again from its spends.
+
 Revision ID: 20261201_0634
 Revises: 20261130_0633
 Create Date: 2026-12-01
@@ -33,6 +36,18 @@ AMOUNTS = {
 }
 TENTHS = sa.Numeric(precision=20, scale=1)
 WRITER = "app_billing_log"
+
+#: Each spender's total for the period ``credits`` holds, from its spends.
+WHOLE_TOTALS = """
+UPDATE credits c
+   SET spent = (
+       SELECT COALESCE(jsonb_object_agg(e.key, jsonb_set(e.value, '{credits}',
+                  to_jsonb(COALESCE((SELECT sum(s.credits) FROM credit_spends s
+                                      WHERE s.spender = e.key
+                                        AND s.period = c.period), 0)))),
+              '{}'::jsonb)
+         FROM jsonb_each(c.spent) e)
+"""
 
 
 def _credit_usage(amount: str) -> str:
@@ -115,7 +130,6 @@ def downgrade() -> None:
 
 
 def _apply_downgrade() -> None:
-    # Each amount rounds to the nearest whole credit.
     for table, columns in AMOUNTS.items():
         with op.batch_alter_table(table, schema=None) as batch_op:
             for column in columns:
@@ -125,3 +139,20 @@ def _apply_downgrade() -> None:
                     type_=sa.BIGINT(),
                     existing_nullable=False,
                 )
+    # The totals are written with the table's row security unforced, then
+    # restored.
+    forced = (
+        op.get_bind()
+        .execute(
+            sa.text(
+                "SELECT relforcerowsecurity FROM pg_class"
+                " WHERE oid = to_regclass('credits')"
+            )
+        )
+        .scalar()
+    )
+    if forced:
+        op.execute("ALTER TABLE credits NO FORCE ROW LEVEL SECURITY")
+    op.execute(WHOLE_TOTALS)
+    if forced:
+        op.execute("ALTER TABLE credits FORCE ROW LEVEL SECURITY")
