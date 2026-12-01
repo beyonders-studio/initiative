@@ -122,4 +122,45 @@ describe("refreshing the kit", () => {
     writeFileSync(path.join(plugin, "package.json"), JSON.stringify(manifest));
     expect(check()).toContain("lucide-react ^0.1.0");
   });
+
+  it("takes Initiative's version of each package the kit imports", () => {
+    const manifest = JSON.parse(readFileSync(path.join(plugin, "package.json"), "utf8"));
+    manifest.dependencies["lucide-react"] = "^0.1.0";
+    delete manifest.dependencies["tailwindcss-animate"];
+    delete manifest.devDependencies?.["tailwindcss-animate"];
+    writeFileSync(path.join(plugin, "package.json"), JSON.stringify(manifest));
+    expect(run("--from", root)).toContain("lucide-react ^0.1.0 -> ");
+    const theirs = JSON.parse(readFileSync(path.join(frontend, "package.json"), "utf8"));
+    const mine = JSON.parse(readFileSync(path.join(plugin, "package.json"), "utf8"));
+    expect(mine.dependencies["lucide-react"]).toBe(theirs.dependencies["lucide-react"]);
+    expect({ ...mine.dependencies, ...mine.devDependencies }["tailwindcss-animate"]).toBe(
+      { ...theirs.dependencies, ...theirs.devDependencies }["tailwindcss-animate"]
+    );
+    expect(check()).toBe("");
+  });
+
+  it("lists the kit's packages for Dependabot to leave alone, and refuses a stale list", () => {
+    const file = path.join(plugin, ".github/dependabot.yml");
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      [
+        "updates:",
+        "  - package-ecosystem: npm",
+        "    ignore:",
+        "      - dependency-name: orval",
+        "      # The UI kit's packages move with the kit: src/ui/refresh.mjs writes this list.",
+        "      # End of the UI kit's packages.",
+        "",
+      ].join("\n")
+    );
+    expect(check()).toContain("does not list the kit's packages");
+    run("--from", root);
+    const listed = readFileSync(file, "utf8");
+    expect(listed).toContain('      - dependency-name: "lucide-react"\n');
+    expect(listed).toContain("      - dependency-name: orval\n");
+    expect(check()).toBe("");
+    writeFileSync(file, listed.replace('      - dependency-name: "lucide-react"\n', ""));
+    expect(check()).toContain("does not list the kit's packages");
+  });
 });

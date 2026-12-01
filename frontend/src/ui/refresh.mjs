@@ -13,9 +13,15 @@
  *   node src/ui/refresh.mjs --from ../initiative   copy it from a local checkout
  *   node src/ui/refresh.mjs --check                is the copy the stamped revision's?
  *
- * --check fails when a copied file differs from the stamped revision's, or when
+ * Initiative owns the versions of the npm packages the kit imports, so a copy
+ * also writes them into the plug-in's package.json (run pnpm install after it),
+ * and their names into the plug-in's .github/dependabot.yml between the two
+ * KIT_IGNORE lines, where it has them, so Dependabot leaves them to the kit.
+ *
+ * --check fails when a copied file differs from the stamped revision's, when
  * the plug-in declares a different version of an npm package the kit imports
- * than Initiative does. It takes --from too, to check against a checkout.
+ * than Initiative does, or when dependabot.yml's list of them is not the kit's.
+ * It takes --from too, to check against a checkout.
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -38,6 +44,12 @@ const LOCALES = "public/locales";
 const NAMESPACES = ["ui", "editor", "properties", "layouts"];
 // Which Initiative revision the copy came from. Not part of the copy itself.
 const STAMP = `${KIT}/.initiative-ref`;
+// The lines in a plug-in's .github/dependabot.yml that the kit's packages are
+// listed between, as entries of an ignore list.
+const KIT_IGNORE = [
+  "# The UI kit's packages move with the kit: src/ui/refresh.mjs writes this list.",
+  "# End of the UI kit's packages.",
+];
 
 const isTest = (file) => /\.test\.[cm]?[jt]sx?$/.test(file);
 
@@ -90,6 +102,37 @@ const declared = (frontend) => {
   return { ...manifest.devDependencies, ...manifest.dependencies };
 };
 
+/** Each npm package the kit imports, by name, with the version Initiative
+ * declares. One it does not declare is Node's or the bundler's. */
+const pinned = (frontend, files) => {
+  const theirs = declared(frontend);
+  return [...packagesOf(files)]
+    .sort()
+    .filter((name) => name in theirs)
+    .map((name) => [name, theirs[name]]);
+};
+
+/** The plug-in's .github/dependabot.yml (found from its folder up to its
+ * repository) with ``names`` between its KIT_IGNORE lines, when that is not
+ * what it holds: null without such a file or lines, or when it lists them. */
+const dependabotChange = (names) => {
+  let dir = path.resolve(".");
+  while (!existsSync(path.join(dir, ".github", "dependabot.yml"))) {
+    if (existsSync(path.join(dir, ".git")) || dir === path.dirname(dir)) return null;
+    dir = path.dirname(dir);
+  }
+  const file = path.join(dir, ".github", "dependabot.yml");
+  const text = readFileSync(file, "utf8");
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => line.trim() === KIT_IGNORE[0]);
+  const end = lines.findIndex((line, index) => index > start && line.trim() === KIT_IGNORE[1]);
+  if (start < 0 || end < 0) return null;
+  const indent = lines[start].match(/^\s*/)[0];
+  const entries = names.map((name) => `${indent}- dependency-name: "${name}"`);
+  const next = [...lines.slice(0, start + 1), ...entries, ...lines.slice(end)].join("\n");
+  return next === text ? null : { file, next };
+};
+
 /** Initiative's frontend folder at a revision, and the revision to stamp. */
 const source = async (args) => {
   if (args.from) {
@@ -138,20 +181,51 @@ const check = (from) => {
   for (const name of held.keys()) {
     if (!wanted.has(name)) problems.push(`${name} is not part of Initiative's kit`);
   }
-  const theirs = declared(from.frontend);
   const mine = declared(".");
-  for (const name of [...packagesOf(wanted)].sort()) {
-    if (!(name in theirs)) continue; // a package Node or the bundler provides
-    if (mine[name] !== theirs[name]) {
+  const packages = pinned(from.frontend, wanted);
+  for (const [name, version] of packages) {
+    if (mine[name] !== version) {
       problems.push(
-        `package.json has ${name} ${mine[name] ?? "missing"}; the kit is built with ${theirs[name]}`
+        `package.json has ${name} ${mine[name] ?? "missing"}; the kit is built with ${version}`
       );
     }
   }
+  const listing = dependabotChange(packages.map(([name]) => name));
+  if (listing) problems.push(`${listing.file} does not list the kit's packages as they are`);
   return problems;
 };
 
-/** Replace the copy, reading the new one in full before anything is removed. */
+/** Write Initiative's version of each package the kit imports into the
+ * plug-in's package.json, and their names into its dependabot.yml. Returns
+ * what moved. */
+const pin = (from, files) => {
+  const packages = pinned(from.frontend, files);
+  const manifest = JSON.parse(readFileSync("package.json", "utf8"));
+  const moved = [];
+  for (const [name, version] of packages) {
+    const section =
+      manifest.devDependencies?.[name] !== undefined ? "devDependencies" : "dependencies";
+    const had = manifest[section]?.[name];
+    if (had === version) continue;
+    moved.push(`${name} ${had ?? "(new)"} -> ${version}`);
+    manifest[section] = { ...manifest[section], [name]: version };
+    if (had === undefined) {
+      manifest[section] = Object.fromEntries(
+        Object.entries(manifest[section]).sort(([a], [b]) => (a < b ? -1 : 1))
+      );
+    }
+  }
+  if (moved.length > 0) writeFileSync("package.json", `${JSON.stringify(manifest, null, 2)}\n`);
+  const listing = dependabotChange(packages.map(([name]) => name));
+  if (listing) {
+    writeFileSync(listing.file, listing.next);
+    moved.push(`${listing.file}: the kit's packages`);
+  }
+  return moved;
+};
+
+/** Replace the copy, reading the new one in full before anything is removed,
+ * and take its packages' versions. Returns what moved. */
 const copy = (from) => {
   const files = kitOf(from.frontend);
   rmSync(KIT, { recursive: true, force: true });
@@ -161,6 +235,7 @@ const copy = (from) => {
     writeFileSync(name, body);
   }
   writeFileSync(STAMP, `${from.ref}\n`);
+  return pin(from, files);
 };
 
 const args = parse(process.argv.slice(2));
@@ -174,8 +249,10 @@ try {
       process.exitCode = 1;
     }
   } else {
-    copy(from);
+    const moved = copy(from);
     console.log(`Copied the UI kit from Initiative ${from.ref}.`);
+    for (const line of moved) console.log(`  ${line}`);
+    if (moved.length > 0) console.log("Run pnpm install to take the versions.");
   }
 } finally {
   from.cleanup();
