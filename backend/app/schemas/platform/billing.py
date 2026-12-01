@@ -346,6 +346,11 @@ class EntitlementStatementClaims(SanitizedBaseModel):
     (community, listing). ``values`` is a flat object whose keys belong to the
     plug-in, and ``version`` rises with every change.
 
+    ``community_ref`` is billing's reference for the community, which this
+    deployment finds the community by. ``sub``, when present, is the plug-in's
+    own: the ``community_ref`` its tokens carry in that community
+    (``plugin-refs/read``), which the plug-in holds the statement to.
+
     Claims this deployment does not read (``iat``, ``kid`` in the header) are
     left to the plug-in, which verifies the whole statement again.
     """
@@ -357,6 +362,9 @@ class EntitlementStatementClaims(SanitizedBaseModel):
     listing_uid: str = Field(min_length=UID_LENGTH, max_length=UID_LENGTH, strict=True)
     version: int = Field(ge=1, le=MAX_ENTITLEMENT_VERSION, strict=True)
     values: dict[str, Any] = Field(strict=True)
+    sub: str | None = Field(
+        default=None, min_length=1, max_length=REF_MAX_LENGTH, strict=True
+    )
 
     @field_validator("iss")
     @classmethod

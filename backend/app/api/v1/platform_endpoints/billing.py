@@ -194,6 +194,15 @@ async def statements(request: Request) -> dict:
         if await plugin_entitlements.listing_terms(claims.listing_uid) is None:
             results.append({**answer, "error": BillingMessages.LISTING_HAS_NO_TERMS})
             continue
+        # A statement without ``sub`` is still taken until billing signs every
+        # statement with one.
+        if claims.sub is not None and not await plugin_entitlements.subject_matches(
+            guild_id, claims.listing_uid, claims.sub
+        ):
+            results.append(
+                {**answer, "error": BillingMessages.STATEMENT_SUBJECT_MISMATCH}
+            )
+            continue
         try:
             stored = await plugin_entitlements.store_statement(
                 guild_id,
