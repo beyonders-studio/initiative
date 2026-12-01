@@ -46,6 +46,20 @@ fi
   uv run --locked python scripts/export_openapi.py --webhooks "$site/generated/webhook-fields.md"
 )
 
+# Each reference page's tags: its spec's version and OpenAPI version.
+python3 - "$site" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+site = Path(sys.argv[1])
+for name in ("openapi", "plugin-api"):
+    spec = json.loads((site / "docs" / "reference" / f"{name}.json").read_text())
+    tags = (spec["info"]["version"], f"OpenAPI {spec['openapi']}")
+    spans = "".join(f'<span class="md-tag">{tag}</span>' for tag in tags)
+    (site / "generated" / f"{name}-tags.md").write_text(f'<div class="md-tags">{spans}</div>\n')
+PY
+
 cd "$site"
 if [[ "${1:-}" == "serve" ]]; then
   zensical serve -a 127.0.0.1:8081
