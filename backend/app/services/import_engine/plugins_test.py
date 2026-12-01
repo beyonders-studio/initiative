@@ -47,6 +47,9 @@ from app.testing.factories import (
 CALENDAR_UID = "TESTCAPP000001"
 THEIRS_UID = "NOTBUILTIN0001"
 WHO_UID = "TESTWHQ0000001"
+#: The value the install keeps on the task: arrays nested, empty and of
+#: different sizes, which go back as they were.
+_KEPT = [[1, 2], [], {"n": 3}]
 
 
 async def _community(client: Any, session: Any, acting_user: Any) -> Any:
@@ -106,7 +109,7 @@ async def _community(client: Any, session: Any, acting_user: Any) -> Any:
             entity_type="task",
             entity_id=task.id,
             property_id=score.id,
-            value_json={"n": 3},
+            value_json=_KEPT,
         )
     )
     session.add(PluginPlacement(install_id=theirs.id, initiative_id=seat.initiative.id))
@@ -182,7 +185,7 @@ async def test_a_community_backup_holds_every_install_and_what_it_keeps(
     theirs = json.loads(archive.read(f"plugins/{THEIRS_UID}/install.json"))
     assert theirs["config"] == {"repo": {"owner": "acme"}}
     values = json.loads(archive.read(f"plugins/{COUNTERS_UID}/values/0001.json"))
-    assert values["items"] == {f"task:{task.id}": {"score": {"n": 3}}}
+    assert values["items"] == {f"task:{task.id}": {"score": _KEPT}}
     assert [part["key"] for part in listed[COUNTERS_UID]["parts"]] == [
         "install",
         "values",
@@ -289,7 +292,7 @@ async def test_a_restore_installs_what_is_ticked_and_brings_back_what_it_held(
             )
         )
     ).one()
-    assert (key, value.value_json) == ("score", {"n": 3})
+    assert (key, value.value_json) == ("score", _KEPT)
 
 
 async def test_a_plugin_left_unticked_is_skipped_with_what_it_held(

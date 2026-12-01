@@ -2776,7 +2776,9 @@ def _inserted(rows: Sequence[dict[str, Any]]) -> Any:
                 bindparam(
                     f"each_{name}",
                     [row[name] for row in rows],
-                    type_=ARRAY(MetadataValue.__table__.c[name].type),
+                    # One dimension: a JSON value that is itself an array
+                    # is one element, not a row of them.
+                    type_=ARRAY(MetadataValue.__table__.c[name].type, dimensions=1),
                 )
                 for name in names
             )

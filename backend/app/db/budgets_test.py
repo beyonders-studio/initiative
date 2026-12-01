@@ -167,14 +167,16 @@ async def test_the_standing_is_read_once_a_statement(session: AsyncSession):
     assert all(n < rows for n in ran.values()), f"reading {rows} projects ran {ran}"
 
 
-#: Plan nodes a metadata value's change capture plans for every value written:
-#: its trigger's lookups, which ``EXECUTE`` plans again each time. 256 on
-#: 2026-11-30.
-CAPTURE_NODES_PER_VALUE = 260
+#: Plan nodes a metadata value's change capture plans for every value an
+#: update writes: its trigger's lookups, which ``EXECUTE`` plans again each
+#: time. 330 on 2026-11-30.
+CAPTURE_NODES_PER_VALUE = 335
 
 #: The arguments of ``capture_change`` that are expressions over the row, as
 #: ``event_capture.CAPTURE_FUNCTION_SQL`` lists them.
 _CAPTURE_EXPRESSIONS = (0, 2, 6, 7, 8, 10, 13)
+#: The one an update asks of the old row and of the new.
+_CAPTURE_QUIET = 8
 
 
 def _nodes(plan: dict) -> int:
@@ -225,8 +227,9 @@ async def test_a_values_capture_plans_little_per_value(session: AsyncSession):
         planned[position] = _nodes(plan[0]["Plan"])
     await session.rollback()
 
-    assert sum(planned.values()) <= CAPTURE_NODES_PER_VALUE, (
-        f"a value's capture plans {planned} nodes per value, "
+    total = sum(planned.values()) + planned.get(_CAPTURE_QUIET, 0)
+    assert total <= CAPTURE_NODES_PER_VALUE, (
+        f"a value's capture plans {total} nodes per value updated ({planned}), "
         f"over {CAPTURE_NODES_PER_VALUE}"
     )
 
