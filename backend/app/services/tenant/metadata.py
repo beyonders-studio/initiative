@@ -56,6 +56,7 @@ from sqlalchemy import (
     Table,
     and_,
     any_,
+    bindparam,
     cast,
     column,
     exists,
@@ -71,7 +72,7 @@ from sqlalchemy import (
     update,
     values,
 )
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import aliased, selectinload
 from sqlmodel import SQLModel, col, delete, select
@@ -2742,8 +2743,8 @@ async def write(
         for (key, ref), (_, cols) in kept.items()
         if (key, ref) in written
     ]
-    for start in range(0, len(fresh), _WRITE_BATCH):
-        statement = pg_insert(MetadataValue).values(fresh[start : start + _WRITE_BATCH])
+    if fresh:
+        statement = _inserted(fresh)
         await session.exec(
             statement.on_conflict_do_update(
                 index_elements=["entity_type", "entity_id", "property_id", "ref"],
@@ -2764,8 +2765,28 @@ async def write(
     return assembled(rows)
 
 
-#: Rows one statement writes, within the parameters a statement may bind.
-_WRITE_BATCH = 500
+def _inserted(rows: Sequence[dict[str, Any]]) -> Any:
+    """An insert of ``rows`` into ``metadata_values`` that binds each column as
+    one array, so the statement reads the same whatever the count and a
+    connection plans it once, not once for every count it writes."""
+    names = list(rows[0])
+    given = (
+        func.unnest(
+            *(
+                bindparam(
+                    f"each_{name}",
+                    [row[name] for row in rows],
+                    # One dimension: a JSON value that is itself an array
+                    # is one element, not a row of them.
+                    type_=ARRAY(MetadataValue.__table__.c[name].type, dimensions=1),
+                )
+                for name in names
+            )
+        )
+        .table_valued(*names)
+        .render_derived(name="given")
+    )
+    return pg_insert(MetadataValue).from_select(names, given.select())
 
 
 async def kept_on(
@@ -2876,12 +2897,8 @@ async def restore_kept(
             }
             for ref, cols in made
         )
-    for start in range(0, len(rows), _WRITE_BATCH):
-        await session.exec(
-            pg_insert(MetadataValue)
-            .values(rows[start : start + _WRITE_BATCH])
-            .on_conflict_do_nothing()
-        )
+    if rows:
+        await session.exec(_inserted(rows).on_conflict_do_nothing())
     return len({row["property_id"] for row in rows})
 
 

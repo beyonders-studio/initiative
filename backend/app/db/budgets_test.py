@@ -167,6 +167,73 @@ async def test_the_standing_is_read_once_a_statement(session: AsyncSession):
     assert all(n < rows for n in ran.values()), f"reading {rows} projects ran {ran}"
 
 
+#: Plan nodes a metadata value's change capture plans for every value an
+#: update writes: its trigger's lookups, which ``EXECUTE`` plans again each
+#: time. 330 on 2026-11-30.
+CAPTURE_NODES_PER_VALUE = 335
+
+#: The arguments of ``capture_change`` that are expressions over the row, as
+#: ``event_capture.CAPTURE_FUNCTION_SQL`` lists them.
+_CAPTURE_EXPRESSIONS = (0, 2, 6, 7, 8, 10, 13)
+#: The one an update asks of the old row and of the new.
+_CAPTURE_QUIET = 8
+
+
+def _nodes(plan: dict) -> int:
+    return 1 + sum(_nodes(child) for child in plan.get("Plans", []))
+
+
+async def test_a_values_capture_plans_little_per_value(session: AsyncSession):
+    """What a value's change capture reads it reads through ``plpgsql``
+    functions, which keep their plans, so each value written plans a few
+    lookups rather than every policy they reach."""
+    guild = await create_guild(session)
+    await session.commit()
+    schema = guild_schema_name(guild.id)
+    (raw,) = (
+        await session.exec(
+            text(
+                "SELECT t.tgargs FROM pg_trigger t"
+                " JOIN pg_class c ON c.oid = t.tgrelid"
+                " WHERE c.relnamespace = CAST(:s AS regnamespace)"
+                " AND t.tgname = 'capture_metadata_values'"
+            ).bindparams(s=schema)
+        )
+    ).one()
+    args = bytes(raw).decode().split("\0")
+
+    for statement in (
+        f'SET LOCAL search_path = "{schema}", public',
+        f'SET LOCAL ROLE "{guild_role_name(guild.id)}"',
+        "SET LOCAL plan_cache_mode = force_generic_plan",
+    ):
+        await session.exec(text(statement))
+    conn = await session.connection()
+    planned = {}
+    for position in _CAPTURE_EXPRESSIONS:
+        if not args[position]:
+            continue
+        await conn.exec_driver_sql(
+            "PREPARE capture_arg(metadata_values, text)"
+            f" AS SELECT ({args[position]})::text"
+        )
+        (plan,) = (
+            await conn.exec_driver_sql(
+                "EXPLAIN (FORMAT JSON) EXECUTE capture_arg(NULL, NULL)"
+            )
+        ).one()
+        await conn.exec_driver_sql("DEALLOCATE capture_arg")
+        plan = plan if isinstance(plan, list) else json.loads(plan)
+        planned[position] = _nodes(plan[0]["Plan"])
+    await session.rollback()
+
+    total = sum(planned.values()) + planned.get(_CAPTURE_QUIET, 0)
+    assert total <= CAPTURE_NODES_PER_VALUE, (
+        f"a value's capture plans {total} nodes per value updated ({planned}), "
+        f"over {CAPTURE_NODES_PER_VALUE}"
+    )
+
+
 def _rows_read(plan: dict, relation: str) -> int:
     """Rows a plan read from ``relation``, kept or filtered out, over every loop."""
     read = 0

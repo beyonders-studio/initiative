@@ -684,6 +684,7 @@ class TestMetadata:
                 "entity_type": "task",
                 "entity_id": task_id,
                 "values": {
+                    "labels": [["bug"], [], {"p": 1}],
                     "github.issue": 123,
                     "repo": "acme/web",
                     "state": {"open": True},
@@ -691,8 +692,14 @@ class TestMetadata:
             },
         )
         assert written.status_code == 200, written.text
+        labels = [["bug"], [], {"p": 1}]
         assert written.json() == {
-            "values": {"github.issue": 123, "repo": "acme/web", "state": {"open": True}}
+            "values": {
+                "labels": labels,
+                "github.issue": 123,
+                "repo": "acme/web",
+                "state": {"open": True},
+            }
         }
 
         removed = await client.put(
@@ -704,7 +711,7 @@ class TestMetadata:
                 "values": {"state": None},
             },
         )
-        kept = {"github.issue": 123, "repo": "acme/web"}
+        kept = {"labels": labels, "github.issue": 123, "repo": "acme/web"}
         assert removed.json() == {"values": kept}
 
         read = await client.get(
