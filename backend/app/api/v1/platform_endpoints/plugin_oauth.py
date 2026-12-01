@@ -18,13 +18,21 @@ what they read is registrations, spent assertions and, for the listing, the
 install index (``plugin_installs``).
 """
 
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import JSONResponse
 
-from app.api.deps import SystemSessionDep
+from app.api.deps import SystemSessionDep, oauth2_scheme
 from app.core.identify import bearer_plugin_token
 from app.core.messages import AuthMessages
 from app.core.plugin_access_token import PluginAccessToken
@@ -241,6 +249,8 @@ async def list_plugin_installations(
         default=plugin_installs.PAGE_LIMIT, ge=1, le=plugin_installs.PAGE_LIMIT
     ),
     cursor: str | None = Query(default=None, max_length=512),
+    # Declares the scheme for the API description; read by ``bearer_plugin_token``.
+    bearer: Annotated[str | None, Depends(oauth2_scheme)] = None,
 ) -> list[PluginInstallationRead]:
     """The calling plug-in's installs, a page at a time. Takes a plug-in token.
 
