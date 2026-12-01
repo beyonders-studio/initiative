@@ -362,7 +362,7 @@ async def _restore_types(
         created = await task_types_service.ensure_default_types(
             session, project_id, locale=importer.locale
         )
-        return {t.name.lower(): t.id for t in created}  # ty: ignore[invalid-return-type] — persisted rows, ids are set
+        return {t.name.lower(): t.id for t in created}  # ty: ignore[invalid-explicit-return] — persisted rows, ids are set
     rows: list[TaskType] = []
     seen: set[str] = set()
     for entry in sorted(envelope.task_types, key=lambda t: t.position)[:MAX_TASK_TYPES]:
@@ -389,7 +389,7 @@ async def _restore_types(
     task_types_service.ensure_one_default(rows)
     session.add_all(rows)
     await session.flush()
-    return {t.name.lower(): t.id for t in rows}  # ty: ignore[invalid-return-type] — persisted rows, ids are set
+    return {t.name.lower(): t.id for t in rows}  # ty: ignore[invalid-explicit-return] — persisted rows, ids are set
 
 
 async def _import_task(
