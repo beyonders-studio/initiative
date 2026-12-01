@@ -726,6 +726,52 @@ async def test_put_needs_write_on_the_tool_that_governs_it(
     assert await _stored(session, surface, entity) == []
 
 
+@surfaces
+async def test_a_bulk_write_lands_on_each_or_on_none(
+    client: AsyncClient, session: AsyncSession, acting_user, surface: Surface
+):
+    """What the single form writes, written to many at once. Merged, each keeps
+    the values it already had; one the writer cannot reach refuses them all."""
+    a, parent = await _scene(surface, session, acting_user)
+    first = await surface.make(session, a, parent, "A")
+    second = await surface.make(session, a, parent, "B")
+    note, phase = [
+        await create_property_definition(
+            session, a.initiative, name=name, type=MetadataType.text
+        )
+        for name in ("Note", "Phase")
+    ]
+    await _write(
+        client, a, surface, first, [{"property_id": phase.id, "value": "beta"}]
+    )
+
+    async def bulk(ids: list[int], value: str):
+        return await client.put(
+            a.g(f"/properties/{surface.kind}/bulk"),
+            headers=a.headers,
+            json={
+                "entity_ids": ids,
+                "values": [{"property_id": note.id, "value": value}],
+                "merge": True,
+            },
+        )
+
+    async def held(entity_id: int) -> dict[int, Any]:
+        read = await client.get(a.g(f"/{surface.path}/{entity_id}"), headers=a.headers)
+        return _values(read.json()["properties"])
+
+    response = await bulk([first, second], "shipped")
+    assert response.status_code == 200, response.text
+    assert response.json() == {"updated_count": 2}
+    assert await held(first) == {note.id: "shipped", phase.id: "beta"}
+    assert await held(second) == {note.id: "shipped"}
+
+    refused = await bulk([first, second + 1000], "again")
+    assert refused.status_code == 404
+    assert refused.json() == KINDS[surface.kind].not_found().body
+    assert (await held(first))[note.id] == "shipped"
+
+
 # ---------------------------------------------------------------------------
 # The list filters by a value
 # ---------------------------------------------------------------------------

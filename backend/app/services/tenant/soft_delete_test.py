@@ -807,7 +807,7 @@ async def test_nothing_comes_back_under_something_still_in_the_trash(
     stamps a child that can carry one, does not change that. Runs over every
     edge of the trash tree, so a new one is held to it."""
     from app.models.platform.guild import CommunityRole
-    from app.services.tenant.archive import archive_entity, unarchive_entity
+    from app.services.tenant.archive import archive_entity, unarchive_entities
     from app.testing.factories import create_guild_membership, get_auth_headers
 
     user = await create_user(session)
@@ -835,7 +835,7 @@ async def test_nothing_comes_back_under_something_still_in_the_trash(
     assert response.status_code == 409, response.text
     assert response.json()["detail"] == "PARENT_IS_FROZEN"
     if archived:
-        await unarchive_entity(session, initiative)
+        await unarchive_entities(session, [initiative])
         await session.commit()
 
     response = await client.post(

@@ -876,6 +876,18 @@ export interface AppConfig {
   min_desktop_version: string;
 }
 
+/**
+ * Many things of one kind to archive, or to take back out, together: every
+ * one of them or none.
+ */
+export interface ArchiveBulkRequest {
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  entity_ids: number[];
+}
+
 export interface ArchiveDoneResponse {
   archived_count: number;
 }
@@ -1344,6 +1356,14 @@ export interface BreakGlassRequirements {
   max_duration_minutes: number;
   totp_enrolled: boolean;
   passkey_enrolled: boolean;
+}
+
+/**
+ * How many things a universal route's bulk form was about. One that was
+ * already so counts, as it does for the route's single form.
+ */
+export interface BulkResponse {
+  updated_count: number;
 }
 
 /**
@@ -11365,6 +11385,27 @@ export interface PropertyOptionsChange {
 export interface PropertyStep {
   property_id: number;
   up: boolean;
+}
+
+/**
+ * Payload for ``PUT /properties/{target}/bulk``: what
+ * ``PUT /properties/{target}/{entity_id}`` takes, written to every one of
+ * many things of one kind, or to none of them.
+ */
+export interface PropertyValuesBulkSetRequest {
+  values?: PropertyValueInput[];
+  merge?: boolean;
+  /** @maxItems 100 */
+  removed?: number[];
+  /** @maxItems 100 */
+  options?: PropertyOptionsChange[];
+  /** @maxItems 100 */
+  steps?: PropertyStep[];
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  entity_ids: number[];
 }
 
 /**

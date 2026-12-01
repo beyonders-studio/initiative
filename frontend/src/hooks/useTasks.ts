@@ -2,10 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
-import { archiveEntity } from "@/api/generated/archive/archive";
+import { archiveEntities } from "@/api/generated/archive/archive";
 import type {
   ArchiveDoneResponse,
-  ArchiveResponse,
+  BulkResponse,
   ChecklistItem,
   GenerateChecklistResponse,
   GenerateDescriptionResponse,
@@ -534,11 +534,11 @@ export const useBulkUpdateTasks = (
     options
   );
 
-export const useBulkArchiveTasks = (options?: MutationOpts<ArchiveResponse[], number[]>) =>
-  useCommunityMutation<ArchiveResponse[], number[]>(
+export const useBulkArchiveTasks = (options?: MutationOpts<BulkResponse, number[]>) =>
+  useCommunityMutation<BulkResponse, number[]>(
     {
       mutationFn: (communityId, taskIds) =>
-        Promise.all(taskIds.map((taskId) => archiveEntity(communityId, "task", taskId))),
+        archiveEntities(communityId, "task", { entity_ids: taskIds }),
       invalidate: () => invalidate(q.allTasks()),
       errorKey: "projects:tasks.archiveError",
     },
