@@ -37,6 +37,7 @@ export const UpdatedNotice = () => {
       return;
     }
     toast.success(t("appUpdate.updated", { version: CURRENT_VERSION }), {
+      duration: Number.POSITIVE_INFINITY,
       action: { label: t("appUpdate.whatsNew"), onClick: () => setDialogOpen(true) },
     });
   }, [t]);

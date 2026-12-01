@@ -204,6 +204,7 @@ describe("useNativeUpdate on a desktop app that may update itself", () => {
     await waitFor(() => expect(native.toast).toHaveBeenCalled());
     expect(native.download).toHaveBeenCalledWith({ version: "0.80.0" });
     const [, options] = native.toast.mock.calls[0];
+    expect(options.duration).toBe(Number.POSITIVE_INFINITY);
     options.action.onClick();
     expect(native.install).toHaveBeenCalledTimes(1);
     // The Update button outlasts the toast, and restarts the same way.

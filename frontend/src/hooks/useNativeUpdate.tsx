@@ -201,7 +201,9 @@ export const useNativeUpdate = () => {
       if (!statement) {
         handledVersionRef.current = manifest.version;
         if (compareVersions(manifest.version, CURRENT_VERSION) !== 0) {
-          toast.info(t("nativeUpdate.unsigned", { version: CURRENT_VERSION }));
+          toast.info(t("nativeUpdate.unsigned", { version: CURRENT_VERSION }), {
+            duration: Number.POSITIVE_INFINITY,
+          });
         }
         return;
       }
@@ -234,6 +236,7 @@ export const useNativeUpdate = () => {
             const restart = () => void DesktopUpdater.install();
             // The toast says so once; the Update button stays until it is taken.
             toast.info(t("nativeUpdate.desktopReady"), {
+              duration: Number.POSITIVE_INFINITY,
               action: { label: t("nativeUpdate.restart"), onClick: restart },
             });
             setPendingUpdate({ action: "restart", run: restart });
