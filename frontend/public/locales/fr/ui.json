@@ -291,5 +291,36 @@
         "12": "décembre"
       }
     }
+  },
+  "scene": {
+    "table": {
+      "empty": "Rien à mettre en tableau",
+      "series": "Série",
+      "category": "Catégorie",
+      "value": "Valeur",
+      "lane": "Ligne",
+      "start": "Début",
+      "end": "Fin",
+      "progress": "Avancement",
+      "stage": "Étape",
+      "label": "Libellé",
+      "column": "Colonne",
+      "card": "Carte"
+    },
+    "matrix": {
+      "label": "Carte d'activité"
+    },
+    "timeline": {
+      "collapse": "Replier {{name}}",
+      "expand": "Déplier {{name}}",
+      "label": "Frise chronologique",
+      "quarter": "T{{quarter}}"
+    },
+    "due": "Échéance",
+    "today": "Aujourd'hui",
+    "list": {
+      "more_one": "{{count}} de plus",
+      "more_other": "{{count}} de plus"
+    }
   }
 }

@@ -29,7 +29,7 @@
 /** Widget API version. Bumped when the contract changes shape, independently of
  *  the dashboard definition's `schema_version`. A widget declaring a version we
  *  don't support renders a "needs a newer app version" tile. */
-export const WIDGET_API_VERSION = 1;
+export const WIDGET_API_VERSION = 2;
 
 // --- limits ----------------------------------------------------------------
 //
@@ -74,7 +74,8 @@ export const SCENE_LIMITS = {
   maxColumns: 32,
   maxRows: 10_000,
   /** `board` shape — columns across, and cards counted across the whole board
-   *  rather than per column, since a card costs the same wherever it sits. */
+   *  rather than per column, since a card costs the same wherever it sits. A
+   *  `list` counts its cards against the same cap. */
   maxBoardColumns: 32,
   maxCards: 10_000,
   /** `funnel` stages. */
@@ -350,6 +351,15 @@ export interface TableNode {
   rows: Record<string, TableCell>[];
 }
 
+/** An Initiative item a scene names: its community, its kind and its id. A
+ *  reference rather than an address, so a scene still names no URL: the host
+ *  turns it into one of its own pages, where the item's own access applies. */
+export interface ItemRef {
+  community_id: number;
+  kind: string;
+  id: number;
+}
+
 /** One card on a board — a work item reduced to what a column can show.
  *
  *  `date` is epoch milliseconds and the renderer formats it, like every other
@@ -370,6 +380,8 @@ export interface BoardCard {
    *  its own denominator means rather than every renderer guessing. */
   caption?: string;
   tone?: Tone;
+  /** The item the card stands for, which opening the card shows. */
+  open?: ItemRef;
 }
 
 /** A column, and the cards in it.
@@ -391,6 +403,15 @@ export interface BoardColumn {
 export interface BoardNode {
   kind: "board";
   columns: BoardColumn[];
+}
+
+/** Cards one under another: a board's column without the board, the shape a
+ *  list of things to do or to open takes. `total` is the list's real size when
+ *  `items` is a leading slice of it. */
+export interface ListNode {
+  kind: "list";
+  items: BoardCard[];
+  total?: number;
 }
 
 export interface TextNode {
@@ -428,6 +449,7 @@ export type SceneNode =
   | MatrixNode
   | TableNode
   | BoardNode
+  | ListNode
   | TextNode
   | EmptyNode
   | StackNode;

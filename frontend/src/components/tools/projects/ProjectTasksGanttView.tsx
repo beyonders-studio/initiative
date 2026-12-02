@@ -60,14 +60,6 @@ import {
 import { taskFields } from "@/lib/layouts/tasks";
 import { getItem, removeItem, setItem } from "@/lib/storage";
 import { taskRoute } from "@/lib/tools";
-import {
-  type AxisTick,
-  addUnits,
-  axisTicks,
-  floorToUnit,
-  majorSegments,
-  weekendBands,
-} from "@/lib/widgets/timelineAxis";
 import type { TranslateFn } from "@/types/i18n";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
@@ -83,6 +75,14 @@ import { boardBands } from "@/ui/layouts/grouping";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { browserTimezone } from "@/ui/lib/timezones";
 import { cn } from "@/ui/lib/utils";
+import {
+  type AxisTick,
+  addUnits,
+  axisTicks,
+  floorToUnit,
+  majorSegments,
+  weekendBands,
+} from "@/ui/scene/timelineAxis";
 import { Toggle } from "@/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
 

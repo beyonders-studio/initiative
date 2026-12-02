@@ -12,12 +12,13 @@
  * measure it.
  */
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import type { BoardNode as BoardScene } from "@/lib/widgets/sceneSpec";
+import { host, setHost } from "@/ui/host";
 import { dateTimeFormat } from "@/ui/lib/intl";
 
-import { BoardNode } from "./BoardNode";
+import { BoardNode, ListNode } from "./BoardNode";
+import type { BoardNode as BoardScene } from "./sceneSpec";
 
 const board = (cards: number) => ({
   kind: "board" as const,
@@ -61,5 +62,37 @@ describe("a board column with more cards than fit", () => {
       expect(card.className).toContain("shrink-0");
     }
     expect(container.querySelector(".overflow-y-auto")?.className).toContain("min-h-0");
+  });
+});
+
+describe("a list", () => {
+  const { itemPath, Link } = host;
+  afterEach(() => setHost({ itemPath, Link }));
+
+  it("opens the item a card names on the host's page for it, and counts the rest", () => {
+    setHost({
+      itemPath: (ref) => `/c/${ref.community_id}/go/${ref.kind}/${ref.id}`,
+      Link: ({ to, className, children }) => (
+        <a href={to} className={className}>
+          {children}
+        </a>
+      ),
+    });
+    render(
+      <ListNode
+        node={{
+          kind: "list",
+          items: [
+            { title: "Pack the tent", open: { community_id: 4, kind: "task", id: 9 } },
+            { title: "Plain" },
+          ],
+          total: 4,
+        }}
+      />
+    );
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/c/4/go/task/9");
+    expect(screen.getByRole("link")).toHaveTextContent("Pack the tent");
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+    expect(screen.getByText("2 more")).toBeInTheDocument();
   });
 });

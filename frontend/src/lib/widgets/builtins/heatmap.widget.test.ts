@@ -10,10 +10,11 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { validateScene } from "@/ui/scene/validateScene";
+
 import type { TabularData } from "../dataShapes";
 import { builtinWidgetSource } from "../registry";
 import { renderInSandbox } from "../runtime/sandbox";
-import { validateScene } from "../validateScene";
 
 const AT_AND_VALUE = { at: [0], value: [1] };
 

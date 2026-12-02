@@ -291,5 +291,36 @@
         "12": "Diciembre"
       }
     }
+  },
+  "scene": {
+    "table": {
+      "empty": "Nada que tabular",
+      "series": "Serie",
+      "category": "Categoría",
+      "value": "Valor",
+      "lane": "Fila",
+      "start": "Empieza",
+      "end": "Termina",
+      "progress": "Progreso",
+      "stage": "Etapa",
+      "label": "Etiqueta",
+      "column": "Columna",
+      "card": "Tarjeta"
+    },
+    "matrix": {
+      "label": "Mapa de calor de actividad"
+    },
+    "timeline": {
+      "collapse": "Plegar {{name}}",
+      "expand": "Desplegar {{name}}",
+      "label": "Línea de tiempo",
+      "quarter": "T{{quarter}}"
+    },
+    "due": "Vence",
+    "today": "Hoy",
+    "list": {
+      "more_one": "{{count}} más",
+      "more_other": "{{count}} más"
+    }
   }
 }

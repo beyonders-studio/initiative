@@ -107,15 +107,6 @@
     "data": "Données",
     "add": "Ajouter {{widget}}"
   },
-  "timeline": {
-    "collapse": "Replier {{name}}",
-    "expand": "Déplier {{name}}",
-    "label": "Frise chronologique",
-    "quarter": "T{{quarter}}"
-  },
-  "matrix": {
-    "label": "Carte d'activité"
-  },
   "provenance": {
     "title": "D'où viennent ces données",
     "source": "Source",
@@ -199,20 +190,6 @@
     "lifecycleExclude": "Exclure",
     "lifecycleInclude": "Inclure",
     "lifecycleOnly": "Uniquement"
-  },
-  "tableView": {
-    "empty": "Rien à mettre en tableau",
-    "series": "Série",
-    "category": "Catégorie",
-    "value": "Valeur",
-    "lane": "Ligne",
-    "start": "Début",
-    "end": "Fin",
-    "progress": "Avancement",
-    "stage": "Étape",
-    "label": "Libellé",
-    "column": "Colonne",
-    "card": "Carte"
   },
   "slot": {
     "label": "Libellé",

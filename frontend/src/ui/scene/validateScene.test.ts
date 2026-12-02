@@ -33,6 +33,11 @@ describe("validateScene — the trust boundary", () => {
         columns: [{ key: "name", label: "Name" }],
         rows: [{ name: "Alpha" }],
       },
+      {
+        kind: "list",
+        items: [{ title: "Alpha", open: { community_id: 1, kind: "task", id: 7 } }],
+        total: 3,
+      },
       { kind: "text", text: "hello", variant: "caption" },
       { kind: "empty", message: "No data" },
       {
@@ -116,6 +121,27 @@ describe("validateScene — the trust boundary", () => {
       wrap({ kind: "text", text: "hi", tone: "url(javascript:alert(1))" }),
       SceneErrorCode.ENUM_INVALID
     );
+  });
+
+  it("keeps the item a card opens, and refuses one that is half right", () => {
+    const open = { community_id: 1, kind: "task", id: 7 };
+    const result = validateScene(wrap({ kind: "list", items: [{ title: "Alpha", open }] }));
+    expect(result.ok && result.spec.scene).toEqual({
+      kind: "list",
+      items: [{ title: "Alpha", open }],
+    });
+    for (const bad of [
+      { ...open, id: "7" },
+      { ...open, community_id: 0 },
+      { ...open, kind: "" },
+      { ...open, kind: "k".repeat(33) },
+      "/c/1/go/task/7",
+    ]) {
+      expectCode(
+        wrap({ kind: "board", columns: [{ label: "A", cards: [{ title: "x", open: bad }] }] }),
+        SceneErrorCode.NODE_INVALID
+      );
+    }
   });
 
   it("rejects an unknown node kind", () => {

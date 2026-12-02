@@ -107,15 +107,6 @@
     "data": "Data",
     "add": "Add {{widget}}"
   },
-  "timeline": {
-    "collapse": "Collapse {{name}}",
-    "expand": "Expand {{name}}",
-    "label": "Timeline",
-    "quarter": "Q{{quarter}}"
-  },
-  "matrix": {
-    "label": "Activity heatmap"
-  },
   "provenance": {
     "title": "Where this comes from",
     "source": "Source",
@@ -189,20 +180,6 @@
     "lifecycleExclude": "Leave out",
     "lifecycleInclude": "Include",
     "lifecycleOnly": "Only"
-  },
-  "tableView": {
-    "empty": "Nothing to tabulate",
-    "series": "Series",
-    "category": "Category",
-    "value": "Value",
-    "lane": "Row",
-    "start": "Starts",
-    "end": "Ends",
-    "progress": "Progress",
-    "stage": "Stage",
-    "label": "Label",
-    "column": "Column",
-    "card": "Card"
   },
   "filterOp": {
     "eq": "is",

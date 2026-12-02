@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { SceneNode } from "@/lib/widgets/sceneSpec";
-import { type SceneTableT, sceneToTables } from "@/lib/widgets/sceneTable";
+import type { SceneNode } from "./sceneSpec";
+import { type SceneTableT, sceneToTables } from "./sceneTable";
 
 const t = ((key: string) => key) as unknown as SceneTableT;
 
@@ -122,5 +122,24 @@ describe("sceneToTables", () => {
       t
     );
     expect(table.rows.map((row) => row.stage)).toEqual(["Opened", "Started"]);
+  });
+
+  it("keeps a list's calendar date on its own day wherever the reader is", () => {
+    const due = Date.UTC(2026, 11, 5);
+    const [table] = sceneToTables(
+      {
+        kind: "list",
+        items: [
+          { title: "Pack the tent", date: due, date_only: true },
+          { title: "Book the van", date: due },
+        ],
+      },
+      t
+    );
+    const [calendar, timed] = table.rows.map((row) => new Date(row.date as number));
+    expect([calendar.getFullYear(), calendar.getMonth(), calendar.getDate()]).toEqual([
+      2026, 11, 5,
+    ]);
+    expect(timed.getTime()).toBe(due);
   });
 });

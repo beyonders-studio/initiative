@@ -1,7 +1,8 @@
-import { formatValue } from "@/lib/widgets/format";
-import type { SceneNode, TableCell, TableColumn, Tone } from "@/lib/widgets/sceneSpec";
-import { toneTextClass } from "@/lib/widgets/tone";
 import { cn } from "@/ui/lib/utils";
+
+import { formatValue } from "./format";
+import type { SceneNode, TableCell, TableColumn, Tone } from "./sceneSpec";
+import { toneTextClass } from "./tone";
 
 type Node = Extract<SceneNode, { kind: "table" }>;
 
@@ -46,11 +47,7 @@ export function TableNode({ node }: { node: Node }) {
         </thead>
         <tbody>
           {node.rows.map((row, index) => (
-            <tr
-              // biome-ignore lint/suspicious/noArrayIndexKey: scene rows have no id — the widget already fixed the order, so row position is the only identity a table row has
-              key={index}
-              className="border-border/50 border-b last:border-0"
-            >
+            <tr key={index} className="border-border/50 border-b last:border-0">
               {node.columns.map((column) => {
                 const cell = readCell(row[column.key] ?? null);
                 return (

@@ -9,19 +9,18 @@
 
 import { useTranslation } from "react-i18next";
 
-import type { SceneNode } from "@/lib/widgets/sceneSpec";
-import { sceneToTables } from "@/lib/widgets/sceneTable";
-
+import type { SceneNode } from "./sceneSpec";
+import { sceneToTables } from "./sceneTable";
 import { TableNode } from "./TableNode";
 
 export function SceneTableView({ node }: { node: SceneNode }) {
-  const { t } = useTranslation(["dashboards", "common"]);
+  const { t } = useTranslation("ui");
   const tables = sceneToTables(node, t);
 
   if (!tables.length || tables.every((table) => table.rows.length === 0)) {
     return (
       <div className="flex h-full w-full items-center justify-center p-2 text-center">
-        <p className="text-muted-foreground text-sm">{t("dashboards:tableView.empty")}</p>
+        <p className="text-muted-foreground text-sm">{t("scene.table.empty")}</p>
       </div>
     );
   }
@@ -32,7 +31,6 @@ export function SceneTableView({ node }: { node: SceneNode }) {
         <TableNode
           // A stack's children have no identity of their own; position is what
           // the scene fixed and what the reader sees.
-          // biome-ignore lint/suspicious/noArrayIndexKey: scene children are positional
           key={index}
           node={table}
         />
