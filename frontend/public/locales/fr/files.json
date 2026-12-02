@@ -163,6 +163,7 @@
     "deleteColumns_other": "Supprimer {{count}} colonnes",
     "deleteRows_one": "Supprimer la ligne",
     "deleteRows_other": "Supprimer {{count}} lignes",
+    "editLineRemoved": "La ligne ou la colonne que vous modifiiez a été supprimée, votre saisie n’a donc pas été enregistrée.",
     "maxRowsReached": "Insérer ici pousserait des cellules au-delà de la dernière ligne possible.",
     "maxColumnsReached": "Insérer ici pousserait des cellules au-delà de la dernière colonne possible.",
     "formula": {

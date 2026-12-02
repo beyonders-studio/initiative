@@ -163,6 +163,7 @@
     "deleteColumns_other": "Eliminar {{count}} columnas",
     "deleteRows_one": "Eliminar fila",
     "deleteRows_other": "Eliminar {{count}} filas",
+    "editLineRemoved": "Se eliminó la fila o columna que estabas editando, así que tu cambio no se guardó.",
     "maxRowsReached": "Insertar aquí empujaría celdas más allá de la última fila posible.",
     "maxColumnsReached": "Insertar aquí empujaría celdas más allá de la última columna posible.",
     "formula": {

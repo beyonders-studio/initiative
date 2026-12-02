@@ -212,6 +212,24 @@ export class Axis {
     return this.placedBefore(entry.key, id) + this.implicitBefore(entry.key, id);
   }
 
+  /** The lines from ``start`` to ``end``, in either order, as positions. Two
+   *  lines still here span whatever lies between them now; an end that was
+   *  deleted narrows the span to the lines still inside where it was. ``null``
+   *  when nothing is left, or for an id never seen. */
+  span(start: string, end: string): [number, number] | null {
+    // A deleted line sits between the lines either side of where it was.
+    const at = (id: string): number | null => {
+      const slot = this.slotOf(id);
+      return this.positionOf(id) ?? (slot === null ? null : slot - 0.5);
+    };
+    const a = at(start);
+    const b = at(end);
+    if (a === null || b === null) return null;
+    const lo = Math.ceil(Math.min(a, b));
+    const hi = Math.floor(Math.max(a, b));
+    return lo <= hi ? [lo, hi] : null;
+  }
+
   /** The key the line ``id`` sorts by now. */
   keyOf(id: string): string {
     const index = this.placedIndex.get(id);
@@ -269,6 +287,13 @@ export const reorderEntries = (
   });
   return out;
 };
+
+/** Where positions on a sheet went after its lines changed: ``to`` follows a
+ *  deleted line to the one that took its place, ``exactly`` says ``null``. */
+export interface LineMover {
+  to: (pos: { row: number; col: number }) => { row: number; col: number };
+  exactly: (pos: { row: number; col: number }) => { row: number; col: number } | null;
+}
 
 /** Where the line at ``pos`` on ``from`` is on ``to``: the same line after
  *  others were added, moved or deleted, or for one that was deleted, the line
