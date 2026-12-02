@@ -32,6 +32,7 @@
     "smartLinkUrlPlaceholder": "Paste a link",
     "smartLinkSupportedProviders": "Supported:",
     "smartLinkProviderDetected": "Detected: {{provider}}",
+    "smartLinkProviderOpensInTab": "Detected: {{provider}}. It opens in a new tab when viewed.",
     "smartLinkNeedsEmbedUrl": "This {{provider}} link can't be embedded directly.",
     "smartLinkGenericNote": "Unknown provider — the link will open in a new tab when viewed.",
     "smartLinkDisclaimer": "Only the URL is saved; Initiative doesn't fetch anything from the link.",
@@ -133,6 +134,7 @@
     "missingUrl": "This smart link has no URL.",
     "openInNewTab": "Open in new tab",
     "unsupportedProvider": "This link's provider isn't embeddable; use the button below to open it in a new tab.",
+    "providerOpensInTab": "{{provider}} opens in a new tab: use the button below.",
     "oneDriveEmbedHint": "This is a OneDrive share link. Open the file in OneDrive → File → Share → Embed this document. Copy the generated URL and paste it here — it will end with ?em=2.",
     "sharePointEmbedHint": "This is a SharePoint share link. Open the file in SharePoint → Embed (via the toolbar). Copy the generated URL and paste it here — it will include action=embedview.",
     "airtableEmbedHint": "This is an Airtable view URL. In Airtable, open Share view → enable 'Embed on your site'. Copy the airtable.com/embed/... URL and paste it here."

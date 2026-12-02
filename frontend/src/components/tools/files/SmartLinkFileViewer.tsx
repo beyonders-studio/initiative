@@ -73,7 +73,11 @@ export function SmartLinkFileViewer({ content, className }: SmartLinkFileViewerP
       </div>
       <div className="break-all font-medium text-sm">{url}</div>
       <p className="text-muted-foreground text-xs">
-        {match.embedHintKey ? t(match.embedHintKey) : t("smartLink.unsupportedProvider")}
+        {match.embedHintKey
+          ? t(match.embedHintKey)
+          : match.id !== "generic"
+            ? t("smartLink.providerOpensInTab", { provider: match.label })
+            : t("smartLink.unsupportedProvider")}
       </p>
       <Button asChild variant="default" size="sm">
         <a href={sanitizeUrl(url)} target="_blank" rel="noopener noreferrer">

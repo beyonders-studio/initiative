@@ -1,5 +1,6 @@
 /**
- * The template picker on the new-file dialog.
+ * The template picker on the new-file dialog, and what it says of a pasted
+ * smart link.
  *
  * It is backed by the community lookup, which matches words — and before anything
  * is typed there are none, so the picker opened on "No templates available" in
@@ -49,5 +50,20 @@ describe("CreateFileDialog", () => {
     await waitFor(() => expect(asked.length).toBeGreaterThan(0));
     expect(asked[0].searchParams.get("is_template")).toBe("true");
     expect(asked[0].searchParams.getAll("types")).toEqual(["file"]);
+  });
+
+  it("names a site it knows that opens in a new tab, rather than calling it unknown", async () => {
+    renderPage(page());
+
+    await userEvent.click(await screen.findByRole("tab", { name: /smart link/i }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "URL" }),
+      "https://ourclinic.janeapp.com/"
+    );
+
+    expect(
+      await screen.findByText("Detected: Jane. It opens in a new tab when viewed.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/unknown provider/i)).not.toBeInTheDocument();
   });
 });
