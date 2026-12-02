@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Merge cells in spreadsheets.** Select cells and pick **Merge cells** in the toolbar; the merged cell keeps the top-left value. Merged cells come in from Excel, go back out to it, and survive copy and paste.
 - **Format and resize tables in documents.** A table's **Format cells** menu sets the fill, text color, borders, alignment and size of the selected cells, and dragging a column's or row's edge resizes it. PDF and Word exports keep the formatting and widths, and repeat header rows on each page.
 - **Suggest changes.** In a text document or wiki page, pick **Suggesting** at the start of the toolbar and your edits become suggestions: what you type shows in your color, underlined, what you delete stays, struck through, and bold, italic, underline, strikethrough and paragraph breaks can be suggested too. Each suggestion gets a card in the margin with **Accept**, **Reject** and a conversation only the document's editors see, and **Accept all** or **Reject all** settles them at once. **Viewing** shows the document as it stands, the way search, exports and the API read it, and anyone viewing, readers included, can pick **Show suggestions**.
 
@@ -52,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Copy and paste keep formatting.** A range copied from a spreadsheet pastes into a document as a formatted table, and a table from Excel, Google Sheets or a document pastes into a spreadsheet with its colors, borders and merged cells. `$1,234.50`, `12%` and `1,000` paste as numbers in that format, and a blank cell in what you paste clears the cell it lands on.
 - **Dates in spreadsheets are dates.** A date you type or paste can have days added to it, sorts by date and fills a run of days. Text you start with an apostrophe stays text, as in other spreadsheets.
 - **Spreadsheet exports and imports match the sheet.** An Excel export keeps each formula's result, dates, number formats as the sheet shows them, and merged cells. A CSV export writes what the cells show, and a CSV import keeps a field starting with `=` as text. An Excel import keeps array formulas, currencies of other regions, column widths, borders and merged cells, and shows Excel's last result for a function Initiative doesn't calculate.
 - **Cut and paste moves cells.** Formulas that pointed at the cut cells follow them, and so does the cells' formatting.
