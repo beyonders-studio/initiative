@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { dialogOverlayClassName, dialogSurfaceClassName } from "@/ui/dialog";
 import { FieldContext } from "@/ui/field";
+import { usePortalContainer } from "@/ui/lib/portalContainer";
 import { cn } from "@/ui/lib/utils";
 
 // Radix draws a dialog's overlay only when it is modal, so the content can sit
@@ -63,7 +64,7 @@ const sheetVariants = cva(
 interface SheetContentProps
   extends React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>,
     VariantProps<typeof sheetVariants> {
-  /** Where the sheet is drawn; the document body when not given. */
+  /** Where the sheet is drawn; the kit's portal container when not given. */
   container?: HTMLElement | null;
 }
 
@@ -73,6 +74,7 @@ const SheetContent = React.forwardRef<
 >(({ side = "right", container, className, children, ...props }, ref) => {
   const { t } = useTranslation("ui");
   const modal = React.useContext(SheetModalContext);
+  const fallback = usePortalContainer();
   const content = (
     <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
       <SheetPrimitive.Close
@@ -91,7 +93,7 @@ const SheetContent = React.forwardRef<
     </SheetPrimitive.Content>
   );
   return (
-    <SheetPortal container={container}>
+    <SheetPortal container={container ?? fallback}>
       {/* Inside its overlay, so it always paints above it (see DialogContent).
           A non-modal sheet has no overlay, and draws its own backdrop if any. */}
       {modal ? <SheetOverlay>{content}</SheetOverlay> : content}

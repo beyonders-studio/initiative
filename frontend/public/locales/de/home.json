@@ -10,7 +10,13 @@
     "moveUp": "{{title}} nach oben",
     "moveDown": "{{title}} nach unten",
     "settings": "Einstellungen für {{title}}",
-    "remove": "{{title}} entfernen"
+    "remove": "{{title}} entfernen",
+    "popOut": "{{title}} in einem eigenen Fenster öffnen"
+  },
+  "popOut": {
+    "pin": "Im Vordergrund halten",
+    "unpin": "Nicht mehr im Vordergrund halten",
+    "close": "Schließen"
   },
   "widgetError": "{{title}} konnte nicht angezeigt werden.",
   "tooLarge": "Deine Startseite ist voll. Entferne ein Widget, um Platz zu schaffen.",

@@ -10,7 +10,13 @@
     "moveUp": "Subir {{title}}",
     "moveDown": "Bajar {{title}}",
     "settings": "Ajustes de {{title}}",
-    "remove": "Quitar {{title}}"
+    "remove": "Quitar {{title}}",
+    "popOut": "Abrir {{title}} en su propia ventana"
+  },
+  "popOut": {
+    "pin": "Mantener encima",
+    "unpin": "Dejar de mantener encima",
+    "close": "Cerrar"
   },
   "widgetError": "No se pudo mostrar {{title}}.",
   "tooLarge": "Tu página de inicio está llena. Quita un widget para hacer sitio.",
