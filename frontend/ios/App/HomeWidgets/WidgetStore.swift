@@ -1,0 +1,101 @@
+import Foundation
+import Security
+
+/// What the app hands its home-screen widgets, kept where the widget extension can read it: the
+/// server's API address and the Home widgets on offer in the App Group's defaults, and the device's
+/// key for that server in the keychain. The extension also keeps the last scene each placed widget
+/// drew in the App Group's container. Compiled into both the app and the extension.
+enum WidgetStore {
+    static let appGroup = "group.studio.beyonders.initiative"
+    private static let serverKey = "phone-widgets.server"
+    private static let entriesKey = "phone-widgets.entries"
+
+    private static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
+
+    /// The server's API address, such as `https://host/api/v1`.
+    static var server: String? { defaults?.string(forKey: serverKey) }
+
+    /// The Home widgets on offer, as the JSON list the app handed over.
+    static var entries: Data? { defaults?.data(forKey: entriesKey) }
+
+    /// Keeps the server and the Home widgets on offer. Another server starts the kept scenes afresh.
+    static func save(server: String, entries: Data) {
+        if server != Self.server { removeScenes() }
+        defaults?.set(server, forKey: serverKey)
+        defaults?.set(entries, forKey: entriesKey)
+    }
+
+    // An App Group is also a keychain access group its members share, so the extension reads the
+    // key the app keeps here with no keychain-sharing entitlement and no team prefix.
+    private static var keyItem: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: "phone-widgets.key",
+            kSecAttrAccessGroup as String: appGroup,
+        ]
+    }
+
+    /// The device's key for the server.
+    static var key: String? {
+        var query = keyItem
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data
+        else {
+            return nil
+        }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Keeps the device's key, on this device only and readable once the phone has been unlocked
+    /// after starting, so the widgets refresh while it is locked. Another key starts the kept
+    /// scenes afresh.
+    static func save(key: String) -> Bool {
+        if key == Self.key { return true }
+        removeScenes()
+        SecItemDelete(keyItem as CFDictionary)
+        var item = keyItem
+        item[kSecValueData as String] = Data(key.utf8)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+
+    /// Keeps the last scene a placed widget drew, for when the phone is offline.
+    static func keep(scene: Data, as name: String) {
+        guard let file = sceneFile(name) else { return }
+        try? FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? scene.write(to: file, options: .atomic)
+    }
+
+    static func keptScene(_ name: String) -> Data? {
+        sceneFile(name).flatMap { try? Data(contentsOf: $0) }
+    }
+
+    /// Forgets the server, the key, the Home widgets and the kept scenes.
+    static func clear() {
+        defaults?.removeObject(forKey: serverKey)
+        defaults?.removeObject(forKey: entriesKey)
+        SecItemDelete(keyItem as CFDictionary)
+        removeScenes()
+    }
+
+    private static var scenes: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
+            .appendingPathComponent("PhoneWidgetScenes", isDirectory: true)
+    }
+
+    private static func sceneFile(_ name: String) -> URL? {
+        scenes?.appendingPathComponent(
+            name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name
+        )
+    }
+
+    private static func removeScenes() {
+        if let directory = scenes { try? FileManager.default.removeItem(at: directory) }
+    }
+}

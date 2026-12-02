@@ -7,6 +7,7 @@ class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(FirebaseRuntimePlugin())
         bridge?.registerPluginInstance(AppEnvironmentPlugin())
+        bridge?.registerPluginInstance(PhoneWidgetsPlugin())
 
         guard let handler = (bridge as? CapacitorBridge)?.webViewDelegationHandler else {
             return
