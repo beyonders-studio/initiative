@@ -1147,30 +1147,49 @@ def _nodes(published: dict, declarative: dict, tool: dict) -> list[tuple[str, di
     ]
 
 
-def test_every_declared_field_survives_a_publish(nodes):
+def test_every_declared_field_survives_a_publish_and_nothing_else_is_stored(
+    nodes,
+):
     """A field the contract declares that nothing here reads is a restriction an
-    author asked for and this build would discard without saying so."""
+    author asked for and this build would discard without saying so. The other
+    direction: a key this build writes but the contract does not name is one no
+    author can discover, and no schema describes."""
+    lost, undeclared = {}, {}
     for owner, node in nodes:
         if owner == "other":
             continue
         missing = [field for field in contract.fields(owner) if field not in node]
-        assert not missing, f"{owner} lost {missing}"
+        if missing:
+            lost[owner] = missing
+        extra = set(node) - set(contract.fields(owner))
+        if owner != "requires" and extra:
+            undeclared[owner] = sorted(extra)
+    assert not lost, lost
+    assert not undeclared, undeclared
+
+    # Both pass trivially if the fixtures stopped covering something, so the
+    # fixtures themselves are checked: every object the contract defines with
+    # fields is one these manifests reach. A change, and a list's element, is
+    # what a ``write`` answers rather than a term a manifest stores, and the
+    # changes engine holds an answer to it (``metadata.apply_changes``), an
+    # element's every term. A tool action's change is an answer too, read once
+    # tool actions run.
+    reached = {owner for owner, _ in nodes} - {"other"}
+    with_fields = {name for name in contract.objects() if contract.fields(name)}
+    assert with_fields - reached == {
+        "change",
+        "targetedChange",
+        "listElement",
+        "toolChange",
+        "toolItemChange",
+    }
+    assert set(metadata_service._ELEMENT_TERMS) == set(contract.fields("listElement"))
 
 
-def test_nothing_is_stored_that_the_contract_does_not_declare(nodes):
-    """The other direction: a key this build writes but the contract does not
-    name is one no author can discover, and no schema describes."""
-    for owner, node in nodes:
-        if owner in {"requires", "other"}:
-            continue
-        declared = set(contract.fields(owner))
-        assert not set(node) - declared, f"{owner} carries undeclared keys"
-
-
-def test_every_service_field_survives_a_publish(published):
-    """``service`` and ``sign_in`` are written inline rather than as named
-    objects, so the inventory above does not reach them; their fields are
-    measured here."""
+def test_every_inline_term_survives_a_publish(published):
+    """``service``, ``sign_in`` and a node's props are written inline rather than
+    as named objects, so the inventory above does not reach them; their fields
+    are measured here, for every component the contract offers."""
     properties = contract.manifest_schema()["properties"]
     assert set(properties["service"]["properties"]) == set(published["service"])
     assert set(properties["sign_in"]["properties"]) == set(published["sign_in"])
@@ -1180,10 +1199,6 @@ def test_every_service_field_survives_a_publish(published):
         "projects:write",
     ]
 
-
-def test_every_node_prop_survives_a_publish(published):
-    """A node's props are written inline, so the inventory above does not reach
-    them; they are measured here, for every component the contract offers."""
     section = published["parts"][0]["tree"]
     stack = section["children"][1]
     stored = {
@@ -1196,25 +1211,21 @@ def test_every_node_prop_survives_a_publish(published):
         declared = contract.objects()[name]["properties"]["props"]["properties"]
         assert set(props) == set(declared), node_type
 
-
-def test_the_maximal_manifests_really_are_maximal(nodes):
-    """The two tests above pass trivially if the fixtures stopped covering
-    something, so the fixtures themselves are checked: every object the
-    contract defines with fields is one these manifests reach. A change, and
-    a list's element, is what a ``write`` answers rather than a term a
-    manifest stores, and the changes engine holds an answer to it
-    (``metadata.apply_changes``), an element's every term. A tool action's
-    change is an answer too, read once tool actions run."""
-    reached = {owner for owner, _ in nodes} - {"other"}
-    with_fields = {name for name in contract.objects() if contract.fields(name)}
-    assert with_fields - reached == {
-        "change",
-        "targetedChange",
-        "listElement",
-        "toolChange",
-        "toolItemChange",
-    }
-    assert set(metadata_service._ELEMENT_TERMS) == set(contract.fields("listElement"))
+    # An emission is the one endpoint chosen without ever being called, so the
+    # fields that describe it survive even though the caller-side ones are
+    # refused on it.
+    emitted = published["endpoints"][2]
+    assert emitted["label"] == {"en": "Emitted"}
+    assert emitted["direction"] == "emit"
+    for caller_side in (
+        "params",
+        "requires",
+        "cache_ttl_seconds",
+        "actors",
+        "permission",
+        "public",
+    ):
+        assert caller_side not in emitted
 
 
 def test_a_tool_s_layouts_are_the_kit_s_grammar():
@@ -1252,28 +1263,10 @@ def test_a_tool_s_layouts_are_the_kit_s_grammar():
     assert contract.enum("toolDetailPart") <= set(get_args(tool_layout.OwnPartType))
 
 
-def test_an_emitting_endpoint_keeps_what_describes_it(published):
-    """An emission is the one endpoint chosen without ever being called, so the
-    fields that describe it must survive even though the caller-side ones are
-    refused on it."""
-    emitted = published["endpoints"][2]
-    assert emitted["label"] == {"en": "Emitted"}
-    assert emitted["direction"] == "emit"
-    for caller_side in (
-        "params",
-        "requires",
-        "cache_ttl_seconds",
-        "actors",
-        "permission",
-        "public",
-    ):
-        assert caller_side not in emitted
-
-
 # --- values a stored column depends on --------------------------------------
 
 
-def test_the_uid_shape_matches_the_contract():
+def test_the_stored_columns_match_the_contract():
     """The uid's length and alphabet are the contract's, and they are also a
     column width.
 
@@ -1287,12 +1280,9 @@ def test_the_uid_shape_matches_the_contract():
     assert UID_LENGTH == contract.cap("uidLength")
     assert frozenset(UID_ALPHABET) == contract.charset("uid")
 
-
-def test_the_metadata_columns_match_the_contract():
-    """A plug-in's metadata key and an element's ref are column widths, and
-    the items it keeps values on are the table's CHECK, so each is checked against
-    the contract rather than read from it, as the uid is. So are a setting's
-    key and a unique setting's value, which an install claims."""
+    # A plug-in's metadata key and an element's ref are column widths, and the
+    # items it keeps values on are the table's CHECK. So are a setting's key
+    # and a unique setting's value, which an install claims.
     from app.core.tools import ITEM_KINDS
     from app.models.platform.plugin_install import (
         SETTING_KEY_LENGTH,
@@ -1335,12 +1325,10 @@ def test_a_term_the_contract_does_not_name_is_reported():
         "service.region",
     ]
 
-
-def test_a_manifest_this_build_fully_understands_reports_nothing():
-    """A report on a plug-in written against this contract would be a false
-    alarm on every verification. A widget's `meta` and `sample_data` are
-    opaque to the contract, and a binding's `params` are named by the author,
-    so keys inside them are nobody's to declare."""
+    # A report on a plug-in written against this contract would be a false
+    # alarm on every verification. A widget's `meta` and `sample_data` are
+    # opaque to the contract, and a binding's `params` are named by the author,
+    # so keys inside them are nobody's to declare.
     assert contract.discarded_terms(maximal_manifest()) == []
     assert contract.discarded_terms(maximal_tool_manifest()) == []
     assert contract.discarded_terms(maximal_declarative_manifest()) == []
@@ -1387,261 +1375,285 @@ def _labelled_on(connection) -> dict:
     return body
 
 
-@pytest.mark.parametrize(
-    "body",
-    [
-        _with(maximal_manifest, lambda b: b.update(hosts=["api.acme.test"])),
-        _with(
-            maximal_manifest,
-            lambda b: b["endpoints"][0].update(map='{"count": [1]}'),
-        ),
-        _with(
-            maximal_manifest,
-            lambda b: b["connections"][0]["flow"].update(
-                after_connect=maximal_declarative_manifest()["connections"][0]["flow"][
-                    "after_connect"
-                ]
-            ),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b.update(schedules=[{"id": "sync", "every": "15m"}]),
-        ),
-        # Declared as a feature too, so the kind is the only thing wrong.
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b.update(
-                pages=[{"id": "panel", "path": "/panel", "name": {"en": "Panel"}}],
-                features=[*b["features"], "pages"],
-            ),
-        ),
-        *(
-            _with(
-                maximal_declarative_manifest,
-                lambda b, scope=scope: b.update(scopes=[scope]),
-            )
-            for scope in (
-                "projects:write",
-                "initiatives:moderate",
-                "community:admin",
-                "plugins:acme.github",
-            )
-        ),
-        _with(maximal_manifest, lambda b: b.update(scopes=["projects:read"])),
-        _with(maximal_manifest, lambda b: b["actions"][0].pop("endpoint")),
-        _with(maximal_manifest, lambda b: b["actions"][0].update(write='{"set": {}}')),
-        _with(maximal_manifest, lambda b: b["schedules"][0].update(write="[]")),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: (b["actions"][0].pop("endpoint"), b["actions"][0].pop("write")),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["actions"][0].update(endpoint="plugin.acme.issues.opened"),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["actions"][0].update(write='{"set": '),
-        ),
-        _with(maximal_declarative_manifest, lambda b: b["schedules"][0].pop("write")),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["schedules"][0].update(endpoint="plugin.acme.issues.label"),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["endpoints"][0].update(actors=["member"]),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["schedules"][0].update(id="workspace"),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["webhooks"]["events"][1].pop("write"),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["webhooks"]["events"][0].pop("map"),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["webhooks"]["events"][0].pop("emit"),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["webhooks"]["events"][1].update(write="["),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["connections"][0]["flow"].update(after_connect=True),
-        ),
-        _with(maximal_declarative_manifest, lambda b: b.pop("hosts")),
-        _with(maximal_declarative_manifest, lambda b: b["endpoints"][0].pop("request")),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["endpoints"][0].update(map="steps.later.body"),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["connections"][1]["flow"]["after_connect"].update(
-                request={"method": "GET", "url": '"https://api.tracker.example/"'}
-            ),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["connections"][1]["flow"]["after_connect"].update(
-                map="steps.later.body"
-            ),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["endpoints"][0].update(map='{"titles": ['),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["endpoints"][0]["request"].update(url='"https://x" &'),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["endpoints"][0]["request"]["headers"].update(
-                {"x-tracker-token": '"mine"'}
-            ),
-        ),
-        _with(
-            maximal_declarative_manifest, lambda b: b["endpoints"][0].update(retries=3)
-        ),
-        _with(maximal_declarative_manifest, _member_request_not_required),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: (
-                b["endpoints"][2].update(requires={"all_of": ["workspace", "profile"]}),
-                b["endpoints"][2]["steps"][1]["request"].update(connection="profile"),
-            ),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["endpoints"][0]["request"].update(
-                connection={"member": "profile", "installation": "workspace"}
-            ),
-        ),
-        _labelled_on({"member": "profile"}),
-        _labelled_on({"member": "profile", "installation": "workspace", "owner": "x"}),
-        _labelled_on({"member": "workspace", "installation": "workspace"}),
-        _labelled_on({"member": "profile", "installation": "profile"}),
-        _with(maximal_manifest, lambda b: b["fields"][0].update(actions=["new-link"])),
-        _with(maximal_declarative_manifest, lambda b: b["fields"][0].pop("list")),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["fields"][0].update(actions=["gone"]),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: b["fields"][0].update(on=["post", "task"]),
-        ),
-        _with(
-            maximal_declarative_manifest,
-            lambda b: (
-                b["actions"][0].pop("endpoint"),
-                b["actions"][0].update(params=["number"]),
-            ),
-        ),
-        # An identity is refused here, at the one moment somebody can still fix
-        # it: downstream, a bad address resolves to nothing and a fire somebody
-        # was waiting on is dropped without a word.
-        _with(
-            maximal_manifest,
-            lambda b: b["endpoints"][1].update(
-                identity={"kind": "issue", "key": ["nothing_returned"]}
-            ),
-        ),
-        _with(
-            maximal_manifest,
-            lambda b: b["endpoints"][1].update(
-                returns=[{"key": "numbers", "type": "int", "list": True}],
-                identity={"kind": "issue", "key": ["numbers"]},
-            ),
-        ),
-        _with(
-            maximal_manifest,
-            lambda b: b["endpoints"][0].update(
-                identity={"kind": "issue", "key": ["count"]}
-            ),
-        ),
-        # A vendor setup writes each answer once, and a secret only to a secret
-        # field, which the settings form would otherwise show.
-        *(
+#: What a plug-in of one kind may not say, by what is wrong with it.
+ONE_KIND_REFUSALS = {
+    case: body
+    for body, case in zip(
+        [
+            _with(maximal_manifest, lambda b: b.update(hosts=["api.acme.test"])),
             _with(
                 maximal_manifest,
-                lambda b, values=values: b["vendor"]["setup"].update(values=values),
-            )
-            for values in (
-                {"client_id": "pem"},
-                {"client_id": "client_id", "private_key": "client_id"},
-                {"nothing": "id"},
-                {"client_id": "token"},
-                {},
-            )
-        ),
-    ],
-    ids=[
-        "container-hosts",
-        "container-map",
-        "container-after-connect-request",
-        "declarative-schedule-calls-no-hook",
-        "declarative-pages",
-        "declarative-write-scope",
-        "declarative-moderator-scope",
-        "declarative-admin-scope",
-        "declarative-plugin-scope",
-        "container-top-level-scopes",
-        "container-action-without-endpoint",
-        "container-action-write",
-        "container-schedule-write",
-        "declarative-action-names-nothing",
-        "declarative-action-names-an-emission",
-        "declarative-action-write-does-not-parse",
-        "declarative-schedule-without-write",
-        "declarative-schedule-names-a-write",
-        "declarative-schedule-read-not-by-the-installation",
-        "declarative-schedule-a-connections-id",
-        "event-row-emits-and-writes-nothing",
-        "event-row-emit-without-map",
-        "event-row-map-without-emit",
-        "event-row-write-does-not-parse",
-        "declarative-after-connect-hook",
-        "declarative-no-hosts",
-        "declarative-no-request",
-        "declarative-reads-a-later-step",
-        "after-connect-request-and-steps",
-        "after-connect-reads-a-later-step",
-        "declarative-map-does-not-parse",
-        "declarative-url-does-not-parse",
-        "declarative-sets-the-credential",
-        "unknown-endpoint-term",
-        "member-connection-not-in-requires",
-        "member-connection-the-installation-may-make",
-        "connection-per-actor-on-a-read",
-        "connection-per-actor-not-for-each-actor",
-        "connection-per-actor-not-an-actor",
-        "connection-per-actor-community-for-the-member",
-        "connection-per-actor-members-for-the-installation",
-        "container-element-actions",
-        "element-actions-on-a-field-not-a-list",
-        "element-action-not-declared",
-        "element-action-not-where-the-field-is",
-        "action-params-without-an-endpoint",
-        "identity-names-nothing-returned",
-        "identity-names-a-list",
-        "identity-on-a-read",
-        "setup-secret-to-plain",
-        "setup-twice",
-        "setup-undeclared",
-        "setup-unknown",
-        "setup-empty",
-    ],
-)
-def test_one_plugin_is_one_kind_and_says_only_what_its_kind_says(body):
+                lambda b: b["endpoints"][0].update(map='{"count": [1]}'),
+            ),
+            _with(
+                maximal_manifest,
+                lambda b: b["connections"][0]["flow"].update(
+                    after_connect=maximal_declarative_manifest()["connections"][0][
+                        "flow"
+                    ]["after_connect"]
+                ),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b.update(schedules=[{"id": "sync", "every": "15m"}]),
+            ),
+            # Declared as a feature too, so the kind is the only thing wrong.
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b.update(
+                    pages=[{"id": "panel", "path": "/panel", "name": {"en": "Panel"}}],
+                    features=[*b["features"], "pages"],
+                ),
+            ),
+            *(
+                _with(
+                    maximal_declarative_manifest,
+                    lambda b, scope=scope: b.update(scopes=[scope]),
+                )
+                for scope in (
+                    "projects:write",
+                    "initiatives:moderate",
+                    "community:admin",
+                    "plugins:acme.github",
+                )
+            ),
+            _with(maximal_manifest, lambda b: b.update(scopes=["projects:read"])),
+            _with(maximal_manifest, lambda b: b["actions"][0].pop("endpoint")),
+            _with(
+                maximal_manifest, lambda b: b["actions"][0].update(write='{"set": {}}')
+            ),
+            _with(maximal_manifest, lambda b: b["schedules"][0].update(write="[]")),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: (
+                    b["actions"][0].pop("endpoint"),
+                    b["actions"][0].pop("write"),
+                ),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["actions"][0].update(endpoint="plugin.acme.issues.opened"),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["actions"][0].update(write='{"set": '),
+            ),
+            _with(
+                maximal_declarative_manifest, lambda b: b["schedules"][0].pop("write")
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["schedules"][0].update(endpoint="plugin.acme.issues.label"),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["endpoints"][0].update(actors=["member"]),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["schedules"][0].update(id="workspace"),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["webhooks"]["events"][1].pop("write"),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["webhooks"]["events"][0].pop("map"),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["webhooks"]["events"][0].pop("emit"),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["webhooks"]["events"][1].update(write="["),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["connections"][0]["flow"].update(after_connect=True),
+            ),
+            _with(maximal_declarative_manifest, lambda b: b.pop("hosts")),
+            _with(
+                maximal_declarative_manifest, lambda b: b["endpoints"][0].pop("request")
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["endpoints"][0].update(map="steps.later.body"),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["connections"][1]["flow"]["after_connect"].update(
+                    request={"method": "GET", "url": '"https://api.tracker.example/"'}
+                ),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["connections"][1]["flow"]["after_connect"].update(
+                    map="steps.later.body"
+                ),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["endpoints"][0].update(map='{"titles": ['),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["endpoints"][0]["request"].update(url='"https://x" &'),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["endpoints"][0]["request"]["headers"].update(
+                    {"x-tracker-token": '"mine"'}
+                ),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["endpoints"][0].update(retries=3),
+            ),
+            _with(maximal_declarative_manifest, _member_request_not_required),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: (
+                    b["endpoints"][2].update(
+                        requires={"all_of": ["workspace", "profile"]}
+                    ),
+                    b["endpoints"][2]["steps"][1]["request"].update(
+                        connection="profile"
+                    ),
+                ),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["endpoints"][0]["request"].update(
+                    connection={"member": "profile", "installation": "workspace"}
+                ),
+            ),
+            _labelled_on({"member": "profile"}),
+            _labelled_on(
+                {"member": "profile", "installation": "workspace", "owner": "x"}
+            ),
+            _labelled_on({"member": "workspace", "installation": "workspace"}),
+            _labelled_on({"member": "profile", "installation": "profile"}),
+            _with(
+                maximal_manifest, lambda b: b["fields"][0].update(actions=["new-link"])
+            ),
+            _with(maximal_declarative_manifest, lambda b: b["fields"][0].pop("list")),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["fields"][0].update(actions=["gone"]),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: b["fields"][0].update(on=["post", "task"]),
+            ),
+            _with(
+                maximal_declarative_manifest,
+                lambda b: (
+                    b["actions"][0].pop("endpoint"),
+                    b["actions"][0].update(params=["number"]),
+                ),
+            ),
+            # An identity is refused here, at the one moment somebody can still fix
+            # it: downstream, a bad address resolves to nothing and a fire somebody
+            # was waiting on is dropped without a word.
+            _with(
+                maximal_manifest,
+                lambda b: b["endpoints"][1].update(
+                    identity={"kind": "issue", "key": ["nothing_returned"]}
+                ),
+            ),
+            _with(
+                maximal_manifest,
+                lambda b: b["endpoints"][1].update(
+                    returns=[{"key": "numbers", "type": "int", "list": True}],
+                    identity={"kind": "issue", "key": ["numbers"]},
+                ),
+            ),
+            _with(
+                maximal_manifest,
+                lambda b: b["endpoints"][0].update(
+                    identity={"kind": "issue", "key": ["count"]}
+                ),
+            ),
+            # A vendor setup writes each answer once, and a secret only to a secret
+            # field, which the settings form would otherwise show.
+            *(
+                _with(
+                    maximal_manifest,
+                    lambda b, values=values: b["vendor"]["setup"].update(values=values),
+                )
+                for values in (
+                    {"client_id": "pem"},
+                    {"client_id": "client_id", "private_key": "client_id"},
+                    {"nothing": "id"},
+                    {"client_id": "token"},
+                    {},
+                )
+            ),
+        ],
+        [
+            "container-hosts",
+            "container-map",
+            "container-after-connect-request",
+            "declarative-schedule-calls-no-hook",
+            "declarative-pages",
+            "declarative-write-scope",
+            "declarative-moderator-scope",
+            "declarative-admin-scope",
+            "declarative-plugin-scope",
+            "container-top-level-scopes",
+            "container-action-without-endpoint",
+            "container-action-write",
+            "container-schedule-write",
+            "declarative-action-names-nothing",
+            "declarative-action-names-an-emission",
+            "declarative-action-write-does-not-parse",
+            "declarative-schedule-without-write",
+            "declarative-schedule-names-a-write",
+            "declarative-schedule-read-not-by-the-installation",
+            "declarative-schedule-a-connections-id",
+            "event-row-emits-and-writes-nothing",
+            "event-row-emit-without-map",
+            "event-row-map-without-emit",
+            "event-row-write-does-not-parse",
+            "declarative-after-connect-hook",
+            "declarative-no-hosts",
+            "declarative-no-request",
+            "declarative-reads-a-later-step",
+            "after-connect-request-and-steps",
+            "after-connect-reads-a-later-step",
+            "declarative-map-does-not-parse",
+            "declarative-url-does-not-parse",
+            "declarative-sets-the-credential",
+            "unknown-endpoint-term",
+            "member-connection-not-in-requires",
+            "member-connection-the-installation-may-make",
+            "connection-per-actor-on-a-read",
+            "connection-per-actor-not-for-each-actor",
+            "connection-per-actor-not-an-actor",
+            "connection-per-actor-community-for-the-member",
+            "connection-per-actor-members-for-the-installation",
+            "container-element-actions",
+            "element-actions-on-a-field-not-a-list",
+            "element-action-not-declared",
+            "element-action-not-where-the-field-is",
+            "action-params-without-an-endpoint",
+            "identity-names-nothing-returned",
+            "identity-names-a-list",
+            "identity-on-a-read",
+            "setup-secret-to-plain",
+            "setup-twice",
+            "setup-undeclared",
+            "setup-unknown",
+            "setup-empty",
+        ],
+        strict=True,
+    )
+}
+
+
+def test_one_plugin_is_one_kind_and_says_only_what_its_kind_says():
     """A plug-in is a container or declarative, never both, and a declarative
     plug-in's expressions parse and read only the steps before them. A
     declarative plug-in asks only for read scopes and has no pages; its actions
@@ -1656,29 +1668,29 @@ def test_one_plugin_is_one_kind_and_says_only_what_its_kind_says(body):
     closed: a misspelt term is refused, not dropped."""
     from app.services.marketplace.manifest_values import ListingDefinitionError
 
-    with pytest.raises(ListingDefinitionError):
-        normalize_listing_definition("plugin", body, public_id=DECLARATIVE_ID)
+    accepted = []
+    for case, body in ONE_KIND_REFUSALS.items():
+        try:
+            normalize_listing_definition("plugin", body, public_id=DECLARATIVE_ID)
+        except ListingDefinitionError:
+            continue
+        accepted.append(case)
+    assert not accepted, accepted
 
-
-def test_a_reads_request_names_a_connection_per_actor():
-    """A read made as the member carries the member's own credential, and one
-    made as the installation the community's, as a write's does."""
-    body = maximal_declarative_manifest()
-    body["endpoints"][0]["actors"] = ["member", "installation"]
-    per_actor = {"member": "profile", "installation": "workspace"}
-    body["endpoints"][0]["request"]["connection"] = per_actor
-    normalized = normalize_listing_definition("plugin", body, public_id=DECLARATIVE_ID)
-    assert normalized["endpoints"][0]["request"]["connection"] == per_actor
-
-
-def test_a_declarative_manifest_is_named_by_its_listing():
-    """Its endpoints are namespaced under the listing's public id, since there
-    is no service block to name it."""
-    from app.services.marketplace.manifest_values import ListingDefinitionError
-
+    # A declarative manifest's endpoints are namespaced under the listing's
+    # public id, since there is no service block to name it.
     with pytest.raises(ListingDefinitionError):
         normalize_listing_definition("plugin", maximal_declarative_manifest())
     with pytest.raises(ListingDefinitionError):
         normalize_listing_definition(
             "plugin", maximal_declarative_manifest(), public_id="acme.other"
         )
+
+    # A read made as the member carries the member's own credential, and one
+    # made as the installation the community's, as a write's does.
+    body = maximal_declarative_manifest()
+    body["endpoints"][0]["actors"] = ["member", "installation"]
+    per_actor = {"member": "profile", "installation": "workspace"}
+    body["endpoints"][0]["request"]["connection"] = per_actor
+    normalized = normalize_listing_definition("plugin", body, public_id=DECLARATIVE_ID)
+    assert normalized["endpoints"][0]["request"]["connection"] == per_actor

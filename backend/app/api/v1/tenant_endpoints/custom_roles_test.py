@@ -24,7 +24,11 @@ async def _give(client, actor, user_id: int, role_id: int | None):
     )
 
 
-async def test_a_member_role_opens_the_surfaces_it_names(client, acting_user):
+async def test_a_member_role_opens_the_surfaces_it_names_until_roles_close(
+    client, acting_user, session
+):
+    """A role's name is taken once, however it arrives. Closed custom roles
+    change nothing and keep applying."""
     admin = await acting_user(guild_role=CommunityRole.admin)
     member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     invites = f"/api/v1/communities/{admin.guild.id}/invites"
@@ -63,10 +67,6 @@ async def test_a_member_role_opens_the_surfaces_it_names(client, acting_user):
         == CustomRoleMessages.CUSTOM_ROLE_SURFACE_NOT_FOR_MEMBERS
     )
 
-
-async def test_a_name_another_role_has_is_a_conflict(client, acting_user):
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    await _make(client, admin, name="Doors", base_rung="member", surfaces=[])
     other = await _make(client, admin, name="Roll", base_rung="member", surfaces=[])
 
     made = await client.post(
@@ -80,6 +80,20 @@ async def test_a_name_another_role_has_is_a_conflict(client, acting_user):
     for response in (made, renamed):
         assert response.status_code == 409
         assert response.json()["detail"] == CustomRoleMessages.CUSTOM_ROLE_NAME_TAKEN
+
+    await rules.put(
+        session,
+        SURFACE_CUSTOM_ROLES,
+        False,
+        guild_id=admin.guild.id,
+        set_by=SetBy.deployment,
+    )
+    await session.commit()
+    closed = await _give(client, admin, member.user.id, None)
+    assert closed.status_code == 403
+    assert closed.json()["detail"] == GuildMessages.COMMUNITY_SURFACE_CLOSED
+    still = await client.get(invites, headers=member.headers)
+    assert still.status_code == 200
 
 
 async def test_a_narrowed_admin_hands_out_no_more_than_it_holds(
@@ -161,30 +175,3 @@ async def test_a_narrowed_admin_hands_out_no_more_than_it_holds(
     )
     assert promoted.status_code == 403
     assert promoted.json()["detail"] == GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE
-
-
-async def test_closed_custom_roles_change_nothing_and_keep_applying(
-    client, acting_user, session
-):
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    doors = await _make(
-        client, admin, name="Doors", base_rung="member", surfaces=["invites"]
-    )
-    await _give(client, admin, member.user.id, doors)
-    await rules.put(
-        session,
-        SURFACE_CUSTOM_ROLES,
-        False,
-        guild_id=admin.guild.id,
-        set_by=SetBy.deployment,
-    )
-    await session.commit()
-
-    closed = await _give(client, admin, member.user.id, None)
-    assert closed.status_code == 403
-    assert closed.json()["detail"] == GuildMessages.COMMUNITY_SURFACE_CLOSED
-    listed = await client.get(
-        f"/api/v1/communities/{admin.guild.id}/invites", headers=member.headers
-    )
-    assert listed.status_code == 200

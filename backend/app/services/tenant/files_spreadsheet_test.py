@@ -68,10 +68,12 @@ def test_schema_fixture_survives_normalization() -> None:
     assert sorted(path for path in _leaf_paths(sheet) if path not in kept) == []
 
 
-def test_hidden_false_is_not_stored() -> None:
-    """Only the flag being set means anything: ``true`` stays on its line,
-    and ``false`` leaves nothing behind rather than filling every saved
-    workbook with noise."""
+def test_only_a_set_hidden_flag_is_stored_and_one_sheet_stays_on_show() -> None:
+    """Only the flag being set means anything: ``true`` stays on its line, and
+    ``false`` leaves nothing behind rather than filling every saved workbook
+    with noise. Every sheet hidden leaves nothing to render, and xlsx cannot
+    express it at all, so the first sheet is shown regardless of what the
+    payload asked for."""
     normalized = normalize_spreadsheet_content(
         {
             "schema_version": 3,
@@ -94,6 +96,19 @@ def test_hidden_false_is_not_stored() -> None:
     sheet = normalized["sheets"][0]
     assert sheet["columns"] == {"1": {"width": 90}, "4": {"hidden": True}}
     assert sheet["rows"] == {"9": {"hidden": True, "height": 30}}
+
+    normalized = normalize_spreadsheet_content(
+        {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [
+                {"id": "s1", "name": "One", "hidden": True},
+                {"id": "s2", "name": "Two", "hidden": True},
+            ],
+        }
+    )
+    states = [sheet.get("hidden") for sheet in normalized["sheets"]]
+    assert states == [None, True]
 
 
 def test_a_font_is_kept_only_as_a_name_the_grid_can_quote() -> None:
@@ -127,21 +142,3 @@ def test_a_font_is_kept_only_as_a_name_the_grid_can_quote() -> None:
         "0": {"fontFamily": "Georgia"},
         **{key: None for key in "12345"},
     }
-
-
-def test_a_workbook_keeps_one_sheet_on_show() -> None:
-    """Every sheet hidden leaves nothing to render, and xlsx cannot express
-    it at all — openpyxl refuses to write such a file. The first sheet is
-    shown regardless of what the payload asked for."""
-    normalized = normalize_spreadsheet_content(
-        {
-            "schema_version": 3,
-            "kind": "spreadsheet",
-            "sheets": [
-                {"id": "s1", "name": "One", "hidden": True},
-                {"id": "s2", "name": "Two", "hidden": True},
-            ],
-        }
-    )
-    states = [sheet.get("hidden") for sheet in normalized["sheets"]]
-    assert states == [None, True]

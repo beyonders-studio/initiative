@@ -68,83 +68,30 @@ async def _setup(session: AsyncSession, acting_user):
     return admin, owner, pm, admin.guild, initiative
 
 
-# ── Enforcement: end-to-end through the API (integration) ────────────────────
-
-
-async def test_moderator_reaches_restricted_content(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    admin, owner, pm, guild, initiative = await _setup(session, acting_user)
-
-    # owner (a PM/manager) creates a RESTRICTED project: grants=[] drops the
-    # default all-members Viewer grant, so only the owner can reach it.
-    resp = await client.post(
-        f"/api/v1/c/{guild.id}/projects/",
-        headers=owner.headers,
-        json={"name": "Secret", "initiative_id": initiative.id, "grants": []},
-    )
-    assert resp.status_code == 201, resp.text
-    project_id = resp.json()["id"]
-
-    # As a project manager, pm has no grant on this project — manager status is
-    # gate-3, and gate 4 is per item — so 403.
-    resp = await client.get(
-        f"/api/v1/c/{guild.id}/projects/{project_id}", headers=pm.headers
-    )
-    assert resp.status_code == 403
-
-    # The guild admin moves pm onto the moderator role.
-    moderator = await _role_by_name(session, initiative, "moderator")
-    resp = await client.patch(
-        f"/api/v1/c/{guild.id}/initiatives/{initiative.id}/members/{pm.user.id}",
-        headers=admin.headers,
-        json={"role_id": moderator.id},
-    )
-    assert resp.status_code == 200, resp.text
-
-    # As a moderator: read, edit content, and manage sharing.
-    resp = await client.get(
-        f"/api/v1/c/{guild.id}/projects/{project_id}", headers=pm.headers
-    )
-    assert resp.status_code == 200
-
-    resp = await client.patch(
-        f"/api/v1/c/{guild.id}/projects/{project_id}",
-        headers=pm.headers,
-        json={"name": "Renamed by a moderator"},
-    )
-    assert resp.status_code == 200
-
-    resp = await client.put(
-        f"/api/v1/c/{guild.id}/projects/{project_id}/grants",
-        headers=pm.headers,
-        json=[{"all_initiative_members": True, "level": "read"}],
-    )
-    assert resp.status_code == 200
-
-    # The initiative offers the moderation surface on the same answer.
-    resp = await client.get(
-        f"/api/v1/c/{guild.id}/initiatives/{initiative.id}",
-        headers=pm.headers,
-    )
-    assert resp.status_code == 200
-    assert resp.json()["can"]["moderate"] is True
-
-
-# ── Who may hand out the role ────────────────────────────────────────────────
-
-
-async def test_only_a_guild_admin_moves_a_member_on_or_off_the_moderator_role(
+async def test_only_a_guild_admin_puts_somebody_on_the_moderator_role_which_reaches_everything(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """A project manager may edit roles and staff the initiative; the one role
     a community admin keeps for themselves is the one carrying Full access —
-    putting somebody on it, and taking them off it again."""
-    admin, _owner, pm, guild, initiative = await _setup(session, acting_user)
+    putting somebody on it, and taking them off it again. Its permissions are
+    not editable. Somebody on it reads, edits and manages the sharing of
+    content no grant gives them, and the initiative offers them the moderation
+    surface on the same answer."""
+    admin, owner, pm, guild, initiative = await _setup(session, acting_user)
     moderator = await _role_by_name(session, initiative, "moderator")
+    member = await _role_by_name(session, initiative, "member")
+    members_url = f"/api/v1/c/{guild.id}/initiatives/{initiative.id}/members"
 
     resp = await client.patch(
-        f"/api/v1/c/{guild.id}/initiatives/{initiative.id}/members/{pm.user.id}",
+        f"/api/v1/c/{guild.id}/initiatives/{initiative.id}/roles/{moderator.id}",
+        headers=admin.headers,
+        json={"permissions": {"projects_enabled": False}},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "INITIATIVE_CANNOT_MODIFY_BUILTIN_PERMISSIONS"
+
+    resp = await client.patch(
+        f"{members_url}/{pm.user.id}",
         headers=pm.headers,
         json={"role_id": moderator.id},
     )
@@ -155,7 +102,7 @@ async def test_only_a_guild_admin_moves_a_member_on_or_off_the_moderator_role(
         guild_role=CommunityRole.member, guild=guild, email="joiner@example.com"
     )
     resp = await client.post(
-        f"/api/v1/c/{guild.id}/initiatives/{initiative.id}/members",
+        members_url,
         headers=pm.headers,
         json={"user_id": joiner.user.id, "role_id": moderator.id},
     )
@@ -164,7 +111,7 @@ async def test_only_a_guild_admin_moves_a_member_on_or_off_the_moderator_role(
 
     # The same call from a community admin goes through.
     resp = await client.post(
-        f"/api/v1/c/{guild.id}/initiatives/{initiative.id}/members",
+        members_url,
         headers=admin.headers,
         json={"user_id": joiner.user.id, "role_id": moderator.id},
     )
@@ -173,8 +120,6 @@ async def test_only_a_guild_admin_moves_a_member_on_or_off_the_moderator_role(
 
     # A project manager can neither demote the moderator, by either route, nor
     # remove them.
-    member = await _role_by_name(session, initiative, "member")
-    members_url = f"/api/v1/c/{guild.id}/initiatives/{initiative.id}/members"
     for resp in (
         await client.patch(
             f"{members_url}/{joiner.user.id}",
@@ -201,17 +146,46 @@ async def test_only_a_guild_admin_moves_a_member_on_or_off_the_moderator_role(
     assert resp.status_code == 200, resp.text
     assert (await _role_of(session, initiative, joiner.user)).name == "member"
 
-
-async def test_moderator_permissions_are_not_editable(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    admin, _owner, _pm, guild, initiative = await _setup(session, acting_user)
-    moderator = await _role_by_name(session, initiative, "moderator")
-
-    resp = await client.patch(
-        f"/api/v1/c/{guild.id}/initiatives/{initiative.id}/roles/{moderator.id}",
-        headers=admin.headers,
-        json={"permissions": {"projects_enabled": False}},
+    # owner (a PM/manager) creates a RESTRICTED project: grants=[] drops the
+    # default all-members Viewer grant, so only the owner can reach it.
+    resp = await client.post(
+        f"/api/v1/c/{guild.id}/projects/",
+        headers=owner.headers,
+        json={"name": "Secret", "initiative_id": initiative.id, "grants": []},
     )
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "INITIATIVE_CANNOT_MODIFY_BUILTIN_PERMISSIONS"
+    assert resp.status_code == 201, resp.text
+    project_url = f"/api/v1/c/{guild.id}/projects/{resp.json()['id']}"
+
+    # As a project manager, pm has no grant on this project — manager status is
+    # gate-3, and gate 4 is per item — so 403.
+    resp = await client.get(project_url, headers=pm.headers)
+    assert resp.status_code == 403
+
+    # The guild admin moves pm onto the moderator role.
+    resp = await client.patch(
+        f"{members_url}/{pm.user.id}",
+        headers=admin.headers,
+        json={"role_id": moderator.id},
+    )
+    assert resp.status_code == 200, resp.text
+
+    # As a moderator: read, edit content, and manage sharing.
+    resp = await client.get(project_url, headers=pm.headers)
+    assert resp.status_code == 200
+    resp = await client.patch(
+        project_url, headers=pm.headers, json={"name": "Renamed by a moderator"}
+    )
+    assert resp.status_code == 200
+    resp = await client.put(
+        f"{project_url}/grants",
+        headers=pm.headers,
+        json=[{"all_initiative_members": True, "level": "read"}],
+    )
+    assert resp.status_code == 200
+
+    # The initiative offers the moderation surface on the same answer.
+    resp = await client.get(
+        f"/api/v1/c/{guild.id}/initiatives/{initiative.id}", headers=pm.headers
+    )
+    assert resp.status_code == 200
+    assert resp.json()["can"]["moderate"] is True

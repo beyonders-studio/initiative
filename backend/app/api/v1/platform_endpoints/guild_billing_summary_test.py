@@ -65,11 +65,20 @@ def _url(guild_id: int) -> str:
     return f"/api/v1/communities/{guild_id}/billing/summary"
 
 
-async def test_the_seat_gets_billings_answer(
-    client: AsyncClient, session: AsyncSession, billing_answers
+async def test_only_the_seat_is_given_billings_answer(
+    client: AsyncClient, session: AsyncSession, billing_answers, monkeypatch
 ):
-    guild, seat, _, _ = await _guild_with_seat(session)
-    response = await client.get(_url(guild.id), headers=get_auth_headers(seat))
+    """Billing down, unreachable or malformed all reach here as ``None``, and
+    read as unavailable; with no portal there is nothing to ask."""
+    guild, seat, admin, member = await _guild_with_seat(session)
+    headers = get_auth_headers(seat)
+
+    for others in (get_auth_headers(admin), get_auth_headers(member)):
+        response = await client.get(_url(guild.id), headers=others)
+        assert response.status_code == 403
+    assert billing_answers["asked"] == []
+
+    response = await client.get(_url(guild.id), headers=headers)
     assert response.status_code == 200, response.text
     assert response.json() == {
         "available": True,
@@ -84,35 +93,8 @@ async def test_the_seat_gets_billings_answer(
     }
     assert billing_answers["asked"] == [guild.id]
 
-
-@pytest.mark.parametrize("who", ["admin", "member"])
-async def test_only_the_seat_may_ask(
-    client: AsyncClient, session: AsyncSession, billing_answers, who
-):
-    guild, _, admin, member = await _guild_with_seat(session)
-    caller = admin if who == "admin" else member
-    response = await client.get(_url(guild.id), headers=get_auth_headers(caller))
-    assert response.status_code == 403
-    assert billing_answers["asked"] == []
-
-
-async def test_no_portal_is_not_found(
-    client: AsyncClient, session: AsyncSession, billing_answers, monkeypatch
-):
-    monkeypatch.setattr(settings, "BILLING_URL", "")
-    guild, seat, _, _ = await _guild_with_seat(session)
-    response = await client.get(_url(guild.id), headers=get_auth_headers(seat))
-    assert response.status_code == 404
-    assert billing_answers["asked"] == []
-
-
-async def test_billing_without_an_answer_is_unavailable(
-    client: AsyncClient, session: AsyncSession, billing_answers
-):
-    """Down, unreachable or malformed all reach here as ``None``."""
     billing_answers["answer"] = None
-    guild, seat, _, _ = await _guild_with_seat(session)
-    response = await client.get(_url(guild.id), headers=get_auth_headers(seat))
+    response = await client.get(_url(guild.id), headers=headers)
     assert response.status_code == 200, response.text
     assert response.json() == {
         "available": False,
@@ -126,30 +108,28 @@ async def test_billing_without_an_answer_is_unavailable(
         "can_cancel": False,
     }
 
+    monkeypatch.setattr(settings, "BILLING_URL", "")
+    response = await client.get(_url(guild.id), headers=headers)
+    assert response.status_code == 404
+    assert billing_answers["asked"] == [guild.id, guild.id]
+
 
 def _down(request: httpx2.Request) -> httpx2.Response:
     raise httpx2.ConnectError("down")
 
 
-@pytest.mark.parametrize(
-    "handler",
-    [
-        _down,
-        lambda request: httpx2.Response(503, json={"detail": "maintenance"}),
-        lambda request: httpx2.Response(200, json={"payment_failed": "yes"}),
-        lambda request: httpx2.Response(200, json={"renews_on": "soon"}),
-        lambda request: httpx2.Response(200, content=b"<html>gateway</html>"),
-    ],
-)
 async def test_billing_down_or_malformed_is_unavailable_end_to_end(
-    client: AsyncClient, session: AsyncSession, monkeypatch, handler
+    client: AsyncClient, session: AsyncSession, monkeypatch
 ):
     """Through the real outbound call: billing unreachable, or its answer
     refused."""
     real_client = httpx2.AsyncClient
+    answering = {"handler": _down}
 
     def _client(*args, **kwargs):
-        kwargs["transport"] = httpx2.MockTransport(handler)
+        kwargs["transport"] = httpx2.MockTransport(
+            lambda request: answering["handler"](request)
+        )
         return real_client(*args, **kwargs)
 
     async def _known_ref(**kwargs):
@@ -160,6 +140,16 @@ async def test_billing_down_or_malformed_is_unavailable_end_to_end(
     monkeypatch.setattr(billing_ping, "existing_ref", _known_ref)
     monkeypatch.setattr(billing_ping.httpx2, "AsyncClient", _client)
     guild, seat, _, _ = await _guild_with_seat(session)
-    response = await client.get(_url(guild.id), headers=get_auth_headers(seat))
-    assert response.status_code == 200, response.text
-    assert response.json()["available"] is False
+    headers = get_auth_headers(seat)
+
+    for case, handler in (
+        ("down", _down),
+        ("maintenance", lambda r: httpx2.Response(503, json={"detail": "maint"})),
+        ("bad flag", lambda r: httpx2.Response(200, json={"payment_failed": "yes"})),
+        ("bad date", lambda r: httpx2.Response(200, json={"renews_on": "soon"})),
+        ("not json", lambda r: httpx2.Response(200, content=b"<html>gateway</html>")),
+    ):
+        answering["handler"] = handler
+        response = await client.get(_url(guild.id), headers=headers)
+        assert response.status_code == 200, (case, response.text)
+        assert response.json()["available"] is False, case

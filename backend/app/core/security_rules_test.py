@@ -12,7 +12,6 @@ from app.core.security_rules import (
     BY_NAME,
     BY_WATCHED,
     RULES,
-    SecurityRule,
     Signal,
     signal_envelope,
 )
@@ -20,42 +19,38 @@ from app.core.security_rules import (
 pytestmark = pytest.mark.always
 
 
-def test_names_are_unique_and_fit_the_column():
+def test_every_rule_is_well_formed_and_every_signal_watched_and_keyed():
+    """Names are unique and fit the column; windows are fixed and aligned to
+    the epoch, so they divide a day; the lookup covers exactly what is watched.
+    A signal nothing counts would be a rejection still nobody sees, and a
+    high-volume event counted without a key would be one bucket for
+    everybody: one noisy address would trip it for all of them."""
     assert len(BY_NAME) == len(RULES)
-    assert all(0 < len(rule.name) <= 64 for rule in RULES)
+    offenders = []
+    for rule in RULES:
+        if not (
+            0 < len(rule.name) <= 64
+            and rule.watches
+            and all(isinstance(w, (AuditEventType, Signal)) for w in rule.watches)
+            and rule.threshold >= 1
+            and rule.window > timedelta(0)
+            and timedelta(days=1).total_seconds() % rule.window.total_seconds() == 0
+            and rule.title.strip()
+        ):
+            offenders.append(rule.name)
 
-
-@pytest.mark.parametrize("rule", RULES, ids=lambda rule: rule.name)
-def test_every_rule_is_well_formed(rule: SecurityRule):
-    assert rule.watches, "a rule watches something"
-    for watched in rule.watches:
-        assert isinstance(watched, (AuditEventType, Signal))
-    assert rule.threshold >= 1
-    assert rule.window > timedelta(0)
-    # Windows are fixed and aligned to the epoch, so they divide a day.
-    assert timedelta(days=1).total_seconds() % rule.window.total_seconds() == 0
-    assert rule.title.strip()
-
-
-def test_every_signal_is_watched():
-    """A signal nothing counts would be a rejection still nobody sees."""
     watched = {w for rule in RULES for w in rule.watches}
     assert set(Signal) <= watched
+    assert set(BY_WATCHED) == {w.value for w in watched}
 
-
-@pytest.mark.parametrize("signal", list(Signal))
-def test_a_signal_is_keyed_by_where_it_came_from(signal: Signal):
-    """A high-volume event counted without a key would be one bucket for
-    everybody: one noisy address would trip it for all of them."""
-    envelope = signal_envelope(signal, source_ip="203.0.113.7")
-    for rule in BY_WATCHED[signal.value]:
-        assert rule.key(envelope) == "203.0.113.7"
-        assert rule.key(signal_envelope(signal, source_ip=None)) is None
-
-
-def test_the_lookup_covers_exactly_what_is_watched():
-    watched = {w.value for rule in RULES for w in rule.watches}
-    assert set(BY_WATCHED) == watched
+    for signal in Signal:
+        envelope = signal_envelope(signal, source_ip="203.0.113.7")
+        for rule in BY_WATCHED[signal.value]:
+            if rule.key(envelope) != "203.0.113.7" or (
+                rule.key(signal_envelope(signal, source_ip=None)) is not None
+            ):
+                offenders.append((rule.name, signal))
+    assert not offenders, offenders
 
 
 def test_only_a_promotion_to_operator_trips_the_role_rule():

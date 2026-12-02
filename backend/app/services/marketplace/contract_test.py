@@ -111,7 +111,7 @@ def test_every_ref_resolves():
 # --- derived, not restated --------------------------------------------------
 
 
-def test_vocabularies_come_from_the_validator():
+def test_vocabularies_caps_and_terms_come_from_the_validator():
     schema = contract.manifest_schema()
     props = schema["properties"]
     defs = schema["$defs"]
@@ -138,41 +138,47 @@ def test_vocabularies_come_from_the_validator():
         PAGE_CAPABILITIES
     )
 
-
-def test_caps_come_from_the_validator():
-    """The schema is generated from the contract, so the two are vendored as a
-    pair. Refreshing one without the other leaves this build enforcing a
-    vocabulary the schema does not describe."""
-    props = contract.manifest_schema()["properties"]
+    # Caps and lengths too: the schema is generated from the contract, so the
+    # two are vendored as a pair. Refreshing one without the other leaves this
+    # build enforcing a vocabulary the schema does not describe.
     assert props["connections"]["maxItems"] == MAX_CONNECTIONS
     assert props["endpoints"]["maxItems"] == MAX_ENDPOINTS
-    assert (
-        contract.manifest_schema()["$defs"]["endpoint"]["properties"]["returns"][
-            "maxItems"
-        ]
-        == MAX_RETURNS_PER_ENDPOINT
+    assert defs["endpoint"]["properties"]["returns"]["maxItems"] == (
+        MAX_RETURNS_PER_ENDPOINT
     )
     assert props["widgets"]["maxItems"] == MAX_WIDGETS
     assert props["pages"]["maxItems"] == MAX_PAGES
-
-
-def test_lengths_come_from_the_validator():
-    defs = contract.manifest_schema()["$defs"]
     assert defs["identifier"]["maxLength"] == MAX_IDENTIFIER_LENGTH
     assert defs["path"]["maxLength"] == MAX_PATH_LENGTH
-    assert (
-        contract.manifest_schema()["properties"]["service"]["properties"]["public_id"][
-            "maxLength"
-        ]
-        == MAX_PUBLIC_ID_LENGTH
+    assert props["service"]["properties"]["public_id"]["maxLength"] == (
+        MAX_PUBLIC_ID_LENGTH
     )
+
+    # ``label`` and ``returns`` sit on the endpoint rather than beside the
+    # caller-side keys, because an emission has neither caller nor response and
+    # still needs both. None of them is required: a plug-in that says nothing
+    # is still a valid plug-in.
+    endpoint = defs["endpoint"]["properties"]
+    for key in ("label", "description", "returns", "group", "needs_subject"):
+        assert key in endpoint, key
+    assert set(defs["endpoint"]["required"]) == {"id", "direction"}
+
+    # A manifest describes the API. The control a consumer draws is the
+    # consumer's, written in its own words — so nothing here names one.
+    param = defs["endpointParam"]["properties"]
+    assert "list" in param
+    for drawn in ("picker", "resource", "source", "constraints"):
+        assert drawn not in param, drawn
+    # A credential is typed once; there is no list of them.
+    assert "list" not in defs["connectionField"]["properties"]
 
 
 # --- the two agree ----------------------------------------------------------
 
 ACCEPTED = [
-    pytest.param(_manifest(), id="minimal"),
-    pytest.param(
+    ("minimal", _manifest()),
+    (
+        "requested-scopes",
         _manifest(
             service={
                 "public_id": "acme.tracker",
@@ -180,9 +186,9 @@ ACCEPTED = [
                 "scopes": ["projects:write", "comments:read"],
             }
         ),
-        id="requested-scopes",
     ),
-    pytest.param(
+    (
+        "requested-plugin-scope",
         _manifest(
             service={
                 "public_id": "acme.tracker",
@@ -190,9 +196,9 @@ ACCEPTED = [
                 "scopes": ["projects:read", "plugins:acme.github"],
             }
         ),
-        id="requested-plugin-scope",
     ),
-    pytest.param(
+    (
+        "public-write-endpoint",
         _manifest(
             features=["endpoints"],
             endpoints=[
@@ -204,9 +210,9 @@ ACCEPTED = [
                 }
             ],
         ),
-        id="public-write-endpoint",
     ),
-    pytest.param(
+    (
+        "static-connection-and-read",
         _manifest(
             features=["endpoints"],
             connections=[
@@ -237,9 +243,9 @@ ACCEPTED = [
                 }
             ],
         ),
-        id="static-connection-and-read",
     ),
-    pytest.param(
+    (
+        "interactive-connection-and-page",
         _manifest(
             features=["pages"],
             vendor={
@@ -273,9 +279,9 @@ ACCEPTED = [
                 }
             ],
         ),
-        id="interactive-connection-and-page",
     ),
-    pytest.param(
+    (
+        "every-direction-in-one-block",
         _manifest(
             features=["endpoints"],
             endpoints=[
@@ -290,13 +296,13 @@ ACCEPTED = [
                 },
             ],
         ),
-        id="every-direction-in-one-block",
     ),
     # The three the platform takes rather than refuses. Each was a real
     # over-strict rule in the first cut of this schema, caught in review: a
     # schema that rejects any of these tells an author their working manifest
     # is broken.
-    pytest.param(
+    (
+        "cache-ttl-clamped-not-refused",
         _manifest(
             features=["endpoints"],
             endpoints=[
@@ -307,26 +313,26 @@ ACCEPTED = [
                 }
             ],
         ),
-        id="cache-ttl-clamped-not-refused",
     ),
-    pytest.param(
+    (
+        "unknown-keys-dropped-not-refused",
         _manifest(
             features=["endpoints"],
             endpoints=[{"id": "plugin.acme.tracker.s", "direction": "read"}],
             some_future_block={"whatever": True},
         ),
-        id="unknown-keys-dropped-not-refused",
     ),
-    pytest.param(
+    (
+        "over-long-label-truncated-not-refused",
         _manifest(
             features=["pages"],
             pages=[
                 {"id": "e", "path": "/e", "name": {"en": "N" * (MAX_TEXT_LENGTH + 50)}}
             ],
         ),
-        id="over-long-label-truncated-not-refused",
     ),
-    pytest.param(
+    (
+        "requires-alongside-an-unknown-key",
         _manifest(
             features=["endpoints"],
             connections=[
@@ -348,9 +354,9 @@ ACCEPTED = [
                 }
             ],
         ),
-        id="requires-alongside-an-unknown-key",
     ),
-    pytest.param(
+    (
+        "a-dashboard-the-plugin-ships-with-itself",
         _manifest(
             features=["endpoints", "widgets", "dashboards"],
             endpoints=[{"id": "plugin.acme.tracker.s", "direction": "read"}],
@@ -386,9 +392,9 @@ ACCEPTED = [
                 }
             ],
         ),
-        id="a-dashboard-the-plugin-ships-with-itself",
     ),
-    pytest.param(
+    (
+        "a-bundled-dashboard-with-only-what-is-required",
         _manifest(
             features=["endpoints", "widgets", "dashboards"],
             endpoints=[{"id": "plugin.acme.tracker.s", "direction": "read"}],
@@ -416,32 +422,68 @@ ACCEPTED = [
                 }
             ],
         ),
-        id="a-bundled-dashboard-with-only-what-is-required",
     ),
 ]
 
 
-@pytest.mark.parametrize("manifest", ACCEPTED)
-def test_what_the_platform_accepts_satisfies_the_schema(manifest, validator):
+def _signing_in(sign_in: object) -> dict:
+    return _manifest(
+        features=["pages"],
+        pages=[{"id": "inventory", "path": "/inventory", "name": {"en": "Inventory"}}],
+        sign_in=sign_in,
+    )
+
+
+def test_what_the_platform_accepts_satisfies_the_schema(validator):
     """The direction that matters most: an author whose manifest installs must
     never be told by the schema that it is malformed."""
-    platform_accepts(manifest)
-    assert list(validator.iter_errors(manifest)) == []
+    # Ignored is not refused: a localized object stands on its usable entries,
+    # so the document installs.
+    ignored = [
+        ("a value that is not a string is skipped", {"en": "N", "fr": 7}),
+        ("a key that is not a language tag is skipped", {"en": "N", "not a tag": "x"}),
+        (
+            "entries past the locale cap are never inspected",
+            {"en": "N", **{f"x{i}": "y" for i in range(MAX_LOCALES + 5)}},
+        ),
+    ]
+    for case, manifest in ACCEPTED + [
+        (
+            why,
+            _manifest(
+                features=["pages"], pages=[{"id": "e", "path": "/e", "name": name}]
+            ),
+        )
+        for why, name in ignored
+    ]:
+        platform_accepts(manifest)
+        assert list(validator.iter_errors(manifest)) == [], case
+
+    # A declared value is kept as declared.
+    for manifest, key in [
+        (_manifest(minimum_age={"default": 16, "US": 13, "FR": 15}), "minimum_age"),
+        (_manifest(min_plugin_api="4.2"), "min_plugin_api"),
+        (_signing_in({"page": "inventory", "return_path": "/signed-in"}), "sign_in"),
+    ]:
+        assert list(validator.iter_errors(manifest)) == [], key
+        stored = normalize_listing_definition("plugin", manifest)
+        assert stored[key] == manifest[key], key
 
 
 REFUSED_BY_BOTH = [
     # An endpoint is closed: a term it does not declare, a retired one
     # included, is refused rather than dropped.
-    pytest.param(
+    (
+        "endpoint-term-the-contract-does-not-name",
         _manifest(
             features=["endpoints"],
             endpoints=[
                 {"id": "plugin.acme.tracker.s", "direction": "read", "retries": 3}
             ],
         ),
-        id="endpoint-term-the-contract-does-not-name",
     ),
-    pytest.param(
+    (
+        "endpoint-naming-a-retired-audience-term",
         _manifest(
             features=["endpoints"],
             endpoints=[
@@ -452,69 +494,62 @@ REFUSED_BY_BOTH = [
                 }
             ],
         ),
-        id="endpoint-naming-a-retired-audience-term",
     ),
-    pytest.param(
-        {"service": {"public_id": "acme.x"}, "features": []}, id="no-plugin-kind"
-    ),
-    pytest.param(_manifest(plugin_kind="tool_instance"), id="wrong-plugin-kind"),
-    pytest.param(
-        _manifest(service={"public_id": "no-dot"}), id="public-id-without-dot"
-    ),
-    pytest.param(_manifest(service={"public_id": "Acme.Tracker"}), id="uppercase-id"),
-    pytest.param(_manifest(features=["telepathy"]), id="unknown-feature"),
-    pytest.param(
-        _manifest(service={"public_id": "acme.x", "protocol": 99}),
-        id="unspoken-protocol",
-    ),
-    pytest.param(
+    ("no-plugin-kind", {"service": {"public_id": "acme.x"}, "features": []}),
+    ("wrong-plugin-kind", _manifest(plugin_kind="tool_instance")),
+    ("public-id-without-dot", _manifest(service={"public_id": "no-dot"})),
+    ("uppercase-id", _manifest(service={"public_id": "Acme.Tracker"})),
+    ("unknown-feature", _manifest(features=["telepathy"])),
+    ("unspoken-protocol", _manifest(service={"public_id": "acme.x", "protocol": 99})),
+    (
+        "scope-outside-the-vocabulary",
         _manifest(service={"public_id": "acme.x", "scopes": ["everything:write"]}),
-        id="scope-outside-the-vocabulary",
     ),
-    pytest.param(
+    (
+        "scope-named-twice",
         _manifest(
             service={"public_id": "acme.x", "scopes": ["tags:read", "tags:read"]}
         ),
-        id="scope-named-twice",
     ),
-    pytest.param(
+    (
+        "write-on-a-read-only-resource",
         _manifest(service={"public_id": "acme.x", "scopes": ["members:write"]}),
-        id="write-on-a-read-only-resource",
     ),
-    pytest.param(
+    (
+        "plugin-scope-without-a-public-id",
         _manifest(service={"public_id": "acme.x", "scopes": ["plugins:github"]}),
-        id="plugin-scope-without-a-public-id",
     ),
-    pytest.param(
+    (
+        "plugin-scope-out-of-charset",
         _manifest(service={"public_id": "acme.x", "scopes": ["plugins:Acme.github"]}),
-        id="plugin-scope-out-of-charset",
     ),
-    pytest.param(
+    (
+        "endpoint-public-not-a-boolean",
         _manifest(
             features=["endpoints"],
             endpoints=[
                 {"id": "plugin.acme.tracker.s", "direction": "read", "public": 1}
             ],
         ),
-        id="endpoint-public-not-a-boolean",
     ),
-    pytest.param(
+    (
+        "permission-not-an-identifier",
         _manifest(
             features=["pages"],
             pages=[{"id": "e", "path": "/e", "name": {"en": "E"}, "permission": "A B"}],
         ),
-        id="permission-not-an-identifier",
     ),
-    pytest.param(
+    (
+        "endpoint-permission-not-an-identifier",
         _manifest(
             features=["endpoints"],
             endpoints=[
                 {"id": "plugin.acme.tracker.s", "direction": "read", "permission": 1}
             ],
         ),
-        id="endpoint-permission-not-an-identifier",
     ),
-    pytest.param(
+    (
+        "direction-outside-the-vocabulary",
         _manifest(
             features=["endpoints"],
             # Direction decides who may call it and whether an answer may be
@@ -522,19 +557,19 @@ REFUSED_BY_BOTH = [
             # platform could resolve later.
             endpoints=[{"id": "plugin.acme.tracker.s", "direction": "sideways"}],
         ),
-        id="direction-outside-the-vocabulary",
     ),
-    pytest.param(
+    (
+        "path-climbing-out",
         _manifest(features=["endpoints"], endpoints=[{"id": "plugin.acme.tracker.s"}]),
-        id="path-climbing-out",
     ),
-    pytest.param(
+    (
+        "identifier-out-of-charset",
         _manifest(
             features=["endpoints"], endpoints=[{"id": "UPPER", "direction": "read"}]
         ),
-        id="identifier-out-of-charset",
     ),
-    pytest.param(
+    (
+        "capability-not-on-offer",
         _manifest(
             features=["pages"],
             pages=[
@@ -546,11 +581,11 @@ REFUSED_BY_BOTH = [
                 }
             ],
         ),
-        id="capability-not-on-offer",
     ),
     # The two shapes `oneOf` has to keep refusing now that the object no longer
     # counts its properties.
-    pytest.param(
+    (
+        "requires-naming-both-operators",
         _manifest(
             features=["endpoints"],
             endpoints=[
@@ -561,26 +596,25 @@ REFUSED_BY_BOTH = [
                 }
             ],
         ),
-        id="requires-naming-both-operators",
     ),
-    pytest.param(
+    (
+        "requires-naming-no-operator",
         _manifest(
             features=["endpoints"],
             endpoints=[
                 {"id": "plugin.acme.tracker.s", "direction": "read", "requires": {}}
             ],
         ),
-        id="requires-naming-no-operator",
     ),
     # The one thing about a localized object that does fail.
-    pytest.param(
+    (
+        "localized-object-with-nothing-usable",
         _manifest(features=["pages"], pages=[{"id": "e", "path": "/e", "name": {}}]),
-        id="localized-object-with-nothing-usable",
     ),
     # A region is a country or ``default`` — GDPR is not one age — and a wrong
     # age is refused whole rather than quietly trimmed.
     *(
-        pytest.param(_manifest(minimum_age=value), id=f"minimum-age-{value}")
+        (f"minimum-age-{value}", _manifest(minimum_age=value))
         for value in (
             {"gdpr": 16},
             {"us": 13},
@@ -592,23 +626,23 @@ REFUSED_BY_BOTH = [
     ),
     # Who may use a plug-in is ``none``, ``beta`` or ``operations``.
     *(
-        pytest.param(_manifest(availability=value), id=f"availability-{value!r}")
+        (f"availability-{value!r}", _manifest(availability=value))
         for value in ("Beta", "suspended", "", [], {}, True)
     ),
     # The oldest contract a plug-in needs is ``MAJOR.MINOR``.
     *(
-        pytest.param(_manifest(min_plugin_api=value), id=f"min-api-{value!r}")
+        (f"min-api-{value!r}", _manifest(min_plugin_api=value))
         for value in ("4", "4.2.0", "v4.2", "4.x", "", 4.2)
     ),
     # A sign-in names both halves, and a path rather than an address.
     *(
-        pytest.param(
+        (
+            f"sign-in-{value!r}",
             _manifest(
                 features=["pages"],
                 pages=[{"id": "inventory", "path": "/inventory", "name": {"en": "I"}}],
                 sign_in=value,
             ),
-            id=f"sign-in-{value!r}",
         )
         for value in (
             {"page": "inventory", "return_path": "https://elsewhere.test/back"},
@@ -620,173 +654,143 @@ REFUSED_BY_BOTH = [
 ]
 
 
-@pytest.mark.parametrize("manifest", REFUSED_BY_BOTH)
-def test_what_the_schema_refuses_the_platform_refuses_too(manifest, validator):
+def test_what_the_schema_refuses_the_platform_refuses_too(validator):
     """The other direction, for the rules a schema *can* express: the schema
     must not invent a constraint the platform would have allowed."""
-    assert list(validator.iter_errors(manifest)) != [], "schema accepted it"
-    with pytest.raises(ValueError):
-        platform_accepts(manifest)
-
-
-@pytest.mark.parametrize(
-    "name,why",
-    [
-        ({"en": "N", "fr": 7}, "a value that is not a string is skipped"),
-        ({"en": "N", "not a tag": "x"}, "a key that is not a language tag is skipped"),
-        (
-            {"en": "N", **{f"x{i}": "y" for i in range(MAX_LOCALES + 5)}},
-            "entries past the locale cap are never inspected",
-        ),
-    ],
-)
-def test_a_localized_entry_the_platform_ignores_is_not_an_error(name, why, validator):
-    """Ignored is not refused. The object stands on its usable entries, so the
-    document installs — and a schema that rejected it would be telling an author
-    their working manifest is broken."""
-    manifest = _manifest(
-        features=["pages"],
-        pages=[{"id": "e", "path": "/e", "name": name}],
-    )
-    platform_accepts(manifest)
-    assert list(validator.iter_errors(manifest)) == [], why
+    missed = {}
+    for case, manifest in REFUSED_BY_BOTH:
+        if not list(validator.iter_errors(manifest)):
+            missed[case] = "schema accepted it"
+            continue
+        try:
+            platform_accepts(manifest)
+        except ValueError:
+            continue
+        missed[case] = "platform accepted it"
+    assert not missed, missed
 
 
 # --- where the schema stops -------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "manifest,why",
-    [
-        (
-            _manifest(features=["endpoints"]),
-            "a declared feature with no block behind it",
+SCHEMA_CANNOT = [
+    (
+        _manifest(features=["endpoints"]),
+        "a declared feature with no block behind it",
+    ),
+    (
+        _manifest(
+            features=["pages"],
+            pages=[
+                {
+                    "id": "e",
+                    "path": "/e",
+                    "name": {"en": "E"},
+                    "visibility": "guild_admin",
+                }
+            ],
         ),
-        (
-            _manifest(
-                features=["pages"],
-                pages=[
-                    {
-                        "id": "e",
-                        "path": "/e",
-                        "name": {"en": "E"},
-                        "visibility": "guild_admin",
-                    }
-                ],
-            ),
-            "a surface naming the audience term an earlier contract used",
+        "a surface naming the audience term an earlier contract used",
+    ),
+    (
+        _manifest(
+            features=["widgets", "endpoints"],
+            endpoints=[{"id": "plugin.acme.tracker.known", "direction": "read"}],
+            widgets=[
+                {
+                    "id": "w",
+                    "meta": {"name": {"en": "W"}},
+                    "module_source": "export default () => ({})",
+                    "endpoints": ["plugin.acme.tracker.absent"],
+                }
+            ],
         ),
-        (
-            _manifest(
-                features=["widgets", "endpoints"],
-                endpoints=[{"id": "plugin.acme.tracker.known", "direction": "read"}],
-                widgets=[
-                    {
-                        "id": "w",
-                        "meta": {"name": {"en": "W"}},
-                        "module_source": "export default () => ({})",
-                        "endpoints": ["plugin.acme.tracker.absent"],
-                    }
-                ],
-            ),
-            "a widget binding a read endpoint that does not exist",
+        "a widget binding a read endpoint that does not exist",
+    ),
+    (
+        _manifest(
+            features=["endpoints"],
+            endpoints=[{"id": "plugin.someone-else.thing", "direction": "emit"}],
         ),
-        (
-            _manifest(
-                features=["endpoints"],
-                endpoints=[{"id": "plugin.someone-else.thing", "direction": "emit"}],
-            ),
-            "an endpoint namespaced under another plug-in",
+        "an endpoint namespaced under another plug-in",
+    ),
+    (
+        _manifest(
+            features=["endpoints"],
+            endpoints=[{"id": "plugin.acme.tracker.known", "direction": "read"}],
+            community_summary="plugin.acme.tracker.absent",
         ),
-        (
-            _manifest(
-                features=["endpoints"],
-                endpoints=[{"id": "plugin.acme.tracker.known", "direction": "read"}],
-                community_summary="plugin.acme.tracker.absent",
-            ),
-            "a community summary naming an endpoint that does not exist",
+        "a community summary naming an endpoint that does not exist",
+    ),
+    (
+        _manifest(
+            features=["endpoints"],
+            endpoints=[{"id": "plugin.acme.tracker.told", "direction": "emit"}],
+            community_summary="plugin.acme.tracker.told",
         ),
-        (
-            _manifest(
-                features=["endpoints"],
-                endpoints=[{"id": "plugin.acme.tracker.told", "direction": "emit"}],
-                community_summary="plugin.acme.tracker.told",
-            ),
-            "a community summary naming an endpoint that is not a read",
+        "a community summary naming an endpoint that is not a read",
+    ),
+    (
+        _manifest(
+            features=["endpoints"],
+            endpoints=[
+                {
+                    "id": "plugin.acme.tracker.standing",
+                    "direction": "read",
+                    "returns": [{"key": "used", "type": "int", "of": "allowed"}],
+                }
+            ],
         ),
-        (
-            _manifest(
-                features=["endpoints"],
-                endpoints=[
-                    {
-                        "id": "plugin.acme.tracker.standing",
-                        "direction": "read",
-                        "returns": [{"key": "used", "type": "int", "of": "allowed"}],
-                    }
-                ],
-            ),
-            "a return counted against one the endpoint does not return",
+        "a return counted against one the endpoint does not return",
+    ),
+    (
+        _manifest(
+            features=["endpoints"],
+            endpoints=[
+                {
+                    "id": "plugin.acme.tracker.standing",
+                    "direction": "read",
+                    "returns": [
+                        {"key": "used", "type": "int", "of": "allowed"},
+                        {"key": "allowed", "type": "int", "list": True},
+                    ],
+                }
+            ],
         ),
-        (
-            _manifest(
-                features=["endpoints"],
-                endpoints=[
-                    {
-                        "id": "plugin.acme.tracker.standing",
-                        "direction": "read",
-                        "returns": [
-                            {"key": "used", "type": "int", "of": "allowed"},
-                            {"key": "allowed", "type": "int", "list": True},
-                        ],
-                    }
-                ],
-            ),
-            "a return counted against a list, which has no one figure",
-        ),
-    ],
-)
-def test_the_platform_enforces_what_the_schema_cannot(manifest, why, validator):
+        "a return counted against a list, which has no one figure",
+    ),
+]
+
+
+def test_the_platform_enforces_what_the_schema_cannot(validator):
     """Schema-valid is necessary, not sufficient — written down as cases so the
     boundary is a fact about this build rather than a caveat in a docstring."""
-    assert list(validator.iter_errors(manifest)) == [], f"schema caught it: {why}"
-    with pytest.raises(ValueError):
-        platform_accepts(manifest)
+    missed = {}
+    for manifest, why in SCHEMA_CANNOT:
+        if list(validator.iter_errors(manifest)):
+            missed[why] = "schema caught it"
+            continue
+        try:
+            platform_accepts(manifest)
+        except ValueError:
+            continue
+        missed[why] = "platform accepted it"
+    assert not missed, missed
 
-
-def test_every_direction_may_describe_itself_and_its_answer():
-    """``label`` and ``returns`` sit on the endpoint rather than beside the
-    caller-side keys, because an emission has neither caller nor response and
-    still needs both — it is the one endpoint chosen without being called."""
-    endpoint = contract.manifest_schema()["$defs"]["endpoint"]["properties"]
-    for key in ("label", "description", "returns", "group", "needs_subject"):
-        assert key in endpoint, key
-    # None of them is required: a plug-in that says nothing is still a valid plug-in.
-    assert set(contract.manifest_schema()["$defs"]["endpoint"]["required"]) == {
-        "id",
-        "direction",
-    }
-
-
-def test_a_param_says_what_it_takes_and_not_what_to_draw_for_it():
-    """A manifest describes the API. The control a consumer draws is the
-    consumer's, written in its own words — so nothing here names one."""
-    defs = contract.manifest_schema()["$defs"]
-    param = defs["endpointParam"]["properties"]
-    assert "list" in param
-    for drawn in ("picker", "resource", "source", "constraints"):
-        assert drawn not in param, drawn
-    # A credential is typed once; there is no list of them.
-    assert "list" not in defs["connectionField"]["properties"]
+    # The schema cannot say which pages exist; the platform does.
+    with pytest.raises(ValueError, match="sign_in"):
+        platform_accepts(_signing_in({"page": "elsewhere", "return_path": "/back"}))
 
 
 # --- scopes and surfaces ----------------------------------------------------
 
 
-def test_requested_scopes_are_stored_sorted_and_absent_when_none():
+def test_requested_scopes_are_stored_sorted_bounded_and_absent_when_none():
     """Canonical, so re-publishing the same manifest stores the same document;
     and left out when empty, so "does this plug-in ask for anything?" has one
     shape."""
     from app.services.marketplace.service_plugins import (
+        MAX_PLUGIN_SCOPES,
         normalize_service_plugin_definition,
     )
 
@@ -806,13 +810,7 @@ def test_requested_scopes_are_stored_sorted_and_absent_when_none():
     bare = normalize_service_plugin_definition(_manifest())
     assert "scopes" not in bare["service"]
 
-
-def test_plugin_scopes_are_stored_with_the_rest_and_bounded():
-    from app.services.marketplace.service_plugins import (
-        MAX_PLUGIN_SCOPES,
-        normalize_service_plugin_definition,
-    )
-
+    # A plug-in's scopes are stored with the rest, and bounded.
     cleaned = normalize_service_plugin_definition(
         _manifest(
             service={
@@ -888,10 +886,7 @@ def test_a_surface_names_a_permission_declared_where_it_is_held():
         {**inside, "members": True}
     ]
 
-
-def test_an_endpoint_names_an_initiative_permission():
-    from app.services.marketplace.manifest_values import ListingDefinitionError
-
+    # An endpoint names an initiative permission.
     def endpoint(level: str):
         return _manifest(
             features=["endpoints"],
@@ -909,34 +904,25 @@ def test_an_endpoint_names_an_initiative_permission():
     with pytest.raises(ListingDefinitionError, match="initiative level"):
         platform_accepts(endpoint("community"))
 
+    # Every other unknown term is dropped and reported; the retired audience
+    # terms narrowed who reached something, so each is refused by name.
+    for term in ("visibility", "admin_only"):
+        for body in (
+            _manifest(
+                features=["pages"],
+                pages=[{"id": "e", "path": "/e", "name": {"en": "E"}, term: True}],
+            ),
+            _manifest(
+                features=["endpoints"],
+                endpoints=[
+                    {"id": "plugin.acme.tracker.s", "direction": "read", term: True}
+                ],
+            ),
+        ):
+            with pytest.raises(ListingDefinitionError, match=term):
+                platform_accepts(body)
 
-@pytest.mark.parametrize("where", ["page", "endpoint"])
-@pytest.mark.parametrize("term", ["visibility", "admin_only"])
-def test_the_retired_audience_terms_are_refused_by_name(where, term):
-    """Every other unknown term is dropped and reported; these narrowed who
-    reached something, so each is refused and the author is told why."""
-    from app.services.marketplace.manifest_values import ListingDefinitionError
-
-    if where == "page":
-        body = _manifest(
-            features=["pages"],
-            pages=[{"id": "e", "path": "/e", "name": {"en": "E"}, term: True}],
-        )
-    else:
-        body = _manifest(
-            features=["endpoints"],
-            endpoints=[
-                {"id": "plugin.acme.tracker.s", "direction": "read", term: True}
-            ],
-        )
-    with pytest.raises(ListingDefinitionError, match=term):
-        platform_accepts(body)
-
-
-def test_an_emission_names_no_permission():
-    """Nobody reads or calls an emission, so there is nobody to narrow."""
-    from app.services.marketplace.manifest_values import ListingDefinitionError
-
+    # Nobody reads or calls an emission, so there is nobody to narrow.
     with pytest.raises(ListingDefinitionError, match="permission"):
         platform_accepts(
             _manifest(
@@ -976,31 +962,3 @@ def test_a_stored_definition_reads_its_permissions():
     assert members_hold(definition, "use") is False
     assert surface_permission({"permission": "prices"}) == "prices"
     assert surface_permission({}) == surface_permission(None) == "use"
-
-
-def _signing_in(sign_in: object) -> dict:
-    return _manifest(
-        features=["pages"],
-        pages=[{"id": "inventory", "path": "/inventory", "name": {"en": "Inventory"}}],
-        sign_in=sign_in,
-    )
-
-
-@pytest.mark.parametrize(
-    ("manifest", "key"),
-    [
-        (_manifest(minimum_age={"default": 16, "US": 13, "FR": 15}), "minimum_age"),
-        (_manifest(min_plugin_api="4.2"), "min_plugin_api"),
-        (_signing_in({"page": "inventory", "return_path": "/signed-in"}), "sign_in"),
-    ],
-)
-def test_a_declared_value_is_kept_as_declared(manifest, key, validator):
-    assert list(validator.iter_errors(manifest)) == []
-    stored = normalize_listing_definition("plugin", manifest)
-    assert stored[key] == manifest[key]
-
-
-def test_a_sign_in_names_one_of_the_plugins_own_pages():
-    """The schema cannot say which pages exist; the platform does."""
-    with pytest.raises(ValueError, match="sign_in"):
-        platform_accepts(_signing_in({"page": "elsewhere", "return_path": "/back"}))

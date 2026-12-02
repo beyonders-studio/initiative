@@ -6,7 +6,6 @@ Covers the two endpoints a guild's opt-in unlocks —
 plus the guild-admin PATCH that sets the opt-in and its categories.
 """
 
-from collections.abc import Callable
 from datetime import UTC
 
 import pytest
@@ -37,6 +36,8 @@ from app.testing.factories import (
 )
 from app.testing.schema_harness import route_session_to_guild
 
+AGE = "/api/v1/me/age-confirmation"
+
 
 @pytest.fixture(autouse=True)
 async def community_directory_on(session: AsyncSession) -> None:
@@ -49,6 +50,18 @@ async def community_directory_on(session: AsyncSession) -> None:
     """
     await rules.put(session, "community_directory_enabled", True)
     await session.commit()
+
+
+@pytest.fixture(autouse=True)
+def country_header(monkeypatch):
+    """Run this module behind a proxy that names the visitor's country, as the
+    cloud does behind Cloudflare: a request carrying ``CF-IPCountry`` is from
+    there, and one without it is from nowhere known, where the highest
+    minimum applies. The under-age answers below are fifteen from the US —
+    old enough for an account there, so what they test is the directory."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "CLIENT_COUNTRY_HEADER", "CF-IPCountry")
 
 
 async def _list_as_community(
@@ -101,13 +114,37 @@ async def _membership_of(
     ).one_or_none()
 
 
-async def test_directory_lists_only_opted_in_guilds(
+async def test_the_directory_lists_the_listed_guilds_that_can_take_a_joiner(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A guild appears only once it has opted in — invite-only guilds do not."""
-    browser = await acting_user("member")
-    await _a_listed_guild(session, name="Open Table")
+    """A guild appears only once it has opted in, and the opt-in is not the last
+    word: a frozen or suspended guild takes no new members, and neither does one
+    whose operator-set cap leaves no seat for a joiner — the cap can be lowered
+    long after the listing was made. The card is what the guild published plus
+    its roster size, the busiest guild comes first, and the total counts every
+    match rather than one page."""
+    assert (await client.get("/api/v1/communities/directory")).status_code == 401
+
+    # Named against the order they belong in, so an alphabetical sort cannot
+    # pass this by accident.
+    busy = await _a_listed_guild(
+        session,
+        name="Zebra Hall",
+        description="Community theatre.",
+        categories=["art", "writing"],
+    )
+    browser = await acting_user(guild_role=CommunityRole.member, guild=busy)
+    for _ in range(2):
+        await acting_user(guild_role=CommunityRole.member, guild=busy)
+    await _a_listed_guild(session, name="Aardvark Club")
     await create_guild(session, name="Private Office")
+    for status in (CommunityStatus.suspended, CommunityStatus.read_only):
+        closed = await _a_listed_guild(session, name=f"Closed {status.value}")
+        closed.status = status.value
+        session.add(closed)
+        await session.commit()
+    one_seat = await _a_listed_guild(session, name="One Seat")
+    await guild_administration(session, one_seat, max_users=1)
 
     response = await client.get(
         "/api/v1/communities/directory", headers=browser.headers
@@ -115,124 +152,41 @@ async def test_directory_lists_only_opted_in_guilds(
 
     assert response.status_code == 200
     data = response.json()
-    assert data["total_count"] == 1
-    assert [item["name"] for item in data["items"]] == ["Open Table"]
-
-
-@pytest.mark.parametrize(
-    "condition",
-    ["suspended", "frozen", "one seat"],
-)
-async def test_the_directory_re_checks_a_listed_guild_before_offering_it(
-    client: AsyncClient, session: AsyncSession, acting_user, condition: str
-):
-    """The opt-in is not the last word. A frozen or suspended guild takes no
-    new members, and neither does one whose operator-set cap leaves no seat for
-    a joiner — the cap can be lowered long after the listing was made."""
-    browser = await acting_user("member")
-    guild = await _a_listed_guild(session, name="Open Table")
-    if condition == "one seat":
-        await guild_administration(session, guild, max_users=1)
-    else:
-        guild.status = (
-            CommunityStatus.suspended.value
-            if condition == "suspended"
-            else CommunityStatus.read_only.value
-        )
-        session.add(guild)
-        await session.commit()
-
-    response = await client.get(
-        "/api/v1/communities/directory", headers=browser.headers
-    )
-
-    assert response.status_code == 200
-    assert response.json()["items"] == []
-    assert response.json()["total_count"] == 0
-
-
-async def test_directory_card_carries_only_published_fields(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The card is what the guild published, plus its roster size — no more."""
-    browser = await acting_user("member")
-    guild = await create_guild(
-        session, name="Riverside Players", description="Community theatre."
-    )
-    await acting_user(guild_role=CommunityRole.member, guild=guild)
-    await _list_as_community(session, guild, categories=["art", "writing"])
-
-    response = await client.get(
-        "/api/v1/communities/directory", headers=browser.headers
-    )
-
-    card = response.json()["items"][0]
-    assert card["name"] == "Riverside Players"
+    assert data["total_count"] == 2
+    assert [
+        (item["name"], item["member_count"], item["already_member"])
+        for item in data["items"]
+    ] == [("Zebra Hall", 3, True), ("Aardvark Club", 0, False)]
+    card = data["items"][0]
     assert card["description"] == "Community theatre."
     assert card["categories"] == ["art", "writing"]
-    assert card["member_count"] == 1
-    assert card["already_member"] is False
     # Nothing about the guild's administration or lifecycle reaches a stranger.
-    assert "status" not in card
-    assert "tier_name" not in card
-    assert "max_users" not in card
-    assert "role" not in card
+    for field in ("status", "tier_name", "max_users", "role"):
+        assert field not in card
+
+    first = await client.get(
+        "/api/v1/communities/directory?page=1&page_size=1", headers=browser.headers
+    )
+    second = await client.get(
+        "/api/v1/communities/directory?page=2&page_size=1", headers=browser.headers
+    )
+    assert first.json()["total_count"] == 2
+    assert [item["name"] for item in first.json()["items"]] == ["Zebra Hall"]
+    assert first.json()["has_next"] is True
+    assert [item["name"] for item in second.json()["items"]] == ["Aardvark Club"]
+    assert second.json()["has_next"] is False
 
 
-async def test_directory_flags_guilds_the_caller_is_already_in(
+async def test_the_directory_narrows_to_what_was_asked_for(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    joined = await _a_listed_guild(session, name="Open Table")
-    browser = await acting_user(guild_role=CommunityRole.member, guild=joined)
-    await _a_listed_guild(session, name="Somewhere Else")
-
-    response = await client.get(
-        "/api/v1/communities/directory", headers=browser.headers
-    )
-
-    assert {
-        item["name"]: item["already_member"] for item in response.json()["items"]
-    } == {
-        "Open Table": True,
-        "Somewhere Else": False,
-    }
-
-
-@pytest.mark.parametrize(
-    "query,expected_status,expected_names",
-    [
-        pytest.param(
-            "?category=ttrpg",
-            200,
-            ["Dice Goblins", "Painted Minis"],
-            id="a shelf, reaching a guild that is on two of them",
-        ),
-        pytest.param(
-            "?category=art&category=ttrpg",
-            200,
-            ["Dice Goblins", "Life Drawing", "Painted Minis"],
-            id="two shelves, reaching a guild on either",
-        ),
-        pytest.param(
-            "?search=dice",
-            200,
-            ["Dice Goblins", "Painted Minis"],
-            id="a word, matched in a name and in a description",
-        ),
-        pytest.param("?category=nonsense", 422, None, id="a shelf nobody stocks"),
-    ],
-)
-async def test_the_directory_narrows_to_what_was_asked_for(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    query: str,
-    expected_status: int,
-    expected_names: list[str] | None,
-):
-    """A shelf or a word narrows the directory to the guilds that match it, and
-    a shelf that is not one of the published ones is not a narrowing at all."""
+    """A shelf or a word narrows the directory to the guilds that match it. The
+    search runs in the query, so it reaches a guild on no page a browser has
+    loaded; and a shelf that is not one of the published ones is refused."""
     browser = await acting_user("member")
+    crowded = await _a_listed_guild(session, name="Crowded Hall")
+    for _ in range(3):
+        await acting_user(guild_role=CommunityRole.member, guild=crowded)
     await _a_listed_guild(session, name="Dice Goblins", categories=["ttrpg"])
     await _a_listed_guild(session, name="Life Drawing", categories=["art"])
     await _a_listed_guild(
@@ -242,98 +196,147 @@ async def test_the_directory_narrows_to_what_was_asked_for(
         description="We paint dice trays too.",
     )
 
-    response = await client.get(
-        f"/api/v1/communities/directory{query}", headers=browser.headers
-    )
-
-    assert response.status_code == expected_status
-    if expected_names is not None:
-        assert sorted(item["name"] for item in response.json()["items"]) == (
-            expected_names
+    for query, want in (
+        # A shelf, reaching a guild that is on two of them.
+        ("?category=ttrpg", ["Dice Goblins", "Painted Minis"]),
+        # Two shelves, reaching a guild on either.
+        (
+            "?category=art&category=ttrpg",
+            ["Dice Goblins", "Life Drawing", "Painted Minis"],
+        ),
+        # A word, matched in a name and in a description.
+        ("?search=dice", ["Dice Goblins", "Painted Minis"]),
+        # A quiet guild on one-guild pages, behind the crowded one.
+        ("?search=goblins&page_size=1", ["Dice Goblins"]),
+    ):
+        response = await client.get(
+            f"/api/v1/communities/directory{query}", headers=browser.headers
         )
+        assert response.status_code == 200, (query, response.text)
+        got = sorted(item["name"] for item in response.json()["items"])
+        assert got == want, (query, got)
+        assert response.json()["total_count"] == len(want), query
+
+    nonsense = await client.get(
+        "/api/v1/communities/directory?category=nonsense", headers=browser.headers
+    )
+    assert nonsense.status_code == 422
 
 
-async def test_directory_lists_the_busiest_guilds_first(
+async def test_switching_the_directory_off_closes_it_without_unpublishing_anybody(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Who is already in a guild is what someone with none is choosing between."""
-    browser = await acting_user("member")
-    # Named against the order they belong in, so an alphabetical sort cannot
-    # pass this by accident.
-    await _a_listed_guild(session, name="Aardvark Club")
-    busy = await _a_listed_guild(session, name="Zebra Hall")
-    for _ in range(3):
-        await acting_user(guild_role=CommunityRole.member, guild=busy)
-
-    response = await client.get(
-        "/api/v1/communities/directory", headers=browser.headers
+    """Switched off, browsing, the invite-free join and the opt-in are each
+    refused outright rather than answered with an empty page, nothing moves,
+    and a profile names no communities (switched on, it names only the listed
+    ones). The guilds' opt-ins are kept, so switching back on shows the same
+    guilds, and a listed guild can still unlist while it is off."""
+    guild, admin_headers = await _admin_of(session, acting_user, name="Open Table")
+    await _list_as_community(session, guild)
+    unlisted, unlisted_headers = await _admin_of(session, acting_user, name="Just Us")
+    subject = await acting_user(
+        guild_role=CommunityRole.member, guild=guild, username="tinker"
+    )
+    await create_guild_membership(session, user=subject.user, guild=unlisted)
+    caller = await acting_user("member")
+    profile = (
+        f"/api/v1/users/{subject.user.username}"
+        f"{subject.user.discriminator:04d}/communities"
     )
 
-    items = response.json()["items"]
-    assert [item["name"] for item in items] == ["Zebra Hall", "Aardvark Club"]
-    assert [item["member_count"] for item in items] == [3, 0]
+    # The member count comes from asking: the subject and the admin at least.
+    named = await client.get(profile, headers=admin_headers)
+    assert named.status_code == 200
+    assert [row["name"] for row in named.json()] == ["Open Table"]
+    assert named.json()[0]["member_count"] >= 2
+
+    await rules.put(session, "community_directory_enabled", False)
+    await session.commit()
+
+    browsing = await client.get("/api/v1/communities/directory", headers=caller.headers)
+    joining = await client.post(
+        f"/api/v1/communities/directory/{guild.id}/join", headers=caller.headers
+    )
+    listing = await client.patch(
+        f"/api/v1/communities/{unlisted.id}",
+        json={
+            "join_policy": "open",
+            "categories": ["gaming"],
+            "has_adult_content": False,
+        },
+        headers=unlisted_headers,
+    )
+    for surface, response in (
+        ("browsing", browsing),
+        ("joining", joining),
+        ("listing itself", listing),
+    ):
+        assert response.status_code == 403, surface
+        assert response.json()["detail"] == "COMMUNITY_DIRECTORY_DISABLED", surface
+    assert await _membership_of(session, guild=guild, user_id=caller.user.id) is None
+    await session.refresh(guild)
+    await session.refresh(unlisted)
+    assert (guild.listed, unlisted.listed) == (True, False)
+    assert (await client.get(profile, headers=admin_headers)).json() == []
+
+    await rules.put(session, "community_directory_enabled", True)
+    await session.commit()
+    back_on = await client.get("/api/v1/communities/directory", headers=caller.headers)
+    assert [item["name"] for item in back_on.json()["items"]] == ["Open Table"]
+
+    await rules.put(session, "community_directory_enabled", False)
+    await session.commit()
+    unlisting = await client.patch(
+        f"/api/v1/communities/{guild.id}",
+        json={"join_policy": "private"},
+        headers=admin_headers,
+    )
+    assert unlisting.status_code == 200
+    assert unlisting.json()["join_policy"] == "private"
 
 
-async def test_directory_searches_every_guild_not_only_a_loaded_page(
-    client: AsyncClient, session: AsyncSession, acting_user
+async def _initiative_with_shared_project(
+    session: AsyncSession, guild: Guild, owner, *, name: str, auto_join: bool
 ):
-    """The search is the query's, not the caller's.
+    """An initiative plus a project shared with everyone in it.
 
-    The match is the quietest guild here and the page holds one guild, so it is
-    on no page a browser would have loaded by the time it searched.
+    Gate 4 is satisfied for any member, so initiative membership is the only
+    thing that decides whether the project is reachable.
     """
-    browser = await acting_user("member")
-    busy = await _a_listed_guild(session, name="Crowded Hall")
-    for _ in range(3):
-        await acting_user(guild_role=CommunityRole.member, guild=busy)
-    await _a_listed_guild(session, name="Dice Goblins")
-
-    response = await client.get(
-        "/api/v1/communities/directory?search=goblins&page_size=1",
-        headers=browser.headers,
+    initiative = await create_initiative(
+        session, guild, owner, name=name, join_policy="open", auto_join=auto_join
     )
-
-    body = response.json()
-    assert [item["name"] for item in body["items"]] == ["Dice Goblins"]
-    assert body["total_count"] == 1
-
-
-async def test_directory_paginates(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    browser = await acting_user("member")
-    for index in range(3):
-        await _a_listed_guild(session, name=f"Guild {index}")
-
-    first = await client.get(
-        "/api/v1/communities/directory?page=1&page_size=2", headers=browser.headers
-    )
-    second = await client.get(
-        "/api/v1/communities/directory?page=2&page_size=2", headers=browser.headers
-    )
-
-    # The total counts everything that matched, not just this page.
-    assert first.json()["total_count"] == 3
-    assert len(first.json()["items"]) == 2
-    assert first.json()["has_next"] is True
-    assert len(second.json()["items"]) == 1
-    assert second.json()["has_next"] is False
+    project = await create_project(session, initiative, owner, name=f"{name} work")
+    await create_resource_grant(session, project, all_initiative_members=True)
+    return initiative, project
 
 
-async def test_directory_requires_authentication(client: AsyncClient):
-    response = await client.get("/api/v1/communities/directory")
-
-    assert response.status_code == 401
-
-
-async def test_joining_a_listed_guild_needs_no_invite_and_repeats_harmlessly(
+async def test_joining_a_listed_guild_needs_no_invite_and_enrols_in_auto_join_initiatives(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """The listing is the authorization, and joining twice returns the guild
-    rather than erroring or seating the same person twice."""
+    rather than erroring or seating the same person twice.
+
+    The membership row is the only thing that moves, and RLS does the rest: the
+    auto-join initiative's project is reachable the moment the join returns,
+    while its opt-in sibling in the same guild stays hidden. Which initiatives
+    qualify is settled in ``app/services/platform/guilds_test.py``; this is the
+    endpoint reaching that enrolment at all.
+    """
+    owner = await create_user(session)
+    guild = await _a_listed_guild(session, name="Open Table", creator=owner)
+    welcome, welcome_project = await _initiative_with_shared_project(
+        session, guild, owner, name="Welcome", auto_join=True
+    )
+    _optin, optin_project = await _initiative_with_shared_project(
+        session, guild, owner, name="Opt in", auto_join=False
+    )
     joiner = await acting_user("member")
-    guild = await _a_listed_guild(session, name="Open Table")
+    welcome_url = f"/api/v1/c/{guild.id}/projects/{welcome_project.id}"
     url = f"/api/v1/communities/directory/{guild.id}/join"
+
+    # Not in the guild yet: the guild gate refuses before RLS is ever consulted.
+    assert (await client.get(welcome_url, headers=joiner.headers)).status_code == 403
 
     first = await client.post(url, headers=joiner.headers)
     second = await client.post(url, headers=joiner.headers)
@@ -352,67 +355,66 @@ async def test_joining_a_listed_guild_needs_no_invite_and_repeats_harmlessly(
     ).all()
     assert [m.role for m in memberships] == [CommunityRole.member]
 
-
-@pytest.mark.parametrize(
-    "condition,expected_detail",
-    [
-        pytest.param("never listed", "COMMUNITY_NOT_A_COMMUNITY", id="never listed"),
-        pytest.param("suspended", "COMMUNITY_NOT_A_COMMUNITY", id="suspended"),
-        pytest.param("one seat", "COMMUNITY_NOT_A_COMMUNITY", id="one seat"),
-        pytest.param("no such guild", "COMMUNITY_NOT_FOUND", id="no such guild"),
-    ],
-)
-async def test_a_guild_the_directory_would_not_show_cannot_be_joined(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    condition: str,
-    expected_detail: str,
-):
-    """A join by id applies the directory's own filter, and an unlisted guild
-    has published nothing — its id included. Only an id that names no guild at
-    all is answered as a missing guild."""
-    joiner = await acting_user("member")
-    if condition == "never listed":
-        guild = await create_guild(session, name="Private Office")
-    else:
-        guild = await _a_listed_guild(session, name="Open Table")
-        if condition == "suspended":
-            guild.status = CommunityStatus.suspended.value
-            session.add(guild)
-            await session.commit()
-        elif condition == "one seat":
-            await guild_administration(session, guild, max_users=1)
-
-    guild_id = 999999 if condition == "no such guild" else guild.id
-    response = await client.post(
-        f"/api/v1/communities/directory/{guild_id}/join", headers=joiner.headers
+    after = await client.get(welcome_url, headers=joiner.headers)
+    assert after.status_code == 200
+    assert after.json()["name"] == "Welcome work"
+    # The initiative that did not ask for arrivals is still hidden — so the
+    # enrolment, not plain guild membership, is what opened the first one.
+    sibling = await client.get(
+        f"/api/v1/c/{guild.id}/projects/{optin_project.id}", headers=joiner.headers
     )
+    assert sibling.status_code == 404
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == expected_detail
-    if condition != "no such guild":
+    await route_session_to_guild(session, guild.id)
+    rows = (
+        await session.exec(
+            select(InitiativeMember).where(InitiativeMember.user_id == joiner.user.id)
+        )
+    ).all()
+    assert [row.initiative_id for row in rows] == [welcome.id]
+    assert rows[0].oidc_provider_id is None
+
+
+async def test_a_guild_the_directory_would_not_show_or_seat_cannot_be_joined(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A join by id applies the directory's own filter, and an unlisted guild's
+    id is answered like any other unlisted guild's. Only an id that names no
+    guild at all is answered as a missing guild. The join also counts against
+    the guild's operator-set seat limit."""
+    joiner = await acting_user("member")
+    private = await create_guild(session, name="Private Office")
+    suspended = await _a_listed_guild(session, name="Suspended")
+    suspended.status = CommunityStatus.suspended.value
+    session.add(suspended)
+    await session.commit()
+    one_seat = await _a_listed_guild(session, name="One Seat")
+    await guild_administration(session, one_seat, max_users=1)
+
+    for guild in (private, suspended, one_seat):
+        response = await client.post(
+            f"/api/v1/communities/directory/{guild.id}/join", headers=joiner.headers
+        )
+        assert response.status_code == 404, guild.name
+        assert response.json()["detail"] == "COMMUNITY_NOT_A_COMMUNITY", guild.name
         assert (
             await _membership_of(session, guild=guild, user_id=joiner.user.id) is None
         )
+    missing = await client.post(
+        "/api/v1/communities/directory/999999/join", headers=joiner.headers
+    )
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "COMMUNITY_NOT_FOUND"
 
-
-async def test_join_respects_the_member_cap(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The directory does not bypass the guild's operator-set seat limit.
-
-    Two seats, both taken: a listable guild (one seat could never admit anyone,
-    so it would be refused as unlisted instead) that happens to be full today.
-    """
-    joiner = await acting_user("member")
-    guild = await _a_listed_guild(session, name="Open Table")
+    # Two seats, both taken: listable (one seat could never admit anyone, so it
+    # is refused as unlisted instead) but full today.
+    full = await _a_listed_guild(session, name="Full House")
     for _ in range(2):
-        await acting_user(guild_role=CommunityRole.member, guild=guild)
-    await guild_administration(session, guild, max_users=2)
+        await acting_user(guild_role=CommunityRole.member, guild=full)
+    await guild_administration(session, full, max_users=2)
 
     response = await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join", headers=joiner.headers
+        f"/api/v1/communities/directory/{full.id}/join", headers=joiner.headers
     )
 
     assert response.status_code == 403
@@ -440,178 +442,126 @@ async def _notified(session: AsyncSession, user_id: int, ntype: NotificationType
     ).all()
 
 
-@pytest.mark.parametrize("answer", ["approve", "deny"])
 async def test_a_request_community_lets_people_in_only_once_an_admin_says_yes(
-    client: AsyncClient, session: AsyncSession, acting_user, answer: str
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
     """The card asks rather than joins; the ask waits in the admins' queue
     with its note, tells them, and the answer decides the membership and is
     told back. A request is answered once."""
     guild, admin = await _a_request_community(session, acting_user)
-    asker = await acting_user("member", username="ada", discriminator=1815)
     ask = f"/api/v1/communities/directory/{guild.id}/join-requests"
     queue = f"/api/v1/communities/{guild.id}/join-requests"
 
-    joined = await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join", headers=asker.headers
-    )
-    assert joined.status_code == 409
-    assert joined.json()["detail"] == "COMMUNITY_JOIN_BY_REQUEST"
-
-    # Withdrawn and asked again; asking twice is one request.
-    first = await client.post(ask, json={}, headers=asker.headers)
-    assert first.status_code == 204, first.text
-    assert (await client.delete(ask, headers=asker.headers)).status_code == 204
-    for _ in range(2):
-        asked = await client.post(
-            ask, json={"message": "I run the Tuesday game"}, headers=asker.headers
+    for answer, username in (("approve", "ada"), ("deny", "grace")):
+        asker = await acting_user("member", username=username, discriminator=1815)
+        joined = await client.post(
+            f"/api/v1/communities/directory/{guild.id}/join", headers=asker.headers
         )
-        assert asked.status_code == 204
+        assert joined.status_code == 409
+        assert joined.json()["detail"] == "COMMUNITY_JOIN_BY_REQUEST"
 
-    card = (
-        await client.get("/api/v1/communities/directory", headers=asker.headers)
-    ).json()["items"][0]
-    assert (card["join_policy"], card["request_pending"]) == ("request", True)
-    waiting = (await client.get(queue, headers=admin.headers)).json()
-    assert [(r["user"]["username"], r["message"]) for r in waiting] == [
-        ("ada", "I run the Tuesday game")
-    ]
-    requested = await _notified(
-        session, admin.user.id, NotificationType.community_join_requested
-    )
-    # Told of each request, not of each ask: the one withdrawn and the one
-    # that waits.
-    assert [n.data["requester_id"] for n in requested] == [asker.user.id] * 2
+        # Withdrawn and asked again; asking twice is one request.
+        first = await client.post(ask, json={}, headers=asker.headers)
+        assert first.status_code == 204, first.text
+        assert (await client.delete(ask, headers=asker.headers)).status_code == 204
+        for _ in range(2):
+            asked = await client.post(
+                ask, json={"message": "I run the Tuesday game"}, headers=asker.headers
+            )
+            assert asked.status_code == 204
 
-    answered = await client.post(
-        f"{queue}/{waiting[0]['id']}/{answer}", headers=admin.headers
-    )
-    again = await client.post(
-        f"{queue}/{waiting[0]['id']}/{answer}", headers=admin.headers
-    )
+        card = (
+            await client.get("/api/v1/communities/directory", headers=asker.headers)
+        ).json()["items"][0]
+        assert (card["join_policy"], card["request_pending"]) == ("request", True)
+        waiting = (await client.get(queue, headers=admin.headers)).json()
+        assert [(r["user"]["username"], r["message"]) for r in waiting] == [
+            (username, "I run the Tuesday game")
+        ]
+        requested = await _notified(
+            session, admin.user.id, NotificationType.community_join_requested
+        )
+        # Told of each request, not of each ask: the one withdrawn and the one
+        # that waits.
+        assert [
+            n.data["requester_id"]
+            for n in requested
+            if n.data["requester_id"] == asker.user.id
+        ] == [asker.user.id] * 2
 
-    assert answered.status_code == 204
-    assert again.status_code == 404
-    assert again.json()["detail"] == "COMMUNITY_JOIN_REQUEST_NOT_FOUND"
-    assert (await client.get(queue, headers=admin.headers)).json() == []
-    membership = await _membership_of(session, guild=guild, user_id=asker.user.id)
-    assert (membership is not None) is (answer == "approve")
-    outcome = (
-        NotificationType.community_join_approved
-        if answer == "approve"
-        else NotificationType.community_join_denied
-    )
-    assert len(await _notified(session, asker.user.id, outcome)) == 1
+        answered = await client.post(
+            f"{queue}/{waiting[0]['id']}/{answer}", headers=admin.headers
+        )
+        again = await client.post(
+            f"{queue}/{waiting[0]['id']}/{answer}", headers=admin.headers
+        )
+
+        assert answered.status_code == 204, answer
+        assert again.status_code == 404, answer
+        assert again.json()["detail"] == "COMMUNITY_JOIN_REQUEST_NOT_FOUND"
+        assert (await client.get(queue, headers=admin.headers)).json() == []
+        membership = await _membership_of(session, guild=guild, user_id=asker.user.id)
+        assert (membership is not None) is (answer == "approve")
+        outcome = (
+            NotificationType.community_join_approved
+            if answer == "approve"
+            else NotificationType.community_join_denied
+        )
+        assert len(await _notified(session, asker.user.id, outcome)) == 1, answer
 
 
-async def test_somebody_banned_cannot_ask(
+async def test_only_a_stranger_asks_and_only_the_communitys_admins_answer(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A ban keeps a request out of the admins' queue, as it keeps the person
-    out of the community."""
-    guild, admin = await _a_request_community(session, acting_user)
-    member = await acting_user(guild_role=CommunityRole.member, guild=guild)
-    banned = await client.delete(
-        admin.g(f"/users/{member.user.id}?ban=true"), headers=admin.headers
-    )
-    assert banned.status_code == 204, banned.text
-
-    asked = await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join-requests",
-        json={},
-        headers=member.headers,
-    )
-    assert asked.status_code == 403, asked.text
-    assert asked.json()["detail"] == "BANNED_FROM_COMMUNITY"
-
-
-async def test_only_the_communitys_roster_holders_reach_its_requests(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A plain member reads no queue, and another community's admin cannot
-    answer this one's request through their own community."""
+    """Asking is for somebody outside a request community: an open one is not
+    asked, a member is already in, and a banned member cannot ask. A plain
+    member reads no queue, and another community's admin cannot answer this
+    one's request through their own. Approving counts against the seat cap
+    like every way in; refused, the request stays for when there is room."""
     guild, admin = await _a_request_community(session, acting_user)
     member = await acting_user(guild_role=CommunityRole.member, guild=guild)
     elsewhere = await acting_user(guild_role=CommunityRole.admin)
     asker = await acting_user("member")
-    await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join-requests",
-        json={},
-        headers=asker.headers,
-    )
-    request_id = (
-        await client.get(
-            f"/api/v1/communities/{guild.id}/join-requests", headers=admin.headers
-        )
-    ).json()[0]["id"]
+    ask = f"/api/v1/communities/directory/{guild.id}/join-requests"
+    queue = f"/api/v1/communities/{guild.id}/join-requests"
 
-    read = await client.get(
-        f"/api/v1/communities/{guild.id}/join-requests", headers=member.headers
-    )
+    guild.join_policy = "open"
+    session.add(guild)
+    await session.commit()
+    while_open = await client.post(ask, json={}, headers=asker.headers)
+    assert while_open.status_code == 409
+    assert while_open.json()["detail"] == "COMMUNITY_JOIN_NOT_BY_REQUEST"
+    guild.join_policy = "request"
+    session.add(guild)
+    await session.commit()
+
+    already_in = await client.post(ask, json={}, headers=member.headers)
+    assert already_in.status_code == 409
+    assert already_in.json()["detail"] == "COMMUNITY_ALREADY_A_MEMBER"
+
+    assert (await client.post(ask, json={}, headers=asker.headers)).status_code == 204
+    request_id = (await client.get(queue, headers=admin.headers)).json()[0]["id"]
+    read = await client.get(queue, headers=member.headers)
     crossed = await client.post(
         f"/api/v1/communities/{elsewhere.guild.id}/join-requests/{request_id}/approve",
         headers=elsewhere.headers,
     )
-
     assert read.status_code == 403
     assert crossed.status_code == 404
     assert await _membership_of(session, guild=guild, user_id=asker.user.id) is None
 
-
-@pytest.mark.parametrize(
-    ("policy", "already_in", "detail"),
-    [
-        ("open", False, "COMMUNITY_JOIN_NOT_BY_REQUEST"),
-        ("request", True, "COMMUNITY_ALREADY_A_MEMBER"),
-    ],
-)
-async def test_only_a_stranger_asks_a_request_community(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    policy: str,
-    already_in: bool,
-    detail: str,
-):
-    guild, _admin = await _a_request_community(session, acting_user)
-    guild.join_policy = policy
-    session.add(guild)
-    await session.commit()
-    asker = (
-        await acting_user(guild_role=CommunityRole.member, guild=guild)
-        if already_in
-        else await acting_user("member")
+    banned = await client.delete(
+        admin.g(f"/users/{member.user.id}?ban=true"), headers=admin.headers
     )
+    assert banned.status_code == 204, banned.text
+    asked = await client.post(ask, json={}, headers=member.headers)
+    assert asked.status_code == 403, asked.text
+    assert asked.json()["detail"] == "BANNED_FROM_COMMUNITY"
 
-    response = await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join-requests",
-        json={},
-        headers=asker.headers,
-    )
-
-    assert response.status_code == 409
-    assert response.json()["detail"] == detail
-
-
-async def test_an_approval_with_no_seat_left_keeps_the_request(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Approving goes through the seat cap like every way in; refused, the
-    request stays for when there is room."""
-    guild, admin = await _a_request_community(session, acting_user)
+    # Two seats: the admin's and a member's who arrived after the ask.
     await guild_administration(session, guild, max_users=2)
-    asker = await acting_user("member")
-    await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join-requests",
-        json={},
-        headers=asker.headers,
-    )
     await acting_user(guild_role=CommunityRole.member, guild=guild)
-    queue = f"/api/v1/communities/{guild.id}/join-requests"
-    request_id = (await client.get(queue, headers=admin.headers)).json()[0]["id"]
-
     response = await client.post(f"{queue}/{request_id}/approve", headers=admin.headers)
-
     assert response.status_code == 403
     assert response.json()["detail"] == "COMMUNITY_USER_LIMIT_REACHED"
     assert [
@@ -619,141 +569,59 @@ async def test_an_approval_with_no_seat_left_keeps_the_request(
     ] == [request_id]
 
 
-async def test_a_member_cannot_opt_the_guild_in(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    guild = await create_guild(session, name="Open Table")
-    member = await acting_user(guild_role=CommunityRole.member, guild=guild)
-
-    response = await client.patch(
-        f"/api/v1/communities/{guild.id}",
-        json={"join_policy": "open"},
-        headers=member.headers,
-    )
-
-    assert response.status_code == 403
-    await session.refresh(guild)
-    assert guild.join_policy == "private"
-
-
-async def test_an_unknown_category_is_rejected(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    guild, headers = await _admin_of(session, acting_user, name="Open Table")
-
-    response = await client.patch(
-        f"/api/v1/communities/{guild.id}",
-        json={"categories": ["underwater-basket-weaving"]},
-        headers=headers,
-    )
-
-    assert response.status_code == 422
-
-
-# ---------------------------------------------------------------------------
-# What a guild must be before it can be listed
-# ---------------------------------------------------------------------------
-
-
-async def test_the_adult_content_declaration_starts_unanswered(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """It is a question only the directory asks, so an ordinary guild has no
-    answer on file rather than a default one."""
-    guild, headers = await _admin_of(session, acting_user)
-
-    response = await client.get("/api/v1/communities/", headers=headers)
-
-    assert response.status_code == 200
-    entry = next(item for item in response.json() if item["id"] == guild.id)
-    assert entry["has_adult_content"] is None
-    assert entry["join_policy"] == "private"
-
-
 #: The listing rules, each as the PATCH that breaks it. ``guild_fields`` go to
 #: the guild, ``listed_with`` puts it on the directory first (so the rule is
 #: met from the other side), and the guild must come back unchanged.
 REFUSED_LISTINGS = (
-    pytest.param(
+    (
+        "a card nobody could reach by browsing",
         {},
         None,
         {"join_policy": "open", "has_adult_content": False},
         "COMMUNITY_COMMUNITY_REQUIRES_CATEGORY",
-        id="a card nobody could reach by browsing",
     ),
-    pytest.param(
+    (
+        "the content question left unanswered",
         {},
         None,
         {"join_policy": "open", "categories": ["art"]},
         "COMMUNITY_COMMUNITY_CONTENT_NOT_DECLARED",
-        id="the content question left unanswered",
     ),
-    pytest.param(
+    (
+        "an adult guild",
         {},
         None,
         {"join_policy": "open", "categories": ["art"], "has_adult_content": True},
         "COMMUNITY_COMMUNITY_ADULT_CONTENT",
-        id="an adult guild",
     ),
-    pytest.param(
+    (
+        "one seat, so no joiner could ever take one",
         {"max_users": 1},
         None,
         {"join_policy": "open", "categories": ["art"], "has_adult_content": False},
         "COMMUNITY_COMMUNITY_REQUIRES_CAPACITY",
-        id="one seat, so no joiner could ever take one",
     ),
-    pytest.param(
+    (
+        "a listed guild clearing its shelves",
         {},
         ["art"],
         {"categories": []},
         "COMMUNITY_COMMUNITY_REQUIRES_CATEGORY",
-        id="a listed guild clearing its shelves",
     ),
-    pytest.param(
+    (
+        "a listed guild turning itself adult",
         {},
         ["art"],
         {"has_adult_content": True},
         "COMMUNITY_COMMUNITY_ADULT_CONTENT",
-        id="a listed guild turning itself adult",
     ),
 )
-
-
-@pytest.mark.parametrize(
-    "guild_fields,listed_with,body,expected_detail", REFUSED_LISTINGS
-)
-async def test_a_listing_that_breaks_a_rule_is_refused_and_changes_nothing(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    guild_fields: dict,
-    listed_with: list[str] | None,
-    body: dict,
-    expected_detail: str,
-):
-    """Every rule is about the guild the PATCH would leave behind, not about
-    what this request happened to carry — so listing one that breaks it and
-    breaking it on one already listed are refused the same way, and the stored
-    guild is left exactly as it was."""
-    guild, headers = await _admin_of(session, acting_user, **guild_fields)
-    if listed_with is not None:
-        await _list_as_community(session, guild, categories=listed_with)
-    before = (guild.join_policy, guild.categories, guild.has_adult_content)
-
-    response = await client.patch(
-        f"/api/v1/communities/{guild.id}", json=body, headers=headers
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == expected_detail
-    await session.refresh(guild)
-    assert (guild.join_policy, guild.categories, guild.has_adult_content) == before
-
 
 #: The PATCHes the rules let through, each with what the guild must read back
 #: as afterwards — in the reply and in the row.
 ACCEPTED_LISTINGS = (
-    pytest.param(
+    (
+        "opting in",
         {},
         None,
         {
@@ -766,286 +634,112 @@ ACCEPTED_LISTINGS = (
             "categories": ["gaming", "ttrpg"],
             "has_adult_content": False,
         },
-        id="opting in",
     ),
-    pytest.param(
+    (
+        "two seats, room for one more",
         {"max_users": 2},
         None,
         {"join_policy": "open", "categories": ["art"], "has_adult_content": False},
         {"join_policy": "open"},
-        id="two seats, room for one more",
     ),
-    pytest.param(
+    (
+        "categories deduplicated and ordered",
         {},
         None,
         {"categories": ["ttrpg", "art", "ttrpg"]},
         {"categories": ["art", "ttrpg"]},
-        id="categories deduplicated and ordered",
     ),
-    pytest.param(
+    (
+        "an unlisted guild declaring adult content",
         {},
         None,
         {"has_adult_content": True},
         {"has_adult_content": True, "join_policy": "private"},
-        id="an unlisted guild declaring adult content",
     ),
-    pytest.param(
+    (
+        "a rename leaving the listing alone",
         {},
         ["gaming"],
         {"name": "Open Table Renamed"},
         {"name": "Open Table Renamed", "join_policy": "open", "categories": ["gaming"]},
-        id="a rename leaving the listing alone",
     ),
-    pytest.param(
+    (
+        "delisting, which asks nothing of the guild",
         {},
         ["art"],
         {"join_policy": "private", "categories": []},
         {"join_policy": "private"},
-        id="delisting, which asks nothing of the guild",
     ),
 )
 
 
-@pytest.mark.parametrize("guild_fields,listed_with,body,expected", ACCEPTED_LISTINGS)
-async def test_an_accepted_listing_patch_is_stored_as_it_reads_back(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    guild_fields: dict,
-    listed_with: list[str] | None,
-    body: dict,
-    expected: dict,
-):
-    """A guild admin sets its shelves, its content declaration and whether it
-    is listed at all. Whatever order the boxes were ticked in, storage is
-    canonical — and the reply says the same thing as the row."""
-    guild, headers = await _admin_of(
-        session, acting_user, name="Open Table", **guild_fields
-    )
-    if listed_with is not None:
-        await _list_as_community(session, guild, categories=listed_with)
-
-    response = await client.patch(
-        f"/api/v1/communities/{guild.id}", json=body, headers=headers
-    )
-
-    assert response.status_code == 200, response.text
-    payload = response.json()
-    await session.refresh(guild)
-    for field, value in expected.items():
-        assert payload[field] == value
-        assert getattr(guild, field) == value
-
-
-# ---------------------------------------------------------------------------
-# The platform-owner switch
-# ---------------------------------------------------------------------------
-
-
-async def _switch_directory_off(session: AsyncSession) -> None:
-    await rules.put(session, "community_directory_enabled", False)
-    await session.commit()
-
-
-@pytest.mark.parametrize("surface", ["browsing", "joining", "listing itself"])
-async def test_every_directory_surface_is_refused_where_it_is_switched_off(
-    client: AsyncClient, session: AsyncSession, acting_user, surface: str
-):
-    """Refused outright, not answered with an empty page: a deployment without a
-    directory has no directory, as distinct from one where nobody has listed.
-    The invite-free join and the opt-in are the directory's other halves, so
-    they go the same way — and nothing moves on the way."""
-    guild, admin_headers = await _admin_of(session, acting_user, name="Open Table")
-    caller = await acting_user("member")
-    listed = surface != "listing itself"
-    if listed:
-        await _list_as_community(session, guild)
-    await _switch_directory_off(session)
-
-    if surface == "browsing":
-        response = await client.get(
-            "/api/v1/communities/directory", headers=caller.headers
-        )
-    elif surface == "joining":
-        response = await client.post(
-            f"/api/v1/communities/directory/{guild.id}/join", headers=caller.headers
-        )
-    else:
-        response = await client.patch(
-            f"/api/v1/communities/{guild.id}",
-            json={
-                "join_policy": "open",
-                "categories": ["gaming"],
-                "has_adult_content": False,
-            },
-            headers=admin_headers,
-        )
-
-    assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_DIRECTORY_DISABLED"
-    assert await _membership_of(session, guild=guild, user_id=caller.user.id) is None
-    await session.refresh(guild)
-    assert guild.listed is listed
-
-
-async def test_a_listed_guild_can_still_unlist_where_the_directory_is_off(
+async def test_a_listing_patch_is_stored_as_it_reads_back_or_refused_whole(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Switching the directory off must not strand a guild inside a listing it
-    can no longer withdraw."""
+    """Only a guild admin sets its shelves, its content declaration and whether
+    it is listed at all, and the declaration starts unanswered. Every rule is
+    checked against the guild the PATCH would leave behind, so listing one that
+    breaks it and breaking it on one already listed are refused the same way,
+    and the stored guild is left as it was. What is let through is stored
+    canonically, and the reply matches the row."""
     guild, headers = await _admin_of(session, acting_user, name="Open Table")
-    await _list_as_community(session, guild)
-    await _switch_directory_off(session)
+    member = await acting_user(guild_role=CommunityRole.member, guild=guild)
 
-    response = await client.patch(
+    listed = await client.get("/api/v1/communities/", headers=headers)
+    assert listed.status_code == 200
+    entry = next(item for item in listed.json() if item["id"] == guild.id)
+    assert (entry["has_adult_content"], entry["join_policy"]) == (None, "private")
+    by_member = await client.patch(
         f"/api/v1/communities/{guild.id}",
-        json={"join_policy": "private"},
+        json={"join_policy": "open"},
+        headers=member.headers,
+    )
+    assert by_member.status_code == 403
+    await session.refresh(guild)
+    assert guild.join_policy == "private"
+    unknown = await client.patch(
+        f"/api/v1/communities/{guild.id}",
+        json={"categories": ["underwater-basket-weaving"]},
         headers=headers,
     )
+    assert unknown.status_code == 422
 
-    assert response.status_code == 200
-    assert response.json()["join_policy"] == "private"
+    for case, guild_fields, listed_with, body, detail in REFUSED_LISTINGS:
+        guild, headers = await _admin_of(session, acting_user, **guild_fields)
+        if listed_with is not None:
+            await _list_as_community(session, guild, categories=listed_with)
+        before = (guild.join_policy, guild.categories, guild.has_adult_content)
 
-
-async def test_switching_the_directory_off_keeps_the_guilds_opt_in(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Off hides the listings; it does not unpublish anybody. Switching it back
-    on shows the same guilds."""
-    browser = await acting_user("member")
-    await _a_listed_guild(session, name="Open Table")
-    await _switch_directory_off(session)
-    await rules.put(session, "community_directory_enabled", True)
-    await session.commit()
-
-    response = await client.get(
-        "/api/v1/communities/directory", headers=browser.headers
-    )
-
-    assert response.status_code == 200
-    assert [item["name"] for item in response.json()["items"]] == ["Open Table"]
-
-
-# ============================================================================
-# Auto-join enrolment on arrival (discovery §5)
-# ============================================================================
-
-
-async def _initiative_with_shared_project(
-    session: AsyncSession, guild: Guild, owner, *, name: str, auto_join: bool
-):
-    """An initiative plus a project shared with everyone in it.
-
-    Gate 4 is satisfied for any member, so initiative membership is the only
-    thing that decides whether the project is reachable.
-    """
-    initiative = await create_initiative(
-        session, guild, owner, name=name, join_policy="open", auto_join=auto_join
-    )
-    project = await create_project(session, initiative, owner, name=f"{name} work")
-    await create_resource_grant(session, project, all_initiative_members=True)
-    return initiative, project
-
-
-async def test_community_join_enrols_in_auto_join_initiatives(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Joining a public guild lands the arrival in real content.
-
-    The membership row is the only thing that moves, and RLS does the rest: the
-    auto-join initiative's project is reachable the moment the join returns,
-    while its opt-in sibling in the same guild stays hidden. Which initiatives
-    qualify is settled in ``app/services/platform/guilds_test.py``; this is the
-    endpoint reaching that enrolment at all.
-    """
-    owner = await create_user(session)
-    guild = await _a_listed_guild(session, name="Open Table", creator=owner)
-    welcome, welcome_project = await _initiative_with_shared_project(
-        session, guild, owner, name="Welcome", auto_join=True
-    )
-    _optin, optin_project = await _initiative_with_shared_project(
-        session, guild, owner, name="Opt in", auto_join=False
-    )
-
-    joiner = await acting_user("member")
-
-    # Not in the guild yet: the guild gate refuses before RLS is ever consulted.
-    before = await client.get(
-        f"/api/v1/c/{guild.id}/projects/{welcome_project.id}", headers=joiner.headers
-    )
-    assert before.status_code == 403
-
-    response = await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join", headers=joiner.headers
-    )
-    assert response.status_code == 200
-
-    after = await client.get(
-        f"/api/v1/c/{guild.id}/projects/{welcome_project.id}", headers=joiner.headers
-    )
-    assert after.status_code == 200
-    assert after.json()["name"] == "Welcome work"
-
-    # The initiative that did not ask for arrivals is still hidden — so the
-    # enrolment, not plain guild membership, is what opened the first one.
-    sibling = await client.get(
-        f"/api/v1/c/{guild.id}/projects/{optin_project.id}", headers=joiner.headers
-    )
-    assert sibling.status_code == 404
-
-    await route_session_to_guild(session, guild.id)
-    rows = (
-        await session.exec(
-            select(InitiativeMember).where(InitiativeMember.user_id == joiner.user.id)
+        response = await client.patch(
+            f"/api/v1/communities/{guild.id}", json=body, headers=headers
         )
-    ).all()
-    assert [row.initiative_id for row in rows] == [welcome.id]
-    assert rows[0].oidc_provider_id is None
 
+        assert response.status_code == 400, (case, response.text)
+        assert response.json()["detail"] == detail, case
+        await session.refresh(guild)
+        assert (
+            guild.join_policy,
+            guild.categories,
+            guild.has_adult_content,
+        ) == before, case
 
-async def test_a_profile_names_only_the_listed_communities(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A profile says which shelves someone is on, and nothing about the
-    guilds they are in that never opted onto one. The count of who is there
-    comes from asking — nothing about a guild row carries it."""
-    listed = await _a_listed_guild(session)
-    private = await create_guild(session)
-    subject = await acting_user(
-        guild_role=CommunityRole.member, guild=listed, username="tinker"
-    )
-    await create_guild_membership(session, user=subject.user, guild=private)
-    reader = await acting_user(guild_role=CommunityRole.member, guild=listed)
+    for case, guild_fields, listed_with, body, expected in ACCEPTED_LISTINGS:
+        guild, headers = await _admin_of(
+            session, acting_user, name="Open Table", **guild_fields
+        )
+        if listed_with is not None:
+            await _list_as_community(session, guild, categories=listed_with)
 
-    response = await client.get(
-        f"/api/v1/users/{subject.user.username}{subject.user.discriminator:04d}/communities",
-        headers=reader.headers,
-    )
+        response = await client.patch(
+            f"/api/v1/communities/{guild.id}", json=body, headers=headers
+        )
 
-    assert response.status_code == 200
-    assert [row["name"] for row in response.json()] == [listed.name]
-    # The subject and the reader, at least.
-    assert response.json()[0]["member_count"] >= 2
-
-
-async def test_a_profile_names_no_communities_where_the_directory_is_off(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Nothing is published on a deployment that publishes nothing."""
-    listed = await _a_listed_guild(session)
-    subject = await acting_user(
-        guild_role=CommunityRole.member, guild=listed, username="tinker"
-    )
-    reader = await acting_user("member")
-    await _switch_directory_off(session)
-
-    response = await client.get(
-        f"/api/v1/users/{subject.user.username}{subject.user.discriminator:04d}/communities",
-        headers=reader.headers,
-    )
-
-    assert response.status_code == 200
-    assert response.json() == []
+        assert response.status_code == 200, (case, response.text)
+        payload = response.json()
+        await session.refresh(guild)
+        for field, value in expected.items():
+            assert payload[field] == value, (case, field)
+            assert getattr(guild, field) == value, (case, field)
 
 
 # ---------------------------------------------------------------------------
@@ -1079,689 +773,97 @@ def _tomorrow() -> str:
 ADULT_BIRTHDATE = _birthdate_for_age(30)
 
 
-# The dates are passed as callables rather than values: a parametrize list is
-# built at collection, which in a full run is up to an hour before the request
-# it describes. Two of these sit exactly on a day boundary, so a UTC midnight
-# in between turned "sixteen tomorrow" into sixteen today and "a date still to
-# come" into today. Computing each one in the body closes that window.
-@pytest.mark.parametrize(
-    "make_birthdate,expected_status,expected_detail",
-    [
-        pytest.param(lambda: ADULT_BIRTHDATE, 200, None, id="an adult"),
-        pytest.param(
-            lambda: _birthdate_for_age(16),
-            200,
-            None,
-            id="sixteen today, on the boundary",
-        ),
-        pytest.param(
-            lambda: _birthdate_days_before_turning(16, 1),
-            422,
-            "USER_AGE_BELOW_MINIMUM",
-            id="sixteen tomorrow, so fifteen today",
-        ),
-        pytest.param(
-            lambda: _birthdate_for_age(14), 422, "USER_AGE_BELOW_MINIMUM", id="fourteen"
-        ),
-        pytest.param(
-            _tomorrow, 422, "USER_AGE_INVALID_BIRTHDATE", id="a date still to come"
-        ),
-        pytest.param(
-            lambda: _birthdate_for_age(200),
-            422,
-            "USER_AGE_INVALID_BIRTHDATE",
-            id="a date nobody was born on",
-        ),
-    ],
-)
+def _from(headers: dict[str, str], country: str | None) -> dict[str, str]:
+    return {**headers, **({"CF-IPCountry": country} if country else {})}
+
+
+async def _row(session: AsyncSession, user_id: int) -> User:
+    session.expunge_all()
+    return (await session.exec(select(User).where(User.id == user_id))).one()
+
+
 async def test_the_age_a_birthdate_states_is_what_the_answer_turns_on(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    make_birthdate: Callable[[], str],
-    expected_status: int,
-    expected_detail: str | None,
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """The boundary belongs to the person on it: sixteen today is sixteen, and
-    a birthday that has not come round is a year that has not happened. A date
-    nobody could have been born on is refused separately, so the reply says
-    which it was.
+    """Sixteen today is sixteen, and a birthday that has not come round is a
+    year that has not happened. A date nobody could have been born on is
+    refused with its own code and records nothing.
 
     Answered from the US, where thirteen is old enough for an account: under
-    sixteen is then an account without a directory, which is what these
-    assert. Where the country is not known the highest minimum applies and
-    the same answers close the account instead — the tests at the end."""
-    a = await acting_user("member", age_confirmed_at=None)
-    birthdate = make_birthdate()
-
-    response = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": birthdate},
-        headers={**a.headers, "CF-IPCountry": "US"},
-    )
-
-    assert response.status_code == expected_status, response.text
-    await session.refresh(a.user)
-    if expected_detail is None:
-        assert response.json()["age_confirmed_at"] is not None
-        assert a.user.age_confirmed_at is not None
-    else:
-        assert response.json()["detail"] == expected_detail
-        assert a.user.age_confirmed_at is None
-
-
-async def test_join_refuses_an_account_that_answered_under_age(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Told apart from an account that never answered: one can be fixed by
-    answering and the other cannot, and the reply is the only thing that knows
-    which — so an account whose answer stands is not sent back to a form that
-    has nothing for it.
-
-    The under-age answer is fifteen from the US: old enough for an account
-    there, so the account survives to be refused by the directory.
-    """
-    a = await acting_user("member", age_confirmed_at=None)
-    guild = await _a_listed_guild(session, name="Open Table")
-    answered = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(15)},
-        headers={**a.headers, "CF-IPCountry": "US"},
-    )
-    assert answered.status_code == 422, answered.text
-
-    response = await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join", headers=a.headers
-    )
-
-    assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_AGE_BELOW_MINIMUM"
-    assert await _membership_of(session, guild=guild, user_id=a.user.id) is None
-
-
-async def test_confirming_age_lets_the_same_account_join(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The whole loop: refused, tick the box, join."""
-    a = await acting_user("member", age_confirmed_at=None)
-    guild = await _a_listed_guild(session, name="Open Table")
-
-    refused = await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join", headers=a.headers
-    )
-    assert refused.status_code == 403
-    assert refused.json()["detail"] == "COMMUNITY_AGE_CONFIRMATION_REQUIRED"
-    assert await _membership_of(session, guild=guild, user_id=a.user.id) is None
-
-    confirmed = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": ADULT_BIRTHDATE},
-        headers=a.headers,
-    )
-    assert confirmed.status_code == 200
-    assert confirmed.json()["age_confirmed_at"] is not None
-
-    joined = await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join", headers=a.headers
-    )
-    assert joined.status_code == 200
-    assert joined.json()["id"] == guild.id
-
-
-async def test_join_allows_an_unconfirmed_account_when_the_gate_is_off(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """An owner who asserts every account here is an adult is not asking."""
-    await rules.put(session, "community_directory_enabled", True)
-    await rules.put(session, "community_age_gate_enabled", False)
-    await session.commit()
-    a = await acting_user("member", age_confirmed_at=None)
-    guild = await _a_listed_guild(session, name="Open Table")
-
-    response = await client.post(
-        f"/api/v1/communities/directory/{guild.id}/join", headers=a.headers
-    )
-
-    assert response.status_code == 200
-
-
-@pytest.mark.parametrize(
-    "listed",
-    [
-        pytest.param(True, id="a member of a listed guild"),
-        pytest.param(False, id="a member of a private guild"),
-    ],
-)
-async def test_belonging_somewhere_never_holds_an_unanswered_account_up(
-    client: AsyncClient, session: AsyncSession, acting_user, listed: bool
-):
-    """Being a member is not the question; joining from the directory is.
-
-    A membership arrives by ways that had nobody at a keyboard to ask — an
-    invite, a group sync, an admin adding somebody, or a guild that listed
-    itself long after they joined it. None of them is the account walking into
-    a room full of strangers on its own, and none of them is undone by an
-    unanswered question, so the platform asks it nothing and hands back an
-    account it can use.
-    """
-    guild = (
-        await _a_listed_guild(session, name="Open Table")
-        if listed
-        else await create_guild(session, name="Just Us")
-    )
-    a = await acting_user(
-        guild_role=CommunityRole.member, guild=guild, age_confirmed_at=None
-    )
-
-    response = await client.get("/api/v1/me", headers=a.headers)
-
-    assert response.status_code == 200
-    assert response.json()["age_confirmed_at"] is None
-    # The gate is the directory's join, and there is nothing on the account
-    # for a client to read as "you are blocked".
-    assert "age_confirmation_required" not in response.json()
-
-
-async def test_an_account_that_answered_under_age_keeps_its_communities(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The answer closes one door. It does not take away what is already theirs.
-
-    A community somebody was invited to is that community's to answer for, so
-    an under-age answer leaves the membership standing and everything in it
-    reachable — the refusal is only ever the next directory join. (Fifteen in
-    the US: old enough for an account there. Under the minimum for an account
-    is a different answer, and closes it — the tests at the end.)
-    """
-    invited = await create_guild(session, name="Just Us")
-    a = await acting_user(
-        guild_role=CommunityRole.member, guild=invited, age_confirmed_at=None
-    )
-    await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(15)},
-        headers={**a.headers, "CF-IPCountry": "US"},
-    )
-
-    still_theirs = await client.get("/api/v1/communities/", headers=a.headers)
-
-    assert still_theirs.status_code == 200
-    assert [g["id"] for g in still_theirs.json()] == [invited.id]
-
-
-# ---------------------------------------------------------------------------
-# The rule belongs to the community, not to the route in.
-# ---------------------------------------------------------------------------
-
-
-async def _invite_code(client: AsyncClient, guild: Guild, admin_headers) -> str:
-    response = await client.post(
-        f"/api/v1/communities/{guild.id}/invites", headers=admin_headers, json={}
-    )
-    assert response.status_code == 201, response.text
-    return response.json()["code"]
-
-
-@pytest.mark.parametrize(
-    "listed,expected_status",
-    [
-        pytest.param(True, 403, id="an invite into a listed community asks"),
-        pytest.param(False, 200, id="an invite into a private one does not"),
-    ],
-)
-async def test_an_invite_asks_the_age_question_only_where_the_guild_is_listed(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    listed: bool,
-    expected_status: int,
-):
-    """Anyone signed in can find a listed community, so every way into one is a
-    way into a room full of strangers — an invite included. A private community
-    is its own to answer for and asks nothing, whoever turns up."""
-    guild, admin_headers = await _admin_of(session, acting_user, name="Open Table")
-    if listed:
-        await _list_as_community(session, guild)
-    code = await _invite_code(client, guild, admin_headers)
-    invitee = await acting_user("member", age_confirmed_at=None)
-
-    response = await client.post(
-        "/api/v1/communities/invite/accept",
-        headers=invitee.headers,
-        json={"code": code},
-    )
-
-    assert response.status_code == expected_status, response.text
-    membership = await _membership_of(session, guild=guild, user_id=invitee.user.id)
-    assert (membership is None) is (expected_status != 200)
-
-
-async def test_an_answered_under_age_account_cannot_be_put_in_a_listed_guild(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The floor under the ways in that have nobody at a keyboard.
-
-    A group sync or an admin adding somebody never meets the question, so the
-    answer already on the record is what holds: an account that said it is
-    under the minimum does not land in a community anyone can find.
-    """
-    a = await acting_user("member", age_confirmed_at=None)
-    await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(15)},
-        headers={**a.headers, "CF-IPCountry": "US"},
-    )
-    guild = await _a_listed_guild(session, name="Open Table")
-    await session.refresh(a.user)
-
-    with pytest.raises(guilds_service.AgeConfirmationRequiredError):
-        await guilds_service.ensure_membership(
-            session, guild_id=guild.id, user_id=a.user.id, via="sso"
-        )
-
-
-async def test_a_guild_holding_an_under_age_member_cannot_be_listed(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A private guild collected its members under no age rule, so the move
-    onto the shelf is the one moment that can be reconciled."""
-    guild, admin_headers = await _admin_of(session, acting_user, name="Just Us")
-    member = await acting_user(
-        guild_role=CommunityRole.member, guild=guild, age_confirmed_at=None
-    )
-    await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(15)},
-        headers={**member.headers, "CF-IPCountry": "US"},
-    )
-
-    response = await client.patch(
-        f"/api/v1/communities/{guild.id}",
-        headers=admin_headers,
-        json={
-            "join_policy": "open",
-            "categories": ["other"],
-            "has_adult_content": False,
-        },
-    )
-
-    assert response.status_code == 400, response.text
-    assert response.json()["detail"] == "COMMUNITY_COMMUNITY_UNDER_AGE_MEMBERS"
-    await session.refresh(guild)
-    assert guild.join_policy == "private"
-
-
-async def test_an_unanswered_member_does_not_stop_a_guild_being_listed(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """ "We have not asked" is not "too young".
-
-    A private guild never puts the question, so every one of them is full of
-    unanswered accounts. Holding a listing until they all answer would mean no
-    private guild could ever be listed at all.
-    """
-    guild, admin_headers = await _admin_of(session, acting_user, name="Just Us")
-    await acting_user(
-        guild_role=CommunityRole.member, guild=guild, age_confirmed_at=None
-    )
-
-    response = await client.patch(
-        f"/api/v1/communities/{guild.id}",
-        headers=admin_headers,
-        json={
-            "join_policy": "open",
-            "categories": ["other"],
-            "has_adult_content": False,
-        },
-    )
-
-    assert response.status_code == 200, response.text
-    await session.refresh(guild)
-    assert guild.join_policy == "open"
-
-
-async def test_an_already_listed_guild_is_not_re_checked_on_an_unrelated_edit(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The rule is a gate on the way in, not a standing condition.
-
-    Re-asking it on every edit would hand an admin a failure about somebody
-    else's birthday with nothing to do about it but remove them.
-    """
-    guild, admin_headers = await _admin_of(session, acting_user, name="Open Table")
-    await _list_as_community(session, guild)
-    member = await acting_user(
-        guild_role=CommunityRole.member, guild=guild, age_confirmed_at=None
-    )
-    await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(15)},
-        headers={**member.headers, "CF-IPCountry": "US"},
-    )
-
-    response = await client.patch(
-        f"/api/v1/communities/{guild.id}",
-        headers=admin_headers,
-        json={"description": "Now with a description"},
-    )
-
-    assert response.status_code == 200, response.text
-
-
-@pytest.mark.parametrize(
-    "listed,answer,expected_status,expected_detail",
-    [
-        pytest.param(
-            True,
-            "unanswered",
-            403,
-            "COMMUNITY_AGE_CONFIRMATION_REQUIRED",
-            id="a listed community asks at its own door",
-        ),
-        pytest.param(
-            True,
-            "under age",
-            403,
-            "COMMUNITY_AGE_BELOW_MINIMUM",
-            id="and tells an answer that stands apart from a question",
-        ),
-        pytest.param(True, "confirmed", 200, None, id="an answered account walks in"),
-        pytest.param(
-            False, "unanswered", 200, None, id="a private community asks nothing"
-        ),
-    ],
-)
-async def test_a_listed_community_asks_its_own_members_before_letting_them_in(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    listed: bool,
-    answer: str,
-    expected_status: int,
-    expected_detail: str | None,
-):
-    """The ways in with nobody at a keyboard could not put the question, so the
-    community puts it at its own door.
-
-    Not the platform's door: an account that has not answered keeps the rest of
-    Initiative and every private community it belongs to. What it cannot do is
-    walk into the listed one until it answers.
-    """
-    guild = (
-        await _a_listed_guild(session, name="Open Table")
-        if listed
-        else await create_guild(session, name="Just Us")
-    )
-    a = await acting_user(
-        guild_role=CommunityRole.member, guild=guild, age_confirmed_at=None
-    )
-    if answer != "unanswered":
-        await client.post(
-            "/api/v1/me/age-confirmation",
-            json={
-                "birthdate": (
-                    ADULT_BIRTHDATE if answer == "confirmed" else _birthdate_for_age(15)
-                )
-            },
-            headers={**a.headers, "CF-IPCountry": "US"},
-        )
-
-    response = await client.get(a.g("/initiatives/"), headers=a.headers)
-
-    assert response.status_code == expected_status, response.text
-    if expected_detail is not None:
-        assert response.json()["detail"] == expected_detail
-
-
-async def test_being_asked_by_one_community_does_not_close_another(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The question is the listed community's, not the platform's.
-
-    Somebody a group sync put in a listed community owes it an answer. The
-    private community they have been using for months is not part of that
-    bargain and stays open while they decide.
-    """
-    listed = await _a_listed_guild(session, name="Open Table")
-    a = await acting_user(
-        guild_role=CommunityRole.member, guild=listed, age_confirmed_at=None
-    )
-    private = await create_guild(session, name="Just Us")
-    await create_guild_membership(session, user=a.user, guild=private)
-
-    refused = await client.get(a.g("/initiatives/"), headers=a.headers)
-    still_open = await client.get(
-        f"/api/v1/c/{private.id}/initiatives/", headers=a.headers
-    )
-
-    assert refused.status_code == 403
-    assert refused.json()["detail"] == "COMMUNITY_AGE_CONFIRMATION_REQUIRED"
-    assert still_open.status_code == 200, still_open.text
-
-
-async def test_a_kept_date_stands_against_a_second_answer(
-    client: AsyncClient, acting_user
-):
-    """Once a date is on file it is not re-answered: a date somebody could
-    rewrite until a plug-in let them in is not one. The first answer's record
-    does not move."""
-    a = await acting_user("member", age_confirmed_at=None)
-
-    first = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": ADULT_BIRTHDATE},
-        headers=a.headers,
-    )
-    second = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(40)},
-        headers=a.headers,
-    )
-
-    assert first.status_code == 200
-    assert first.json()["birthdate_on_file"] is True
-    assert second.status_code == 409
-    assert second.json()["detail"] == "USER_AGE_ANSWER_STANDS"
-
-
-async def test_the_answer_stands_against_a_second_try(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A question you can re-answer until it comes out right is not a question."""
-    a = await acting_user("member", age_confirmed_at=None)
-
-    await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(15)},
-        headers={**a.headers, "CF-IPCountry": "US"},
-    )
-    second = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": ADULT_BIRTHDATE},
-        headers=a.headers,
-    )
-
-    assert second.status_code == 409
-    assert second.json()["detail"] == "USER_AGE_ANSWER_STANDS"
-    await session.refresh(a.user)
-    assert a.user.age_confirmed_at is None
-
-
-@pytest.mark.parametrize(
-    "years,expected_status",
-    [
-        pytest.param(30, 200, id="an answer that passes"),
-        pytest.param(15, 422, id="an answer that does not"),
-    ],
-)
-async def test_the_date_is_kept_only_encrypted(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    years: int,
-    expected_status: int,
-):
-    """The date is kept — a plug-in's minimum age differs by country — but only
-    in ``user_birthdates``, encrypted, and never on the account row or in a
-    reply. The fact is recorded beside it either way.
+    sixteen is then an account without a directory. A decided answer stands
+    against a second one, and its date is kept only in ``user_birthdates``,
+    encrypted, never on the account row or in a reply.
     """
     from app.core.encryption import SALT_BIRTHDATE, decrypt_field
     from app.models.platform.user_birthdate import UserBirthdate
 
-    a = await acting_user("member", age_confirmed_at=None)
-    birthdate = _birthdate_for_age(years)
-
-    response = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": birthdate},
-        headers={**a.headers, "CF-IPCountry": "US"},
+    below, invalid = "USER_AGE_BELOW_MINIMUM", "USER_AGE_INVALID_BIRTHDATE"
+    # Worked out here rather than at collection, which in a full run can be on
+    # the other side of a UTC midnight from the request.
+    cases = (
+        ("an adult", ADULT_BIRTHDATE, None),
+        ("sixteen today, on the boundary", _birthdate_for_age(16), None),
+        (
+            "sixteen tomorrow, so fifteen today",
+            _birthdate_days_before_turning(16, 1),
+            below,
+        ),
+        ("fifteen", _birthdate_for_age(15), below),
+        ("fourteen", _birthdate_for_age(14), below),
+        ("a date still to come", _tomorrow(), invalid),
+        ("a date nobody was born on", _birthdate_for_age(200), invalid),
     )
-    assert response.status_code == expected_status, response.text
 
-    # Nothing in the reply carries it back.
-    assert birthdate not in response.text
+    for case, birthdate, detail in cases:
+        a = await acting_user("member", age_confirmed_at=None)
+        user_id = a.user.id
 
-    await session.refresh(a.user)
-    if expected_status == 200:
-        assert a.user.age_confirmed_at is not None
-        assert a.user.age_below_minimum_at is None
-    else:
-        assert a.user.age_below_minimum_at is not None
-        assert a.user.age_confirmed_at is None
-
-    year, month, day = birthdate.split("-")
-    for column in a.user.__table__.columns.keys():  # noqa: SIM118
-        rendered = str(getattr(a.user, column))
-        assert birthdate not in rendered, f"users.{column} holds the date"
-        # The date reshaped is still the date.
-        assert f"{day}/{month}/{year}" not in rendered, f"users.{column} holds the date"
-
-    kept = (
-        await session.exec(
-            select(UserBirthdate).where(UserBirthdate.user_id == a.user.id)
+        response = await client.post(
+            AGE, json={"birthdate": birthdate}, headers=_from(a.headers, "US")
         )
-    ).one()
-    assert birthdate not in kept.birthdate_encrypted
-    assert decrypt_field(kept.birthdate_encrypted, SALT_BIRTHDATE) == birthdate
 
-
-async def test_lifting_the_block_forgets_the_kept_date(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A mistyped year is put right by answering again, so the date goes too."""
-    from app.models.platform.user_birthdate import UserBirthdate
-
-    subject = await acting_user("member", age_confirmed_at=None)
-    support = await acting_user(UserRole.support)
-    await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(15)},
-        headers={**subject.headers, "CF-IPCountry": "US"},
-    )
-
-    lifted = await client.delete(
-        f"/api/v1/operator/users/{subject.user.id}/age-block", headers=support.headers
-    )
-    again = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": ADULT_BIRTHDATE},
-        headers=subject.headers,
-    )
-
-    assert lifted.status_code == 200, lifted.text
-    assert again.status_code == 200, again.text
-    kept = (
-        await session.exec(
-            select(UserBirthdate).where(UserBirthdate.user_id == subject.user.id)
+        assert response.status_code == (200 if detail is None else 422), (
+            case,
+            response.text,
         )
-    ).all()
-    assert len(kept) == 1
+        # Nothing in the reply carries the date back.
+        assert birthdate not in response.text, case
+        row = await _row(session, user_id)
+        assert row.status == UserStatus.active, case
+        assert row.age_below_account_minimum_at is None, case
+        if detail is None:
+            assert response.json()["age_confirmed_at"] is not None, case
+            assert response.json()["birthdate_on_file"] is True, case
+            assert row.age_confirmed_at is not None, case
+            assert row.age_below_minimum_at is None, case
+        else:
+            assert response.json()["detail"] == detail, case
+            assert row.age_confirmed_at is None, case
+            assert (row.age_below_minimum_at is not None) is (detail == below), case
+        if detail == invalid:
+            continue
 
+        year, month, day = birthdate.split("-")
+        for column in row.__table__.columns.keys():  # noqa: SIM118
+            rendered = str(getattr(row, column))
+            assert birthdate not in rendered, (case, f"users.{column} holds the date")
+            # The date reshaped is still the date.
+            assert f"{day}/{month}/{year}" not in rendered, (case, column)
 
-@pytest.mark.parametrize(
-    "tier,expected_status",
-    [
-        pytest.param(UserRole.support, 200, id="support, the lowest rung that has it"),
-        pytest.param(UserRole.member, 403, id="an ordinary member"),
-    ],
-)
-async def test_lifting_an_age_block_is_a_platform_capability(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    tier: UserRole,
-    expected_status: int,
-):
-    """The way back from a mistyped year, and who holds it."""
-    subject = await acting_user("member", age_confirmed_at=None)
-    await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(15)},
-        headers={**subject.headers, "CF-IPCountry": "US"},
-    )
-    await session.refresh(subject.user)
-    assert subject.user.age_below_minimum_at is not None
-
-    staff = await acting_user(tier)
-    response = await client.delete(
-        f"/api/v1/operator/users/{subject.user.id}/age-block", headers=staff.headers
-    )
-
-    assert response.status_code == expected_status, response.text
-    if expected_status != 200:
-        return
-
-    # And the question is answerable again, from scratch.
-    retry = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": ADULT_BIRTHDATE},
-        headers=subject.headers,
-    )
-    assert retry.status_code == 200
-
-
-async def test_lifting_a_block_that_is_not_there_says_so(
-    client: AsyncClient, acting_user
-):
-    subject = await acting_user("member")
-    support = await acting_user(UserRole.support)
-
-    response = await client.delete(
-        f"/api/v1/operator/users/{subject.user.id}/age-block", headers=support.headers
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "USER_AGE_NOT_BLOCKED"
-
-
-async def test_a_reset_adult_answering_under_age_is_not_still_confirmed(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The reset starts the question over: an old confirmation left standing
-    would admit somebody whose new answer is under the minimum."""
-    subject = await acting_user("member", age_confirmed_at=None)
-    support = await acting_user(UserRole.support)
-    await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": ADULT_BIRTHDATE},
-        headers=subject.headers,
-    )
-
-    lifted = await client.delete(
-        f"/api/v1/operator/users/{subject.user.id}/age-block", headers=support.headers
-    )
-    under = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(15)},
-        headers={**subject.headers, "CF-IPCountry": "US"},
-    )
-
-    assert lifted.status_code == 200, lifted.text
-    assert under.status_code == 422
-    assert under.json()["detail"] == "USER_AGE_BELOW_MINIMUM"
-    await session.refresh(subject.user)
-    assert subject.user.age_confirmed_at is None
-    assert subject.user.age_below_minimum_at is not None
+        second = await client.post(
+            AGE, json={"birthdate": _birthdate_for_age(40)}, headers=a.headers
+        )
+        assert second.status_code == 409, case
+        assert second.json()["detail"] == "USER_AGE_ANSWER_STANDS", case
+        row = await _row(session, user_id)
+        assert (row.age_confirmed_at is None) is (detail is not None), case
+        kept = (
+            await session.exec(
+                select(UserBirthdate).where(UserBirthdate.user_id == user_id)
+            )
+        ).one()
+        assert birthdate not in kept.birthdate_encrypted, case
+        assert decrypt_field(kept.birthdate_encrypted, SALT_BIRTHDATE) == birthdate
 
 
 async def test_an_answer_that_failed_to_save_does_not_block_a_retry(
@@ -1779,21 +881,277 @@ async def test_an_answer_that_failed_to_save_does_not_block_a_retry(
 
     monkeypatch.setattr(users_service, "record_age_answer", fails)
     with pytest.raises(RuntimeError):
-        await client.post(
-            "/api/v1/me/age-confirmation",
-            json={"birthdate": ADULT_BIRTHDATE},
-            headers=a.headers,
-        )
+        await client.post(AGE, json={"birthdate": ADULT_BIRTHDATE}, headers=a.headers)
     monkeypatch.setattr(users_service, "record_age_answer", recorded)
 
     retry = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": ADULT_BIRTHDATE},
-        headers=a.headers,
+        AGE, json={"birthdate": ADULT_BIRTHDATE}, headers=a.headers
     )
 
     assert retry.status_code == 200, retry.text
     assert retry.json()["birthdate_on_file"] is True
+
+
+async def test_support_lifts_an_answer_so_it_is_asked_again_from_scratch(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Lifting an age answer is a platform capability, held from support up.
+    It clears the kept date and the earlier confirmation, and the next answer
+    is judged on its own. An account with no answer on file has nothing to
+    lift."""
+    from app.models.platform.user_birthdate import UserBirthdate
+
+    subject = await acting_user("member", age_confirmed_at=None)
+    subject_id = subject.user.id
+    support = await acting_user(UserRole.support)
+    member = await acting_user(UserRole.member)
+    untouched = await acting_user("member")
+    untouched_id = untouched.user.id
+    lift = f"/api/v1/operator/users/{subject_id}/age-block"
+
+    under = await client.post(
+        AGE,
+        json={"birthdate": _birthdate_for_age(15)},
+        headers=_from(subject.headers, "US"),
+    )
+    assert under.status_code == 422
+    assert (await _row(session, subject_id)).age_below_minimum_at is not None
+
+    assert (await client.delete(lift, headers=member.headers)).status_code == 403
+    lifted = await client.delete(lift, headers=support.headers)
+    assert lifted.status_code == 200, lifted.text
+    again = await client.post(
+        AGE, json={"birthdate": ADULT_BIRTHDATE}, headers=subject.headers
+    )
+    assert again.status_code == 200, again.text
+    kept = (
+        await session.exec(
+            select(UserBirthdate).where(UserBirthdate.user_id == subject_id)
+        )
+    ).all()
+    assert len(kept) == 1
+
+    # Lifted again, the adult answers under age and is no longer confirmed.
+    lifted = await client.delete(lift, headers=support.headers)
+    assert lifted.status_code == 200, lifted.text
+    under = await client.post(
+        AGE,
+        json={"birthdate": _birthdate_for_age(15)},
+        headers=_from(subject.headers, "US"),
+    )
+    assert under.status_code == 422
+    assert under.json()["detail"] == "USER_AGE_BELOW_MINIMUM"
+    row = await _row(session, subject_id)
+    assert row.age_confirmed_at is None
+    assert row.age_below_minimum_at is not None
+
+    nothing = await client.delete(
+        f"/api/v1/operator/users/{untouched_id}/age-block", headers=support.headers
+    )
+    assert nothing.status_code == 400
+    assert nothing.json()["detail"] == "USER_AGE_NOT_BLOCKED"
+
+
+# ---------------------------------------------------------------------------
+# The rule belongs to the community, not to the route in.
+# ---------------------------------------------------------------------------
+
+
+async def _invite_code(client: AsyncClient, guild: Guild, admin_headers) -> str:
+    response = await client.post(
+        f"/api/v1/communities/{guild.id}/invites", headers=admin_headers, json={}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["code"]
+
+
+async def test_every_way_into_a_listed_guild_asks_the_age_question(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """The directory's join, an invite, and the service's membership path all
+    ask the age question of a listed community, with the answer on record
+    deciding. The refusal names whether the account never answered or answered
+    under age. A private community asks nothing, and neither does a deployment
+    with the age gate off."""
+    guild, admin_headers = await _admin_of(session, acting_user, name="Open Table")
+    await _list_as_community(session, guild)
+    join = f"/api/v1/communities/directory/{guild.id}/join"
+
+    # Refused, answer, join.
+    a = await acting_user("member", age_confirmed_at=None)
+    refused = await client.post(join, headers=a.headers)
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == "COMMUNITY_AGE_CONFIRMATION_REQUIRED"
+    assert await _membership_of(session, guild=guild, user_id=a.user.id) is None
+    confirmed = await client.post(
+        AGE, json={"birthdate": ADULT_BIRTHDATE}, headers=a.headers
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["age_confirmed_at"] is not None
+    joined = await client.post(join, headers=a.headers)
+    assert joined.status_code == 200
+    assert joined.json()["id"] == guild.id
+
+    # Fifteen from the US: old enough for an account there, so the account
+    # survives to be refused by the directory.
+    b = await acting_user("member", age_confirmed_at=None)
+    answered = await client.post(
+        AGE,
+        json={"birthdate": _birthdate_for_age(15)},
+        headers=_from(b.headers, "US"),
+    )
+    assert answered.status_code == 422, answered.text
+    response = await client.post(join, headers=b.headers)
+    assert response.status_code == 403
+    assert response.json()["detail"] == "COMMUNITY_AGE_BELOW_MINIMUM"
+    assert await _membership_of(session, guild=guild, user_id=b.user.id) is None
+    await session.refresh(b.user)
+    with pytest.raises(guilds_service.AgeConfirmationRequiredError):
+        await guilds_service.ensure_membership(
+            session, guild_id=guild.id, user_id=b.user.id, via="sso"
+        )
+
+    private, private_headers = await _admin_of(session, acting_user, name="Just Us")
+    for target, target_headers, expected_status in (
+        (guild, admin_headers, 403),
+        (private, private_headers, 200),
+    ):
+        code = await _invite_code(client, target, target_headers)
+        invitee = await acting_user("member", age_confirmed_at=None)
+        accepted = await client.post(
+            "/api/v1/communities/invite/accept",
+            headers=invitee.headers,
+            json={"code": code},
+        )
+        assert accepted.status_code == expected_status, (target.name, accepted.text)
+        membership = await _membership_of(
+            session, guild=target, user_id=invitee.user.id
+        )
+        assert (membership is None) is (expected_status != 200), target.name
+
+    await rules.put(session, "community_age_gate_enabled", False)
+    await session.commit()
+    c = await acting_user("member", age_confirmed_at=None)
+    assert (await client.post(join, headers=c.headers)).status_code == 200
+
+
+async def test_a_listed_community_asks_its_own_members_and_holds_nothing_else_up(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A listed community asks the age question of its own members at its
+    door. The account itself is never held up: an account that has not
+    answered, or answered under age, keeps ``/me`` and every private community
+    it belongs to."""
+    listed = await _a_listed_guild(session, name="Open Table")
+    private = await create_guild(session, name="Just Us")
+    private_only = await acting_user(
+        guild_role=CommunityRole.member, guild=private, age_confirmed_at=None
+    )
+
+    for answer, detail in (
+        ("private only", None),
+        ("unanswered", "COMMUNITY_AGE_CONFIRMATION_REQUIRED"),
+        ("under age", "COMMUNITY_AGE_BELOW_MINIMUM"),
+        ("confirmed", None),
+    ):
+        if answer == "private only":
+            a = private_only
+        else:
+            a = await acting_user(
+                guild_role=CommunityRole.member, guild=listed, age_confirmed_at=None
+            )
+            await create_guild_membership(session, user=a.user, guild=private)
+        if answer in ("private only", "unanswered"):
+            me = await client.get("/api/v1/me", headers=a.headers)
+            assert me.status_code == 200, answer
+            assert me.json()["age_confirmed_at"] is None, answer
+            # Nothing on the account reads as "you are blocked".
+            assert "age_confirmation_required" not in me.json(), answer
+        else:
+            await client.post(
+                AGE,
+                json={
+                    "birthdate": (
+                        ADULT_BIRTHDATE
+                        if answer == "confirmed"
+                        else _birthdate_for_age(15)
+                    )
+                },
+                headers=_from(a.headers, "US"),
+            )
+
+        at_door = await client.get(a.g("/initiatives/"), headers=a.headers)
+        assert at_door.status_code == (200 if detail is None else 403), (
+            answer,
+            at_door.text,
+        )
+        if detail is not None:
+            assert at_door.json()["detail"] == detail, answer
+        still_open = await client.get(
+            f"/api/v1/c/{private.id}/initiatives/", headers=a.headers
+        )
+        assert still_open.status_code == 200, (answer, still_open.text)
+        theirs = await client.get("/api/v1/communities/", headers=a.headers)
+        assert theirs.status_code == 200, answer
+        assert {g["id"] for g in theirs.json()} == (
+            {private.id} if answer == "private only" else {listed.id, private.id}
+        ), answer
+
+
+async def test_listing_a_guild_checks_its_members_answers_once_on_the_way_in(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Listing a guild is refused while a member's answer is under age; an
+    unanswered member does not hold it back. Once listed, an unrelated edit is
+    not checked again."""
+    listing = {
+        "join_policy": "open",
+        "categories": ["other"],
+        "has_adult_content": False,
+    }
+
+    held, held_headers = await _admin_of(session, acting_user, name="Just Us")
+    under_age = await acting_user(
+        guild_role=CommunityRole.member, guild=held, age_confirmed_at=None
+    )
+    await client.post(
+        AGE,
+        json={"birthdate": _birthdate_for_age(15)},
+        headers=_from(under_age.headers, "US"),
+    )
+    refused = await client.patch(
+        f"/api/v1/communities/{held.id}", headers=held_headers, json=listing
+    )
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["detail"] == "COMMUNITY_COMMUNITY_UNDER_AGE_MEMBERS"
+    await session.refresh(held)
+    assert held.join_policy == "private"
+
+    guild, admin_headers = await _admin_of(session, acting_user, name="Open Table")
+    await acting_user(
+        guild_role=CommunityRole.member, guild=guild, age_confirmed_at=None
+    )
+    listed = await client.patch(
+        f"/api/v1/communities/{guild.id}", headers=admin_headers, json=listing
+    )
+    assert listed.status_code == 200, listed.text
+    await session.refresh(guild)
+    assert guild.join_policy == "open"
+
+    late = await acting_user(
+        guild_role=CommunityRole.member, guild=guild, age_confirmed_at=None
+    )
+    await client.post(
+        AGE,
+        json={"birthdate": _birthdate_for_age(15)},
+        headers=_from(late.headers, "US"),
+    )
+    edited = await client.patch(
+        f"/api/v1/communities/{guild.id}",
+        headers=admin_headers,
+        json={"description": "Now with a description"},
+    )
+    assert edited.status_code == 200, edited.text
 
 
 # ── Under the minimum for an account, answered late ─────────────────────────
@@ -1805,124 +1163,51 @@ async def test_an_answer_that_failed_to_save_does_not_block_a_retry(
 # would not have made, this takes away.
 
 
-@pytest.fixture(autouse=True)
-def country_header(monkeypatch):
-    """Run this module behind a proxy that names the visitor's country, as the
-    cloud does behind Cloudflare: a request carrying ``CF-IPCountry`` is from
-    there, and one without it is from nowhere known, where the highest
-    minimum applies. The under-age answers above are fifteen from the US —
-    old enough for an account there, so what they test is the directory."""
-    from app.core.config import settings
-
-    monkeypatch.setattr(settings, "CLIENT_COUNTRY_HEADER", "CF-IPCountry")
-
-
-def _from(headers: dict[str, str], country: str | None) -> dict[str, str]:
-    return {**headers, **({"CF-IPCountry": country} if country else {})}
-
-
-async def _row(session: AsyncSession, user_id: int) -> User:
-    session.expunge_all()
-    return (await session.exec(select(User).where(User.id == user_id))).one()
-
-
-@pytest.mark.parametrize(
-    ("years", "country"),
-    [(12, "US"), (15, "DE"), (15, None), (15, "XX")],
-    ids=["under the US minimum", "under the German minimum", "no header", "unknown"],
-)
 async def test_an_answer_under_the_account_minimum_closes_the_account(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    years: int,
-    country: str | None,
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
     """The answer stands, the date is not kept, the account is scheduled for
     erasure with its sessions ended, and where the country is not known the
-    highest minimum applies — exactly what sign-up does, one step later."""
+    highest minimum applies. With the age gate off nothing answered closes an
+    account."""
     from app.services.platform import users as users_service
 
-    a = await acting_user("member", age_confirmed_at=None)
+    for years, country in ((12, "US"), (15, "DE"), (15, None), (15, "XX")):
+        case = (years, country)
+        a = await acting_user("member", age_confirmed_at=None)
+        user_id = a.user.id
 
-    response = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(years)},
-        headers=_from(a.headers, country),
-    )
+        response = await client.post(
+            AGE,
+            json={"birthdate": _birthdate_for_age(years)},
+            headers=_from(a.headers, country),
+        )
 
-    assert response.status_code == 403, response.text
-    assert response.json()["detail"] == "USER_AGE_BELOW_ACCOUNT_MINIMUM"
-    row = await _row(session, a.user.id)
-    assert row.status == UserStatus.deleted
-    assert row.age_below_minimum_at is not None
-    assert row.age_below_account_minimum_at is not None
-    assert row.age_confirmed_at is None
-    assert await users_service.birthdate_of(session, user_id=a.user.id) is None
-    # Every session the account held ended with it.
-    assert (await client.get("/api/v1/me", headers=a.headers)).status_code == 401
+        assert response.status_code == 403, (case, response.text)
+        assert response.json()["detail"] == "USER_AGE_BELOW_ACCOUNT_MINIMUM", case
+        row = await _row(session, user_id)
+        assert row.status == UserStatus.deleted, case
+        assert row.age_below_minimum_at is not None, case
+        assert row.age_below_account_minimum_at is not None, case
+        assert row.age_confirmed_at is None, case
+        assert await users_service.birthdate_of(session, user_id=user_id) is None
+        # Every session the account held ended with it.
+        assert (await client.get("/api/v1/me", headers=a.headers)).status_code == 401
 
-
-async def test_old_enough_for_an_account_but_not_the_directory_keeps_the_account(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Fifteen in the US is an account without a directory, as before: the
-    country's minimum for an account is the only thing this adds."""
-    a = await acting_user("member", age_confirmed_at=None)
-
-    response = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _birthdate_for_age(15)},
-        headers=_from(a.headers, "US"),
-    )
-
-    assert response.status_code == 422, response.text
-    assert response.json()["detail"] == "USER_AGE_BELOW_MINIMUM"
-    row = await _row(session, a.user.id)
-    assert row.status == UserStatus.active
-    assert row.age_below_minimum_at is not None
-    assert row.age_below_account_minimum_at is None
-
-
-async def test_a_date_nobody_was_born_on_closes_nothing(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A year still to come reads as an age below every minimum. It is refused
-    as a typo before it is read as an age, so it cannot close an account."""
-    a = await acting_user("member", age_confirmed_at=None)
-
-    response = await client.post(
-        "/api/v1/me/age-confirmation",
-        json={"birthdate": _tomorrow()},
-        headers=_from(a.headers, "US"),
-    )
-
-    assert response.status_code == 422, response.text
-    assert response.json()["detail"] == "USER_AGE_INVALID_BIRTHDATE"
-    row = await _row(session, a.user.id)
-    assert row.status == UserStatus.active
-    assert row.age_below_minimum_at is None
-    assert row.age_below_account_minimum_at is None
-
-
-async def test_a_deployment_that_does_not_check_age_closes_nothing(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """With the check off nothing is asked, and nothing answered may close an
-    account."""
     await rules.put(session, "community_directory_enabled", False)
     await rules.put(session, "community_age_gate_enabled", False)
     await session.commit()
     a = await acting_user("member", age_confirmed_at=None)
+    user_id = a.user.id
 
     response = await client.post(
-        "/api/v1/me/age-confirmation",
+        AGE,
         json={"birthdate": _birthdate_for_age(12)},
         headers=_from(a.headers, "US"),
     )
 
     assert response.status_code != 403, response.text
-    row = await _row(session, a.user.id)
+    row = await _row(session, user_id)
     assert row.status == UserStatus.active
     assert row.age_below_account_minimum_at is None
 
@@ -1938,7 +1223,7 @@ async def test_signing_in_does_not_call_the_closure_off_but_the_ticket_does(
     support = await acting_user("owner")
     user = await create_user(session, age_confirmed_at=None)
     refused = await client.post(
-        "/api/v1/me/age-confirmation",
+        AGE,
         json={"birthdate": _birthdate_for_age(12)},
         headers=_from(get_auth_headers(user), "US"),
     )

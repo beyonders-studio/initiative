@@ -135,120 +135,7 @@ async def _read_as_filer(role_session, user, statement):
         return (await routed.exec(statement)).all()
     finally:
         await routed.close()
-
-
-async def test_a_filer_reads_their_own_case_and_nobody_elses(role_session, operations):
-    cases = await _read_as_filer(
-        role_session,
-        operations["asker"],
-        select(IntakeCase.task_id, IntakeCase.filer_subject),
-    )
-    assert cases == [(operations["mine"], "Lost my phone")]
-
-
-async def test_a_filer_reads_what_is_said_to_them_and_nothing_else(
-    role_session, operations
-):
-    said = await _read_as_filer(
-        role_session,
-        operations["asker"],
-        select(Comment.content).where(said_on("task", operations["mine"])),
-    )
-    assert sorted(said) == ["Have you tried a recovery code?", "Help."]
-
-
-async def test_a_filer_reads_the_files_they_sent_and_not_their_keys(
-    role_session, operations
-):
-    sent = await _read_as_filer(
-        role_session, operations["asker"], select(Evidence.display_name)
-    )
-    assert sent == ["mine.txt"]
-    with pytest.raises(DBAPIError, match="permission denied"):
-        await _read_as_filer(
-            role_session, operations["asker"], select(Evidence.wrapped_dek)
-        )
-
-
-async def test_a_filer_reads_their_task_s_status_and_not_its_words(
-    role_session, operations
-):
-    (status_id,) = await _read_as_filer(
-        role_session, operations["asker"], select(Task.task_status_id)
-    )
-    assert status_id is not None
-    with pytest.raises(DBAPIError, match="permission denied"):
-        await _read_as_filer(role_session, operations["asker"], select(Task.title))
-
-
-@pytest.mark.parametrize(
-    "statement",
-    [
-        "SELECT task_id, filer_subject FROM intake_cases",
-        "SELECT id, task_status_id, updated_at FROM tasks",
-        # As the service reads it: text, so the driver decodes no enum.
-        "SELECT id, category::text FROM task_statuses",
-        "SELECT id, awaiting_filer_status_id FROM intake_bindings",
-        "SELECT id, content, created_by FROM comments",
-        "SELECT id, case_task_id, display_name FROM evidence",
-    ],
-)
-async def test_a_filer_reads_on_a_connection_whose_plans_are_kept(
-    role_session, operations, statement
-):
-    """A connection that has served the gate functions before keeps their
-    plans whole, every branch included. What a filer reads must still be
-    readable then, which forcing kept plans from the start shows."""
-    routed = await role_session("app_user")
-    try:
-        await routed.exec(text("SET plan_cache_mode = force_generic_plan"))
-        await routed.commit()
-        await establish_filer_access(routed, operations["asker"])
-        rows = (await routed.exec(text(statement))).all()
-    finally:
-        await routed.close()
-    assert rows
-
-
-@pytest.mark.parametrize(
-    "table",
-    [
-        "initiatives",
-        "initiative_members",
-        "uploads",
-        "metadata_values",
-        "task_assignees",
-    ],
-)
-async def test_a_filer_is_refused_the_rest_of_the_community(
-    role_session, operations, table
-):
-    with pytest.raises(DBAPIError, match="permission denied"):
-        await _read_as_filer(
-            role_session, operations["asker"], text(f"SELECT 1 FROM {table} LIMIT 1")
-        )
-
-
-async def test_there_is_no_filer_role_outside_the_operations_community(
-    session, role_session, operations
-):
-    elsewhere = await create_guild(session)
-    await set_rls_context(session, Unattributed())
-
-    await operations_schema.reconcile_operations()
-
-    present = (
-        await session.exec(
-            text("SELECT rolname FROM pg_roles WHERE rolname ~ :p"),
-            params={"p": operations_schema.filer_role_pattern()},
-        )
-    ).all()
-    assert [row[0] for row in present] == [
-        operations_schema.filer_role_name(operations["guild"].id)
-    ]
-    assert operations_schema.filer_role_name(elsewhere.id) not in {
-        r[0] for r in present
-    }
+        await routed.bind.dispose()
 
 
 async def _has_tables(session, guild_id: int) -> set[str]:
@@ -264,15 +151,108 @@ async def _has_tables(session, guild_id: int) -> set[str]:
     }
 
 
-async def test_a_community_has_no_operations_tables_until_it_is_chosen(session):
-    guild = await create_guild(session)
-    await set_rls_context(session, Unattributed())
-    assert await _has_tables(session, guild.id) == set()
+async def _filer_roles(session) -> list[str]:
+    return [
+        row[0]
+        for row in (
+            await session.exec(
+                text("SELECT rolname FROM pg_roles WHERE rolname ~ :p"),
+                params={"p": operations_schema.filer_role_pattern()},
+            )
+        ).all()
+    ]
 
 
-async def test_a_moved_operations_community_takes_its_tables_and_role_with_it(
+async def test_a_filer_reads_only_what_of_their_own_case_is_theirs(
     session, role_session, operations
 ):
+    """Their own case and nobody else's; what is said to them and nothing
+    else; the files they sent and not their keys; their task's status and not
+    its words; and nothing else of the community."""
+    asker = operations["asker"]
+    cases = await _read_as_filer(
+        role_session, asker, select(IntakeCase.task_id, IntakeCase.filer_subject)
+    )
+    assert cases == [(operations["mine"], "Lost my phone")]
+    said = await _read_as_filer(
+        role_session,
+        asker,
+        select(Comment.content).where(said_on("task", operations["mine"])),
+    )
+    assert sorted(said) == ["Have you tried a recovery code?", "Help."]
+    sent = await _read_as_filer(role_session, asker, select(Evidence.display_name))
+    assert sent == ["mine.txt"]
+    (status_id,) = await _read_as_filer(
+        role_session, asker, select(Task.task_status_id)
+    )
+    assert status_id is not None
+
+    refused = [
+        select(Evidence.wrapped_dek),
+        select(Task.title),
+        *(
+            text(f"SELECT 1 FROM {table} LIMIT 1")
+            for table in (
+                "initiatives",
+                "initiative_members",
+                "uploads",
+                "metadata_values",
+                "task_assignees",
+            )
+        ),
+    ]
+    allowed = []
+    for statement in refused:
+        try:
+            await _read_as_filer(role_session, asker, statement)
+        except DBAPIError as exc:
+            assert "permission denied" in str(exc), (str(statement), exc)
+        else:
+            allowed.append(str(statement))
+    assert not allowed, allowed
+
+    # A connection that has served the gate functions before keeps their
+    # plans whole, every branch included. What a filer reads must still be
+    # readable then, which forcing kept plans from the start shows.
+    empty = []
+    for statement in [
+        "SELECT task_id, filer_subject FROM intake_cases",
+        "SELECT id, task_status_id, updated_at FROM tasks",
+        # As the service reads it: text, so the driver decodes no enum.
+        "SELECT id, category::text FROM task_statuses",
+        "SELECT id, awaiting_filer_status_id FROM intake_bindings",
+        "SELECT id, content, created_by FROM comments",
+        "SELECT id, case_task_id, display_name FROM evidence",
+    ]:
+        routed = await role_session("app_user")
+        try:
+            await routed.exec(text("SET plan_cache_mode = force_generic_plan"))
+            await routed.commit()
+            await establish_filer_access(routed, asker)
+            if not (await routed.exec(text(statement))).all():
+                empty.append(statement)
+        finally:
+            await routed.close()
+            await routed.bind.dispose()
+    assert not empty, empty
+
+    # There is no filer role, and no operations table, outside the operations
+    # community.
+    elsewhere = await create_guild(session)
+    await set_rls_context(session, Unattributed())
+    assert await _has_tables(session, elsewhere.id) == set()
+    await operations_schema.reconcile_operations()
+    assert await _filer_roles(session) == [
+        operations_schema.filer_role_name(operations["guild"].id)
+    ]
+
+
+async def test_the_operations_tables_and_role_follow_the_choice(
+    session, role_session, operations
+):
+    """A moved operations community takes its tables and role with it;
+    clearing the choice keeps the tables, drops the role, and leaves nothing
+    to route into."""
     left = operations["guild"].id
     moved_to = await create_guild(session)
     await set_rls_context(session, Unattributed())
@@ -286,44 +266,19 @@ async def test_a_moved_operations_community_takes_its_tables_and_role_with_it(
     assert (
         await session.exec(text(f'SELECT count(*) FROM "guild_{left}".evidence'))
     ).one()[0] == 0
+    assert await _filer_roles(session) == [
+        operations_schema.filer_role_name(moved_to.id)
+    ]
 
-    present = {
-        row[0]
-        for row in (
-            await session.exec(
-                text("SELECT rolname FROM pg_roles WHERE rolname ~ :p"),
-                params={"p": operations_schema.filer_role_pattern()},
-            )
-        ).all()
-    }
-    assert present == {operations_schema.filer_role_name(moved_to.id)}
-    await operations_schema.deprovision_operations(moved_to.id)
-
-
-async def test_clearing_the_choice_keeps_the_tables_and_drops_the_role(
-    session, operations
-):
     await make_operations_community(session, None)
     await operations_schema.reconcile_operations()
+    assert await _has_tables(session, moved_to.id) == OPERATIONS_TABLES
+    assert await _filer_roles(session) == []
 
-    assert await _has_tables(session, operations["guild"].id) == OPERATIONS_TABLES
-    assert (
-        await session.exec(
-            text("SELECT count(*) FROM pg_roles WHERE rolname ~ :p"),
-            params={"p": operations_schema.filer_role_pattern()},
-        )
-    ).one()[0] == 0
-
-
-async def test_with_no_operations_community_there_is_nothing_to_route_into(
-    session, role_session
-):
-    await make_operations_community(session, None)
     routed = await role_session("app_user")
-    user = await create_user(session)
-
     with pytest.raises(FilerAccessError):
-        await establish_filer_access(routed, user)
+        await establish_filer_access(routed, operations["asker"])
+    await operations_schema.deprovision_operations(moved_to.id)
 
 
 @pytest.fixture
@@ -404,67 +359,66 @@ async def _read_as_idea_reader(role_session, user, statement, *, kept=False):
         return (await routed.exec(statement)).all()
     finally:
         await routed.close()
+        await routed.bind.dispose()
 
 
-@pytest.mark.parametrize("kept", [False, True])
 async def test_anybody_reads_an_ideas_category_and_shipped_release_alone(
-    role_session, ideas, kept
+    role_session, ideas
 ):
     """The category of each published idea, the release of the one in the
     shipped status, and the category field's options; no draft's, and no
-    other field's."""
-    values = await _read_as_idea_reader(
-        role_session,
-        None,
-        select(
-            MetadataValue.entity_id, MetadataValue.property_id, MetadataValue.value_text
-        ),
-        kept=kept,
-    )
-    assert sorted(values) == sorted(
-        [
-            (ideas["shipped"], ideas["category"], "files"),
-            (ideas["shipped"], ideas["release"], "1.0.0"),
-            (ideas["open"], ideas["category"], "files"),
-        ]
-    )
+    other field's, on a fresh connection and on one that keeps every plan
+    whole. Every other column is refused, and the tables its policies only
+    consult read no row, even for a member of the community."""
+    for kept in (False, True):
+        values = await _read_as_idea_reader(
+            role_session,
+            None,
+            select(
+                MetadataValue.entity_id,
+                MetadataValue.property_id,
+                MetadataValue.value_text,
+            ),
+            kept=kept,
+        )
+        assert sorted(values) == sorted(
+            [
+                (ideas["shipped"], ideas["category"], "files"),
+                (ideas["shipped"], ideas["release"], "1.0.0"),
+                (ideas["open"], ideas["category"], "files"),
+            ]
+        ), kept
     fields = await _read_as_idea_reader(
         role_session, None, select(MetadataDefinition.id, MetadataDefinition.options)
     )
     assert fields == [(ideas["category"], [{"value": "files", "label": "Files"}])]
 
-
-@pytest.mark.parametrize(
-    "statement",
-    [
+    allowed = []
+    for statement in [
         "SELECT value_number FROM metadata_values",
         "SELECT value_user_id FROM metadata_values",
         "SELECT name FROM metadata_definitions",
         "SELECT name FROM files",
         "SELECT role_id FROM initiative_members",
-    ],
-)
-async def test_an_idea_reader_is_refused_every_other_column(
-    role_session, ideas, statement
-):
-    with pytest.raises(DBAPIError, match="permission denied"):
-        await _read_as_idea_reader(role_session, None, text(statement))
+    ]:
+        try:
+            await _read_as_idea_reader(role_session, None, text(statement))
+        except DBAPIError as exc:
+            assert "permission denied" in str(exc), (statement, exc)
+        else:
+            allowed.append(statement)
+    assert not allowed, allowed
 
-
-@pytest.mark.parametrize(
-    "table",
-    sorted(
+    # Granted so the community's own policies can be evaluated.
+    read = {}
+    for table in sorted(
         set(operations_schema.IDEAS_POLICY_READS)
         - set(operations_schema.IDEAS_TABLE_ACCESS)
-    ),
-)
-async def test_an_idea_reader_reads_no_row_its_policies_only_consult(
-    role_session, ideas, table
-):
-    """Granted so the community's own policies can be evaluated: no row of
-    them reads, even for a member of the community."""
-    column = operations_schema.IDEAS_POLICY_READS[table][0]
-    rows = await _read_as_idea_reader(
-        role_session, ideas["staff"], text(f"SELECT {column} FROM {table}")
-    )
-    assert rows == []
+    ):
+        column = operations_schema.IDEAS_POLICY_READS[table][0]
+        rows = await _read_as_idea_reader(
+            role_session, ideas["staff"], text(f"SELECT {column} FROM {table}")
+        )
+        if rows:
+            read[table] = rows
+    assert not read, read

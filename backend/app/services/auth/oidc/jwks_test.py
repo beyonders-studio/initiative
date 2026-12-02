@@ -21,7 +21,11 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from jwt.algorithms import RSAAlgorithm
 
 from app.services.auth.oidc.id_token import verify_id_token
-from app.services.auth.oidc.jwks import JwksResolutionError, JwksResolver
+from app.services.auth.oidc.jwks import (
+    DEFAULT_MAX_RESPONSE_BYTES,
+    JwksResolutionError,
+    JwksResolver,
+)
 
 JWKS_URI = "https://idp.example.com/jwks"
 ISSUER = "https://idp.example.com"
@@ -91,143 +95,106 @@ def _json_response(payload: dict) -> httpx2.Response:
     return httpx2.Response(200, json=payload)
 
 
-# --- resolution + composition ----------------------------------------------
-
-
-async def test_resolves_kid_and_verifies_end_to_end():
-    """The resolved key verifies the token — resolver + verifier compose."""
-    endpoint = _Endpoint(_json_response(_jwks(_jwk(RSA1, kid="k1"))))
-    resolver = JwksResolver(client_factory=endpoint.factory())
-    token = _sign(RSA1, kid="k1")
-
-    key = await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
-    assert key.key_id == "k1"
-    claims = verify_id_token(
-        token, signing_key=key, issuer=ISSUER, audience=AUDIENCE, nonce=NONCE
-    )
-    assert claims["sub"] == "user-1"
-
-
-async def test_selects_correct_key_among_many():
+async def test_the_signing_key_is_resolved_by_kid_or_as_the_sole_key():
+    """The resolved key is passed to verify_id_token."""
     endpoint = _Endpoint(
         _json_response(_jwks(_jwk(RSA1, kid="k1"), _jwk(RSA2, kid="k2")))
     )
     resolver = JwksResolver(client_factory=endpoint.factory())
-    token = _sign(RSA2, kid="k2")
+    for priv, kid in ((RSA1, "k1"), (RSA2, "k2")):
+        token = _sign(priv, kid=kid)
+        key = await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
+        assert key.key_id == kid
+        claims = verify_id_token(
+            token, signing_key=key, issuer=ISSUER, audience=AUDIENCE, nonce=NONCE
+        )
+        assert claims["sub"] == "user-1"
 
-    key = await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
-    # Resolved k2's key: it verifies the RSA2-signed token.
-    verify_id_token(
-        token, signing_key=key, issuer=ISSUER, audience=AUDIENCE, nonce=NONCE
-    )
-    assert key.key_id == "k2"
-
-
-async def test_no_kid_uses_sole_key():
     endpoint = _Endpoint(_json_response(_jwks(_jwk(RSA1, kid="k1"))))
     resolver = JwksResolver(client_factory=endpoint.factory())
-    token = _sign(RSA1, kid=None)  # no kid header
-
-    key = await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
+    key = await resolver.resolve_signing_key(_sign(RSA1, kid=None), jwks_uri=JWKS_URI)
     assert key.key_id == "k1"
 
 
-async def test_no_kid_with_multiple_keys_is_ambiguous():
-    endpoint = _Endpoint(
-        _json_response(_jwks(_jwk(RSA1, kid="k1"), _jwk(RSA2, kid="k2")))
-    )
-    resolver = JwksResolver(client_factory=endpoint.factory())
-    token = _sign(RSA1, kid=None)
-
-    with pytest.raises(JwksResolutionError):
-        await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
-
-
-async def test_no_kid_ambiguous_does_not_refetch():
-    """An unresolved no-kid token is ambiguous, not stale — no refetch, even
-    when the rate limit would allow one."""
-    endpoint = _Endpoint(
-        _json_response(_jwks(_jwk(RSA1, kid="k1"), _jwk(RSA2, kid="k2")))
-    )
-    resolver = JwksResolver(
-        client_factory=endpoint.factory(), min_refetch_interval_seconds=0
-    )
-    with pytest.raises(JwksResolutionError):
-        await resolver.resolve_signing_key(_sign(RSA1, kid=None), jwks_uri=JWKS_URI)
-    assert endpoint.calls == 1  # the initial fetch only, no spurious refetch
-
-
-async def test_unknown_kid_raises():
-    endpoint = _Endpoint(_json_response(_jwks(_jwk(RSA1, kid="k1"))))
-    resolver = JwksResolver(client_factory=endpoint.factory())
-    token = _sign(RSA1, kid="does-not-exist")
-
-    with pytest.raises(JwksResolutionError):
-        await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
-
-
-# --- https-only ------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "uri",
-    [
-        "http://idp.example.com/jwks",
-        "file:///etc/passwd",
-        "data:application/json,{}",
-        "ftp://idp.example.com/jwks",
-        "https://",  # no host
-    ],
-)
-async def test_non_https_uri_refused_without_fetching(uri):
-    endpoint = _Endpoint(_json_response(_jwks(_jwk(RSA1, kid="k1"))))
-    resolver = JwksResolver(client_factory=endpoint.factory())
-    token = _sign(RSA1, kid="k1")
-
-    with pytest.raises(JwksResolutionError):
-        await resolver.resolve_signing_key(token, jwks_uri=uri)
-    assert endpoint.calls == 0  # refused before any request
-
-
-# --- caching + rate-limited refetch ----------------------------------------
-
-
-async def test_key_set_is_cached_within_ttl():
-    endpoint = _Endpoint(_json_response(_jwks(_jwk(RSA1, kid="k1"))))
-    resolver = JwksResolver(client_factory=endpoint.factory())
-    token = _sign(RSA1, kid="k1")
-
-    await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
-    await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
-    assert endpoint.calls == 1  # second resolve served from cache
+async def test_a_key_that_cannot_be_resolved_is_refused():
+    one_key = _json_response(_jwks(_jwk(RSA1, kid="k1")))
+    two_keys = _json_response(_jwks(_jwk(RSA1, kid="k1"), _jwk(RSA2, kid="k2")))
+    padded = _json_response(_jwks(_jwk(RSA1, kid="k1", extra={"junk": "x" * 5000})))
+    signed = _sign(RSA1, kid="k1")
+    cases = [
+        # A token with no kid and two keys in the set raises after one fetch.
+        ("no kid, two keys", two_keys, _sign(RSA1, kid=None), JWKS_URI, 1, None),
+        (
+            "unknown kid",
+            one_key,
+            _sign(RSA1, kid="does-not-exist"),
+            JWKS_URI,
+            None,
+            None,
+        ),
+        # jwks_uri must be https with a host; no request is made otherwise.
+        *(
+            (uri, one_key, signed, uri, 0, None)
+            for uri in (
+                "http://idp.example.com/jwks",
+                "file:///etc/passwd",
+                "data:application/json,{}",
+                "ftp://idp.example.com/jwks",
+                "https://",
+            )
+        ),
+        # max_response_bytes raises its own message.
+        ("over the byte cap", padded, signed, JWKS_URI, None, "byte cap"),
+        (
+            "server error",
+            httpx2.Response(500, text="down"),
+            signed,
+            JWKS_URI,
+            None,
+            None,
+        ),
+        (
+            "not json",
+            httpx2.Response(200, text="not json"),
+            signed,
+            JWKS_URI,
+            None,
+            None,
+        ),
+        ("malformed token", one_key, "not-a-jwt", JWKS_URI, 0, None),
+    ]
+    for case, response, token, uri, calls, match in cases:
+        endpoint = _Endpoint(response)
+        resolver = JwksResolver(
+            client_factory=endpoint.factory(),
+            min_refetch_interval_seconds=0,
+            max_response_bytes=256 if match else DEFAULT_MAX_RESPONSE_BYTES,
+        )
+        with pytest.raises(JwksResolutionError, match=match):
+            await resolver.resolve_signing_key(token, jwks_uri=uri)
+        if calls is not None:
+            assert endpoint.calls == calls, case
 
 
-async def test_concurrent_cold_resolves_make_one_fetch():
-    """A burst of concurrent resolves against a cold cache collapses to a single
-    outbound fetch (per-URI lock + double-check), not one per caller."""
+async def test_the_key_set_is_cached_and_refetched_at_most_once_per_interval():
     endpoint = _Endpoint(_json_response(_jwks(_jwk(RSA1, kid="k1"))))
     resolver = JwksResolver(client_factory=endpoint.factory())
     token = _sign(RSA1, kid="k1")
-
+    # Concurrent and repeated resolves within the TTL share one fetch.
     keys = await asyncio.gather(
         *(resolver.resolve_signing_key(token, jwks_uri=JWKS_URI) for _ in range(8))
     )
     assert all(k.key_id == "k1" for k in keys)
+    await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
     assert endpoint.calls == 1
 
-
-async def test_unknown_kid_triggers_one_refetch_when_allowed():
-    """A rotated key (new kid) is picked up by exactly one refetch."""
+    # A kid missing from the cached set refetches once.
     endpoint = _Endpoint(_json_response(_jwks(_jwk(RSA1, kid="k1"))))
-    # min_refetch_interval=0 → the refetch is permitted immediately.
     resolver = JwksResolver(
         client_factory=endpoint.factory(), min_refetch_interval_seconds=0
     )
-    # Prime the cache with the k1-only set.
     await resolver.resolve_signing_key(_sign(RSA1, kid="k1"), jwks_uri=JWKS_URI)
     assert endpoint.calls == 1
-
-    # Provider rotates in k2; a k2 token misses the cache then refetches.
     endpoint.set_response(
         _json_response(_jwks(_jwk(RSA1, kid="k1"), _jwk(RSA2, kid="k2")))
     )
@@ -235,62 +202,14 @@ async def test_unknown_kid_triggers_one_refetch_when_allowed():
     assert key.key_id == "k2"
     assert endpoint.calls == 2
 
-
-async def test_unknown_kid_refetch_is_rate_limited():
-    """With a fresh cache and a long refetch interval, an unknown kid does NOT
-    refetch — the amplification guard (a flood of random kids can't hammer the
-    JWKS endpoint)."""
+    # min_refetch_interval_seconds limits refetches.
     endpoint = _Endpoint(_json_response(_jwks(_jwk(RSA1, kid="k1"))))
     resolver = JwksResolver(
-        client_factory=endpoint.factory(),
-        min_refetch_interval_seconds=3600,
+        client_factory=endpoint.factory(), min_refetch_interval_seconds=3600
     )
     await resolver.resolve_signing_key(_sign(RSA1, kid="k1"), jwks_uri=JWKS_URI)
-    assert endpoint.calls == 1
-
     with pytest.raises(JwksResolutionError):
         await resolver.resolve_signing_key(
-            _sign(RSA2, kid="flood-kid"), jwks_uri=JWKS_URI
+            _sign(RSA2, kid="new-kid"), jwks_uri=JWKS_URI
         )
-    assert endpoint.calls == 1  # no extra fetch
-
-
-# --- hostile / broken endpoints --------------------------------------------
-
-
-async def test_response_size_cap_enforced():
-    padded = _jwks(_jwk(RSA1, kid="k1", extra={"junk": "x" * 5000}))
-    endpoint = _Endpoint(_json_response(padded))
-    resolver = JwksResolver(client_factory=endpoint.factory(), max_response_bytes=256)
-    token = _sign(RSA1, kid="k1")
-
-    # The cap error surfaces as itself, not masked into a generic fetch failure.
-    with pytest.raises(JwksResolutionError, match="byte cap"):
-        await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
-
-
-async def test_http_error_raises_resolution_error():
-    endpoint = _Endpoint(httpx2.Response(500, text="down"))
-    resolver = JwksResolver(client_factory=endpoint.factory())
-    token = _sign(RSA1, kid="k1")
-
-    with pytest.raises(JwksResolutionError):
-        await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
-
-
-async def test_invalid_jwks_body_raises():
-    endpoint = _Endpoint(httpx2.Response(200, text="not json"))
-    resolver = JwksResolver(client_factory=endpoint.factory())
-    token = _sign(RSA1, kid="k1")
-
-    with pytest.raises(JwksResolutionError):
-        await resolver.resolve_signing_key(token, jwks_uri=JWKS_URI)
-
-
-async def test_malformed_token_header_raises():
-    endpoint = _Endpoint(_json_response(_jwks(_jwk(RSA1, kid="k1"))))
-    resolver = JwksResolver(client_factory=endpoint.factory())
-
-    with pytest.raises(JwksResolutionError):
-        await resolver.resolve_signing_key("not-a-jwt", jwks_uri=JWKS_URI)
-    assert endpoint.calls == 0  # bail before fetching
+    assert endpoint.calls == 1

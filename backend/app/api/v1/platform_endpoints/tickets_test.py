@@ -117,78 +117,27 @@ async def operations(session):
     }
 
 
-async def test_support_is_off_until_the_operator_turns_it_on(client, acting_user):
-    """The default, and not a community admin's to change: the deployment that
-    would receive the requests decides it is staffing them."""
+async def test_with_nothing_bound_a_member_is_pointed_at_an_address(
+    client, session, acting_user
+):
+    """Support is off until the operator turns it on: the deployment that
+    would receive the requests decides it is staffing them, not a community
+    admin. Where nothing is set up to receive a stream, its address is the way
+    to reach the people who run the deployment — the stream's own, else the
+    general one, never another stream's; feedback goes to Initiative Cloud
+    instead, from any other server. A report is always a form, since a
+    community's own content goes to its own moderators, with the address
+    beside it for a report the platform would have to take. Support that is
+    on with nothing bound says so when asked, rather than thanking the asker
+    for a request that reached nobody, and offers no form that would refuse."""
     member = await acting_user(guild_role=CommunityRole.member)
     response = await _ask(client, member, member.guild.id)
     assert response.status_code == 403, response.text
     assert response.json()["detail"] == SupportMessages.NOT_AVAILABLE
 
-
-async def test_asking_where_nothing_is_bound_says_so(client, session, acting_user):
-    """Support is on, but the deployment routes nothing. The asker is told,
-    rather than being thanked for a request that reached nobody."""
-    member = await acting_user(guild_role=CommunityRole.member)
-    await _set_support(session, member.guild.id, True)
-
-    response = await _ask(client, member, member.guild.id)
-    assert response.status_code == 503, response.text
-    assert response.json()["detail"] == SupportMessages.NOWHERE_TO_SEND
-
-
-async def test_a_stranger_cannot_ask_on_a_community_they_are_not_in(
-    client, session, acting_user, operations
-):
-    """The guild gate, which is not this endpoint's to re-decide."""
-    host = await acting_user(guild_role=CommunityRole.admin)
-    await _set_support(session, host.guild.id, True)
-    outsider = await acting_user(guild_role=CommunityRole.member)
-
-    response = await _ask(client, outsider, host.guild.id)
-    assert response.status_code == 403, response.text
-
-
-async def test_asking_about_a_community_is_offered_once_both_halves_are_there(
-    client, session, acting_user, operations
-):
-    """The sidebar draws the control either way, so this answers what it does.
-
-    Their own account is theirs to ask about wherever support is taken; the
-    community, only once the operator takes help requests from it too.
-    """
-    member = await acting_user(guild_role=CommunityRole.member)
-
-    offered = (await _offered(client, member, member.guild.id))["support"]
-    assert offered["mode"] == "form"
-    assert offered["types"] == ["account", "billing", "other"]
-    await _set_support(session, member.guild.id, True)
-    offered = (await _offered(client, member, member.guild.id))["support"]
-    assert offered["types"] == ["account", "community", "billing", "other"]
-
-
-async def test_no_form_is_offered_where_nothing_is_bound(client, session, acting_user):
-    """Entitled, but the deployment routes nothing — so no form that would
-    503, and with no address set, nothing at all."""
-    member = await acting_user(guild_role=CommunityRole.member)
-    await _set_support(session, member.guild.id, True)
-
-    offered = await _offered(client, member, member.guild.id)
-    assert _offer(offered["support"]) == {"mode": "none", "contact": None}
-
-
-async def test_without_a_form_the_streams_address_is_offered(
-    client, session, acting_user
-):
-    """Where nothing is set up to receive a stream, its address is the way to
-    reach the people who run the deployment — the stream's own, else the
-    general one, never another stream's. Feedback goes to Initiative Cloud
-    instead, from any other server."""
-    member = await acting_user(guild_role=CommunityRole.member)
     await _set_contacts(
         session, general="ops@example.org", security="security@example.org"
     )
-
     offered = await _offered(client, member, member.guild.id)
     assert _offer(offered["security"]) == {
         "mode": "email",
@@ -197,57 +146,195 @@ async def test_without_a_form_the_streams_address_is_offered(
     assert _offer(offered["support"]) == {"mode": "email", "contact": "ops@example.org"}
     assert _offer(offered["feedback"]) == {"mode": "cloud", "contact": None}
 
-
-async def test_a_report_is_always_a_form(client, session, acting_user):
-    """A community's own content goes to its own moderators and needs no
-    platform, so the report form is there whatever the deployment set up —
-    with the address beside it for a report the platform would have to take."""
-    member = await acting_user(guild_role=CommunityRole.member)
     await _set_contacts(session, moderation="trust@example.org")
-
     offered = await _offered(client, member)
     assert _offer(offered["moderation"]) == {
         "mode": "form",
         "contact": "trust@example.org",
     }
 
+    await _set_contacts(session)
+    await _set_support(session, member.guild.id, True)
+    response = await _ask(client, member, member.guild.id)
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"] == SupportMessages.NOWHERE_TO_SEND
+    offered = await _offered(client, member, member.guild.id)
+    assert _offer(offered["support"]) == {"mode": "none", "contact": None}
 
-async def test_help_is_offered_only_from_a_community_the_reader_is_in(
+
+async def test_who_may_ask_about_what_and_from_where(
     client, session, acting_user, operations
 ):
-    """Whether somebody may ask from a community is asked as them."""
-    host = await acting_user(guild_role=CommunityRole.admin)
-    await _set_support(session, host.guild.id, True)
-    outsider = await acting_user(guild_role=CommunityRole.member)
-
-    offered = await _offered(client, outsider, host.guild.id)
-    assert "community" not in offered["support"]["types"]
-
-
-async def test_a_blank_request_is_refused(client, session, acting_user, operations):
-    """Whitespace is characters, so the length bound alone admits a case whose
-    title and description are blank on the board somebody works from."""
+    """Their own account is a member's to ask about wherever support is taken;
+    the community, only once the operator takes help requests from it too, and
+    only from a community they are in, asked as them. A request must be more
+    than blank, and a question about a community must name it. A copy of a
+    community's data, or its erasure, is asked for by whoever holds its seat —
+    not by any admin, and not by its members — once the community takes help
+    requests."""
     member = await acting_user(guild_role=CommunityRole.member)
-    await _set_support(session, member.guild.id, True)
+    outsider = await acting_user(guild_role=CommunityRole.member)
+    seat = await acting_user(guild_role=CommunityRole.superadmin)
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
 
+    offered = (await _offered(client, member, member.guild.id))["support"]
+    assert offered["mode"] == "form"
+    assert offered["types"] == ["account", "billing", "other"]
+    await _set_support(session, member.guild.id, True)
+    offered = (await _offered(client, member, member.guild.id))["support"]
+    assert offered["types"] == ["account", "community", "billing", "other"]
+
+    # The guild gate, which is not this endpoint's to re-decide.
+    offered = await _offered(client, outsider, member.guild.id)
+    assert "community" not in offered["support"]["types"]
+    response = await _ask(client, outsider, member.guild.id)
+    assert response.status_code == 403, response.text
+
+    # Whitespace is characters, so the length bound alone would admit a case
+    # whose title and description are blank on the board.
     response = await _ask(client, member, member.guild.id, subject="   ", body="\t\n ")
     assert response.status_code == 422, response.text
+    response = await _ask(client, member, None, type="community")
+    assert response.status_code == 422, response.text
 
+    response = await _ask(client, seat, seat.guild.id, type="data_request")
+    assert response.status_code == 403, response.text
+    await _set_support(session, seat.guild.id, True)
 
-async def test_what_is_stored_is_what_was_meant(
-    client, session, acting_user, operations
-):
-    """Trimmed on the way in, so the queue reads the words and not the padding."""
-    member = await acting_user(guild_role=CommunityRole.member)
-    await _set_support(session, member.guild.id, True)
-    assert (
-        await _ask(client, member, member.guild.id, subject="  Padded  ")
-    ).status_code == 202
+    offered = (await _offered(client, admin, seat.guild.id))["support"]
+    assert "data_request" not in offered["types"]
+    refused = await _ask(client, admin, seat.guild.id, type="data_request")
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == SupportMessages.NOT_AVAILABLE
+
+    offered = (await _offered(client, seat, seat.guild.id))["support"]
+    assert "data_request" in offered["types"]
+    taken = await _ask(client, seat, seat.guild.id, type="data_request")
+    assert taken.status_code == 202, taken.text
 
     await set_rls_context(session, SystemGuild(operations["guild"].id))
     case = (await session.exec(select(IntakeCase))).one()
-    task = (await session.exec(select(Task).where(Task.id == case.task_id))).one()
+    assert case.topic == "data_request"
+    assert case.filer_user_id == seat.user.id
+
+
+async def test_the_case_is_connected_to_who_asked_and_opens_with_their_words(
+    client, session, acting_user, operations
+):
+    """Every member may ask, not only an admin: the person who needs help is
+    rarely the person who administers anything. The asker is recorded as the
+    case's filer, with their subject, trimmed on the way in, and the case
+    names who asked and where from, so whoever picks it up can reach them.
+    What they wrote opens the case under their name, said to them — the start
+    of the conversation with them rather than a description somebody
+    rewrites. The device they asked from goes to the team, in the description.
+    A question about their own account needs no community and records none,
+    even when one is named beside it. One account holds only so many open
+    cases, read from the cases themselves, so closing one makes room at
+    once."""
+    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+
+    member = await acting_user(guild_role=CommunityRole.member)
+    await _set_support(session, member.guild.id, True)
+    response = await _ask(
+        client,
+        member,
+        member.guild.id,
+        subject="Lost my phone",
+        body="Help.",
+        context=DEVICE,
+    )
+    assert response.status_code == 202, response.text
+    assert response.json()["accepted"] is True
+    response = await _ask(client, member, member.guild.id, subject="  Padded  ")
+    assert response.status_code == 202, response.text
+
+    asker = await acting_user(guild_role=CommunityRole.member)
+    for guild_id, topic in ((None, "account"), (asker.guild.id, "billing")):
+        response = await _ask(client, asker, guild_id, type=topic)
+        assert response.status_code == 202, response.text
+
+    await set_rls_context(session, SystemGuild(operations["guild"].id))
+    connected, padded, account, billing = (
+        await session.exec(select(IntakeCase).order_by(IntakeCase.id))
+    ).all()
+    assert connected.stream == IntakeStream.support.value
+    assert connected.filer_user_id == member.user.id
+    assert connected.filer_subject == "Lost my phone"
+    task = (await session.exec(select(Task).where(Task.id == connected.task_id))).one()
+    assert task.title == "Lost my phone"
+    assert task.project_id == operations["project"].id
+    values = (
+        await session.exec(
+            select(MetadataValue).where(
+                MetadataValue.entity_type == "task",
+                MetadataValue.entity_id == connected.task_id,
+            )
+        )
+    ).all()
+    held = {int(v.value_number) for v in values if v.value_number is not None}
+    assert {member.user.id, member.guild.id} <= held
+    for value in DEVICE.values():
+        assert f"`{value}`" in task.description
+    (opening,) = (
+        await session.exec(select(Comment).where(said_on("task", connected.task_id)))
+    ).all()
+    assert opening.content == "Help."
+    assert opening.created_by == member.user.id
+    assert opening.audience == CommentAudience.filer
+    assert opening.system_kind is None
+
+    task = (await session.exec(select(Task).where(Task.id == padded.task_id))).one()
     assert task.title == "Padded"
+
+    assert account.topic == "account"
+    task = (await session.exec(select(Task).where(Task.id == account.task_id))).one()
+    assert "community" not in (task.description or "")
+
+    named = dict(
+        (
+            await session.exec(
+                select(MetadataDefinition.name, MetadataValue.value_number)
+                .join(
+                    MetadataDefinition,
+                    MetadataDefinition.id == MetadataValue.property_id,
+                )
+                .where(
+                    MetadataValue.entity_type == "task",
+                    MetadataValue.entity_id == billing.task_id,
+                )
+            )
+        ).all()
+    )
+    assert named["subject_user"] == asker.user.id
+    assert "subject_guild" not in named
+
+    cap = meta(IntakeStream.support).max_open_per_filer
+    assert cap is not None
+    await set_rls_context(session, Unattributed())
+    # Two of the member's cases are open already.
+    for _ in range(cap - 2):
+        assert (await _ask(client, member, member.guild.id)).status_code == 202
+    refused = await _ask(client, member, member.guild.id)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"] == TicketMessages.TOO_MANY_OPEN
+
+    await set_rls_context(session, SystemGuild(operations["guild"].id))
+    done = (
+        await session.exec(
+            select(TaskStatus).where(
+                TaskStatus.project_id == operations["project"].id,
+                TaskStatus.category == TaskStatusCategory.done,
+            )
+        )
+    ).first()
+    task = (await session.exec(select(Task).where(Task.id == padded.task_id))).one()
+    task.task_status_id = done.id
+    session.add(task)
+    await session.commit()
+    await set_rls_context(session, Unattributed())
+
+    assert (await _ask(client, member, member.guild.id)).status_code == 202
 
 
 async def test_one_account_can_only_file_so_often(
@@ -282,187 +369,3 @@ async def test_one_account_can_only_file_so_often(
 
     assert refused.status_code == 429, refused.text
     assert refused.json()["detail"] == TicketMessages.FILING_TOO_FAST
-
-
-async def test_one_account_holds_only_so_many_open_cases(
-    client, session, acting_user, operations
-):
-    """The cap is read from the cases themselves, so closing one makes room at
-    once."""
-    member = await acting_user(guild_role=CommunityRole.member)
-    await _set_support(session, member.guild.id, True)
-    cap = meta(IntakeStream.support).max_open_per_filer
-    assert cap is not None
-
-    for _ in range(cap):
-        assert (await _ask(client, member, member.guild.id)).status_code == 202
-    refused = await _ask(client, member, member.guild.id)
-    assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == TicketMessages.TOO_MANY_OPEN
-
-    await set_rls_context(session, SystemGuild(operations["guild"].id))
-    done = (
-        await session.exec(
-            select(TaskStatus).where(
-                TaskStatus.project_id == operations["project"].id,
-                TaskStatus.category == TaskStatusCategory.done,
-            )
-        )
-    ).first()
-    task = (await session.exec(select(Task).limit(1))).one()
-    task.task_status_id = done.id
-    session.add(task)
-    await session.commit()
-    await set_rls_context(session, Unattributed())
-
-    assert (await _ask(client, member, member.guild.id)).status_code == 202
-
-
-async def test_the_case_is_connected_to_who_asked_and_opens_with_their_words(
-    client, session, acting_user, operations
-):
-    """Every member may ask, not only an admin: the person who needs help is
-    rarely the person who administers anything. The asker is recorded as the
-    case's filer, with their subject, and the case names who asked and where
-    from, so whoever picks it up can reach them. What they wrote opens the case
-    under their name, said to them — the start of the conversation with them
-    rather than a description somebody rewrites. The device they asked from
-    goes to the team, in the description."""
-    from app.models.tenant.metadata import MetadataValue
-
-    member = await acting_user(guild_role=CommunityRole.member)
-    await _set_support(session, member.guild.id, True)
-    response = await _ask(
-        client,
-        member,
-        member.guild.id,
-        subject="Lost my phone",
-        body="Help.",
-        context=DEVICE,
-    )
-    assert response.status_code == 202, response.text
-    assert response.json()["accepted"] is True
-
-    await set_rls_context(session, SystemGuild(operations["guild"].id))
-    case = (await session.exec(select(IntakeCase))).one()
-    assert case.stream == IntakeStream.support.value
-    assert case.filer_user_id == member.user.id
-    assert case.filer_subject == "Lost my phone"
-    task = (await session.exec(select(Task).where(Task.id == case.task_id))).one()
-    assert task.title == "Lost my phone"
-    assert task.project_id == operations["project"].id
-    values = (
-        await session.exec(
-            select(MetadataValue).where(
-                MetadataValue.entity_type == "task",
-                MetadataValue.entity_id == case.task_id,
-            )
-        )
-    ).all()
-    held = {int(v.value_number) for v in values if v.value_number is not None}
-    assert {member.user.id, member.guild.id} <= held
-    for value in DEVICE.values():
-        assert f"`{value}`" in task.description
-    (opening,) = (
-        await session.exec(select(Comment).where(said_on("task", case.task_id)))
-    ).all()
-    assert opening.content == "Help."
-    assert opening.created_by == member.user.id
-    assert opening.audience == CommentAudience.filer
-    assert opening.system_kind is None
-
-
-# ── Topics ───────────────────────────────────────────────────────────────────
-
-
-async def test_a_question_about_their_own_account_needs_no_community(
-    client, session, acting_user, operations
-):
-    """Somebody locked out of something has no community to ask from, and the
-    operator's per-community entitlement is not theirs to need. The case
-    names no community: it is not about one."""
-    member = await acting_user(guild_role=CommunityRole.member)
-
-    response = await _ask(client, member, None, type="account")
-    assert response.status_code == 202, response.text
-
-    await set_rls_context(session, SystemGuild(operations["guild"].id))
-    case = (await session.exec(select(IntakeCase))).one()
-    assert case.topic == "account"
-    task = (await session.exec(select(Task).where(Task.id == case.task_id))).one()
-    assert "community" not in (task.description or "")
-
-
-async def test_an_account_question_from_inside_a_community_records_none(
-    client, session, acting_user, operations
-):
-    """A community named beside an account question is not what it is about,
-    and is not recorded as though it were."""
-    member = await acting_user(guild_role=CommunityRole.member)
-
-    response = await _ask(client, member, member.guild.id, type="billing")
-    assert response.status_code == 202, response.text
-
-    await set_rls_context(session, SystemGuild(operations["guild"].id))
-    case = (await session.exec(select(IntakeCase))).one()
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
-
-    held = dict(
-        (
-            await session.exec(
-                select(MetadataDefinition.name, MetadataValue.value_number)
-                .join(
-                    MetadataDefinition,
-                    MetadataDefinition.id == MetadataValue.property_id,
-                )
-                .where(
-                    MetadataValue.entity_type == "task",
-                    MetadataValue.entity_id == case.task_id,
-                )
-            )
-        ).all()
-    )
-    assert held["subject_user"] == member.user.id
-    assert "subject_guild" not in held
-
-
-async def test_a_question_about_a_community_must_name_it(
-    client, session, acting_user, operations
-):
-    member = await acting_user(guild_role=CommunityRole.member)
-    response = await _ask(client, member, None, type="community")
-    assert response.status_code == 422, response.text
-
-
-async def test_a_data_request_is_the_seat_holders_to_make(
-    client, session, acting_user, operations
-):
-    """A copy of a community's data, or its erasure, is asked for by whoever
-    holds its seat — not by any admin, and not by its members."""
-    seat = await acting_user(guild_role=CommunityRole.superadmin)
-    await _set_support(session, seat.guild.id, True)
-    admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
-
-    offered = (await _offered(client, admin, seat.guild.id))["support"]
-    assert "data_request" not in offered["types"]
-    refused = await _ask(client, admin, seat.guild.id, type="data_request")
-    assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == SupportMessages.NOT_AVAILABLE
-
-    offered = (await _offered(client, seat, seat.guild.id))["support"]
-    assert "data_request" in offered["types"]
-    taken = await _ask(client, seat, seat.guild.id, type="data_request")
-    assert taken.status_code == 202, taken.text
-
-    await set_rls_context(session, SystemGuild(operations["guild"].id))
-    case = (await session.exec(select(IntakeCase))).one()
-    assert case.topic == "data_request"
-    assert case.filer_user_id == seat.user.id
-
-
-async def test_a_data_request_needs_the_community_to_take_help_requests(
-    client, session, acting_user, operations
-):
-    seat = await acting_user(guild_role=CommunityRole.superadmin)
-    response = await _ask(client, seat, seat.guild.id, type="data_request")
-    assert response.status_code == 403, response.text

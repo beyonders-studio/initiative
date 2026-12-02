@@ -9,8 +9,6 @@ objects actually landing in a database.
 
 from __future__ import annotations
 
-import pytest
-
 from app.db.bootstrap import (
     _SEARCH_OPERATOR_STEPS,
     LoginRole,
@@ -24,10 +22,29 @@ def _search_operator_statements() -> tuple[str, ...]:
     return tuple(statement for _label, statement in _SEARCH_OPERATOR_STEPS)
 
 
-def test_roles_come_from_the_connection_urls(monkeypatch):
+def test_the_logins_come_from_the_connection_urls(monkeypatch):
     """A deployment is free to name its logins; the bootstrap maintains
-    whichever ones the URLs actually connect as."""
-    from app.core.config import settings
+    whichever ones the URLs actually connect as, with the documented
+    attributes, and falls back to the canonical name for a URL without
+    credentials. With DATABASE_URL as the owner, the bootstrap runs as that
+    owner and maintains the canonical logins under their derived passwords.
+
+    The provisioner's shape is applied to an existing superuser without the
+    clauses that would take privileges off it: an install predating
+    ``app_provisioner`` names the cluster's own bootstrap role, which Postgres
+    will not let anyone demote."""
+    from pydantic_settings import SettingsConfigDict
+
+    from app.core.config import Settings, derive_database_password, settings
+    from app.db import bootstrap
+
+    provisioner, app_login, system = login_roles()
+    assert "CREATEROLE" in provisioner.attributes
+    assert "NOSUPERUSER" in provisioner.attributes
+    assert "NOBYPASSRLS" in provisioner.attributes
+    assert "NOINHERIT" in app_login.attributes
+    assert "BYPASSRLS" in system.attributes
+    assert provisioner.attributes_if_superuser.split() == ["LOGIN", "CREATEROLE"]
 
     monkeypatch.setattr(
         settings, "DATABASE_URL", "postgresql+asyncpg://prov:pw1@h:5432/d"
@@ -43,14 +60,10 @@ def test_roles_come_from_the_connection_urls(monkeypatch):
     assert (app_login.name, app_login.password) == ("req", "pw2")
     assert (system.name, system.password) == ("sys", "pw3")
 
-
-def test_an_owner_database_url_gives_the_bootstrap_the_derived_logins(monkeypatch):
-    """With DATABASE_URL as the owner, the bootstrap runs as that owner and
-    maintains the canonical logins under their derived passwords."""
-    from pydantic_settings import SettingsConfigDict
-
-    from app.core.config import Settings, derive_database_password
-    from app.db import bootstrap
+    monkeypatch.setattr(settings, "DATABASE_URL_APP", "postgresql+asyncpg://h/d")
+    _provisioner, app_login, _system = login_roles()
+    assert app_login.name == "app_user"
+    assert app_login.password is None
 
     class _Hermetic(Settings):
         model_config = SettingsConfigDict(env_file=None)
@@ -76,95 +89,85 @@ def test_an_owner_database_url_gives_the_bootstrap_the_derived_logins(monkeypatc
         assert (role.name, role.password) == (name, derive_database_password(key, name))
 
 
-def test_role_attributes_are_the_documented_ones():
-    provisioner, app_login, system = login_roles()
-    assert "CREATEROLE" in provisioner.attributes
-    assert "NOSUPERUSER" in provisioner.attributes
-    assert "NOBYPASSRLS" in provisioner.attributes
-    assert "NOINHERIT" in app_login.attributes
-    assert "BYPASSRLS" in system.attributes
+def test_the_printed_sql_runs_unattended():
+    """``--print-sql`` is piped into psql unattended. It covers both halves
+    (roles, database and schema ownership, and the search operator) in one
+    transaction; it carries both shapes of each login, since it runs the same
+    statements and needs the same settings; and every setting a statement
+    reads is emitted alongside it, or the script stops on ``unrecognized
+    configuration parameter``.
 
+    The ownership handover runs rather than prints: it used to be emitted as
+    the bare query plus a comment saying to run what it returned, and a
+    database already running under another login was left with its objects
+    owned by the outgoing login. Both forms are built from
+    ``_TRANSFER_STATEMENTS``; a second copy is a second handover to keep in
+    step.
 
-def test_a_url_without_credentials_falls_back_to_the_canonical_name(monkeypatch):
-    from app.core.config import settings
+    The delegation must not take ``set_config`` from the roles the running app
+    uses before the provisioning login hands it back on the next start: the
+    holders are granted first, PUBLIC revoked last."""
+    from app.db.bootstrap import (
+        _TRANSFER_STATEMENTS,
+        set_config_delegation_sql,
+        set_config_sql,
+    )
 
-    monkeypatch.setattr(settings, "DATABASE_URL_APP", "postgresql+asyncpg://h/d")
-    _provisioner, app_login, _system = login_roles()
-    assert app_login.name == "app_user"
-    assert app_login.password is None
-
-
-def test_printed_sql_covers_both_halves():
     body = bootstrap_sql()
-    # Roles, database and schema ownership.
     assert "CREATE" in body and "ALTER" in body
     assert "GRANT CREATE, CONNECT, TEMPORARY ON DATABASE" in body
     assert "ALTER SCHEMA public OWNER TO" in body
     assert "WITH ADMIN OPTION" in body
-    # The search operator.
     assert "LEAKPROOF" in body
     assert "tsvector_search_ops" in body
-
-
-def test_printed_sql_is_wrapped_in_one_transaction():
-    body = bootstrap_sql()
     assert body.startswith("--")
     assert "\nBEGIN;\n" in body
     assert body.rstrip().endswith("COMMIT;")
+    assert body.count("set_config('app._bootstrap_attrs'") == 3
+    assert body.count("set_config('app._bootstrap_attrs_superuser'") == 3
+    read = _guc_keys(body, "current_setting")
+    written = _guc_keys(body, "set_config")
+    assert read <= written, f"read but never set: {sorted(read - written)}"
+    assert "DO $handover$" in body
+    assert "EXECUTE statements[i]" in body
+    assert "run what it" not in body
+    assert _TRANSFER_STATEMENTS.strip() in body
+
+    grant, delegate, revoke = set_config_delegation_sql()
+    assert (grant, revoke) == set_config_sql()
+    assert delegate.endswith(f'TO "{login_roles()[0].name}" WITH GRANT OPTION')
+    assert "PUBLIC" in revoke and "PUBLIC" not in grant + delegate
 
 
-def test_the_match_function_is_declared_leakproof():
-    """Postgres accepts the attribute only from a superuser, and the planner
-    needs it to use the index here."""
+def test_the_search_operator_steps_are_the_bootstrap_s_own():
+    """The match function is declared ``LEAKPROOF``: Postgres accepts the
+    attribute only from a superuser, and the planner needs it to use the
+    index. The stock operator is not touched. And the handover's exclusion
+    list names functions the bootstrap creates: a function the bootstrap
+    re-asserts on every boot but hands away can no longer be replaced by the
+    login doing the asserting."""
+    from app.db.bootstrap import BOOTSTRAP_OWNED_FUNCTIONS
+
     statements = _search_operator_statements()
     function = next(s for s in statements if "CREATE OR REPLACE FUNCTION" in s)
     assert "LEAKPROOF" in function
     assert "LANGUAGE plpgsql" in function
+    installed = "\n".join(statements)
+    assert "public.@@@" in installed
+    assert "CREATE OPERATOR pg_catalog" not in installed
+    for name in BOOTSTRAP_OWNED_FUNCTIONS:
+        assert f"public.{name}(" in installed, (
+            f"{name} is excluded from the ownership handover but the bootstrap "
+            f"does not install it"
+        )
 
 
-def test_the_stock_operator_is_not_touched():
-    joined = "\n".join(_search_operator_statements())
-    assert "public.@@@" in joined
-    assert "CREATE OPERATOR pg_catalog" not in joined
-
-
-def test_a_role_that_is_already_a_superuser_keeps_what_it_has():
-    """The provisioner's shape is applied to an existing superuser without the
-    clauses that would take privileges off it.
-
-    An install predating ``app_provisioner`` names the same role in
-    ``DATABASE_URL`` and ``DATABASE_URL_BOOTSTRAP`` — the cluster's own
-    bootstrap role, which Postgres will not let anyone demote.
-    """
-    provisioner, _app_login, _system = login_roles()
-    kept = provisioner.attributes_if_superuser.split()
-    assert kept == ["LOGIN", "CREATEROLE"]
-
-
-def test_the_printed_sql_carries_both_shapes():
-    """``--print-sql`` runs the same statements, so it needs the same settings."""
-    body = bootstrap_sql()
-    assert body.count("set_config('app._bootstrap_attrs'") == 3
-    assert body.count("set_config('app._bootstrap_attrs_superuser'") == 3
-
-
-@pytest.mark.parametrize(
-    ("created_with", "attribute", "expected"),
-    [
-        # An install predating app_provisioner names one role in both
-        # DATABASE_URL and DATABASE_URL_BOOTSTRAP — the cluster's own bootstrap
-        # role, which Postgres will not let anyone demote.
-        ("SUPERUSER", "rolsuper", True),
-        # The counterpart: an ordinary role still converges on the shape, so a
-        # provisioner created with more than it needs gives it up.
-        ("BYPASSRLS", "rolbypassrls", False),
-    ],
-)
-async def test_the_provisioner_shape_on_an_existing_role(
-    created_with, attribute, expected
-):
+async def test_the_provisioner_shape_on_an_existing_role():
     """What applying the provisioner's attributes does to a role that is
-    already there, by what that role already holds."""
+    already there, by what that role already holds: an install predating
+    app_provisioner names the cluster's own bootstrap role, which Postgres
+    will not let anyone demote; an ordinary role still converges on the
+    shape, so a provisioner created with more than it needs gives it up."""
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
@@ -172,37 +175,40 @@ async def test_the_provisioner_shape_on_an_existing_role(
     from app.db.bootstrap import _ensure_role_steps, _run_steps
     from conftest import RUN_ID, TEST_DATABASE_URL
 
-    # Roles are cluster-global; key the probe to this run so concurrent
-    # checkouts and xdist workers never drop each other's.
-    name = f"test_{RUN_ID}_probe_{created_with.lower()}"
     provisioner, _app_login, _system = login_roles()
     engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
     try:
-        async with engine.begin() as conn:
-            await conn.execute(text(f'DROP ROLE IF EXISTS "{name}"'))
-            await conn.execute(text(f'CREATE ROLE "{name}" {created_with}'))
-        try:
-            async with engine.begin() as conn:
-                await _run_steps(
-                    conn,
-                    _ensure_role_steps(LoginRole(name, None, provisioner.attributes)),
-                )
-                held = await conn.scalar(
-                    text(f"SELECT {attribute} FROM pg_roles WHERE rolname = :n"),
-                    {"n": name},
-                )
-            assert held is expected
-        finally:
+        for created_with, attribute, expected in [
+            ("SUPERUSER", "rolsuper", True),
+            ("BYPASSRLS", "rolbypassrls", False),
+        ]:
+            # Roles are cluster-global; key the probe to this run so concurrent
+            # checkouts and xdist workers never drop each other's.
+            name = f"test_{RUN_ID}_probe_{created_with.lower()}"
             async with engine.begin() as conn:
                 await conn.execute(text(f'DROP ROLE IF EXISTS "{name}"'))
+                await conn.execute(text(f'CREATE ROLE "{name}" {created_with}'))
+            try:
+                async with engine.begin() as conn:
+                    await _run_steps(
+                        conn,
+                        _ensure_role_steps(
+                            LoginRole(name, None, provisioner.attributes)
+                        ),
+                    )
+                    held = await conn.scalar(
+                        text(f"SELECT {attribute} FROM pg_roles WHERE rolname = :n"),
+                        {"n": name},
+                    )
+                assert held is expected, created_with
+            finally:
+                async with engine.begin() as conn:
+                    await conn.execute(text(f'DROP ROLE IF EXISTS "{name}"'))
     finally:
         await engine.dispose()
 
 
-@pytest.mark.parametrize("password", ["derived-0f3a9c", "pässwörd\u00a0\ufb01x"])
-async def test_a_login_signs_in_with_the_password_its_verifier_was_made_from(
-    password,
-):
+async def test_a_login_signs_in_with_the_password_its_verifier_was_made_from():
     """The bootstrap sets a login by its verifier, and the password itself
     signs in: Postgres prepares and hashes it the same way."""
     from sqlalchemy import make_url, text
@@ -213,37 +219,38 @@ async def test_a_login_signs_in_with_the_password_its_verifier_was_made_from(
     from conftest import RUN_ID, TEST_DATABASE_URL
 
     name = f"test_{RUN_ID}_probe_scram"
-    steps = _ensure_role_steps(LoginRole(name, password, "LOGIN"))
-    assert password not in repr(steps)
     owner = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
-    signed_in = create_async_engine(
-        make_url(TEST_DATABASE_URL).set(username=name, password=password),
-        poolclass=NullPool,
-    )
     try:
-        async with owner.begin() as conn:
-            await conn.execute(text(f'DROP ROLE IF EXISTS "{name}"'))
-            await _run_steps(conn, steps)
-            await conn.execute(
-                text(
-                    f"DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO "
-                    f'"{name}"\', current_database()); END $$'
-                )
+        for password in ["derived-0f3a9c", "pässwörd\u00a0\ufb01x"]:
+            steps = _ensure_role_steps(LoginRole(name, password, "LOGIN"))
+            assert password not in repr(steps)
+            signed_in = create_async_engine(
+                make_url(TEST_DATABASE_URL).set(username=name, password=password),
+                poolclass=NullPool,
             )
-        try:
-            async with signed_in.connect() as conn:
-                assert await conn.scalar(text("SELECT current_user")) == name
-        finally:
-            async with owner.begin() as conn:
-                await conn.execute(
-                    text(
-                        f"DO $$ BEGIN EXECUTE format('REVOKE ALL ON DATABASE %I "
-                        f'FROM "{name}"\', current_database()); END $$'
+            try:
+                async with owner.begin() as conn:
+                    await conn.execute(text(f'DROP ROLE IF EXISTS "{name}"'))
+                    await _run_steps(conn, steps)
+                    await conn.execute(
+                        text(
+                            "DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE "
+                            f'%I TO "{name}"\', current_database()); END $$'
+                        )
                     )
-                )
-                await conn.execute(text(f'DROP ROLE IF EXISTS "{name}"'))
+                async with signed_in.connect() as conn:
+                    assert await conn.scalar(text("SELECT current_user")) == name
+            finally:
+                await signed_in.dispose()
+                async with owner.begin() as conn:
+                    await conn.execute(
+                        text(
+                            f"DO $$ BEGIN EXECUTE format('REVOKE ALL ON DATABASE %I "
+                            f'FROM "{name}"\', current_database()); END $$'
+                        )
+                    )
+                    await conn.execute(text(f'DROP ROLE IF EXISTS "{name}"'))
     finally:
-        await signed_in.dispose()
         await owner.dispose()
 
 
@@ -260,51 +267,18 @@ def _guc_keys(sql: str, call: str) -> set[str]:
     return keys
 
 
-def test_the_printed_sql_sets_every_setting_it_reads():
-    """``--print-sql`` has to run unattended.
-
-    Its statements read their inputs from session settings, so each one has to
-    be emitted alongside them; a statement whose setting is missing stops the
-    script on ``unrecognized configuration parameter``.
-    """
-    body = bootstrap_sql()
-    read = _guc_keys(body, "current_setting")
-    written = _guc_keys(body, "set_config")
-    assert read <= written, f"read but never set: {sorted(read - written)}"
-
-
-def test_the_printed_handover_runs_rather_than_prints():
-    """The script is piped into psql unattended, so a step that only *displays*
-    the work is a step nobody does.
-
-    The ownership handover used to be emitted as the bare query plus a comment
-    saying to run what it returned. A fresh install has nothing to hand over
-    and never noticed; a database already running under another login — which
-    is the only kind that reaches this step — was left with its objects still
-    owned by the outgoing login, and the next boot failed on "must be owner
-    of".
-    """
-    body = bootstrap_sql()
-    assert "DO $handover$" in body
-    assert "EXECUTE statements[i]" in body
-    assert "run what it" not in body
-
-
-def test_the_printed_handover_and_the_app_run_one_query():
-    """Both forms are built from ``_TRANSFER_STATEMENTS``; a second copy is a
-    second handover to keep in step."""
-    from app.db.bootstrap import _TRANSFER_STATEMENTS
-
-    assert _TRANSFER_STATEMENTS.strip() in bootstrap_sql()
-
-
 async def test_the_wrapper_executes_every_statement_it_is_given(session):
     """Proved on a stub query, not the real one: the real one would move the
-    ownership of every object in this worker's database."""
+    ownership of every object in this worker's database. A fresh install
+    renders the same block with nothing to move and must pass straight
+    through it."""
     from sqlalchemy import text
 
     from app.db.bootstrap import _executing
 
+    await session.exec(
+        text(_executing("SELECT NULL::text AS label, NULL::text AS stmt WHERE false"))
+    )
     block = _executing(
         "SELECT 'probe' AS label, "
         "$stmt$SELECT set_config('app._handover_probe', 'ran', true)$stmt$ AS stmt"
@@ -314,17 +288,6 @@ async def test_the_wrapper_executes_every_statement_it_is_given(session):
         await session.exec(text("SELECT current_setting('app._handover_probe', true)"))
     ).one()
     assert ran[0] == "ran"
-
-
-async def test_the_wrapper_is_a_no_op_when_there_is_nothing_to_move(session):
-    """A fresh install renders the same block and must pass straight through
-    it."""
-    from sqlalchemy import text
-
-    from app.db.bootstrap import _executing
-
-    block = _executing("SELECT NULL::text AS label, NULL::text AS stmt WHERE false")
-    await session.exec(text(block))
 
 
 async def test_nothing_is_said_after_the_handover(session):
@@ -379,25 +342,12 @@ async def test_an_object_owned_elsewhere_is_seen(session):
         await session.exec(text(f'DROP ROLE IF EXISTS "{other}"'))
 
 
-def test_the_bootstrap_keeps_the_functions_it_installs():
-    """The handover's exclusion list names functions the bootstrap creates.
-
-    The two have to agree: a function the bootstrap re-asserts on every boot
-    but hands away can no longer be replaced by the login doing the asserting.
-    """
-    from app.db.bootstrap import BOOTSTRAP_OWNED_FUNCTIONS
-
-    installed = "\n".join(_search_operator_statements())
-    for name in BOOTSTRAP_OWNED_FUNCTIONS:
-        assert f"public.{name}(" in installed, (
-            f"{name} is excluded from the ownership handover but the bootstrap "
-            f"does not install it"
-        )
-
-
 async def test_the_handover_claims_every_function_the_outgoing_login_owns(session):
     """A database moved to the provisioning role hands over all of its own
-    ``public`` functions, not only the ones a trigger or policy points at.
+    ``public`` functions, not only the ones a trigger or policy points at —
+    but not the match function, installed over the bootstrap connection and
+    re-asserted from it on every boot, nor a function a migration gave to one
+    of the app's shared roles.
 
     A plpgsql body records no dependency on what it calls, so a helper reached
     only from another function's body — ``search_entry_write``, called from
@@ -410,7 +360,12 @@ async def test_the_handover_claims_every_function_the_outgoing_login_owns(sessio
     """
     from sqlalchemy import text
 
-    from app.db.bootstrap import _TRANSFER_STATEMENTS, BOOTSTRAP_OWNED_FUNCTIONS
+    from app.db.bootstrap import (
+        _TRANSFER_STATEMENTS,
+        BOOTSTRAP_OWNED_FUNCTIONS,
+        SEARCH_MATCH_FUNCTION,
+        _kept_owners,
+    )
     from app.db.public_rls import SHARED_TABLE_REGISTRY
     from conftest import RUN_ID
 
@@ -464,34 +419,7 @@ async def test_the_handover_claims_every_function_the_outgoing_login_owns(sessio
     finally:
         await session.exec(text(f"DROP FUNCTION IF EXISTS public.{probe}()"))
 
-
-async def test_the_handover_leaves_alone_what_a_login_never_held(session):
-    """The match function is installed over the bootstrap connection and
-    re-asserted from it on every boot, so it stays with that login. A function
-    a migration gave to one of the app's shared roles stays with that role."""
-    from sqlalchemy import text
-
-    from app.db.bootstrap import (
-        _TRANSFER_STATEMENTS,
-        BOOTSTRAP_OWNED_FUNCTIONS,
-        SEARCH_MATCH_FUNCTION,
-        _kept_owners,
-    )
-    from app.db.public_rls import SHARED_TABLE_REGISTRY
-    from conftest import RUN_ID
-
-    async def set_local(key: str, value: str) -> None:
-        await session.exec(
-            text("SELECT set_config(:k, :v, true)").bindparams(k=key, v=value)
-        )
-
-    await set_local("app._bootstrap_role", "handover_target")
-    await set_local("app._bootstrap_tables", ",".join(sorted(SHARED_TABLE_REGISTRY)))
-    await set_local(
-        "app._bootstrap_functions", ",".join(sorted(BOOTSTRAP_OWNED_FUNCTIONS))
-    )
     await set_local("app._bootstrap_kept_owners", _kept_owners())
-
     owner = (
         await session.exec(
             text(
@@ -504,7 +432,6 @@ async def test_the_handover_leaves_alone_what_a_login_never_held(session):
     assert owner is not None and owner[0], (
         f"{SEARCH_MATCH_FUNCTION} is not owned by this login, so this proves nothing"
     )
-
     definer = f"test_{RUN_ID}_reader_definer"
     await session.exec(
         text(
@@ -528,14 +455,13 @@ async def test_the_handover_leaves_alone_what_a_login_never_held(session):
     assert not any(definer in label for label in labels), labels
 
 
-async def test_the_handover_claims_an_object_owned_by_a_third_login(session):
-    """The outgoing owner need not be the login running the handover.
-
-    An install that has changed hands more than once holds objects belonging to
-    a login the bootstrap connection is neither, and those are exactly the ones
-    a migration's ``CREATE OR REPLACE`` then cannot touch. Read-only: the query
-    is asked what it would move, not told to move it.
-    """
+async def test_the_handover_claims_what_another_login_owns_and_not_its_own(session):
+    """The outgoing owner need not be the login running the handover: an
+    install that has changed hands more than once holds objects belonging to
+    a login the bootstrap connection is neither, and those are exactly the
+    ones a migration's ``CREATE OR REPLACE`` then cannot touch. The
+    provisioning login's own objects are not statements to run. Read-only:
+    the query is asked what it would move, not told to move it."""
     from sqlalchemy import text
 
     from app.db.bootstrap import _TRANSFER_STATEMENTS
@@ -545,13 +471,15 @@ async def test_the_handover_claims_an_object_owned_by_a_third_login(session):
     provisioner = login_roles()[0].name
     other = f"third_owner_{RUN_ID}"
     table = f"third_owner_probe_{RUN_ID}"
+    own = f"own_owner_probe_{RUN_ID}"
     await session.exec(text(f'CREATE ROLE "{other}"'))
     try:
         await session.exec(text("CREATE SCHEMA IF NOT EXISTS guild_template"))
-        await session.exec(text(f"CREATE TABLE guild_template.{table} (id int)"))
-        await session.exec(
-            text(f'ALTER TABLE guild_template.{table} OWNER TO "{other}"')
-        )
+        for name, owner in ((table, other), (own, provisioner)):
+            await session.exec(text(f"CREATE TABLE guild_template.{name} (id int)"))
+            await session.exec(
+                text(f'ALTER TABLE guild_template.{name} OWNER TO "{owner}"')
+            )
         for key, value in (
             ("app._bootstrap_role", provisioner),
             ("app._bootstrap_tables", ",".join(sorted(SHARED_TABLE_REGISTRY))),
@@ -575,44 +503,11 @@ async def test_the_handover_claims_an_object_owned_by_a_third_login(session):
         assert f'OWNER TO "{provisioner}"' in moves[label] or (
             f"OWNER TO {provisioner}" in moves[label]
         )
+        assert f"table guild_template.{own}" not in moves
     finally:
         await session.exec(text(f"DROP TABLE IF EXISTS guild_template.{table}"))
+        await session.exec(text(f"DROP TABLE IF EXISTS guild_template.{own}"))
         await session.exec(text(f'DROP ROLE IF EXISTS "{other}"'))
-
-
-async def test_the_handover_leaves_alone_what_the_target_already_owns(session):
-    """The provisioning login's own objects are not statements to run."""
-    from sqlalchemy import text
-
-    from app.db.bootstrap import _TRANSFER_STATEMENTS
-    from app.db.public_rls import SHARED_TABLE_REGISTRY
-    from conftest import RUN_ID
-
-    provisioner = login_roles()[0].name
-    table = f"own_owner_probe_{RUN_ID}"
-    await session.exec(text("CREATE SCHEMA IF NOT EXISTS guild_template"))
-    await session.exec(text(f"CREATE TABLE guild_template.{table} (id int)"))
-    try:
-        await session.exec(
-            text(f'ALTER TABLE guild_template.{table} OWNER TO "{provisioner}"')
-        )
-        for key, value in (
-            ("app._bootstrap_role", provisioner),
-            ("app._bootstrap_tables", ",".join(sorted(SHARED_TABLE_REGISTRY))),
-            ("app._bootstrap_functions", ""),
-            ("app._bootstrap_kept_owners", ""),
-        ):
-            await session.exec(
-                text("SELECT set_config(:key, :value, true)").bindparams(
-                    key=key, value=value
-                )
-            )
-        labels = [
-            row[0] for row in (await session.exec(text(_TRANSFER_STATEMENTS))).all()
-        ]
-        assert f"table guild_template.{table}" not in labels
-    finally:
-        await session.exec(text(f"DROP TABLE IF EXISTS guild_template.{table}"))
 
 
 async def test_a_shared_role_the_provisioner_administers_is_left_alone():
@@ -662,8 +557,7 @@ _SET_CONFIG_GRANTEES = (
 )
 
 
-@pytest.mark.parametrize("delegated", [True, False])
-async def test_a_delegated_provisioner_keeps_the_set_config_grants(delegated):
+async def test_a_delegated_provisioner_keeps_the_set_config_grants():
     """A deployment that keeps the owner away from the app gives the
     provisioning login ``set_config`` WITH GRANT OPTION, once. From then on the
     provisioning login gives it to every holder, and takes it back from one it
@@ -683,52 +577,40 @@ async def test_a_delegated_provisioner_keeps_the_set_config_grants(delegated):
     )
     engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
     try:
-        async with engine.connect() as conn:
-            outer = await conn.begin()
-            try:
-                for name in (delegate, floor, former, query):
-                    await conn.execute(text(f'CREATE ROLE "{name}" NOLOGIN'))
-                if delegated:
-                    await conn.execute(
-                        text(
-                            f"GRANT EXECUTE ON FUNCTION {SET_CONFIG_FUNCTION}"
-                            f' TO "{delegate}" WITH GRANT OPTION'
+        for delegated in (True, False):
+            async with engine.connect() as conn:
+                outer = await conn.begin()
+                try:
+                    for name in (delegate, floor, former, query):
+                        await conn.execute(text(f'CREATE ROLE "{name}" NOLOGIN'))
+                    if delegated:
+                        await conn.execute(
+                            text(
+                                f"GRANT EXECUTE ON FUNCTION {SET_CONFIG_FUNCTION}"
+                                f' TO "{delegate}" WITH GRANT OPTION'
+                            )
                         )
-                    )
-                    # A floor the delegate gave it to before a migration
-                    # retired it.
+                        # A floor the delegate gave it to before a migration
+                        # retired it.
+                        await conn.execute(text(f'SET ROLE "{delegate}"'))
+                        await conn.execute(
+                            text(
+                                f"GRANT EXECUTE ON FUNCTION {SET_CONFIG_FUNCTION}"
+                                f' TO "{former}"'
+                            )
+                        )
                     await conn.execute(text(f'SET ROLE "{delegate}"'))
-                    await conn.execute(
-                        text(
-                            f"GRANT EXECUTE ON FUNCTION {SET_CONFIG_FUNCTION}"
-                            f' TO "{former}"'
-                        )
-                    )
-                await conn.execute(text(f'SET ROLE "{delegate}"'))
 
-                acted = await grant_set_config_as_delegate(conn, (delegate, floor))
+                    acted = await grant_set_config_as_delegate(conn, (delegate, floor))
 
-                await conn.execute(text("RESET ROLE"))
-                held = set((await conn.scalars(text(_SET_CONFIG_GRANTEES))).all())
-                assert acted is delegated
-                assert (floor in held) is delegated
-                assert former not in held
-                assert query not in held
-                assert "public" not in held
-            finally:
-                await outer.rollback()
+                    await conn.execute(text("RESET ROLE"))
+                    held = set((await conn.scalars(text(_SET_CONFIG_GRANTEES))).all())
+                    assert acted is delegated
+                    assert (floor in held) is delegated, delegated
+                    assert former not in held, delegated
+                    assert query not in held, delegated
+                    assert "public" not in held, delegated
+                finally:
+                    await outer.rollback()
     finally:
         await engine.dispose()
-
-
-def test_the_printed_delegation_keeps_every_holder_through_the_revoke():
-    """Run on a live database, the delegation must not take ``set_config``
-    from the roles the running app uses before the provisioning login hands it
-    back on the next start: the holders are granted first, PUBLIC revoked
-    last."""
-    from app.db.bootstrap import set_config_delegation_sql, set_config_sql
-
-    grant, delegate, revoke = set_config_delegation_sql()
-    assert (grant, revoke) == set_config_sql()
-    assert delegate.endswith(f'TO "{login_roles()[0].name}" WITH GRANT OPTION')
-    assert "PUBLIC" in revoke and "PUBLIC" not in grant + delegate

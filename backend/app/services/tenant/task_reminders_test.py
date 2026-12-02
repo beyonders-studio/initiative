@@ -4,7 +4,6 @@ the next task of a repeating series, and told to them once when it comes due."""
 import json
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -114,10 +113,11 @@ async def _next(client, a) -> dict:
     return current
 
 
-@pytest.mark.parametrize("operation", ["complete", "skip"])
 async def test_a_repeating_task_carries_its_reminder_at_the_same_distance(
-    client, session, acting_user, operation
+    client, session, acting_user
 ):
+    """Completing or skipping moves the reminder on, unsent, and leaves the
+    finished task's other marks; two moves at once are each followed."""
     a = await acting_user(guild_role="member", initiative=True, project=True)
     due = datetime(2026, 10, 5, 9, tzinfo=UTC)
     first = await create_task(
@@ -129,70 +129,80 @@ async def test_a_repeating_task_carries_its_reminder_at_the_same_distance(
     )
     # A day and a half before it is due, as the start date is two days before.
     await _set(client, a, first.id, due - timedelta(hours=36))
-    # Already sent: the next task's is its own to send.
-    await route_session_to_guild(session, a.guild.id)
-    row = (await session.exec(select(PersonalItem))).one()
-    row.reminded_at = due - timedelta(hours=36)
-    session.add(row)
-    await session.commit()
-
-    if operation == "skip":
-        response = await client.post(a.g(f"/tasks/{first.id}/skip"), headers=a.headers)
-        assert response.status_code == 200, response.text
-        current = response.json()
-    else:
-        response = await client.patch(
-            a.g(f"/tasks/{first.id}"),
-            headers=a.headers,
-            json={"status_category": "done"},
-        )
-        assert response.status_code == 200, response.text
-        current = await _next(client, a)
-
-    next_due = datetime.fromisoformat(current["due_date"])
-    assert next_due == due + timedelta(weeks=1)
-    assert datetime.fromisoformat(current["start_date"]) == next_due - timedelta(days=2)
-    (moved,) = await _rows(session, a.guild.id)
-    assert moved.entity_id == current["id"]
-    assert moved.remind_at == next_due - timedelta(hours=36)
-    assert moved.reminded_at is None
-
-
-async def test_a_completed_repeat_leaves_other_marks_on_the_finished_task(
-    client, session, acting_user
-):
-    a = await acting_user(guild_role="member", initiative=True, project=True)
-    due = datetime(2026, 10, 5, 9, tzinfo=UTC)
-    first = await create_task(
-        session, a.project, due_date=due, recurrence="RRULE:FREQ=DAILY"
-    )
-    await _set(client, a, first.id, due - timedelta(hours=1))
     response = await client.put(
         a.g(f"/personal-items/subscribe/task/{first.id}"), headers=a.headers
     )
     assert response.status_code == 200, response.text
+
+    async def already_sent() -> None:
+        # Already sent: the next task's is its own to send.
+        (row,) = await _rows(session, a.guild.id)
+        row.reminded_at = row.remind_at
+        session.add(row)
+        await session.commit()
+
+    await already_sent()
     response = await client.patch(
         a.g(f"/tasks/{first.id}"), headers=a.headers, json={"status_category": "done"}
     )
     assert response.status_code == 200, response.text
-
-    await post_commit.settle_all()
-    await route_session_to_guild(session, a.guild.id)
-    kept = (
-        await session.exec(
-            select(PersonalItem).where(PersonalItem.entity_id == first.id)
+    current = await _next(client, a)
+    for weeks in (1, 2):
+        next_due = datetime.fromisoformat(current["due_date"])
+        assert next_due == due + timedelta(weeks=weeks)
+        assert datetime.fromisoformat(current["start_date"]) == next_due - timedelta(
+            days=2
         )
-    ).one()
-    assert kept.subscribed_at is not None and kept.remind_at is None
+        (moved,) = await _rows(session, a.guild.id)
+        assert moved.entity_id == current["id"]
+        assert moved.remind_at == next_due - timedelta(hours=36)
+        assert moved.reminded_at is None
+        if weeks == 1:
+            # The finished task keeps its other marks.
+            kept = (
+                await session.exec(
+                    select(PersonalItem).where(PersonalItem.entity_id == first.id)
+                )
+            ).one()
+            assert kept.subscribed_at is not None and kept.remind_at is None
+            await already_sent()
+            response = await client.post(
+                a.g(f"/tasks/{current['id']}/skip"), headers=a.headers
+            )
+            assert response.status_code == 200, response.text
+            current = response.json()
+
+    # Both skips commit before either's move has run.
+    for _ in range(2):
+        response = await client.post(
+            a.g(f"/tasks/{current['id']}/skip"), headers=a.headers
+        )
+        assert response.status_code == 200, response.text
+    next_due = datetime.fromisoformat(response.json()["due_date"])
+    assert next_due == due + timedelta(weeks=4)
+    (moved,) = await _rows(session, a.guild.id)
+    assert moved.entity_id == current["id"]
+    assert moved.remind_at == next_due - timedelta(hours=36)
 
 
 async def test_a_due_reminder_is_told_once(client, session, acting_user):
+    """Once, and not for a finished task or with subscriptions switched off."""
     a = await acting_user(guild_role="member", initiative=True, project=True)
     task = await create_task(session, a.project, title="Water the plants")
+    future = await create_task(session, a.project, title="Later")
+    finished = await create_task(session, a.project, title="Done")
+    quiet = await create_task(session, a.project, title="Quiet")
     now = datetime.now(UTC)
     await _set(client, a, task.id, now - timedelta(minutes=1))
-    future = await create_task(session, a.project, title="Later")
     await _set(client, a, future.id, now + timedelta(hours=1))
+    await _set(client, a, quiet.id, now + timedelta(hours=1))
+    await _set(client, a, finished.id, now - timedelta(minutes=1))
+    response = await client.patch(
+        a.g(f"/tasks/{finished.id}"),
+        headers=a.headers,
+        json={"status_category": "done"},
+    )
+    assert response.status_code == 200, response.text
 
     await _sweep(session, now)
     await _sweep(session, now)
@@ -208,28 +218,8 @@ async def test_a_due_reminder_is_told_once(client, session, acting_user):
     await _sweep(session, now)
     assert len(await _reminders(session, a.user.id)) == 2
 
-
-async def test_a_finished_task_reminds_of_nothing(client, session, acting_user):
-    a = await acting_user(guild_role="member", initiative=True, project=True)
-    task = await create_task(session, a.project)
-    now = datetime.now(UTC)
-    await _set(client, a, task.id, now - timedelta(minutes=1))
-    response = await client.patch(
-        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"status_category": "done"}
-    )
-    assert response.status_code == 200, response.text
-
-    await _sweep(session, now)
-    assert await _reminders(session, a.user.id) == []
-
-
-async def test_a_reminder_is_switched_off_with_subscriptions(
-    client, session, acting_user
-):
-    a = await acting_user(guild_role="member", initiative=True, project=True)
-    task = await create_task(session, a.project)
-    now = datetime.now(UTC)
-    await _set(client, a, task.id, now - timedelta(minutes=1))
+    # A reminder is switched off with subscriptions.
+    await _set(client, a, quiet.id, now - timedelta(minutes=1))
     await set_rls_context(session, Unattributed())
     await set_notification_prefs(
         session,
@@ -245,28 +235,5 @@ async def test_a_reminder_is_switched_off_with_subscriptions(
             }
         },
     )
-
     await _sweep(session, now)
-    assert await _reminders(session, a.user.id) == []
-
-
-async def test_a_series_moved_on_twice_at_once_follows_each_move(
-    client, session, acting_user
-):
-    a = await acting_user(guild_role="member", initiative=True, project=True)
-    due = datetime(2026, 10, 5, 9, tzinfo=UTC)
-    task = await create_task(
-        session, a.project, due_date=due, recurrence="RRULE:FREQ=WEEKLY"
-    )
-    await _set(client, a, task.id, due - timedelta(hours=3))
-
-    # Both skips commit before either's move has run.
-    for _ in range(2):
-        response = await client.post(a.g(f"/tasks/{task.id}/skip"), headers=a.headers)
-        assert response.status_code == 200, response.text
-    next_due = datetime.fromisoformat(response.json()["due_date"])
-    assert next_due == due + timedelta(weeks=2)
-
-    (moved,) = await _rows(session, a.guild.id)
-    assert moved.entity_id == task.id
-    assert moved.remind_at == next_due - timedelta(hours=3)
+    assert len(await _reminders(session, a.user.id)) == 2

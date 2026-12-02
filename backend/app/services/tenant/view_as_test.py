@@ -125,201 +125,176 @@ async def a_role_that_may(client, admin, *, may: bool) -> str:
     return "leads"
 
 
-class TestWhatAReaderSees:
-    async def test_everyone_sees_the_whole_initiative(
-        self, client, session, acting_user
-    ):
-        admin, reader = await two_people(session, acting_user)
-        dashboard_id = await make_dashboard(client, admin)
-        assert await widget_rows(client, reader, dashboard_id) == [[0]]
+async def test_a_reader_sees_the_whole_initiative_on_that_dashboard_alone(
+    client, session, acting_user
+):
+    """Every reader sees what the initiative holds, on that dashboard alone, in
+    every tool the initiative switched on, while a tile about "me" is still about
+    whoever is looking, and whoever turned it on leaving changes nothing."""
+    admin, reader = await two_people(session, acting_user)
+    dashboard_id = await make_dashboard(client, admin)
+    assert await widget_rows(client, reader, dashboard_id) == [[0]]
 
-        response = await set_mode(client, admin, dashboard_id, "initiative")
-        assert response.status_code == 200, response.text
-        assert response.json()["view_mode"] == "initiative"
+    response = await set_mode(client, admin, dashboard_id, "initiative")
+    assert response.status_code == 200, response.text
+    assert response.json()["view_mode"] == "initiative"
+    assert await widget_rows(client, reader, dashboard_id) == [[2]]
 
-        assert await widget_rows(client, reader, dashboard_id) == [[2]]
+    back = await set_mode(client, admin, dashboard_id, "individual")
+    assert back.status_code == 200
+    assert back.json()["view_mode"] == "individual"
+    assert await widget_rows(client, reader, dashboard_id) == [[0]]
 
-        back = await set_mode(client, admin, dashboard_id, "individual")
-        assert back.status_code == 200
-        assert back.json()["view_mode"] == "individual"
-        assert await widget_rows(client, reader, dashboard_id) == [[0]]
+    # It answers nowhere but that dashboard.
+    await set_mode(client, admin, dashboard_id, "initiative")
+    direct = await client.post(
+        reader.g("/query"),
+        json={"sql": COUNT_TASKS, "initiative_id": admin.initiative.id},
+        headers=reader.headers,
+    )
+    assert direct.status_code == 200
+    assert direct.json()["rows"] == [[0]]
+    other = await make_dashboard(client, admin)
+    assert await widget_rows(client, reader, other) == [[0]]
 
-    async def test_it_does_not_depend_on_who_turned_it_on(
-        self, client, session, acting_user
-    ):
-        """It is the dashboard's access, not a person's: the one who switched
-        it on leaving, or being suspended, changes nothing."""
-        admin, reader = await two_people(session, acting_user)
-        setter = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=admin.guild,
-            initiative=admin.initiative,
-            initiative_role="project_manager",
-        )
-        dashboard_id = await make_dashboard(client, setter)
-        assert (
-            await set_mode(client, setter, dashboard_id, "initiative")
-        ).status_code == 200
-        assert await widget_rows(client, reader, dashboard_id) == [[2]]
+    # Running as the initiative widens what is counted, not who is asking.
+    mine = await make_dashboard(
+        client, admin, "SELECT count(*) AS n FROM tasks WHERE created_by = me"
+    )
+    await set_mode(client, admin, mine, "initiative")
+    assert await widget_rows(client, reader, mine) == [[0]]
 
-        setter.user.status = UserStatus.suspended
-        session.add(setter.user)
-        await session.delete(setter.membership)
-        await session.commit()
+    # Full read means every tool the initiative has switched on, not only those
+    # the reader's own role may open: the reader's role does not view wikis.
+    await switch_tools(session, admin.initiative, {Tool.wiki: True})
+    await create_wiki(session, admin.initiative, admin.user)
+    await route_session_to_guild(session, admin.guild.id)
+    await session.exec(
+        sa.text(
+            "UPDATE initiative_rules SET enabled = false"
+            " WHERE key = :key AND initiative_role_id = ("
+            "  SELECT id FROM initiative_roles"
+            "  WHERE initiative_id = :i AND name = 'member')"
+        ).bindparams(key=Tool.wiki.view_permission, i=admin.initiative.id)
+    )
+    await session.commit()
+    wikis = await make_dashboard(client, admin, "SELECT count(*) AS n FROM wikis")
+    assert await widget_rows(client, reader, wikis) == [[0]]
+    await set_mode(client, admin, wikis, "initiative")
+    assert await widget_rows(client, reader, wikis) == [[1]]
 
-        assert await widget_rows(client, reader, dashboard_id) == [[2]]
+    # It is the dashboard's access, not a person's: the one who switched it on
+    # leaving, or being suspended, changes nothing.
+    setter = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=admin.guild,
+        initiative=admin.initiative,
+        initiative_role="project_manager",
+    )
+    set_by_them = await make_dashboard(client, setter)
+    assert (
+        await set_mode(client, setter, set_by_them, "initiative")
+    ).status_code == 200
+    assert await widget_rows(client, reader, set_by_them) == [[2]]
 
-    async def test_it_reaches_tools_the_readers_role_cannot_view(
-        self, client, session, acting_user
-    ):
-        """Full read means every tool the initiative has switched on, not only
-        those the reader's own role may open."""
-        admin, reader = await two_people(session, acting_user)
-        await switch_tools(session, admin.initiative, {Tool.wiki: True})
-        await create_wiki(session, admin.initiative, admin.user)
-        # The reader's role does not view wikis.
-        await route_session_to_guild(session, admin.guild.id)
-        await session.exec(
-            sa.text(
-                "UPDATE initiative_rules SET enabled = false"
-                " WHERE key = :key AND initiative_role_id = ("
-                "  SELECT id FROM initiative_roles"
-                "  WHERE initiative_id = :i AND name = 'member')"
-            ).bindparams(key=Tool.wiki.view_permission, i=admin.initiative.id)
-        )
-        await session.commit()
+    setter.user.status = UserStatus.suspended
+    session.add(setter.user)
+    await session.delete(setter.membership)
+    await session.commit()
 
-        dashboard_id = await make_dashboard(
-            client, admin, "SELECT count(*) AS n FROM wikis"
-        )
-        assert await widget_rows(client, reader, dashboard_id) == [[0]]
-        await set_mode(client, admin, dashboard_id, "initiative")
-        assert await widget_rows(client, reader, dashboard_id) == [[1]]
-
-    async def test_it_answers_nowhere_but_that_dashboard(
-        self, client, session, acting_user
-    ):
-        admin, reader = await two_people(session, acting_user)
-        dashboard_id = await make_dashboard(client, admin)
-        await set_mode(client, admin, dashboard_id, "initiative")
-
-        direct = await client.post(
-            reader.g("/query"),
-            json={"sql": COUNT_TASKS, "initiative_id": admin.initiative.id},
-            headers=reader.headers,
-        )
-        assert direct.status_code == 200
-        assert direct.json()["rows"] == [[0]]
-        other = await make_dashboard(client, admin)
-        assert await widget_rows(client, reader, other) == [[0]]
-
-    async def test_me_is_still_the_reader(self, client, session, acting_user):
-        """Running as the initiative widens what is counted, not who is asking:
-        a tile about "me" is about whoever is looking."""
-        admin, reader = await two_people(session, acting_user)
-        dashboard_id = await make_dashboard(
-            client, admin, "SELECT count(*) AS n FROM tasks WHERE created_by = me"
-        )
-        await set_mode(client, admin, dashboard_id, "initiative")
-        assert await widget_rows(client, reader, dashboard_id) == [[0]]
+    assert await widget_rows(client, reader, set_by_them) == [[2]]
 
 
-class TestWhoMayChooseIt:
-    async def test_a_reader_cannot_turn_it_on(self, client, session, acting_user):
-        admin, reader = await two_people(session, acting_user)
-        dashboard_id = await make_dashboard(client, admin)
-        response = await set_mode(client, reader, dashboard_id, "initiative")
-        assert response.status_code in (403, 404)
+async def test_an_editor_needs_the_role_permission(client, session, acting_user):
+    """A reader cannot turn it on, an editor only with the role permission, and
+    a manager always may."""
+    admin, reader = await two_people(session, acting_user)
+    role = await a_role_that_may(client, admin, may=False)
+    editor = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=admin.guild,
+        initiative=admin.initiative,
+        initiative_role=role,
+    )
+    dashboard_id = await make_dashboard(client, admin)
 
-    async def test_an_editor_needs_the_role_permission(
-        self, client, session, acting_user
-    ):
-        admin, _ = await two_people(session, acting_user)
-        role = await a_role_that_may(client, admin, may=False)
-        editor = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=admin.guild,
-            initiative=admin.initiative,
-            initiative_role=role,
-        )
-        dashboard_id = await make_dashboard(client, admin)
-        await share_for_writing(client, admin, dashboard_id, editor)
+    response = await set_mode(client, reader, dashboard_id, "initiative")
+    assert response.status_code in (403, 404)
 
-        detail = await client.get(
-            editor.g(f"/dashboards/{dashboard_id}"), headers=editor.headers
-        )
-        assert detail.json()["can_run_as_initiative"] is False
-        refused = await set_mode(client, editor, dashboard_id, "initiative")
-        assert refused.status_code == 403
-        assert refused.json()["detail"] == DashboardMessages.VIEW_MODE_NOT_ALLOWED
+    await share_for_writing(client, admin, dashboard_id, editor)
 
-        # Once it runs as the initiative, its widgets change only with the
-        # permission.
-        await set_mode(client, admin, dashboard_id, "initiative")
-        edit = await client.patch(
-            editor.g(f"/dashboards/{dashboard_id}"),
-            json={"definition": dashboard_body("SELECT title FROM tasks")},
-            headers=editor.headers,
-        )
-        assert edit.status_code == 403
-        assert edit.json()["detail"] == DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED
+    detail = await client.get(
+        editor.g(f"/dashboards/{dashboard_id}"), headers=editor.headers
+    )
+    assert detail.json()["can_run_as_initiative"] is False
+    refused = await set_mode(client, editor, dashboard_id, "initiative")
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == DashboardMessages.VIEW_MODE_NOT_ALLOWED
 
-        # A rename is not what the widgets ask, and is allowed.
-        rename = await client.patch(
-            editor.g(f"/dashboards/{dashboard_id}"),
-            json={"name": "Renamed"},
-            headers=editor.headers,
-        )
-        assert rename.status_code == 200, rename.text
+    # Once it runs as the initiative, its widgets change only with the
+    # permission.
+    await set_mode(client, admin, dashboard_id, "initiative")
+    edit = await client.patch(
+        editor.g(f"/dashboards/{dashboard_id}"),
+        json={"definition": dashboard_body("SELECT title FROM tasks")},
+        headers=editor.headers,
+    )
+    assert edit.status_code == 403
+    assert edit.json()["detail"] == DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED
 
-        # Anyone who can edit may switch it back, and then edit.
-        assert (
-            await set_mode(client, editor, dashboard_id, "individual")
-        ).status_code == 200
-        edit = await client.patch(
-            editor.g(f"/dashboards/{dashboard_id}"),
-            json={"definition": dashboard_body("SELECT title FROM tasks")},
-            headers=editor.headers,
-        )
-        assert edit.status_code == 200, edit.text
+    # A rename is not what the widgets ask, and is allowed.
+    rename = await client.patch(
+        editor.g(f"/dashboards/{dashboard_id}"),
+        json={"name": "Renamed"},
+        headers=editor.headers,
+    )
+    assert rename.status_code == 200, rename.text
 
-    async def test_a_role_holding_the_permission_may(
-        self, client, session, acting_user
-    ):
-        admin, reader = await two_people(session, acting_user)
-        role = await a_role_that_may(client, admin, may=True)
-        editor = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=admin.guild,
-            initiative=admin.initiative,
-            initiative_role=role,
-        )
-        dashboard_id = await make_dashboard(client, admin)
-        await share_for_writing(client, admin, dashboard_id, editor)
+    # Anyone who can edit may switch it back, and then edit.
+    assert (
+        await set_mode(client, editor, dashboard_id, "individual")
+    ).status_code == 200
+    edit = await client.patch(
+        editor.g(f"/dashboards/{dashboard_id}"),
+        json={"definition": dashboard_body("SELECT title FROM tasks")},
+        headers=editor.headers,
+    )
+    assert edit.status_code == 200, edit.text
 
-        response = await set_mode(client, editor, dashboard_id, "initiative")
-        assert response.status_code == 200, response.text
-        assert response.json()["can_run_as_initiative"] is True
-        assert await widget_rows(client, reader, dashboard_id) == [[2]]
+    manager = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=admin.guild,
+        initiative=admin.initiative,
+        initiative_role="project_manager",
+    )
+    created = await client.post(
+        manager.g("/dashboards/"),
+        json={
+            "name": "Status",
+            "initiative_id": manager.initiative.id,
+            "definition": dashboard_body(),
+        },
+        headers=manager.headers,
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["can_run_as_initiative"] is True
+    response = await set_mode(client, manager, created.json()["id"], "initiative")
+    assert response.status_code == 200, response.text
 
-    async def test_a_manager_always_may(self, client, session, acting_user):
-        admin, _ = await two_people(session, acting_user)
-        manager = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=admin.guild,
-            initiative=admin.initiative,
-            initiative_role="project_manager",
-        )
-        created = await client.post(
-            manager.g("/dashboards/"),
-            json={
-                "name": "Status",
-                "initiative_id": manager.initiative.id,
-                "definition": dashboard_body(),
-            },
-            headers=manager.headers,
-        )
-        assert created.status_code == 201, created.text
-        assert created.json()["can_run_as_initiative"] is True
-        response = await set_mode(client, manager, created.json()["id"], "initiative")
-        assert response.status_code == 200, response.text
+
+async def test_a_role_holding_the_permission_may(client, session, acting_user):
+    admin, reader = await two_people(session, acting_user)
+    role = await a_role_that_may(client, admin, may=True)
+    editor = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=admin.guild,
+        initiative=admin.initiative,
+        initiative_role=role,
+    )
+    dashboard_id = await make_dashboard(client, admin)
+    await share_for_writing(client, admin, dashboard_id, editor)
+
+    response = await set_mode(client, editor, dashboard_id, "initiative")
+    assert response.status_code == 200, response.text
+    assert response.json()["can_run_as_initiative"] is True
+    assert await widget_rows(client, reader, dashboard_id) == [[2]]

@@ -8,7 +8,6 @@ and a bad item never blocks the good ones.
 
 from datetime import UTC, datetime
 
-import pytest
 import sqlalchemy as sa
 from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -23,12 +22,23 @@ from app.testing.factories import (
 
 
 async def test_bulk_applies_each_item_on_its_own(
-    client: AsyncClient, session: AsyncSession, acting_user
+    client: AsyncClient, session: AsyncSession, acting_user, reading_as
 ):
     """One call shares several resources of different types, each routed to its
     own adapter, and the grants land. A missing resource is ``not_found`` and an
     archived one ``forbidden``, without blocking their siblings; a member who
-    cannot manage a project's sharing gets ``forbidden`` and changes nothing."""
+    cannot manage a project's sharing gets ``forbidden`` and changes nothing. An
+    empty list, or one over the cap, is rejected before any work is done.
+
+    A tool plug-in's row is shared as a built-in tool's is. An item inside it,
+    and a kind the community lacks, are not things sharing is set on. Unshared
+    from the row, a person is let go from the people inside it: a declared
+    person field on its item, and a person property on the row and its item."""
+    from app.models.tenant.metadata import MetadataType, MetadataValue
+    from app.testing import counters_tool_manifest
+    from app.testing.factories import create_property_definition
+    from app.testing.schema_harness import route_session_to_guild
+
     owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
     member = await acting_user(
         guild=owner.guild, initiative=owner.initiative, initiative_role="member"
@@ -42,7 +52,7 @@ async def test_bulk_applies_each_item_on_its_own(
     wiki = await create_wiki(session, owner.initiative, owner.user)
     url = owner.g("/resource-grants/bulk")
 
-    def item(resource_type: str, resource_id: int, level: str, **grantee) -> dict:
+    def share_item(resource_type: str, resource_id: int, level: str, **grantee) -> dict:
         grantee = grantee or {"user_id": member.user.id}
         return {
             "resource_type": resource_type,
@@ -55,11 +65,11 @@ async def test_bulk_applies_each_item_on_its_own(
         headers=owner.headers,
         json={
             "items": [
-                item("project", p1.id, "write"),
-                item("project", p2.id, "read"),
-                item("wiki", wiki.id, "write", all_initiative_members=True),
-                item("project", 9_999_999, "read"),
-                item("project", archived.id, "read"),
+                share_item("project", p1.id, "write"),
+                share_item("project", p2.id, "read"),
+                share_item("wiki", wiki.id, "write", all_initiative_members=True),
+                share_item("project", 9_999_999, "read"),
+                share_item("project", archived.id, "read"),
             ]
         },
     )
@@ -75,7 +85,7 @@ async def test_bulk_applies_each_item_on_its_own(
     resp = await client.put(
         url,
         headers=member.headers,
-        json={"items": [item("project", untouched.id, "write")]},
+        json={"items": [share_item("project", untouched.id, "write")]},
     )
     assert resp.status_code == 200
     assert [r["status"] for r in resp.json()["results"]] == ["forbidden"]
@@ -90,60 +100,33 @@ async def test_bulk_applies_each_item_on_its_own(
         ]
         assert levels == ([level] if level else []), detail.json()["grants"]
 
+    bare = {"resource_type": "project", "resource_id": 1, "grants": []}
+    for count in (0, MAX_BULK_GRANT_ITEMS + 1):
+        resp = await client.put(
+            url, headers=owner.headers, json={"items": [bare] * count}
+        )
+        assert resp.status_code == 422, count
 
-@pytest.mark.parametrize("count", [0, MAX_BULK_GRANT_ITEMS + 1], ids=["empty", "over"])
-async def test_bulk_rejects_an_item_count_outside_its_bounds(
-    client: AsyncClient, acting_user, count: int
-):
-    """An empty list, or one over the cap, is rejected before any work is done."""
-    owner = await acting_user(guild_role=CommunityRole.member)
-    item = {"resource_type": "project", "resource_id": 1, "grants": []}
-    resp = await client.put(
-        owner.g("/resource-grants/bulk"),
-        headers=owner.headers,
-        json={"items": [item] * count},
-    )
-    assert resp.status_code == 422
-
-
-async def test_bulk_shares_a_tool_plugins_row_and_unsharing_lets_go_of_its_people(
-    client: AsyncClient, session: AsyncSession, acting_user, reading_as
-):
-    """A tool plug-in's row is shared as a built-in tool's is. An item inside
-    it, and a kind the community lacks, are not things sharing is set on.
-    Unshared from the row, a person is let go from the people inside it: a
-    declared person field on its item, and a person property on the row and
-    its item."""
-    from app.models.tenant.metadata import MetadataType, MetadataValue
-    from app.testing import counters_tool_manifest
-    from app.testing.factories import create_property_definition
-    from app.testing.schema_harness import route_session_to_guild
-
-    moderator = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    member = await acting_user(
-        guild=moderator.guild, initiative=moderator.initiative, initiative_role="member"
-    )
     await session.commit()
-    seat = await acting_user(guild=moderator.guild, guild_role=CommunityRole.superadmin)
+    seat = await acting_user(guild=owner.guild, guild_role=CommunityRole.superadmin)
     manifest = counters_tool_manifest()
     manifest["tool"]["items"][0]["fields"].append(
         {"key": "keeper", "name": {"en": "Keeper"}, "kind": "user_reference"}
     )
     await install_tool_plugin(client, session, seat, definition=manifest)
-    adding = await reading_as(moderator.user.id, moderator.guild.id)
+    adding = await reading_as(owner.user.id, owner.guild.id)
     tools, group, counter = await add_counter(
-        adding, moderator.guild.id, moderator.initiative.id, keeper=member.user.id
+        adding, owner.guild.id, owner.initiative.id, keeper=member.user.id
     )
     await adding.commit()
     (tool,) = tools.installed
     (item,) = tool.items
     kind, item_kind = tool.kind, tool.children[0].value
     stranger = f"stranger.{'x' * 14}"
-    url = moderator.g("/resource-grants/bulk")
 
     resp = await client.put(
         url,
-        headers=moderator.headers,
+        headers=owner.headers,
         json={
             "items": [
                 {
@@ -162,7 +145,7 @@ async def test_bulk_shares_a_tool_plugins_row_and_unsharing_lets_go_of_its_peopl
         (item_kind, "not_found"),
         (stranger, "not_found"),
     ]
-    reading = await reading_as(member.user.id, moderator.guild.id)
+    reading = await reading_as(member.user.id, owner.guild.id)
     levels = (
         await reading.exec(
             sa.text(
@@ -173,14 +156,14 @@ async def test_bulk_shares_a_tool_plugins_row_and_unsharing_lets_go_of_its_peopl
         )
     ).all()
     assert sorted(tuple(row) for row in levels) == sorted(
-        [(moderator.user.id, "owner"), (member.user.id, "write")]
+        [(owner.user.id, "owner"), (member.user.id, "write")]
     )
     await reading.rollback()
 
     definition = await create_property_definition(
-        session, moderator.initiative, type=MetadataType.user_reference
+        session, owner.initiative, type=MetadataType.user_reference
     )
-    await route_session_to_guild(session, moderator.guild.id)
+    await route_session_to_guild(session, owner.guild.id)
     for entity_type, entity_id in ((kind, group), (item_kind, counter)):
         session.add(
             MetadataValue(
@@ -193,7 +176,7 @@ async def test_bulk_shares_a_tool_plugins_row_and_unsharing_lets_go_of_its_peopl
     await session.commit()
 
     async def named() -> tuple[list, list]:
-        await route_session_to_guild(session, moderator.guild.id)
+        await route_session_to_guild(session, owner.guild.id)
         keepers = (await session.exec(sa.select(item.c.keeper))).scalars().all()
         values = (
             (
@@ -212,7 +195,7 @@ async def test_bulk_shares_a_tool_plugins_row_and_unsharing_lets_go_of_its_peopl
     assert await named() == ([member.user.id], [member.user.id] * 2)
     resp = await client.put(
         url,
-        headers=moderator.headers,
+        headers=owner.headers,
         json={"items": [{"resource_type": kind, "resource_id": group, "grants": []}]},
     )
     assert resp.status_code == 200, resp.text

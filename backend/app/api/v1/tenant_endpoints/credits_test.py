@@ -24,6 +24,7 @@ LISTING = "SPENDER0000001"
 async def test_the_pool_and_what_each_spender_used(
     client: AsyncClient, session: AsyncSession, acting_user, monkeypatch
 ):
+    """Read by an admin, not a member; without billing there is no pool."""
     billing_boundary.configure(monkeypatch, managed=True)
     a = await acting_user(guild_role=CommunityRole.admin)
     await create_listing_with_terms(
@@ -68,24 +69,12 @@ async def test_the_pool_and_what_each_spender_used(
         ],
     }
 
-
-async def test_without_billing_there_is_no_pool(
-    client: AsyncClient, acting_user, monkeypatch
-):
-    billing_boundary.configure(monkeypatch, managed=False)
-    a = await acting_user(guild_role=CommunityRole.admin)
-
-    response = await client.get(a.g("/credits/"), headers=a.headers)
-
-    assert response.json()["metered"] is False
-    assert response.json()["remaining"] is None
-
-
-async def test_a_member_does_not_read_the_pool(client: AsyncClient, acting_user):
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-
+    member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     response = await client.get(member.g("/credits/"), headers=member.headers)
-
     assert response.status_code == 403
     assert response.json()["detail"] == "COMMUNITY_ADMIN_REQUIRED"
+
+    billing_boundary.configure(monkeypatch, managed=False)
+    response = await client.get(a.g("/credits/"), headers=a.headers)
+    assert response.json()["metered"] is False
+    assert response.json()["remaining"] is None
