@@ -172,16 +172,14 @@ export const useChangelog = (
   return useGetChangelog(params, { query: options });
 };
 
-/** The changelog newest first, `pageSize` entries at a time. A page shorter
- *  than that is the last one. */
+/** The changelog newest first, `pageSize` entries at a time. */
 export const useChangelogPages = (pageSize: number) =>
   useInfiniteQuery({
-    queryKey: getGetChangelogQueryKey({ limit: pageSize }),
+    queryKey: getGetChangelogQueryKey({ page_size: pageSize }),
     queryFn: ({ pageParam, signal }) =>
-      getChangelog({ limit: pageSize, offset: pageParam }, undefined, signal),
-    initialPageParam: 0,
-    getNextPageParam: (last: ChangelogResponse, all) =>
-      last.entries.length === pageSize ? all.length * pageSize : undefined,
+      getChangelog({ page: pageParam, page_size: pageSize }, undefined, signal),
+    initialPageParam: 1,
+    getNextPageParam: (last: ChangelogResponse) => (last.has_next ? last.page + 1 : undefined),
   });
 
 // ── Settings Mutations ──────────────────────────────────────────────────────

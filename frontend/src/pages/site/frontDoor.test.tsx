@@ -496,7 +496,7 @@ const stubChangelog = () =>
   http.get("/api/v1/changelog", ({ request }) => {
     const version = new URL(request.url).searchParams.get("version");
     return HttpResponse.json({
-      entries: version ? RELEASES.filter((entry) => entry.version === version) : RELEASES,
+      items: version ? RELEASES.filter((entry) => entry.version === version) : RELEASES,
     });
   });
 
@@ -527,20 +527,24 @@ describe("WhatsNewPage", () => {
     expect(within(earlier).getByText("Search finds archived wikis")).toBeInTheDocument();
   });
 
-  it("shows older posts a page at a time, until a short page", async () => {
+  it("shows older posts a page at a time, until the last", async () => {
     const releases = Array.from({ length: 13 }, (_, index) => ({
       version: `0.50.${12 - index}`,
       date: "2026-09-01",
       changes: "### Fixed\n\n- **Something small.**",
     }));
-    const asked: Array<{ limit: string | null; offset: string | null }> = [];
+    const asked: Array<{ page: string | null; page_size: string | null }> = [];
     server.use(
       http.get("/api/v1/changelog", ({ request }) => {
         const params = new URL(request.url).searchParams;
-        asked.push({ limit: params.get("limit"), offset: params.get("offset") });
-        const offset = Number(params.get("offset"));
-        const limit = Number(params.get("limit"));
-        return HttpResponse.json({ entries: releases.slice(offset, offset + limit) });
+        asked.push({ page: params.get("page"), page_size: params.get("page_size") });
+        const page = Number(params.get("page"));
+        const size = Number(params.get("page_size"));
+        return HttpResponse.json({
+          items: releases.slice((page - 1) * size, page * size),
+          page,
+          has_next: page * size < releases.length,
+        });
       })
     );
     renderPage(WhatsNewPage, signedOut);
@@ -557,8 +561,8 @@ describe("WhatsNewPage", () => {
     expect(within(earlier).getAllByRole("article")).toHaveLength(12);
     expect(screen.queryByRole("button", { name: landing.whatsNew.older })).toBeNull();
     expect(asked).toEqual([
-      { limit: "10", offset: "0" },
-      { limit: "10", offset: "10" },
+      { page: "1", page_size: "10" },
+      { page: "2", page_size: "10" },
     ]);
   });
 
