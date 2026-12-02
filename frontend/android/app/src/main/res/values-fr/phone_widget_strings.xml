@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_widget_description">L’un de vos widgets de l’accueil</string>
+    <string name="phone_widget_sign_in">Ouvrez Initiative pour vous connecter</string>
+    <string name="phone_widget_set_up">Ouvrez Initiative pour finir de configurer les widgets</string>
+    <string name="phone_widget_off">Les widgets du téléphone sont désactivés sur ce serveur</string>
+    <string name="phone_widget_removed">Ce widget a été retiré de l’accueil</string>
+    <string name="phone_widget_choose">Choisissez un widget de l’accueil</string>
+    <string name="phone_widget_open_app">Ouvrir Initiative</string>
+    <plurals name="phone_widget_more">
+        <item quantity="one">%d de plus</item>
+        <item quantity="many">%d de plus</item>
+        <item quantity="other">%d de plus</item>
+    </plurals>
+</resources>

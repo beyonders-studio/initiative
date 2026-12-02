@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import {
   createFileRoute,
   Link,
@@ -18,6 +19,7 @@ import { AnnouncementCenter } from "@/components/announcements/AnnouncementCente
 import { DemoBannerOrTabs } from "@/components/banners/DemoBanner";
 import { OfflineBanner } from "@/components/banners/OfflineBanner";
 import { CommunityAccessBanner } from "@/components/communities/CommunityAccessBanner";
+import { HomePopOuts } from "@/components/home/HomePopOuts";
 import { DeviceVerificationDialog } from "@/components/messages/DeviceVerificationDialog";
 import { ReportHost } from "@/components/moderation/ReportButton";
 import { BottomNav } from "@/components/navigation/BottomNav";
@@ -273,6 +275,7 @@ function AppLayout() {
       <ReportHost />
       <CreateTaskWizard />
       <CreateToolWizard tool={Tool.file} />
+      {Capacitor.getPlatform() === "electron" ? <HomePopOuts /> : null}
       {/* A real height rather than a minimum: `min-h-screen` leaves every
           descendant sizing to its own content, so a page cannot ask for the
           height of what it is in. Scrolling moves from the document into

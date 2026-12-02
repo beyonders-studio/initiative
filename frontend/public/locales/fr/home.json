@@ -10,7 +10,13 @@
     "moveUp": "Monter {{title}}",
     "moveDown": "Descendre {{title}}",
     "settings": "Paramètres de {{title}}",
-    "remove": "Retirer {{title}}"
+    "remove": "Retirer {{title}}",
+    "popOut": "Ouvrir {{title}} dans sa propre fenêtre"
+  },
+  "popOut": {
+    "pin": "Garder au premier plan",
+    "unpin": "Ne plus garder au premier plan",
+    "close": "Fermer"
   },
   "widgetError": "Impossible d'afficher {{title}}.",
   "tooLarge": "Votre page d'accueil est pleine. Retirez un widget pour faire de la place.",

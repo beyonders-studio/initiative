@@ -2,15 +2,18 @@
 <!-- Android 12+. Backups and device transfers leave out the WebView's storage
      (the message key store and the offline cache) and the account's
      credentials (the InitiativeCredentials Preferences group, see
-     src/lib/storage.ts). A restored phone keeps its settings and server
+     src/lib/storage.ts, and the home-screen widgets' phone_widgets file,
+     see PhoneWidgetStore). A restored phone keeps its settings and server
      address and signs in again. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="app_webview/" />
         <exclude domain="sharedpref" path="InitiativeCredentials.xml" />
+        <exclude domain="sharedpref" path="phone_widgets.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" path="app_webview/" />
         <exclude domain="sharedpref" path="InitiativeCredentials.xml" />
+        <exclude domain="sharedpref" path="phone_widgets.xml" />
     </device-transfer>
 </data-extraction-rules>
