@@ -14,7 +14,6 @@ import {
   useEffect,
   useId,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -168,11 +167,22 @@ export const useVersionHistoryMenu = ({
   const { t } = useTranslation("history");
   const { user } = useAuth();
   const communityId = useActiveCommunityId();
-  // Opened from an activity entry's See changes: read once, as the page
-  // opens. A page drawn outside the app's router has no such entry.
+  // Opened from an activity entry's See changes: as the page opens, and on
+  // any later navigation that asks again, such as one to this same page. A
+  // page drawn outside the app's router has no such entry.
   const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
   const [asked] = useState(() => router?.state.location.state.openHistory === true);
   const [open, setOpen] = useState(asked);
+  const [arrived, setArrived] = useState(asked);
+  useEffect(
+    () =>
+      router?.subscribe("onResolved", ({ toLocation }) => {
+        if (toLocation.state.openHistory !== true) return;
+        setOpen(true);
+        setArrived(true);
+      }),
+    [router]
+  );
   const [shown, setShown] = useState<Shown | null>(null);
   const [looking, setLooking] = useState<Looking>(NOTHING_CHOSEN);
   const lastOpen = useLastVisit(
@@ -195,6 +205,14 @@ export const useVersionHistoryMenu = ({
     const made = versionOf(saves);
     return byOthers(made, user?.id) ? { made, newest: revisions[0].id } : null;
   }, [history.data, since, user?.id]);
+  // Read back as far as the last open: what others saved may be further back
+  // than a page.
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = history;
+  const oldest = history.data?.pages.at(-1)?.items.at(-1)?.occurred_at;
+  useEffect(() => {
+    if (fresh || since === null || !oldest || Date.parse(oldest) <= since) return;
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [fresh, since, oldest, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const seeNew = useCallback(() => {
     if (!fresh) return;
@@ -202,13 +220,12 @@ export const useVersionHistoryMenu = ({
     setLooking({ chosen: fresh.newest, changes: true, against: LAST_OPEN });
   }, [fresh]);
   // Opened from the feed, the body's new changes are what was asked for.
-  const arrived = useRef(asked);
   useEffect(() => {
-    if (arrived.current && fresh) {
-      arrived.current = false;
+    if (arrived && fresh) {
+      setArrived(false);
       seeNew();
     }
-  }, [fresh, seeNew]);
+  }, [arrived, fresh, seeNew]);
 
   if (!canEdit) return { item: null, sheet: null, view: null, notice: null, upload: null };
   // The page shows what the version shows beside the sheet, so the sheet is

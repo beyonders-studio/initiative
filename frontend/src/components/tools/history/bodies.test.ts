@@ -104,6 +104,20 @@ describe("documentChanges", () => {
     expect(documentChanges(doc("Same"), doc("Same")).some((block) => block.mark)).toBe(false);
   });
 
+  it("tells apart blocks with the same words, putting a removed one down to its step", () => {
+    const bodies = [
+      doc("Intro", "Same", "Body", "Same"),
+      // One person takes out the second "Same"; the next rewrites the intro.
+      doc("Intro", "Same", "Body"),
+      doc("Welcome", "Same", "Body"),
+    ];
+    const blocks = documentSteps(documentChanges(bodies[0], bodies[2]), bodies);
+    expect(blocks.filter((block) => block.mark).map((block) => [block.mark, block.step])).toEqual([
+      ["changed", 2],
+      ["removed", 1],
+    ]);
+  });
+
   it("puts each changed block down to the step that made it as it ends", () => {
     const bodies = [
       doc("Intro", "Agenda", "Old notes"),

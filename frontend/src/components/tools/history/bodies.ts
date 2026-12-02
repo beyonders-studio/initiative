@@ -161,31 +161,42 @@ const blockKey = (type: string, text: string) => `${type}\u0000${text}`;
 /**
  * `blocks` (a document's changes over `bodies`) with each changed block put
  * down to its step: a block that came or changed to the step after which it
- * first reads as it ends, one that went to the step that took it out.
+ * reads as it ends, one that went to the step that took it out. Blocks with
+ * the same words are counted, so each is put down to a step of its own.
  */
 export const documentSteps = (blocks: DocumentBlock[], bodies: Bodies): DocumentBlock[] => {
-  const held = bodies.map(
-    (body) => new Set(blocksOf(body).map((block) => blockKey(block.type, block.text)))
-  );
+  const counts = bodies.map((body) => {
+    const held = new Map<string, number>();
+    for (const block of blocksOf(body)) {
+      const key = blockKey(block.type, block.text);
+      held.set(key, (held.get(key) ?? 0) + 1);
+    }
+    return held;
+  });
+  // The steps where a block's count went up (or down), once per block,
+  // handed out latest first (or earliest first).
+  const queues = new Map<string, number[]>();
+  const next = (key: string, went: boolean): number => {
+    const queueKey = `${went ? "-" : "+"}${key}`;
+    let queue = queues.get(queueKey);
+    if (!queue) {
+      queue = [];
+      for (let step = 1; step < bodies.length; step++) {
+        const moved = (counts[step].get(key) ?? 0) - (counts[step - 1].get(key) ?? 0);
+        for (let each = 0; each < Math.abs(moved); each++) if (moved < 0 === went) queue.push(step);
+      }
+      if (!went) queue.reverse();
+      queues.set(queueKey, queue);
+    }
+    return queue.shift() ?? bodies.length - 1;
+  };
   return blocks.map((block) => {
     if (!block.mark) return block;
-    if (block.mark === "removed") {
-      const key = blockKey(block.type, block.pieces.map((piece) => piece.text).join(""));
-      const first = held.findIndex(
-        (keys, step) => step > 0 && held[step - 1].has(key) && !keys.has(key)
-      );
-      return { ...block, step: first > 0 ? first : bodies.length - 1 };
-    }
-    const key = blockKey(
-      block.type,
-      block.pieces
-        .filter((piece) => piece.mark !== "removed")
-        .map((piece) => piece.text)
-        .join("")
-    );
+    const went = block.mark === "removed";
+    const words = block.pieces.filter((piece) => went || piece.mark !== "removed");
     return {
       ...block,
-      step: lastStep(bodies, (step) => held[step].has(key) && !held[step - 1].has(key)),
+      step: next(blockKey(block.type, words.map((piece) => piece.text).join("")), went),
     };
   });
 };
