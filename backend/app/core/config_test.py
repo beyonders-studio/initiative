@@ -36,41 +36,43 @@ def _settings(**overrides) -> Settings:
     )
 
 
-@pytest.mark.parametrize("field", ["GUILD_ROLE_PREFIX", "PLATFORM_ROLE_PREFIX"])
-@pytest.mark.parametrize(
-    "bad_prefix",
-    [
-        "a; DROP ROLE app_admin",
-        "x'",
-        "p-1",
-        "test prefix",
-        "p.g",
-        'q"',
-        "réle_",
-        # Digit-leading: valid characters but Postgres rejects it as an
-        # unquoted identifier, so the prefix must be refused at load.
-        "9prod_",
-        "0",
-    ],
-)
-def test_role_prefix_rejects_non_identifier_chars(field, bad_prefix):
+def test_role_prefix_must_be_an_unquoted_identifier():
     """The role-name prefixes are interpolated into Postgres ROLE DDL and into
     every request's SET ROLE, so a prefix that isn't a valid unquoted
-    identifier must fail closed at load rather than reach that sink."""
-    with pytest.raises(ValidationError):
-        _settings(**{field: bad_prefix})
+    identifier must fail closed at load rather than reach that sink. Empty (the
+    production default) and identifier-safe prefixes pass."""
+    accepted = []
+    for field in ("GUILD_ROLE_PREFIX", "PLATFORM_ROLE_PREFIX"):
+        for ok_prefix in ("", "test_", "test_gw0_", "Prod9_"):
+            assert getattr(_settings(**{field: ok_prefix}), field) == ok_prefix
+        for bad_prefix in (
+            "a; DROP ROLE app_admin",
+            "x'",
+            "p-1",
+            "test prefix",
+            "p.g",
+            'q"',
+            "réle_",
+            # Digit-leading: valid characters but Postgres rejects it as an
+            # unquoted identifier, so the prefix must be refused at load.
+            "9prod_",
+            "0",
+        ):
+            try:
+                _settings(**{field: bad_prefix})
+            except ValidationError:
+                continue
+            accepted.append((field, bad_prefix))
+    assert not accepted, accepted
 
 
-@pytest.mark.parametrize("field", ["GUILD_ROLE_PREFIX", "PLATFORM_ROLE_PREFIX"])
-@pytest.mark.parametrize("ok_prefix", ["", "test_", "test_gw0_", "Prod9_"])
-def test_role_prefix_accepts_identifier_safe(field, ok_prefix):
-    """Empty (the production default) and identifier-safe prefixes pass."""
-    assert getattr(_settings(**{field: ok_prefix}), field) == ok_prefix
-
-
-@pytest.mark.parametrize(
-    "bad_key",
-    [
+def test_secret_key_rejects_weak_values_and_points_at_safe_rotation():
+    """Known placeholders and short keys must fail closed at startup — this one
+    key signs JWTs and the OIDC state HMAC and roots all Fernet field
+    encryption. The message must steer operators to the automatic restart
+    rotation, not the destructive 'just generate a new one' fix (issue #730),
+    keeping the CLI only as an advanced note."""
+    for bad_key in (
         "",
         "   ",
         "change-me",
@@ -81,29 +83,15 @@ def test_role_prefix_accepts_identifier_safe(field, ok_prefix):
         "tooshort1234567890",  # < 32 chars
         # Padded otherwise-valid key: rejected rather than silently stripped,
         # since normalizing would rotate the effective HMAC/Fernet key.
-        " f2d8a1c4b7e90365d4a2f8c1b6e3079a5c8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f ",
-    ],
-)
-def test_secret_key_rejects_weak_values(bad_key):
-    # Known placeholders and short keys must fail closed at startup —
-    # this one key signs JWTs and the OIDC state HMAC and roots all Fernet
-    # field encryption.
-    with pytest.raises(ValidationError, match="SECRET_KEY"):
-        _settings(SECRET_KEY=bad_key)
-
-
-def test_secret_key_failure_points_at_safe_rotation_path():
-    """The boot-crash message must steer operators to the rotation path, not the
-    destructive 'just generate a new one' fix — SECRET_KEY encrypts stored data. It
-    must lead with the automatic restart flow (issue #730: the bare CLI instruction
-    left operators unsure where to run it), keeping the CLI only as an advanced note."""
-    with pytest.raises(ValidationError) as exc:
-        _settings(SECRET_KEY="tooshort")
-    msg = str(exc.value)
-    assert "PREVIOUS_SECRET_KEY" in msg
-    assert "restart" in msg
-    assert "automatically" in msg
-    assert "app.db.secret_key_rotation" in msg
+        f" {TEST_SECRET_KEY} ",
+    ):
+        with pytest.raises(ValidationError, match="SECRET_KEY") as exc:
+            _settings(SECRET_KEY=bad_key)
+        msg = str(exc.value)
+        assert "PREVIOUS_SECRET_KEY" in msg, bad_key
+        assert "restart" in msg, bad_key
+        assert "automatically" in msg, bad_key
+        assert "app.db.secret_key_rotation" in msg, bad_key
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -174,49 +162,40 @@ def test_database_login_reads_the_url_and_falls_back_to_the_canonical_name():
     assert settings.database_login("DATABASE_URL_ADMIN") == ("app_admin", None)
 
 
-@pytest.mark.parametrize(
-    ("given", "missing"),
-    [
+def test_a_half_or_mixed_set_of_login_urls_is_refused():
+    """The error names the settings and shows none of their values."""
+    for given, missing in (
         ("DATABASE_URL_APP", "DATABASE_URL_ADMIN"),
         ("DATABASE_URL_ADMIN", "DATABASE_URL_APP"),
-    ],
-)
-def test_one_login_url_without_the_other_is_refused(given, missing):
-    """The error names the settings and shows none of their values."""
-    with pytest.raises(ValidationError) as exc_info:
-        _owner_settings(**{given: "postgresql+asyncpg://x:pw-7Qz@localhost/app"})
-    assert f"{given} is set but {missing} is not" in str(exc_info.value)
-    assert "pw-7Qz" not in str(exc_info.value)
-    assert "input_value" not in str(exc_info.value)
+    ):
+        with pytest.raises(ValidationError) as exc_info:
+            _owner_settings(**{given: "postgresql+asyncpg://x:pw-7Qz@localhost/app"})
+        assert f"{given} is set but {missing} is not" in str(exc_info.value)
+        assert "pw-7Qz" not in str(exc_info.value)
+        assert "input_value" not in str(exc_info.value)
 
-
-def test_bootstrap_url_beside_an_owner_database_url_is_refused():
     with pytest.raises(ValidationError, match="so remove DATABASE_URL_BOOTSTRAP"):
         _owner_settings(DATABASE_URL_BOOTSTRAP=OWNER_URL)
 
 
-def test_query_url_beside_an_owner_url_takes_the_request_login():
+def test_query_url_takes_the_request_login():
+    """Beside an owner URL it takes the derived request login; beside named
+    logins it is used as given, and must be the same login as DATABASE_URL_APP;
+    unset, it stays unset."""
     settings = _owner_settings(
         DATABASE_URL_QUERY="postgresql+asyncpg://initiative-ro:5432/initiative"
     )
-
     url = make_url(settings.DATABASE_URL_QUERY)
     assert (url.host, url.database) == ("initiative-ro", "initiative")
     assert url.username == "app_user"
     assert url.password == derive_database_password(TEST_SECRET_KEY, "app_user")
 
-
-def test_query_url_beside_named_logins_is_used_as_given():
     query = "postgresql+asyncpg://app:app@replica/app"
     assert _settings(DATABASE_URL_QUERY=query).DATABASE_URL_QUERY == query
 
-
-def test_query_url_on_another_login_is_refused():
     with pytest.raises(ValidationError, match="same login as DATABASE_URL_APP"):
         _settings(DATABASE_URL_QUERY="postgresql+asyncpg://reader:pw@replica/app")
 
-
-def test_no_query_url_leaves_it_unset():
     assert _owner_settings().DATABASE_URL_QUERY is None
     assert _settings().DATABASE_URL_QUERY is None
 
@@ -226,36 +205,27 @@ def test_no_query_url_leaves_it_unset():
 # ──────────────────────────────────────────────────────────────────────────
 
 
-def test_previous_secret_key_taken_verbatim_without_validation():
+def test_previous_and_jwt_signing_keys():
     """The OLD key must be reproduced exactly — it may be the weak/whitespaced key
-    being escaped, so the strong-key rules must NOT apply to it."""
+    being escaped, so the strong-key rules must NOT apply to it. A dedicated
+    JWT signing key wins over SECRET_KEY, and meets the same bar when set."""
     weak_old = "  short-old-key  "  # would fail SECRET_KEY validation
-    settings = _settings(PREVIOUS_SECRET_KEY=weak_old)
-    assert settings.PREVIOUS_SECRET_KEY == weak_old
-    # Default when unset.
-    assert _settings().PREVIOUS_SECRET_KEY is None
-
-
-def test_jwt_signing_key_prefers_a_dedicated_key_over_secret_key():
+    assert _settings(PREVIOUS_SECRET_KEY=weak_old).PREVIOUS_SECRET_KEY == weak_old
     settings = _settings()
+    assert settings.PREVIOUS_SECRET_KEY is None
+
     assert settings.JWT_SIGNING_KEY is None
     assert settings.jwt_signing_key == settings.SECRET_KEY
     assert _settings(JWT_SIGNING_KEY="c" * 48).jwt_signing_key == "c" * 48
+    for weak in ("tooshort", "change-me"):
+        with pytest.raises(ValidationError, match="JWT_SIGNING_KEY"):
+            _settings(JWT_SIGNING_KEY=weak)
 
 
-def test_jwt_signing_key_enforces_strong_rules_when_set():
-    # Same bar as SECRET_KEY, but only when present.
-    with pytest.raises(ValidationError, match="JWT_SIGNING_KEY"):
-        _settings(JWT_SIGNING_KEY="tooshort")
-    with pytest.raises(ValidationError, match="JWT_SIGNING_KEY"):
-        _settings(JWT_SIGNING_KEY="change-me")
-
-
-def test_cors_allowed_origins_accepts_comma_separated_string():
+def test_cors_origins_are_app_url_the_extras_and_native_origins():
     settings = _settings(
         CORS_ALLOWED_ORIGINS="https://a.example.com, https://b.example.com",
     )
-
     # The raw field holds only the operator-supplied extras.
     assert settings.CORS_ALLOWED_ORIGINS == [
         "https://a.example.com",
@@ -269,29 +239,20 @@ def test_cors_allowed_origins_accepts_comma_separated_string():
         *CAPACITOR_NATIVE_ORIGINS,
     ]
 
-
-def test_cors_origins_blank_does_not_fall_back_to_wildcard():
     # CRIT-001 regression: an unset/blank allowlist must NOT become "*".
     settings = _settings(CORS_ALLOWED_ORIGINS="")
-
     assert settings.CORS_ALLOWED_ORIGINS == []
-    assert "*" not in settings.cors_origins
     assert settings.cors_origins == [
         "https://app.example.com",
         *CAPACITOR_NATIVE_ORIGINS,
     ]
 
-
-def test_cors_origins_wildcard_is_dropped():
     # Even an explicit "*" is ignored — never reflected with credentials.
     settings = _settings(CORS_ALLOWED_ORIGINS="*, https://ok.example.com")
-
     assert "*" not in settings.cors_origins
     assert "https://ok.example.com" in settings.cors_origins
     assert "https://app.example.com" in settings.cors_origins
 
-
-def test_cors_origins_no_duplicates():
     # Listing APP_URL / native origins explicitly must not duplicate them.
     settings = _settings(
         CORS_ALLOWED_ORIGINS=", ".join(
@@ -302,29 +263,22 @@ def test_cors_origins_no_duplicates():
             ]
         ),
     )
-
     for origin in ["https://app.example.com", *CAPACITOR_NATIVE_ORIGINS]:
         assert settings.cors_origins.count(origin) == 1
 
-
-@pytest.mark.parametrize(
-    ("app_url", "extra"),
-    [
-        ("https://app.example.com/", "https://admin.example.com/"),
-        ("https://app.example.com/initiative", "https://admin.example.com/console"),
-    ],
-)
-def test_cors_origins_are_scheme_and_host_only(app_url, extra):
     # An Origin header is scheme+host only; a trailing slash or path on APP_URL
     # (or an operator origin) must be dropped or every credentialed
     # cross-origin request fails.
-    settings = _settings(APP_URL=app_url, CORS_ALLOWED_ORIGINS=extra)
-
-    assert settings.cors_origins == [
-        "https://app.example.com",
-        "https://admin.example.com",
-        *CAPACITOR_NATIVE_ORIGINS,
-    ]
+    for app_url, extra in (
+        ("https://app.example.com/", "https://admin.example.com/"),
+        ("https://app.example.com/initiative", "https://admin.example.com/console"),
+    ):
+        settings = _settings(APP_URL=app_url, CORS_ALLOWED_ORIGINS=extra)
+        assert settings.cors_origins == [
+            "https://app.example.com",
+            "https://admin.example.com",
+            *CAPACITOR_NATIVE_ORIGINS,
+        ], app_url
 
 
 def _csp(settings: Settings) -> str:
@@ -359,6 +313,20 @@ def test_csp_confines_scripts_and_locks_down_vectors():
     assert "form-action 'self'" in csp
     assert "frame-ancestors 'none'" in csp
 
+    # The spell checker fetches its English dictionary from jsDelivr
+    # (frontend/src/lib/kitHost.ts) and the Help panel its search index
+    # from the published help center (frontend/src/hooks/useHelpIndex.ts).
+    connect_src = _directive(csp, "connect-src").split()
+    assert "https://cdn.jsdelivr.net" in connect_src
+    assert "https://beyonders-studio.github.io" in connect_src
+    # The bundled Excalidraw whiteboard loads its .woff2 faces from esm.sh.
+    assert "https://esm.sh" in _directive(csp, "font-src")
+
+    # Captcha origins only when one is configured.
+    assert "hcaptcha.com" not in csp
+    on = _csp(_settings(CAPTCHA_PROVIDER="hcaptcha"))
+    assert "https://*.hcaptcha.com" in _directive(on, "script-src")
+
 
 def test_webassembly_is_named_only_on_the_wasm_worker_policy():
     # Dashboard widgets are evaluated by QuickJS compiled to WebAssembly and
@@ -392,29 +360,6 @@ def test_app_url_scheme_decides_https():
         assert "ws:" in _directive(_csp(http), "connect-src").split()
 
 
-def test_csp_allows_the_origins_the_spa_fetches():
-    # The spell checker fetches its English dictionary from jsDelivr
-    # (frontend/src/lib/kitHost.ts) and the Help panel its search index
-    # from the published help center (frontend/src/hooks/useHelpIndex.ts).
-    connect_src = _directive(_csp(_settings()), "connect-src").split()
-    assert "https://cdn.jsdelivr.net" in connect_src
-    assert "https://beyonders-studio.github.io" in connect_src
-
-
-def test_csp_allows_excalidraw_font_cdn():
-    # The bundled Excalidraw whiteboard loads its .woff2 faces from esm.sh;
-    # font-src must allow it.
-    csp = _csp(_settings())
-    assert "https://esm.sh" in _directive(csp, "font-src")
-
-
-def test_csp_captcha_origins_only_when_configured():
-    assert "hcaptcha.com" not in _csp(_settings())
-
-    on = _csp(_settings(CAPTCHA_PROVIDER="hcaptcha"))
-    assert "https://*.hcaptcha.com" in _directive(on, "script-src")
-
-
 def test_csp_billing_origin_only_when_portal_configured():
     """The landing page fetches the pricing catalog from the billing portal,
     so its origin is allowed for fetch() only on a deployment that names one,
@@ -431,29 +376,28 @@ def test_csp_billing_origin_only_when_portal_configured():
     assert "https://billing.example.com" not in frames
     assert "billing.example.com" not in _directive(on, "script-src")
 
-
-@pytest.mark.parametrize(
-    ("billing_url", "frame"),
-    [
+    for billing_url, frame in (
         ("https://billing.example.com", "https://billing.example.com/embed/pricing"),
         ("https://billing.example.com/", "https://billing.example.com/embed/pricing"),
         ("http://localhost:8100", "http://localhost:8100/embed/pricing"),
-    ],
-)
-def test_csp_frames_only_the_billing_pricing_grid(billing_url, frame):
-    frames = _directive(_csp(_settings(BILLING_URL=billing_url)), "frame-src").split()
-    assert frame in frames
-    assert not any(f.startswith(billing_url.rstrip("/")) and f != frame for f in frames)
+    ):
+        frames = _directive(
+            _csp(_settings(BILLING_URL=billing_url)), "frame-src"
+        ).split()
+        assert frame in frames, billing_url
+        assert not any(
+            f.startswith(billing_url.rstrip("/")) and f != frame for f in frames
+        ), billing_url
 
-
-def test_csp_frames_nothing_from_a_billing_url_it_cannot_reduce_safely():
+    # Nothing is framed from a billing URL it cannot reduce safely.
     on = _csp(_settings(BILLING_URL="https://billing.example.com/a;b"))
     assert "billing.example.com" not in _directive(on, "frame-src")
 
 
 def test_csp_collector_origin_only_when_one_is_on_another_origin():
     """The SPA posts measurements to the named collector, so only its origin
-    joins connect-src; a same-origin path needs nothing beyond 'self'."""
+    joins connect-src; a same-origin path needs nothing beyond 'self'. The
+    setting is a path or an http(s) URL, and blank is unset."""
     assert "faro.example.com" not in _csp(_settings())
 
     on = _csp(_settings(FARO_COLLECTOR_URL="https://faro.example.com/collect"))
@@ -465,15 +409,11 @@ def test_csp_collector_origin_only_when_one_is_on_another_origin():
         _csp(_settings()), "connect-src"
     )
 
+    for value in ("faro.example.com", "//faro.example.com", "ftp://x"):
+        with pytest.raises(ValidationError, match="FARO_COLLECTOR_URL") as raised:
+            _settings(FARO_COLLECTOR_URL=value)
+        assert "input_value" not in str(raised.value)
 
-@pytest.mark.parametrize("value", ["faro.example.com", "//faro.example.com", "ftp://x"])
-def test_collector_url_must_be_a_path_or_http_url(value):
-    with pytest.raises(ValidationError, match="FARO_COLLECTOR_URL") as raised:
-        _settings(FARO_COLLECTOR_URL=value)
-    assert "input_value" not in str(raised.value)
-
-
-def test_blank_collector_url_is_unset():
     assert _settings(FARO_COLLECTOR_URL="  ").FARO_COLLECTOR_URL is None
 
 
@@ -501,27 +441,21 @@ def test_docs_csp_allows_swagger_cdn_but_main_csp_does_not():
     assert "form-action 'self'" in docs
 
 
-@pytest.mark.parametrize("given", ["debug", " Warning ", "ERROR"])
-def test_log_level_is_read_as_a_standard_level_name(given):
-    assert _settings(LOG_LEVEL=given).LOG_LEVEL == given.strip().upper()
-
-
-@pytest.mark.parametrize("bad", ["verbose", "NOTSET", "", "20"])
-def test_log_level_refuses_anything_else(bad):
-    with pytest.raises(ValidationError, match="LOG_LEVEL"):
-        _settings(LOG_LEVEL=bad)
+def test_log_level_is_read_as_a_standard_level_name():
+    for given in ("debug", " Warning ", "ERROR"):
+        assert _settings(LOG_LEVEL=given).LOG_LEVEL == given.strip().upper()
+    for bad in ("verbose", "NOTSET", "", "20"):
+        with pytest.raises(ValidationError, match="LOG_LEVEL"):
+            _settings(LOG_LEVEL=bad)
 
 
 def test_auth_login_methods_accepts_comma_separated_string():
+    """One of each, lower case: the shape the seed compares against the enum.
+    Blank and unset read the same: no methods, so the seed keeps the app's
+    own default."""
     settings = _settings(AUTH_LOGIN_METHODS="sso, Passkey,totp email_otp,sso")
-
-    # One of each, lower case: the shape the seed compares against the enum.
     assert settings.AUTH_LOGIN_METHODS == ["sso", "passkey", "totp", "email_otp"]
 
-
-def test_auth_login_methods_blank_means_unset():
-    """Blank and unset read the same: no methods, so the seed keeps the app's
-    own default."""
     assert _settings().AUTH_LOGIN_METHODS == []
     assert _settings(AUTH_LOGIN_METHODS="").AUTH_LOGIN_METHODS == []
     assert _settings(AUTH_LOGIN_METHODS=" , ").AUTH_LOGIN_METHODS == []
