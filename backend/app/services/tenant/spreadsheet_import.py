@@ -242,10 +242,13 @@ def _parse_xlsx(data: bytes) -> list[dict[str, Any]]:
         raise FileContentError(FileMessages.SPREADSHEET_FILE_TOO_LARGE)
     _refuse_unreadable_shape(workbook.worksheets)
 
+    # The font of the workbook's Normal style, which Excel writes on every
+    # cell: a cell in it is in no font of its own.
+    default_font = workbook._fonts[0].name if workbook._fonts else None
     budget = MAX_IMPORT_CELLS
     sheets: list[dict[str, Any]] = []
     for worksheet in workbook.worksheets:
-        sheet, used = _parse_worksheet(worksheet, budget)
+        sheet, used = _parse_worksheet(worksheet, budget, default_font)
         budget -= used
         sheets.append(sheet)
     return sheets
@@ -342,7 +345,9 @@ def _refuse_unreadable_shape(worksheets: list[Worksheet]) -> None:
             raise FileContentError(FileMessages.SPREADSHEET_FILE_TOO_LARGE)
 
 
-def _parse_worksheet(ws: Worksheet, budget: int) -> tuple[dict[str, Any], int]:
+def _parse_worksheet(
+    ws: Worksheet, budget: int, default_font: str | None
+) -> tuple[dict[str, Any], int]:
     cells: dict[str, Any] = {}
     cell_styles: dict[str, Any] = {}
     rows = 0
@@ -352,7 +357,7 @@ def _parse_worksheet(ws: Worksheet, budget: int) -> tuple[dict[str, Any], int]:
     for row in ws.iter_rows():
         for cell in row:
             value = _cell_value(cell)
-            style = _style_of(cell)
+            style = _style_of(cell, default_font)
             if value is None and style is None:
                 continue
             r = cell.row - 1
@@ -431,11 +436,12 @@ def _cell_value(cell: Cell) -> Any:
 # ── styles: the inverse of ``_apply_style`` ──────────────────────────────────
 
 
-def _style_of(cell: Cell) -> dict[str, Any] | None:
+def _style_of(cell: Cell, default_font: str | None) -> dict[str, Any] | None:
     """A cell's entry in ``cellStyles``: its look under ``style``, its number
     format under ``format`` — the wrapper every layer of formatting uses.
     ``None`` when the cell wears the default, so an untouched one costs
-    nothing to import."""
+    nothing to import. ``default_font`` is the workbook's own, which a cell
+    in it does not carry."""
     style: dict[str, Any] = {}
 
     font = cell.font
@@ -465,6 +471,8 @@ def _style_of(cell: Cell) -> dict[str, Any] | None:
             px = round(font.size / _PX_TO_POINTS)
             if px:
                 style["fontSize"] = px
+        if font.name and font.name != default_font:
+            style["fontFamily"] = font.name
 
     fill = cell.fill
     if fill is not None and getattr(fill, "fill_type", None) == "solid":

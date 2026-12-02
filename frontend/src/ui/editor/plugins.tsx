@@ -64,6 +64,7 @@ import { CodeLanguageToolbarPlugin } from "@/ui/editor/plugins/toolbar/code-lang
 import { ElementFormatToolbarPlugin } from "@/ui/editor/plugins/toolbar/element-format-toolbar-plugin";
 import { FontBackgroundToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-background-toolbar-plugin";
 import { FontColorToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-color-toolbar-plugin";
+import { FontFamilyToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-family-toolbar-plugin";
 import { FontFormatToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-format-toolbar-plugin";
 import { FontSizeToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-size-toolbar-plugin";
 import { HistoryToolbarPlugin } from "@/ui/editor/plugins/toolbar/history-toolbar-plugin";
@@ -82,6 +83,7 @@ import {
   ElementFormatMenuItems,
   FontBackgroundMenuItems,
   FontColorMenuItems,
+  FontFamilyMenuItems,
   FontFormatMenuItems,
   FontSizeMenuItems,
   HistoryMenuItems,
@@ -172,12 +174,15 @@ function DocumentToolbar({
     });
   } else {
     if (rich) {
-      items.push({
-        id: "fontSize",
-        startsGroup: true,
-        node: <FontSizeToolbarPlugin />,
-        menu: <FontSizeMenuItems />,
-      });
+      items.push(
+        {
+          id: "font",
+          startsGroup: true,
+          node: <FontFamilyToolbarPlugin />,
+          menu: <FontFamilyMenuItems />,
+        },
+        { id: "fontSize", node: <FontSizeToolbarPlugin />, menu: <FontSizeMenuItems /> }
+      );
     }
 
     items.push({

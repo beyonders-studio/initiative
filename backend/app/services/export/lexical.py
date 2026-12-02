@@ -123,6 +123,12 @@ class _Parser:
                     run["code"] = True
                 if link:
                     run["link"] = link
+                # The font the text is set in: the first family its style
+                # names, which Word draws where it has the font.
+                for declaration in str(node.get("style") or "").split(";"):
+                    prop, _, value = declaration.partition(":")
+                    if prop.strip() == "font-family" and value.strip():
+                        run["font"] = value.split(",")[0].strip().strip("\"'")
                 runs.append(run)
                 continue
             # Unknown node: recurse if it has children, else drop.
@@ -666,6 +672,8 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
             r.italic = bool(run.get("italic")) or None
             r.font.strike = bool(run.get("strike")) or None
             r.underline = bool(run.get("underline")) or None
+            if run.get("font"):
+                r.font.name = run["font"]
             if run.get("code"):
                 r.font.name = "Consolas"
             if run.get("link"):

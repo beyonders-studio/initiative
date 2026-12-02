@@ -52,6 +52,8 @@
   "embed": "Einbetten",
   "embedContent": "{{contentName}} einbetten",
   "expandCallout": "Hinweisbox aufklappen",
+  "font": "Schriftart",
+  "fontDefault": "Standard",
   "fontSize": "Schriftgröße",
   "format": "Format",
   "horizontalRule": "Horizontale Linie",

@@ -245,6 +245,9 @@ def _apply_style(cell, style: dict[str, Any]) -> None:
     font_size = style.get("fontSize")
     if isinstance(font_size, (int, float)):
         font_kwargs["size"] = round(font_size * _PX_TO_POINTS, 1)
+    font_name = style.get("fontFamily")
+    if isinstance(font_name, str):
+        font_kwargs["name"] = font_name
     if font_kwargs:
         cell.font = Font(**font_kwargs)
 
