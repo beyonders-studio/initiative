@@ -64,383 +64,26 @@ def _body(**overrides) -> dict:
     return payload
 
 
-async def test_a_guild_member_may_register_a_subscription(client, acting_user):
+async def test_a_member_registers_a_subscription_its_initiative_reaches(
+    client, acting_user, session
+):
     """No special permission: what the target receives is capped by the
-    creator's own access at delivery time, so registering grants nothing."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    creator's own access at delivery time, so registering grants nothing.
 
-    with _mock_public_dns():
-        response = await client.post(
-            _url(a.guild.id),
-            json=_body(initiative_id=a.initiative.id),
-            headers=a.headers,
-        )
+    It is that initiative's integration config, not the private note of
+    whoever typed the URL — a co-member reaches it like any other content, and
+    the hard isolation boundary keeps it from everyone else. Authorship is not
+    a gate either: the UPDATE policy is the same
+    ``initiative_access(..., need_write=true)`` that governs the content, and a
+    guild admin may rewrite any of them.
 
-    assert response.status_code == 201, response.text
-    body = response.json()
-    assert body["event_types"] == ["tasks.created"]
-    # The secret is returned exactly once, here.
-    assert body["hmac_secret"]
-
-    listing = await client.get(_url(a.guild.id), headers=a.headers)
-    assert listing.status_code == 200
-    assert listing.json()
-    assert all("hmac_secret" not in row for row in listing.json())
-
-
-async def test_dead_letter_count_is_visible_on_every_read(client, acting_user, session):
-    """The signal a broken target needs: a nonzero count where an endlessly
-    retried, invisible failure used to be the only outcome.
-    """
+    Each subscription names the guild and its creator by references of its
+    own, which the create, a patch and the list all give the same, and its
+    dead-letter count is visible on every read."""
     from sqlalchemy import text as sa_text
 
     from app.db.session import set_rls_context
 
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    with _mock_public_dns():
-        created = await client.post(
-            _url(a.guild.id),
-            json=_body(initiative_id=a.initiative.id),
-            headers=a.headers,
-        )
-    assert created.status_code == 201, created.text
-    subscription_id = created.json()["id"]
-    assert created.json()["dead_letter_count"] == 0
-
-    await set_rls_context(session, SystemGuild(a.guild.id))
-    await session.exec(
-        sa_text(
-            "INSERT INTO webhook_deliveries "
-            "  (subscription_id, txn_id, attempts, dead_lettered_at) "
-            "VALUES (:sid, 999999, 7, now())"
-        ).bindparams(sid=subscription_id)
-    )
-    await session.commit()
-
-    listing = await client.get(_url(a.guild.id), headers=a.headers)
-    assert listing.status_code == 200
-    (row,) = [r for r in listing.json() if r["id"] == subscription_id]
-    assert row["dead_letter_count"] == 1
-
-
-async def test_an_unknown_field_is_refused(client, acting_user):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    with _mock_public_dns():
-        response = await client.post(
-            _url(a.guild.id),
-            json=_body(
-                initiative_id=a.initiative.id,
-                event_types=["tasks.updated"],
-                fields=["not_a_column"],
-            ),
-            headers=a.headers,
-        )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "WEBHOOK_UNKNOWN_FIELD"
-
-
-async def test_a_junction_facet_is_a_nameable_field(client, acting_user):
-    """``tags`` is not a column on tasks — a row in ``task_tags`` reports as
-    ``tasks.updated`` with ``changed: ['tags']``, so it has to be nameable."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    with _mock_public_dns():
-        response = await client.post(
-            _url(a.guild.id),
-            json=_body(
-                initiative_id=a.initiative.id,
-                event_types=["tasks.updated"],
-                fields=["tags", "task_status_id"],
-            ),
-            headers=a.headers,
-        )
-
-    assert response.status_code == 201, response.text
-    assert sorted(response.json()["fields"]) == ["tags", "task_status_id"]
-
-
-async def test_a_co_member_with_write_access_or_a_guild_admin_may_rewrite_it(
-    client, acting_user
-):
-    """Authorship is not a gate in this app. Someone who can edit an
-    initiative's tasks can edit its webhooks — the UPDATE policy is the same
-    initiative_access(..., need_write=true) that governs the content — and a
-    guild admin may rewrite any of them."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    with _mock_public_dns():
-        created = await client.post(
-            _url(a.guild.id),
-            json=_body(initiative_id=a.initiative.id),
-            headers=a.headers,
-        )
-    subscription_id = created.json()["id"]
-
-    b = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
-    for actor, active in ((b, False), (admin, True)):
-        response = await client.patch(
-            _url(a.guild.id, f"/{subscription_id}"),
-            json={"active": active},
-            headers=actor.headers,
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["active"] is active
-
-
-async def test_a_subscription_deleted_as_it_is_rewritten_is_not_found(
-    client, acting_user, session, monkeypatch
-):
-    """Rewritten, then deleted by somebody else before it is named: the
-    rewrite answers that it is not there rather than failing."""
-    from sqlalchemy import text
-
-    from app.services.tenant import webhook_refs
-
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    with _mock_public_dns():
-        created = await client.post(
-            _url(admin.guild.id), json=_body(), headers=admin.headers
-        )
-    subscription_id, guild_id = created.json()["id"], admin.guild.id
-    names_for_subscribers = webhook_refs.names_for_subscribers
-
-    async def deleted_first(**kwargs):
-        await session.exec(
-            text(
-                f'DELETE FROM "guild_{guild_id}".webhook_subscriptions WHERE id = :id'
-            ),
-            params={"id": subscription_id},
-        )
-        await session.commit()
-        return await names_for_subscribers(**kwargs)
-
-    monkeypatch.setattr(webhook_refs, "names_for_subscribers", deleted_first)
-    response = await client.patch(
-        _url(guild_id, f"/{subscription_id}"),
-        json={"active": False},
-        headers=admin.headers,
-    )
-
-    assert response.status_code == 404
-    assert response.json()["detail"] == "WEBHOOK_SUBSCRIPTION_NOT_FOUND"
-
-
-async def test_a_subscription_in_another_guild_is_not_found(client, acting_user):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    with _mock_public_dns():
-        created = await client.post(
-            _url(a.guild.id),
-            json=_body(initiative_id=a.initiative.id),
-            headers=a.headers,
-        )
-    subscription_id = created.json()["id"]
-
-    other = await acting_user(guild_role=CommunityRole.admin)
-    response = await client.delete(
-        _url(other.guild.id, f"/{subscription_id}"), headers=other.headers
-    )
-
-    assert response.status_code == 404
-
-
-async def test_a_private_target_url_is_refused(client, acting_user):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    response = await client.post(
-        _url(a.guild.id),
-        json=_body(initiative_id=a.initiative.id, target_url="https://127.0.0.1/hook"),
-        headers=a.headers,
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] in {
-        "WEBHOOK_PRIVATE_TARGET_URL",
-        "WEBHOOK_INVALID_TARGET_URL",
-    }
-
-
-async def test_an_initiative_subscription_is_visible_to_that_initiative_alone(
-    client, acting_user
-):
-    """It is that initiative's integration config, not the private note of
-    whoever typed the URL — a co-member reaches it like any other content, and
-    the hard isolation boundary keeps it from everyone else."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    with _mock_public_dns():
-        created = await client.post(
-            _url(a.guild.id),
-            json=_body(initiative_id=a.initiative.id),
-            headers=a.headers,
-        )
-    assert created.status_code == 201, created.text
-
-    mate = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    listing = await client.get(_url(a.guild.id), headers=mate.headers)
-    assert listing.status_code == 200
-    assert len(listing.json()) == 1
-
-    listing = await client.get(_url(a.guild.id), headers=outsider.headers)
-    assert listing.status_code == 200
-    assert listing.json() == []
-
-
-async def test_a_guild_wide_subscription_is_admin_only(client, acting_user):
-    """Naming no initiative means it reports across all of them, so reaching it
-    is guild-admin authority — the ordinary NULL answer would admit any member.
-    """
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    with _mock_public_dns():
-        created = await client.post(
-            _url(admin.guild.id), json=_body(), headers=admin.headers
-        )
-    assert created.status_code == 201, created.text
-
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    listing = await client.get(_url(admin.guild.id), headers=member.headers)
-
-    assert listing.status_code == 200
-    assert listing.json() == [], (
-        "a guild-wide subscription was listed to an ordinary member, disclosing "
-        "a target URL that reports across every initiative"
-    )
-
-    own = await client.get(_url(admin.guild.id), headers=admin.headers)
-    assert len(own.json()) == 1
-
-
-async def test_a_url_carrying_credentials_is_refused(client, acting_user):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    with _mock_public_dns():
-        response = await client.post(
-            _url(a.guild.id),
-            json=_body(
-                initiative_id=a.initiative.id,
-                target_url=f"https://user:pw@{_WEBHOOK_HOST}/in",
-            ),
-            headers=a.headers,
-        )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "WEBHOOK_INVALID_TARGET_URL"
-
-
-async def test_a_fields_only_update_is_accepted(client, acting_user):
-    """Validation judges the row the patch produces, not the patch alone —
-    otherwise a fields-only change has no event types to check against and a
-    valid narrowing is rejected."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    with _mock_public_dns():
-        created = await client.post(
-            _url(a.guild.id),
-            json=_body(initiative_id=a.initiative.id, event_types=["tasks.updated"]),
-            headers=a.headers,
-        )
-    subscription_id = created.json()["id"]
-
-    response = await client.patch(
-        _url(a.guild.id, f"/{subscription_id}"),
-        json={"fields": ["task_status_id"]},
-        headers=a.headers,
-    )
-
-    assert response.status_code == 200, response.text
-    assert response.json()["fields"] == ["task_status_id"]
-
-
-async def test_narrowing_events_rechecks_the_stored_fields(client, acting_user):
-    """The other direction: changing only event_types must re-check the fields
-    already stored, or a filter that can never match survives the narrowing."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    with _mock_public_dns():
-        created = await client.post(
-            _url(a.guild.id),
-            json=_body(
-                initiative_id=a.initiative.id,
-                event_types=["tasks.updated"],
-                fields=["task_status_id"],
-            ),
-            headers=a.headers,
-        )
-    subscription_id = created.json()["id"]
-
-    response = await client.patch(
-        _url(a.guild.id, f"/{subscription_id}"),
-        json={"event_types": ["files.updated"]},
-        headers=a.headers,
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "WEBHOOK_UNKNOWN_FIELD"
-
-
-async def test_complementary_patches_cannot_commit_an_impossible_pair(
-    client, acting_user
-):
-    """event_types and fields are checked together, so a patch touching one has
-    to be judged against the other as it will be *after* the write.
-
-    Two patches, each valid against the row it read, can otherwise land a pair
-    that matches nothing: narrow the events to files while widening the
-    fields to a task column, and the subscription can never fire again. The row
-    is locked for the check, so the second re-reads what the first wrote.
-    """
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    with _mock_public_dns():
-        created = await client.post(
-            _url(a.guild.id),
-            json=_body(
-                initiative_id=a.initiative.id,
-                event_types=["tasks.updated"],
-                # A field both resources report, so the first patch below is
-                # valid against the row it reads.
-                fields=["tags"],
-            ),
-            headers=a.headers,
-        )
-    subscription_id = created.json()["id"]
-    path = _url(a.guild.id, f"/{subscription_id}")
-
-    first = await client.patch(
-        path, json={"event_types": ["files.updated"]}, headers=a.headers
-    )
-    assert first.status_code == 200, first.text
-
-    second = await client.patch(
-        path, json={"fields": ["task_status_id"]}, headers=a.headers
-    )
-
-    assert second.status_code == 400, (
-        "a task column was accepted onto a files-only subscription — the "
-        "second patch was judged against the events it replaced"
-    )
-    assert second.json()["detail"] == "WEBHOOK_UNKNOWN_FIELD"
-
-
-# ── what a subscription is told the guild is called ──────────────────────────
-
-
-async def test_each_subscription_names_the_guild_by_a_reference_it_keeps(
-    client, acting_user
-):
-    """A row id would be the same value everywhere, and every receiver would
-    hold it. The reference is this subscription's own: two receivers cannot
-    put their envelopes side by side and see the same guild, and the list, a
-    patch and the create all give it the same value, because a receiver
-    matching an envelope against what it stored has to find it."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
 
     with _mock_public_dns():
@@ -460,8 +103,14 @@ async def test_each_subscription_names_the_guild_by_a_reference_it_keeps(
             headers=a.headers,
         )
 
-    body = first.json()
     assert first.status_code == 201, first.text
+    body = first.json()
+    assert body["event_types"] == ["tasks.created"]
+    # The secret is returned exactly once, here.
+    assert body["hmac_secret"]
+    assert body["dead_letter_count"] == 0
+    # A row id would be the same value everywhere, and every receiver would
+    # hold it; the reference is this subscription's own.
     assert body["community_ref"].startswith("gweb_")
     assert body["created_by_ref"].startswith("uweb_")
     assert "guild_id" not in body
@@ -472,6 +121,8 @@ async def test_each_subscription_names_the_guild_by_a_reference_it_keeps(
     assert patched.json()["community_ref"] == body["community_ref"]
 
     listing = await client.get(_url(a.guild.id), headers=a.headers)
+    assert listing.status_code == 200
+    assert all("hmac_secret" not in row for row in listing.json())
     listed = {
         row["id"]: (row["community_ref"], row["created_by_ref"])
         for row in listing.json()
@@ -481,3 +132,220 @@ async def test_each_subscription_names_the_guild_by_a_reference_it_keeps(
             created["community_ref"],
             created["created_by_ref"],
         )
+
+    mate = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    listing = await client.get(_url(a.guild.id), headers=mate.headers)
+    assert listing.status_code == 200
+    assert len(listing.json()) == 2
+    listing = await client.get(_url(a.guild.id), headers=outsider.headers)
+    assert listing.status_code == 200
+    assert listing.json() == []
+
+    for actor, active in ((mate, False), (admin, True)):
+        response = await client.patch(
+            _url(a.guild.id, f"/{second.json()['id']}"),
+            json={"active": active},
+            headers=actor.headers,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["active"] is active
+
+    # The signal a broken target needs: a nonzero count where an endlessly
+    # retried, invisible failure used to be the only outcome.
+    subscription_id = body["id"]
+    await set_rls_context(session, SystemGuild(a.guild.id))
+    await session.exec(
+        sa_text(
+            "INSERT INTO webhook_deliveries "
+            "  (subscription_id, txn_id, attempts, dead_lettered_at) "
+            "VALUES (:sid, 999999, 7, now())"
+        ).bindparams(sid=subscription_id)
+    )
+    await session.commit()
+
+    listing = await client.get(_url(a.guild.id), headers=a.headers)
+    assert listing.status_code == 200
+    (row,) = [r for r in listing.json() if r["id"] == subscription_id]
+    assert row["dead_letter_count"] == 1
+
+
+async def test_what_a_subscription_names_is_checked_on_create_and_every_patch(
+    client, acting_user
+):
+    """Event types, field names and the target are checked on the way in, so
+    a typo is a 400 rather than a subscription that never fires. A patch is
+    judged by the row it produces, not the patch alone: a fields-only change
+    is checked against the stored events, narrowing the events re-checks the
+    stored fields, and the row is locked for the check, so two complementary
+    patches cannot land a pair that matches nothing."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+
+    response = await client.post(
+        _url(a.guild.id),
+        json=_body(initiative_id=a.initiative.id, target_url="https://127.0.0.1/hook"),
+        headers=a.headers,
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] in {
+        "WEBHOOK_PRIVATE_TARGET_URL",
+        "WEBHOOK_INVALID_TARGET_URL",
+    }
+
+    with _mock_public_dns():
+        response = await client.post(
+            _url(a.guild.id),
+            json=_body(
+                initiative_id=a.initiative.id,
+                target_url=f"https://user:pw@{_WEBHOOK_HOST}/in",
+            ),
+            headers=a.headers,
+        )
+        assert response.status_code == 400
+        assert response.json()["detail"] == "WEBHOOK_INVALID_TARGET_URL"
+
+        response = await client.post(
+            _url(a.guild.id),
+            json=_body(
+                initiative_id=a.initiative.id,
+                event_types=["tasks.updated"],
+                fields=["not_a_column"],
+            ),
+            headers=a.headers,
+        )
+        assert response.status_code == 400
+        assert response.json()["detail"] == "WEBHOOK_UNKNOWN_FIELD"
+
+        # ``tags`` is not a column on tasks — a row in ``task_tags`` reports as
+        # ``tasks.updated`` with ``changed: ['tags']``, so it has to be nameable.
+        response = await client.post(
+            _url(a.guild.id),
+            json=_body(
+                initiative_id=a.initiative.id,
+                event_types=["tasks.updated"],
+                fields=["tags", "task_status_id"],
+            ),
+            headers=a.headers,
+        )
+        assert response.status_code == 201, response.text
+        assert sorted(response.json()["fields"]) == ["tags", "task_status_id"]
+
+        fields_only = await client.post(
+            _url(a.guild.id),
+            json=_body(initiative_id=a.initiative.id, event_types=["tasks.updated"]),
+            headers=a.headers,
+        )
+        narrowed = await client.post(
+            _url(a.guild.id),
+            json=_body(
+                initiative_id=a.initiative.id,
+                event_types=["tasks.updated"],
+                fields=["task_status_id"],
+            ),
+            headers=a.headers,
+        )
+        complementary = await client.post(
+            _url(a.guild.id),
+            json=_body(
+                initiative_id=a.initiative.id,
+                event_types=["tasks.updated"],
+                # A field both resources report, so the first patch below is
+                # valid against the row it reads.
+                fields=["tags"],
+            ),
+            headers=a.headers,
+        )
+
+    response = await client.patch(
+        _url(a.guild.id, f"/{fields_only.json()['id']}"),
+        json={"fields": ["task_status_id"]},
+        headers=a.headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["fields"] == ["task_status_id"]
+
+    response = await client.patch(
+        _url(a.guild.id, f"/{narrowed.json()['id']}"),
+        json={"event_types": ["files.updated"]},
+        headers=a.headers,
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == "WEBHOOK_UNKNOWN_FIELD"
+
+    path = _url(a.guild.id, f"/{complementary.json()['id']}")
+    first = await client.patch(
+        path, json={"event_types": ["files.updated"]}, headers=a.headers
+    )
+    assert first.status_code == 200, first.text
+    second = await client.patch(
+        path, json={"fields": ["task_status_id"]}, headers=a.headers
+    )
+    assert second.status_code == 400, (
+        "a task column was accepted onto a files-only subscription — the "
+        "second patch was judged against the events it replaced"
+    )
+    assert second.json()["detail"] == "WEBHOOK_UNKNOWN_FIELD"
+
+
+async def test_a_guild_wide_subscription_is_its_guilds_admins_alone(
+    client, acting_user, session, monkeypatch
+):
+    """Naming no initiative means it reports across all of them, so reaching it
+    is guild-admin authority — the ordinary NULL answer would admit any member.
+    Another guild's admin does not find it, and a rewrite of one deleted by
+    somebody else before it is named answers that it is not there rather than
+    failing."""
+    from sqlalchemy import text
+
+    from app.services.tenant import webhook_refs
+
+    admin = await acting_user(guild_role=CommunityRole.admin)
+    with _mock_public_dns():
+        created = await client.post(
+            _url(admin.guild.id), json=_body(), headers=admin.headers
+        )
+    assert created.status_code == 201, created.text
+    subscription_id, guild_id = created.json()["id"], admin.guild.id
+
+    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    listing = await client.get(_url(guild_id), headers=member.headers)
+    assert listing.status_code == 200
+    assert listing.json() == [], (
+        "a guild-wide subscription was listed to an ordinary member, disclosing "
+        "a target URL that reports across every initiative"
+    )
+    own = await client.get(_url(guild_id), headers=admin.headers)
+    assert len(own.json()) == 1
+
+    other = await acting_user(guild_role=CommunityRole.admin)
+    response = await client.delete(
+        _url(other.guild.id, f"/{subscription_id}"), headers=other.headers
+    )
+    assert response.status_code == 404
+
+    names_for_subscribers = webhook_refs.names_for_subscribers
+
+    async def deleted_first(**kwargs):
+        await session.exec(
+            text(
+                f'DELETE FROM "guild_{guild_id}".webhook_subscriptions WHERE id = :id'
+            ),
+            params={"id": subscription_id},
+        )
+        await session.commit()
+        return await names_for_subscribers(**kwargs)
+
+    monkeypatch.setattr(webhook_refs, "names_for_subscribers", deleted_first)
+    response = await client.patch(
+        _url(guild_id, f"/{subscription_id}"),
+        json={"active": False},
+        headers=admin.headers,
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "WEBHOOK_SUBSCRIPTION_NOT_FOUND"

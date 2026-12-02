@@ -3,8 +3,8 @@
 ``PUT /{tool}/{id}/grants`` is mounted from the resource-access registry
 (``tenant_endpoints/tool_grants.py``), so what is worth asserting is that it
 behaves the same whichever tool is named — the entities come from
-``TOOL_FACTORIES`` and the cases are parametrised over the ``Tool`` enum, which
-means a new tool is exercised here the moment it exists.
+``TOOL_FACTORIES`` and the cases loop over the ``Tool`` enum, which means a new
+tool is exercised here the moment it exists.
 
 What survives here from the per-tool copies these replace:
 
@@ -26,7 +26,6 @@ stays where it is: every test that merely *uses* the route to set up something
 else.
 """
 
-import pytest
 from httpx2 import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -53,148 +52,6 @@ from app.testing import (
 )
 from app.testing.notices import drain_notices
 
-#: Every tool, as its own test case.
-TOOLS = pytest.mark.parametrize("tool", list(Tool), ids=[t.value for t in Tool])
-
-
-async def _entity(session: AsyncSession, actor, tool: Tool):
-    """One instance of ``tool``, owned by ``actor``, in an all-tools initiative."""
-    await enable_all_tools(session, actor.initiative)
-    return await create_tool_entity(session, tool, actor.initiative, actor.user)
-
-
-@TOOLS
-async def test_the_owner_shares_it_with_somebody(
-    client: AsyncClient, session: AsyncSession, acting_user, tool: Tool, monkeypatch
-):
-    """A guild member who is not in the initiative reaches none of its content,
-    and the refusal is in the tool's own words. Sharing is a write on the thing
-    shared, so reading it is not enough to re-share it. The owner shares it with
-    a person, or names a role instead. Sharing decides who has the thing at
-    all, so everyone in the room is re-checked at once and the ones who remain
-    are told to refetch — with the change's name, never the new sharing
-    itself."""
-    from app.services.content_sockets import resource_room, sockets
-
-    signalled: list[tuple] = []
-    rechecked: list[tuple] = []
-
-    def _record(guild_id, signalled_tool, resource_id, event_type):
-        signalled.append((guild_id, signalled_tool, resource_id, event_type))
-
-    async def _recheck(room):
-        rechecked.append(room)
-
-    monkeypatch.setattr(sockets, "signal", _record)
-    monkeypatch.setattr(sockets, "recheck_room", _recheck)
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    entity = await _entity(session, a, tool)
-    b = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    url = a.g(f"/{tool.route_segment}/{entity.id}/grants")
-
-    response = await client.put(url, headers=outsider.headers, json=[])
-    assert response.status_code == 404, response.text
-    assert response.json() == tool.not_found().body
-
-    response = await client.put(
-        url, headers=b.headers, json=[{"user_id": b.user.id, "level": "write"}]
-    )
-    assert response.status_code == 403, response.text
-
-    response = await client.put(
-        url,
-        headers=a.headers,
-        params={"note": "For Thursday"},
-        json=[{"user_id": b.user.id, "level": "write"}],
-    )
-    assert response.status_code == 200, response.text
-    grants = response.json()["grants"]
-    assert [grant["level"] for grant in grants if grant["user_id"] == b.user.id] == [
-        "write"
-    ]
-    assert (a.guild.id, tool, entity.id, "permissions_changed") in signalled
-    assert rechecked == [resource_room(a.guild.id, tool.value, entity.id)]
-    # The owner is kept whether or not the replacement list names them.
-    assert [grant["level"] for grant in grants if grant["user_id"] == a.user.id] == [
-        "owner"
-    ]
-    # The person let in is told, with the note; saving the same sharing again
-    # tells nobody.
-    await client.put(
-        url, headers=a.headers, json=[{"user_id": b.user.id, "level": "write"}]
-    )
-    await drain_notices()
-    told = (
-        await session.exec(
-            select(Notification).where(
-                Notification.user_id == b.user.id,
-                Notification.type == NotificationType.share_granted,
-            )
-        )
-    ).all()
-    assert [(n.data["level"], n.data["note"]) for n in told] == [
-        ("write", "For Thursday")
-    ]
-
-    member_role = (
-        await session.exec(
-            select(InitiativeRoleModel).where(
-                InitiativeRoleModel.initiative_id == a.initiative.id,
-                InitiativeRoleModel.name == "member",
-            )
-        )
-    ).one()
-    response = await client.put(
-        url, headers=a.headers, json=[{"role_id": member_role.id, "level": "read"}]
-    )
-    assert response.status_code == 200, response.text
-    grants = response.json()["grants"]
-    assert [
-        grant["level"] for grant in grants if grant["role_id"] == member_role.id
-    ] == ["read"]
-
-
-async def test_sharing_does_not_reach_past_the_role_gate(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The picker lists only people whose role lets them use the tool, and the
-    endpoint behind it says so rather than accepting a grant that would do
-    nothing — which is what a caller not going through the picker needs to
-    hear."""
-    tool = Tool.wiki
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    entity = await _entity(session, a, tool)
-    b = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    await grant_role_permission(
-        session, a.initiative, tool.view_permission, enabled=False
-    )
-
-    response = await client.put(
-        a.g(f"/{tool.route_segment}/{entity.id}/grants"),
-        headers=a.headers,
-        json=[{"user_id": b.user.id, "level": "read"}],
-    )
-
-    assert response.status_code == 422, response.text
-    assert response.json() == tool.grantee_lacks_access().body
-
-    # Nothing was written, and the wiki is still not theirs to open.
-    seen = await client.get(
-        b.g(f"/{tool.route_segment}/{entity.id}"), headers=b.headers
-    )
-    assert seen.status_code in (403, 404)
-
 
 async def _assign(session: AsyncSession, actor, project, person) -> None:
     await create_task(session, project, assignees=[person])
@@ -220,50 +77,165 @@ NAMES = {
 }
 
 
-@pytest.mark.parametrize("case", list(NAMES))
-async def test_a_grant_change_lets_go_only_of_who_can_no_longer_open_it(
-    client: AsyncClient, session: AsyncSession, acting_user, case: str
+async def test_the_owner_shares_every_tool_and_sharing_decides_who_stays_named(
+    client: AsyncClient, session: AsyncSession, acting_user, monkeypatch
 ):
-    """Nobody stays named inside a tool they can no longer open, and the
-    cleanup reads effective access: a lower level, or access through another
-    grant, keeps them named."""
-    tool, name = NAMES[case]
+    """For every tool: a guild member who is not in the initiative reaches none
+    of its content, and the refusal is in the tool's own words. Sharing is a
+    write on the thing shared, so reading it is not enough to re-share it. The
+    owner shares it with a person, or names a role instead. Sharing decides who
+    has the thing at all, so everyone in the room is re-checked at once and the
+    ones who remain are told to refetch — with the change's name, never the new
+    sharing itself.
+
+    Nobody stays named inside a tool they can no longer open, and the cleanup
+    reads effective access: a lower level, or access through another grant,
+    keeps them named. The picker lists only people whose role lets them use the
+    tool, and the endpoint behind it says so rather than accepting a grant that
+    would do nothing — which is what a caller not going through the picker
+    needs to hear."""
+    from app.services.content_sockets import resource_room, sockets
+
+    signalled: list[tuple] = []
+    rechecked: list[tuple] = []
+
+    def _record(guild_id, signalled_tool, resource_id, event_type):
+        signalled.append((guild_id, signalled_tool, resource_id, event_type))
+
+    async def _recheck(room):
+        rechecked.append(room)
+
+    monkeypatch.setattr(sockets, "signal", _record)
+    monkeypatch.setattr(sockets, "recheck_room", _recheck)
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    entity = await _entity(session, a, tool)
+    await enable_all_tools(session, a.initiative)
     b = await acting_user(
         guild_role=CommunityRole.member,
         guild=a.guild,
         initiative=a.initiative,
         initiative_role="member",
     )
-    await grant_role_permission(session, a.initiative, tool.view_permission)
-    await create_resource_grant(
-        session, entity, user=b.user, level=ResourceAccessLevel.write
-    )
-    await name(session, a, entity, b.user)
-    governing = named_people.Governing.of(tool, entity)
-    url = a.g(f"/{tool.route_segment}/{entity.id}/grants")
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    member_role = (
+        await session.exec(
+            select(InitiativeRoleModel).where(
+                InitiativeRoleModel.initiative_id == a.initiative.id,
+                InitiativeRoleModel.name == "member",
+            )
+        )
+    ).one()
 
-    async def named() -> set[int]:
+    for tool in Tool:
+        entity = await create_tool_entity(session, tool, a.initiative, a.user)
+        url = a.g(f"/{tool.route_segment}/{entity.id}/grants")
+
+        response = await client.put(url, headers=outsider.headers, json=[])
+        assert response.status_code == 404, (tool, response.text)
+        assert response.json() == tool.not_found().body, tool
+
+        response = await client.put(
+            url, headers=b.headers, json=[{"user_id": b.user.id, "level": "write"}]
+        )
+        assert response.status_code == 403, (tool, response.text)
+
+        rechecked.clear()
+        response = await client.put(
+            url,
+            headers=a.headers,
+            params={"note": "For Thursday"},
+            json=[{"user_id": b.user.id, "level": "write"}],
+        )
+        assert response.status_code == 200, (tool, response.text)
+        grants = response.json()["grants"]
+        assert [g["level"] for g in grants if g["user_id"] == b.user.id] == ["write"], (
+            tool
+        )
+        assert (a.guild.id, tool, entity.id, "permissions_changed") in signalled
+        assert rechecked == [resource_room(a.guild.id, tool.value, entity.id)], tool
+        # The owner is kept whether or not the replacement list names them.
+        assert [g["level"] for g in grants if g["user_id"] == a.user.id] == ["owner"], (
+            tool
+        )
+        # The person let in is told, with the note; saving the same sharing
+        # again tells nobody.
+        await client.put(
+            url, headers=a.headers, json=[{"user_id": b.user.id, "level": "write"}]
+        )
+        await drain_notices()
+        told = (
+            await session.exec(
+                select(Notification).where(
+                    Notification.user_id == b.user.id,
+                    Notification.type == NotificationType.share_granted,
+                )
+            )
+        ).all()
+        assert [
+            (n.data["level"], n.data["note"])
+            for n in told
+            if (n.data.get("entity_type"), n.data.get("entity_id"))
+            == (tool.value, entity.id)
+        ] == [("write", "For Thursday")], tool
+
+        response = await client.put(
+            url, headers=a.headers, json=[{"role_id": member_role.id, "level": "read"}]
+        )
+        assert response.status_code == 200, (tool, response.text)
+        grants = response.json()["grants"]
+        assert [g["level"] for g in grants if g["role_id"] == member_role.id] == [
+            "read"
+        ], tool
+
+    async def named(governing) -> set[int]:
         await session.commit()
         await route_session_to_guild(session, a.guild.id)
         return await named_people.named_on(session, governing)
 
-    assert b.user.id in await named()
+    for case, (tool, name) in NAMES.items():
+        entity = await create_tool_entity(session, tool, a.initiative, a.user)
+        await grant_role_permission(session, a.initiative, tool.view_permission)
+        await create_resource_grant(
+            session, entity, user=b.user, level=ResourceAccessLevel.write
+        )
+        await name(session, a, entity, b.user)
+        governing = named_people.Governing.of(tool, entity)
+        url = a.g(f"/{tool.route_segment}/{entity.id}/grants")
 
-    # The per-user grant swapped for an all-members read grant: still opens it.
-    r = await client.put(
-        url,
-        headers=a.headers,
-        json=[{"all_initiative_members": True, "level": "read"}],
+        assert b.user.id in await named(governing), case
+
+        # The per-user grant swapped for an all-members read grant: still opens
+        # it.
+        r = await client.put(
+            url,
+            headers=a.headers,
+            json=[{"all_initiative_members": True, "level": "read"}],
+        )
+        assert r.status_code == 200, (case, r.text)
+        assert b.user.id in await named(governing), case
+
+        # Every grant removed: they can no longer open it and are let go.
+        r = await client.put(url, headers=a.headers, json=[])
+        assert r.status_code == 200, (case, r.text)
+        assert b.user.id not in await named(governing), case
+
+    tool = Tool.wiki
+    entity = await create_tool_entity(session, tool, a.initiative, a.user)
+    await grant_role_permission(
+        session, a.initiative, tool.view_permission, enabled=False
     )
-    assert r.status_code == 200, r.text
-    assert b.user.id in await named()
+    response = await client.put(
+        a.g(f"/{tool.route_segment}/{entity.id}/grants"),
+        headers=a.headers,
+        json=[{"user_id": b.user.id, "level": "read"}],
+    )
+    assert response.status_code == 422, response.text
+    assert response.json() == tool.grantee_lacks_access().body
 
-    # Every grant removed: they can no longer open it and are let go.
-    r = await client.put(url, headers=a.headers, json=[])
-    assert r.status_code == 200, r.text
-    assert b.user.id not in await named()
+    # Nothing was written, and the wiki is still not theirs to open.
+    seen = await client.get(
+        b.g(f"/{tool.route_segment}/{entity.id}"), headers=b.headers
+    )
+    assert seen.status_code in (403, 404)
 
 
 async def test_a_collection_names_whoever_can_open_a_file_in_it(
@@ -273,7 +245,8 @@ async def test_a_collection_names_whoever_can_open_a_file_in_it(
     nobody go from a collection that only has the same id, and lets go of who
     can no longer open any file in a collection that holds it."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    file = await _entity(session, a, Tool.file)
+    await enable_all_tools(session, a.initiative)
+    file = await create_tool_entity(session, Tool.file, a.initiative, a.user)
     held = await create_tool_entity(session, Tool.file, a.initiative, a.user)
     collection = await create_collection(session, a.initiative, a.user, files=[held])
     assert collection.id == file.id

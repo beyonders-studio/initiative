@@ -13,8 +13,6 @@ from __future__ import annotations
 import re
 from functools import partial
 
-import pytest
-
 from app.db.request_context import Platform
 from app.db.schema_provisioning import (
     GuildRoleKind,
@@ -45,30 +43,40 @@ _HOSTILE_GUILD_IDS = [
 ]
 
 
-@pytest.mark.parametrize(
-    "builder", _GUILD_ID_BUILDERS.values(), ids=list(_GUILD_ID_BUILDERS)
-)
-@pytest.mark.parametrize("hostile", _HOSTILE_GUILD_IDS, ids=repr)
-def test_guild_name_builders_reject_or_sanitize_hostile_ids(builder, hostile):
+def test_guild_name_builders_reject_or_sanitize_hostile_ids():
     """A guild-name builder only ever emits a digits-only identifier from a
     non-integer id — it either raises (``int()`` on a string/None) or coerces
     to a digits-only name (a float truncates to its integer part). A real id
     is never refused and keeps its number."""
-    try:
-        name = builder(hostile)
-    except ValueError, TypeError:
-        assert not isinstance(hostile, int)
-        return  # rejected outright — the common case
-    assert re.fullmatch(rf"[A-Za-z0-9_]*guild_{int(hostile)}[a-z_]*", name), name
+    offenders = []
+    for label, builder in _GUILD_ID_BUILDERS.items():
+        for hostile in _HOSTILE_GUILD_IDS:
+            try:
+                name = builder(hostile)
+            except ValueError, TypeError:
+                if isinstance(hostile, int):
+                    offenders.append((label, hostile, "refused"))
+                continue  # rejected outright — the common case
+            if not re.fullmatch(rf"[A-Za-z0-9_]*guild_{int(hostile)}[a-z_]*", name):
+                offenders.append((label, hostile, name))
+    assert not offenders, offenders
 
 
-@pytest.mark.parametrize(
-    "hostile_platform_role",
-    ["owner'; DROP ROLE app_admin; --", "superuser", "member ", "", "ADMIN"],
-)
-def test_a_routing_rejects_unknown_platform_tier(hostile_platform_role):
+def test_a_routing_rejects_unknown_platform_tier():
     """The platform tier is allow-listed against the known ladder before it can
     reach the ``SET ROLE`` name sink — the shape refuses it when it is built,
     before any session is touched, so a bad value fails closed."""
-    with pytest.raises(ValueError):
-        Platform(user_id=1, tier=hostile_platform_role)
+    accepted = []
+    for hostile_platform_role in [
+        "owner'; DROP ROLE app_admin; --",
+        "superuser",
+        "member ",
+        "",
+        "ADMIN",
+    ]:
+        try:
+            Platform(user_id=1, tier=hostile_platform_role)
+        except ValueError:
+            continue
+        accepted.append(hostile_platform_role)
+    assert not accepted, accepted

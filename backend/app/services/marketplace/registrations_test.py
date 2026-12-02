@@ -101,43 +101,34 @@ def _other_curve_jwk(kind: str) -> dict:
     return jwk
 
 
-@pytest.mark.parametrize(
-    "value",
-    [
-        lambda: {"keys": [_keyless()]},
-        lambda: {"keys": [_ed25519_jwk("same"), _ed25519_jwk("same")]},
-        lambda: {"keys": [_private_jwk()]},
-        lambda: {"keys": [_other_curve_jwk("rsa")]},
-        lambda: {"keys": [_other_curve_jwk("p-256")]},
-        lambda: {"keys": [{"kid": "shared", "kty": "oct", "k": "c2hhcmVkLXNlY3JldA"}]},
-        lambda: {"keys": []},
-        lambda: {"keys": "not-a-list"},
-        lambda: {"keys": [{"kid": "k", "kty": "banana"}]},
-        lambda: {"keys": ["not-an-object"]},
-        lambda: {"no_keys_member": True},
-    ],
-    ids=[
-        "no-kid",
-        "shared-kid",
-        "private",
-        "rsa",
-        "p-256",
-        "symmetric",
-        "empty",
-        "not-a-list",
-        "unknown-kty",
-        "not-an-object",
-        "no-keys",
-    ],
-)
-def test_jwks_refuses_a_set_it_could_not_verify_with(value):
-    with pytest.raises(HTTPException) as excinfo:
-        service.normalize_jwks(value())
-    assert excinfo.value.status_code == 400
-    assert excinfo.value.detail == PluginServiceMessages.INVALID_JWKS
+def test_what_an_operator_states_is_held_to_its_shape():
+    accepted = []
+    for case, value in {
+        "no-kid": {"keys": [_keyless()]},
+        "shared-kid": {"keys": [_ed25519_jwk("same"), _ed25519_jwk("same")]},
+        "private": {"keys": [_private_jwk()]},
+        "rsa": {"keys": [_other_curve_jwk("rsa")]},
+        "p-256": {"keys": [_other_curve_jwk("p-256")]},
+        "symmetric": {
+            "keys": [{"kid": "shared", "kty": "oct", "k": "c2hhcmVkLXNlY3JldA"}]
+        },
+        "empty": {"keys": []},
+        "not-a-list": {"keys": "not-a-list"},
+        "unknown-kty": {"keys": [{"kid": "k", "kty": "banana"}]},
+        "not-an-object": {"keys": ["not-an-object"]},
+        "no-keys": {"no_keys_member": True},
+    }.items():
+        try:
+            service.normalize_jwks(value)
+        except HTTPException as error:
+            if (error.status_code, error.detail) == (
+                400,
+                PluginServiceMessages.INVALID_JWKS,
+            ):
+                continue
+        accepted.append(case)
+    assert not accepted, accepted
 
-
-def test_base_url_and_origin_shapes_are_enforced():
     assert service.normalize_base_url("http://127.0.0.1:9100/") == (
         "http://127.0.0.1:9100"
     )
@@ -151,19 +142,15 @@ def test_base_url_and_origin_shapes_are_enforced():
         with pytest.raises(HTTPException):
             service.normalize_origin(bad)
 
-
-def test_origins_default_to_the_browser_base_origin():
-    """The list holds browser origins, so it is derived from the address a
-    browser uses — the wire surface only when the plug-in answers on one address."""
+    # The origin list holds browser origins, so it is derived from the address
+    # a browser uses — the wire surface only when the plug-in answers on one.
     assert service.normalize_origins(None, browser_base=BASE_URL) == [BASE_URL]
     assert service.normalize_origins(None, browser_base=f"{PAGE_ORIGIN}/plugins/x") == [
         PAGE_ORIGIN
     ]
 
-
-def test_page_origin_accepts_a_base_and_reports_its_own_code():
-    """Held to the same shape as base_url, since it stands in for it — a
-    deployment publishing a plug-in under a path prefix says so here too."""
+    # The page origin is held to base_url's shape, since it stands in for it —
+    # a deployment publishing a plug-in under a path prefix says so here too.
     assert service.normalize_page_origin(f"{PAGE_ORIGIN}/auto/") == (
         f"{PAGE_ORIGIN}/auto"
     )
@@ -173,44 +160,30 @@ def test_page_origin_accepts_a_base_and_reports_its_own_code():
         assert excinfo.value.detail == PluginServiceMessages.INVALID_PAGE_ORIGIN
 
 
-# --- signing key -------------------------------------------------------------
-
-
 async def _create(session, **overrides):
     fields = {"public_id": "acme.widgets", "base_url": BASE_URL, **overrides}
     return await service.create_registration(session, **fields)
 
 
-# --- create ------------------------------------------------------------------
-
-
-async def test_duplicate_public_id_is_refused(session):
+async def test_a_registration_is_created_once_under_its_publisher(session):
     await _create(session)
-
     with pytest.raises(HTTPException) as excinfo:
         await _create(session)
-
     assert excinfo.value.status_code == 409
     assert excinfo.value.detail == PluginServiceMessages.DUPLICATE_PUBLIC_ID
 
-
-async def test_a_new_prefix_gets_an_unverified_publisher(session):
+    # A new prefix gets an unverified publisher.
     row = await _create(session, public_id="newpub.widgets")
-
     publisher = await session.get(Publisher, row.publisher_id)
     assert publisher is not None
     assert publisher.prefix == "newpub"
     assert publisher.verified is False
     assert publisher.enabled is True
 
-
-async def test_a_known_prefix_keeps_its_publisher_as_it_is(session):
-    """A registration under a switched-off publisher joins it switched off."""
+    # A registration under a switched-off publisher joins it switched off.
     session.add(Publisher(prefix="offpub", display_name="Off", enabled=False))
     await session.commit()
-
     row = await _create(session, public_id="offpub.widgets")
-
     publisher = await session.get(Publisher, row.publisher_id)
     assert publisher.enabled is False
     snapshot = (await load_registrations(force=True))["offpub.widgets"]
@@ -218,10 +191,7 @@ async def test_a_known_prefix_keeps_its_publisher_as_it_is(session):
     assert snapshot.live is False
 
 
-# --- keys --------------------------------------------------------------------
-
-
-async def test_live_needs_a_key_set(session):
+async def test_a_registration_is_live_with_a_key_set_from_its_own_origin(session):
     await _create(session, public_id="acme.keyless")
     await _create(
         session,
@@ -234,16 +204,13 @@ async def test_live_needs_a_key_set(session):
         base_url=HTTPS_BASE_URL,
         jwks_uri=f"{HTTPS_BASE_URL}/.well-known/jwks.json",
     )
-
     snapshots = await load_registrations(force=True)
     assert snapshots["acme.keyless"].live is False
     assert snapshots["acme.keyed"].live is True
     assert snapshots["acme.published"].live is True
 
-
-@pytest.mark.parametrize(
-    "jwks_uri",
-    [
+    # A key set address is https on the plug-in's own origin.
+    for jwks_uri in (
         # Not https.
         "http://widgets.example.com/jwks.json",
         # Another host.
@@ -252,46 +219,51 @@ async def test_live_needs_a_key_set(session):
         "https://widgets.example.com:8443/jwks.json",
         # A query.
         "https://widgets.example.com/jwks.json?v=1",
-    ],
-)
-async def test_a_key_set_address_is_https_on_the_plugins_own_origin(session, jwks_uri):
-    with pytest.raises(HTTPException) as excinfo:
-        await _create(session, base_url=HTTPS_BASE_URL, jwks_uri=jwks_uri)
+    ):
+        with pytest.raises(HTTPException) as excinfo:
+            await _create(
+                session,
+                public_id="acme.refused",
+                base_url=HTTPS_BASE_URL,
+                jwks_uri=jwks_uri,
+            )
+        assert excinfo.value.detail == PluginServiceMessages.INVALID_JWKS_URI, jwks_uri
 
-    assert excinfo.value.detail == PluginServiceMessages.INVALID_JWKS_URI
-
-
-async def test_moving_the_base_url_rechecks_the_key_set_address(session):
+    # Moving the base address rechecks the key set address.
     row = await _create(
         session,
+        public_id="acme.moving",
         base_url=HTTPS_BASE_URL,
         jwks_uri=f"{HTTPS_BASE_URL}/jwks.json",
     )
-
     with pytest.raises(HTTPException) as excinfo:
         await service.update_registration(
             session, row.id, base_url="https://elsewhere.example.com"
         )
     assert excinfo.value.detail == PluginServiceMessages.INVALID_JWKS_URI
-
     cleared = await service.update_registration(session, row.id, jwks_uri="")
     assert cleared.jwks_uri is None
 
-
-async def test_keys_are_provisioned_and_cleared(session):
+    # Keys are provisioned, rotated and cleared.
     key_set = {"keys": [_ed25519_jwk("acme.shopify-1")]}
-    row = await _create(session, jwks=key_set)
+    row = await _create(session, public_id="acme.rotating", jwks=key_set)
     assert row.jwks == key_set
-
     rotated = {"keys": [_ed25519_jwk("acme.shopify-2")]}
     updated = await service.update_registration(session, row.id, jwks=rotated)
     assert updated.jwks == rotated
-
     cleared = await service.update_registration(session, row.id, jwks={})
     assert cleared.jwks is None
 
-
-# --- connect -----------------------------------------------------------------
+    # An operator's own origin list survives a move.
+    row = await _create(
+        session,
+        public_id="acme.chosen",
+        allowed_origins=["https://chosen.example.com"],
+    )
+    updated = await service.update_registration(
+        session, row.id, page_origin=PAGE_ORIGIN
+    )
+    assert updated.allowed_origins == ["https://chosen.example.com"]
 
 
 def _serving(*documents: dict):
@@ -308,51 +280,79 @@ def _serving(*documents: dict):
     return fetched, httpx2.MockTransport(handler)
 
 
-async def test_connect_pins_the_confirmed_set_in_place_of_a_key_set_address(
-    session,
-):
+def _renamed(key_set: dict, kid: str) -> dict:
+    return {"keys": [{**key_set["keys"][0], "kid": kid}]}
+
+
+async def test_connect_pins_only_the_key_set_it_showed(session, monkeypatch):
     base_url = "https://127.0.0.1:9443"
-    key_set = {"keys": [_ed25519_jwk("acme.widgets-1")]}
+    key_set = {"keys": [_ed25519_jwk("acme.pinned-1")]}
     _fetched, transport = _serving(key_set)
     row = await _create(
-        session, base_url=base_url, jwks_uri=f"{base_url}/.well-known/jwks.json"
+        session,
+        public_id="acme.pinned",
+        base_url=base_url,
+        jwks_uri=f"{base_url}/.well-known/jwks.json",
     )
     (shown,) = await service.published_keys(session, row.id, transport=transport)
-
     connected = await service.connect_registration(
         session, row.id, keys=[shown], transport=transport
     )
-
     assert connected.jwks == key_set
     # Verified against the pinned set alone, with nothing fetched for a kid
     # it does not hold.
     assert connected.jwks_uri is None
 
-
-def _renamed(key_set: dict, kid: str) -> dict:
-    return {"keys": [{**key_set["keys"][0], "kid": kid}]}
-
-
-async def test_connect_refuses_a_key_renamed_since_it_was_shown(session):
-    shown = {"keys": [_ed25519_jwk("acme.widgets-1")]}
-    _fetched, transport = _serving(shown, _renamed(shown, "acme.widgets-2"))
-    row = await _create(session, jwks={"keys": [_ed25519_jwk("acme.widgets-0")]})
+    # A key renamed since it was shown is refused, and the old set kept.
+    shown_set = {"keys": [_ed25519_jwk("acme.renamed-1")]}
+    _fetched, transport = _serving(shown_set, _renamed(shown_set, "acme.renamed-2"))
+    row = await _create(
+        session,
+        public_id="acme.renamed",
+        jwks={"keys": [_ed25519_jwk("acme.renamed-0")]},
+    )
     confirmed = await service.published_keys(session, row.id, transport=transport)
-
     with pytest.raises(HTTPException) as excinfo:
         await service.connect_registration(
             session, row.id, keys=confirmed, transport=transport
         )
-
     assert excinfo.value.status_code == 409
     assert excinfo.value.detail == PluginServiceMessages.KEYS_CHANGED
     await session.refresh(row)
-    assert row.jwks["keys"][0]["kid"] == "acme.widgets-0"
+    assert row.jwks["keys"][0]["kid"] == "acme.renamed-0"
 
+    # What is not a key set is refused.
+    row = await _create(session, public_id="acme.unreadable")
+    for answer, status, code in [
+        (httpx2.Response(404), 502, PluginServiceMessages.KEYS_UNREADABLE),
+        (
+            httpx2.Response(200, content=b"<html>"),
+            502,
+            PluginServiceMessages.KEYS_UNREADABLE,
+        ),
+        (
+            httpx2.Response(200, json={"keys": []}),
+            400,
+            PluginServiceMessages.INVALID_JWKS,
+        ),
+    ]:
+        with pytest.raises(HTTPException) as excinfo:
+            await service.published_keys(
+                session,
+                row.id,
+                transport=httpx2.MockTransport(lambda request, answer=answer: answer),
+            )
+        assert (excinfo.value.status_code, excinfo.value.detail) == (status, code)
 
-async def test_connect_refuses_when_the_base_url_moved_during_the_read(
-    session, monkeypatch
-):
+    # Connecting needs a base address.
+    row = await create_plugin_service_registration(
+        session, public_id="acme.waiting", base_url=None
+    )
+    with pytest.raises(HTTPException) as excinfo:
+        await service.published_keys(session, row.id)
+    assert excinfo.value.detail == PluginServiceMessages.CONNECT_NEEDS_BASE_URL
+
+    # A base address moved during the read refuses the connect.
     key_set = {"keys": [_ed25519_jwk("acme.widgets-1")]}
     row = await _create(session)
     registration_id = row.id
@@ -367,64 +367,11 @@ async def test_connect_refuses_when_the_base_url_moved_during_the_read(
         return key_set
 
     monkeypatch.setattr(service, "read_key_set", read_while_the_operator_repoints_it)
-
     with pytest.raises(HTTPException) as excinfo:
         await service.connect_registration(session, registration_id, keys=[shown])
-
     assert excinfo.value.detail == PluginServiceMessages.KEYS_CHANGED
     stored = await service.get_registration(session, registration_id)
     assert (stored.base_url, stored.jwks) == ("http://127.0.0.2:9100", None)
-
-
-@pytest.mark.parametrize(
-    ("answer", "status", "code"),
-    [
-        (httpx2.Response(404), 502, PluginServiceMessages.KEYS_UNREADABLE),
-        (
-            httpx2.Response(200, content=b"<html>"),
-            502,
-            PluginServiceMessages.KEYS_UNREADABLE,
-        ),
-        (
-            httpx2.Response(200, json={"keys": []}),
-            400,
-            PluginServiceMessages.INVALID_JWKS,
-        ),
-    ],
-)
-async def test_connect_refuses_what_is_not_a_key_set(session, answer, status, code):
-    row = await _create(session)
-
-    with pytest.raises(HTTPException) as excinfo:
-        await service.published_keys(
-            session, row.id, transport=httpx2.MockTransport(lambda request: answer)
-        )
-
-    assert (excinfo.value.status_code, excinfo.value.detail) == (status, code)
-
-
-async def test_connect_needs_a_base_url(session):
-    row = await create_plugin_service_registration(
-        session, public_id="acme.waiting", base_url=None
-    )
-
-    with pytest.raises(HTTPException) as excinfo:
-        await service.published_keys(session, row.id)
-
-    assert excinfo.value.detail == PluginServiceMessages.CONNECT_NEEDS_BASE_URL
-
-
-# --- addresses ---------------------------------------------------------------
-
-
-async def test_an_operators_own_origin_list_survives_a_move(session):
-    row = await _create(session, allowed_origins=["https://chosen.example.com"])
-
-    updated = await service.update_registration(
-        session, row.id, page_origin=PAGE_ORIGIN
-    )
-
-    assert updated.allowed_origins == ["https://chosen.example.com"]
 
 
 # --- plug-in facts, from a listing ------------------------------------------------
@@ -451,6 +398,8 @@ COMPOSE = {
     "    INITIATIVE_URL: ${INITIATIVE_URL}\n    PRICE: $$5\n",
     "base_url": "http://widgets:8080",
 }
+DECLARATIVE = {"kind": "declarative", "scope_ceiling": []}
+TOOL = {"kind": "tool", "scope_ceiling": []}
 
 
 async def _registration(session, public_id="acme.widgets") -> PluginServiceRegistration:
@@ -464,196 +413,158 @@ async def _registration(session, public_id="acme.widgets") -> PluginServiceRegis
     ).one()
 
 
-@pytest.mark.parametrize("source", ["builtin", "operator", "local"])
-async def test_a_listing_from_any_source_writes_the_plugin_facts(session, source):
-    image = "ghcr.io/acme/widgets@sha256:" + "0" * 64
-    await upsert_listing(
-        session, _plugin_listing({**CONTAINER, "image": image}), source=source
-    )
-    await session.commit()
-
-    row = await _registration(session)
-    assert row.listing_uid == LISTING_UID
-    assert row.scope_ceiling == ["comments:read", "projects:write"]
-    assert row.image_digest == image
-    assert row.source == "operator"
-    # Where it runs and its keys are the deployment's to give.
-    assert (row.base_url, row.jwks) == (None, None)
-    assert (await load_registrations(force=True))["acme.widgets"].live is False
+def _declarative_listing(registration, **identity) -> dict:
+    listing = _plugin_listing(registration, **identity)
+    return {**listing, "definition": declarative_plugin(listing["public_id"])}
 
 
-async def test_a_listing_carries_the_compose_service_its_publisher_wrote(session):
+def _tool_listing(registration, **identity) -> dict:
+    return {
+        **_plugin_listing(registration, **identity),
+        "definition": counters_tool_manifest(),
+    }
+
+
+async def test_a_listing_states_the_plugin_facts(session):
+    """From any source, and only the facts it can state."""
+    accepted = []
+    for case, listing in {
+        **{
+            case: _plugin_listing(block)
+            for case, block in {
+                "hosted": {**CONTAINER, "kind": "hosted"},
+                "location": {**CONTAINER, "base_url": BASE_URL},
+                "keys": {**CONTAINER, "jwks": {"keys": []}},
+                "unpinned-image": {**CONTAINER, "image": "ghcr.io/acme/widgets:latest"},
+                **{
+                    case: {
+                        **CONTAINER,
+                        "image": IMAGE,
+                        "compose": {**COMPOSE, **change},
+                    }
+                    for case, change in {
+                        "unknown-placeholder": {
+                            "service": "widgets:\n  image: ${IMAGES}\n"
+                        },
+                        "unclosed-placeholder": {
+                            "service": "widgets:\n  image: ${IMAGE\n"
+                        },
+                        "long-service": {"service": "x" * 4097},
+                        "not-http": {"base_url": "ftp://widgets"},
+                        "space": {"base_url": "http://widgets:8080/a b"},
+                        "long-url": {"base_url": f"http://{'w' * 506}"},
+                        "malformed-authority": {"base_url": "http://["},
+                        "unknown-term": {"ports": []},
+                    }.items()
+                },
+                "image-placeholder-without-image": {**CONTAINER, "compose": COMPOSE},
+            }.items()
+        },
+        # A registration block says the plug-in's own kind.
+        "declarative-plugin-container-block": _declarative_listing(CONTAINER),
+        "container-plugin-declarative-block": _plugin_listing(DECLARATIVE),
+        "declarative-image": _declarative_listing({**DECLARATIVE, "image": IMAGE}),
+        # A tool's says it is a tool and nothing more.
+        "tool-plugin-container-block": _tool_listing(CONTAINER),
+        "tool-plugin-declarative-block": _tool_listing(DECLARATIVE),
+        "tool-image": _tool_listing({**TOOL, "image": IMAGE}),
+        "tool-scopes": _tool_listing({**TOOL, "scope_ceiling": ["projects:read"]}),
+        "container-plugin-tool-block": _plugin_listing(TOOL),
+    }.items():
+        try:
+            await upsert_listing(session, listing, source="local")
+        except CatalogError:
+            continue
+        accepted.append(case)
+    assert not accepted, accepted
+
+    for source, uid in {
+        "builtin": "K7M2QX8N4TVB9D",
+        "operator": "K7M2QX8N4TVB9E",
+        "local": "K7M2QX8N4TVB9F",
+    }.items():
+        public_id = f"acme.{source}"
+        await upsert_listing(
+            session,
+            _plugin_listing(
+                {**CONTAINER, "image": IMAGE}, uid=uid, public_id=public_id
+            ),
+            source=source,
+        )
+        await session.commit()
+
+        row = await _registration(session, public_id)
+        assert row.listing_uid == uid
+        assert row.scope_ceiling == ["comments:read", "projects:write"]
+        assert row.image_digest == IMAGE
+        assert row.source == "operator"
+        # Where it runs and its keys are the deployment's to give.
+        assert (row.base_url, row.jwks) == (None, None)
+        assert (await load_registrations(force=True))[public_id].live is False
+
+    # A listing carries the compose service its publisher wrote.
     await upsert_listing(
         session,
-        _plugin_listing({**CONTAINER, "image": IMAGE, "compose": COMPOSE}),
+        _plugin_listing(
+            {**CONTAINER, "image": IMAGE, "compose": COMPOSE},
+            uid="K7M2QX8N4TVB9G",
+            public_id="acme.composed",
+        ),
         source="local",
     )
     await session.commit()
-
-    row = await _registration(session)
+    row = await _registration(session, "acme.composed")
     assert row.compose == COMPOSE
     assert service.filled_compose(row) == (
         f"widgets:\n  image: {IMAGE}\n  environment:\n"
         f"    INITIATIVE_URL: {settings.APP_URL.rstrip('/')}\n    PRICE: $$5\n"
     )
 
+    # Its latest version's manifest decides: republished without a scope, the
+    # scope is taken away; a release that stays beta keeps the owner's list,
+    # and one that leaves it deletes the list.
+    uid = "K7M2QX8N4TVB9E"
+    beta = {**service_plugin_definition("acme.operator"), "availability": "beta"}
 
-async def test_a_listing_republished_without_a_scope_takes_it_away(session):
-    await upsert_listing(session, _plugin_listing(CONTAINER), source="operator")
-    await upsert_listing(
-        session,
-        {
-            **_plugin_listing({**CONTAINER, "scope_ceiling": ["comments:read"]}),
-            "version": "1.1.0",
-        },
-        source="operator",
-    )
-    await session.commit()
-
-    assert (await _registration(session)).scope_ceiling == ["comments:read"]
-
-
-async def test_a_listing_writes_its_reach_and_leaving_beta_deletes_the_list(
-    session,
-):
-    """From its latest version's manifest. A release that stays beta keeps
-    the owner's list; one that leaves it deletes the list."""
-    beta = {**service_plugin_definition("acme.widgets"), "availability": "beta"}
-
-    async def publish(version: str, definition: dict) -> None:
+    async def publish(version: str, definition: dict | None = None) -> None:
+        listing = _plugin_listing(
+            {**CONTAINER, "image": IMAGE, "scope_ceiling": ["comments:read"]},
+            uid=uid,
+            public_id="acme.operator",
+        )
         await upsert_listing(
             session,
             {
-                **_plugin_listing(CONTAINER),
+                **listing,
                 "version": version,
-                "definition": definition,
+                "definition": definition or listing["definition"],
             },
             source="operator",
         )
         await session.commit()
 
-    await publish("1.0.0", beta)
-    assert (await _registration(session)).availability == "beta"
+    await publish("1.1.0")
+    assert (await _registration(session, "acme.operator")).scope_ceiling == [
+        "comments:read"
+    ]
+
+    await publish("1.2.0", beta)
+    assert (await _registration(session, "acme.operator")).availability == "beta"
     owner = await create_user(session)
     picked = await create_guild(session, creator=owner)
-    await set_beta_communities(session, LISTING_UID, picked.id)
+    await set_beta_communities(session, uid, picked.id)
 
-    await publish("1.1.0", beta)
-    assert await service._beta_list(session, LISTING_UID) == {picked.id}
+    await publish("1.3.0", beta)
+    assert await service._beta_list(session, uid) == {picked.id}
 
-    await publish("1.2.0", service_plugin_definition("acme.widgets"))
-    assert (await _registration(session)).availability == "none"
-    assert await service._beta_list(session, LISTING_UID) == set()
-
-
-DECLARATIVE = {"kind": "declarative", "scope_ceiling": []}
+    await publish("1.4.0")
+    assert (await _registration(session, "acme.operator")).availability == "none"
+    assert await service._beta_list(session, uid) == set()
 
 
-def _declarative_listing(registration) -> dict:
-    return {
-        **_plugin_listing(registration),
-        "definition": declarative_plugin("acme.widgets"),
-    }
-
-
-TOOL = {"kind": "tool", "scope_ceiling": []}
-
-
-def _tool_listing(registration) -> dict:
-    return {**_plugin_listing(registration), "definition": counters_tool_manifest()}
-
-
-@pytest.mark.parametrize(
-    "listing",
-    [
-        *(
-            _plugin_listing(block)
-            for block in (
-                {**CONTAINER, "kind": "hosted"},
-                {**CONTAINER, "base_url": BASE_URL},
-                {**CONTAINER, "jwks": {"keys": []}},
-                {**CONTAINER, "image": "ghcr.io/acme/widgets:latest"},
-                *(
-                    {**CONTAINER, "image": IMAGE, "compose": {**COMPOSE, **change}}
-                    for change in (
-                        {"service": "widgets:\n  image: ${IMAGES}\n"},
-                        {"service": "widgets:\n  image: ${IMAGE\n"},
-                        {"service": "x" * 4097},
-                        {"base_url": "ftp://widgets"},
-                        {"base_url": "http://widgets:8080/a b"},
-                        {"base_url": f"http://{'w' * 506}"},
-                        {"base_url": "http://["},
-                        {"ports": []},
-                    )
-                ),
-                {**CONTAINER, "compose": COMPOSE},
-            )
-        ),
-        # A registration block says the plug-in's own kind.
-        _declarative_listing(CONTAINER),
-        _plugin_listing(DECLARATIVE),
-        _declarative_listing({**DECLARATIVE, "image": IMAGE}),
-        # A tool's says it is a tool and nothing more.
-        _tool_listing(CONTAINER),
-        _tool_listing(DECLARATIVE),
-        _tool_listing({**TOOL, "image": IMAGE}),
-        _tool_listing({**TOOL, "scope_ceiling": ["projects:read"]}),
-        _plugin_listing(TOOL),
-    ],
-    ids=[
-        "hosted",
-        "location",
-        "keys",
-        "unpinned-image",
-        "unknown-placeholder",
-        "unclosed-placeholder",
-        "long-service",
-        "not-http",
-        "space",
-        "long-url",
-        "malformed-authority",
-        "unknown-term",
-        "image-placeholder-without-image",
-        "declarative-plugin-container-block",
-        "container-plugin-declarative-block",
-        "declarative-image",
-        "tool-plugin-container-block",
-        "tool-plugin-declarative-block",
-        "tool-image",
-        "tool-scopes",
-        "container-plugin-tool-block",
-    ],
-)
-async def test_a_listing_block_with_a_fact_it_cannot_state_is_refused(session, listing):
-    with pytest.raises(CatalogError):
-        await upsert_listing(session, listing, source="local")
-
-
-async def test_a_declarative_plugin_is_live_with_its_vendor_values_and_no_location(
-    session,
-):
-    """It runs nowhere and signs nothing: its registration is live once it is
-    on and its vendor values are set, and takes no address or keys."""
-    await upsert_listing(session, _declarative_listing(DECLARATIVE), source="local")
-    await session.commit()
-
-    row = await _registration(session)
-    assert (row.kind, row.base_url, row.jwks) == ("declarative", None, None)
-    assert (await load_registrations(force=True))["acme.widgets"].live is False
-
-    await service.update_registration(
-        session, row.id, vendor_values={"client_id": "abc"}
-    )
-    snapshot = (await load_registrations(force=True))["acme.widgets"]
-    assert (snapshot.live, snapshot.declarative) == (True, True)
-
-    with pytest.raises(HTTPException) as refused:
-        await service.update_registration(session, row.id, base_url=BASE_URL)
-    assert refused.value.detail == PluginServiceMessages.DECLARATIVE_NOT_PLACED
-
-
-async def test_a_container_republished_as_declarative_leaves_its_location(session):
-    """What only a container has goes in the same write as the kind."""
+async def test_a_registration_takes_its_plugins_kind(session):
+    # A container republished as declarative leaves its location, in the same
+    # write as the kind.
     await _create(session, jwks=sample_plugin_jwks())
     await upsert_listing(session, _plugin_listing(CONTAINER), source="local")
     await upsert_listing(
@@ -662,21 +573,39 @@ async def test_a_container_republished_as_declarative_leaves_its_location(sessio
         source="local",
     )
     await session.commit()
-
     row = await _registration(session)
     assert row.kind == "declarative"
     assert (row.base_url, row.page_origin, row.jwks, row.jwks_uri) == (None,) * 4
     assert row.allowed_origins == []
 
-
-async def test_a_tool_plugin_registers_as_a_tool_with_no_location(session):
-    """It runs no code, so its registration is a tool's: no image, no address,
-    no keys and no scopes, named by its listing as a declarative plug-in is."""
-    await upsert_listing(session, _tool_listing(TOOL), source="local")
+    # A declarative plug-in runs nowhere and signs nothing: its registration is
+    # live once it is on and its vendor values are set, and takes no address
+    # or keys.
+    identity = {"uid": "K7M2QX8N4TVB9H", "public_id": "acme.declarative"}
+    await upsert_listing(
+        session, _declarative_listing(DECLARATIVE, **identity), source="local"
+    )
     await session.commit()
+    row = await _registration(session, "acme.declarative")
+    assert (row.kind, row.base_url, row.jwks) == ("declarative", None, None)
+    assert (await load_registrations(force=True))["acme.declarative"].live is False
+    await service.update_registration(
+        session, row.id, vendor_values={"client_id": "abc"}
+    )
+    snapshot = (await load_registrations(force=True))["acme.declarative"]
+    assert (snapshot.live, snapshot.declarative) == (True, True)
+    with pytest.raises(HTTPException) as refused:
+        await service.update_registration(session, row.id, base_url=BASE_URL)
+    assert refused.value.detail == PluginServiceMessages.DECLARATIVE_NOT_PLACED
 
-    row = await _registration(session)
-    assert (row.public_id, row.kind) == ("acme.widgets", "tool")
+    # A tool plug-in runs no code, so its registration is a tool's: no image,
+    # no address, no keys and no scopes, named by its listing as a declarative
+    # plug-in is.
+    identity = {"uid": "K7M2QX8N4TVB9J", "public_id": "acme.tool"}
+    await upsert_listing(session, _tool_listing(TOOL, **identity), source="local")
+    await session.commit()
+    row = await _registration(session, "acme.tool")
+    assert (row.public_id, row.kind) == ("acme.tool", "tool")
     assert (row.base_url, row.jwks, row.image_digest, row.scope_ceiling) == (
         None,
         None,
@@ -686,19 +615,13 @@ async def test_a_tool_plugin_registers_as_a_tool_with_no_location(session):
     # It can never take an address or keys, so it is live without them: a
     # registration that is not live is not offered in the marketplace, and a
     # tool plug-in's was never live (Counters, 26 Nov 2026).
-    assert (await load_registrations(force=True))["acme.widgets"].live is True
+    assert (await load_registrations(force=True))["acme.tool"].live is True
     with pytest.raises(HTTPException) as refused:
         await service.update_registration(session, row.id, base_url=BASE_URL)
     assert refused.value.detail == PluginServiceMessages.DECLARATIVE_NOT_PLACED
 
 
 # --- boot reconciliation -----------------------------------------------------
-
-
-def _write_config(tmp_path, entries) -> str:
-    path = tmp_path / "plugin-services.json"
-    path.write_text(json.dumps(entries), encoding="utf-8")
-    return str(path)
 
 
 async def _listed(session, public_id: str) -> PluginServiceRegistration:
@@ -713,29 +636,56 @@ async def _listed(session, public_id: str) -> PluginServiceRegistration:
     )
 
 
-async def test_reconcile_writes_the_deployment_facts_from_the_mounted_file(
+async def test_reconcile_applies_the_deployment_facts_the_mounted_file_states(
     session, tmp_path, monkeypatch
 ):
+    def mount(config: str | list | None) -> None:
+        if isinstance(config, list):
+            path = tmp_path / "plugin-services.json"
+            path.write_text(json.dumps(config), encoding="utf-8")
+            config = str(path)
+        monkeypatch.setattr(settings, "PLUGIN_SERVICES_CONFIG", config)
+
+    # A malformed file costs the file, never the boot.
+    mount(None)
+    assert (await service.reconcile_from_config(session)).total == 0
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json", encoding="utf-8")
+    mount(str(broken))
+    assert (await service.reconcile_from_config(session)).total == 0
+
+    # An entry naming what the listing states (``operations_only`` among it, as
+    # its ``availability`` was once named), or the suspension, which is the
+    # owner's, is refused.
+    await _listed(session, "acme.widgets")
+    for stated in [*LISTING_STATED_FIELDS, "operations_only", "enabled"]:
+        entry = {"public_id": "acme.widgets", "base_url": BASE_URL, stated: True}
+        with pytest.raises(HTTPException) as refused:
+            service._deployment_facts(entry)
+        assert refused.value.detail == (
+            PluginServiceMessages.SUSPENSION_IS_OWNERS
+            if stated == "enabled"
+            else PluginServiceMessages.STATED_BY_LISTING
+        ), stated
+        mount([entry])
+        result = await service.reconcile_from_config(session)
+        assert (result.updated, result.skipped) == (0, 1), stated
+        assert service.configured_facts("acme.widgets") is None
+        assert (await _registration(session)).base_url is None
+
     await _listed(session, "acme.declared")
-    monkeypatch.setattr(
-        settings,
-        "PLUGIN_SERVICES_CONFIG",
-        _write_config(
-            tmp_path,
-            [
-                {
-                    "public_id": "acme.declared",
-                    "base_url": HTTPS_BASE_URL,
-                    "jwks_uri": f"{HTTPS_BASE_URL}/jwks.json",
-                    "allowed_origins": ["https://app.example.com"],
-                    "mandatory": True,
-                }
-            ],
-        ),
+    mount(
+        [
+            {
+                "public_id": "acme.declared",
+                "base_url": HTTPS_BASE_URL,
+                "jwks_uri": f"{HTTPS_BASE_URL}/jwks.json",
+                "allowed_origins": ["https://app.example.com"],
+                "mandatory": True,
+            }
+        ]
     )
-
     result = await service.reconcile_from_config(session)
-
     assert (result.updated, result.skipped) == (1, 0)
     row = await _registration(session, "acme.declared")
     assert row.base_url == HTTPS_BASE_URL
@@ -743,61 +693,30 @@ async def test_reconcile_writes_the_deployment_facts_from_the_mounted_file(
     assert row.allowed_origins == ["https://app.example.com"]
     assert row.mandatory is True
     assert row.listing_uid == LISTING_UID
-
     again = await service.reconcile_from_config(session)
     assert (again.updated, again.unchanged) == (0, 1)
 
-
-@pytest.mark.parametrize(
-    "stated", [*LISTING_STATED_FIELDS, "operations_only", "enabled"]
-)
-async def test_an_entry_naming_what_is_not_the_files_is_refused(
-    session, tmp_path, monkeypatch, stated
-):
-    """What the listing states (``operations_only`` among it, as its
-    ``availability`` was once named), and the suspension, which is the
-    owner's."""
-    await _listed(session, "acme.widgets")
-    entry = {"public_id": "acme.widgets", "base_url": BASE_URL, stated: True}
-    with pytest.raises(HTTPException) as refused:
-        service._deployment_facts(entry)
-    assert refused.value.detail == (
-        PluginServiceMessages.SUSPENSION_IS_OWNERS
-        if stated == "enabled"
-        else PluginServiceMessages.STATED_BY_LISTING
-    )
-    monkeypatch.setattr(
-        settings, "PLUGIN_SERVICES_CONFIG", _write_config(tmp_path, [entry])
-    )
-
-    result = await service.reconcile_from_config(session)
-
-    assert (result.updated, result.skipped) == (0, 1)
-    assert service.configured_facts("acme.widgets") is None
-    assert (await _registration(session)).base_url is None
-
-
-async def test_reconcile_seals_the_vendor_values_it_names(
-    session, tmp_path, monkeypatch
-):
-    """``vendor_env`` names environment variables; their values are sealed into
-    the registration on every pass, so rotating one is changing the variable
-    and restarting."""
+    # ``vendor_env`` names environment variables; their values are sealed into
+    # the registration on every pass, so rotating one is changing the variable
+    # and restarting.
     await _listed(session, "acme.vendored")
     monkeypatch.setenv("TEST_VENDOR_SECRET", "first-secret")
-    entry = {
-        "public_id": "acme.vendored",
-        "base_url": BASE_URL,
-        "vendor_env": {"client_secret": "TEST_VENDOR_SECRET", "absent": "NOT_SET_X"},
-    }
-    monkeypatch.setattr(
-        settings, "PLUGIN_SERVICES_CONFIG", _write_config(tmp_path, [entry])
+    mount(
+        [
+            {
+                "public_id": "acme.vendored",
+                "base_url": BASE_URL,
+                "vendor_env": {
+                    "client_secret": "TEST_VENDOR_SECRET",
+                    "absent": "NOT_SET_X",
+                },
+            }
+        ]
     )
     await service.reconcile_from_config(session)
     assert await load_vendor_values("acme.vendored") == {
         "client_secret": "first-secret"
     }
-
     monkeypatch.setenv("TEST_VENDOR_SECRET", "rotated-secret")
     result = await service.reconcile_from_config(session)
     assert result.updated == 1
@@ -808,90 +727,45 @@ async def test_reconcile_seals_the_vendor_values_it_names(
     # Sealed, never stored as the variable held it.
     assert "rotated-secret" not in str(row.vendor_values)
 
-
-async def test_reconcile_reads_the_browser_address_from_the_file(
-    session, tmp_path, monkeypatch
-):
-    """A chart states both addresses, so the two-address case is wired with no
-    owner clicks — and adding one later is an update."""
+    # A chart states both addresses, so the two-address case is wired with no
+    # owner clicks — and adding one later is an update.
     await _listed(session, "acme.two-addresses")
     entry = {"public_id": "acme.two-addresses", "base_url": BASE_URL}
-    monkeypatch.setattr(
-        settings, "PLUGIN_SERVICES_CONFIG", _write_config(tmp_path, [entry])
-    )
+    mount([entry])
     await service.reconcile_from_config(session)
-
-    entry["page_origin"] = PAGE_ORIGIN
-    monkeypatch.setattr(
-        settings, "PLUGIN_SERVICES_CONFIG", _write_config(tmp_path, [entry])
-    )
+    mount([{**entry, "page_origin": PAGE_ORIGIN}])
     result = await service.reconcile_from_config(session)
-
     assert (result.updated, result.unchanged) == (1, 0)
     row = await _registration(session, "acme.two-addresses")
     assert row.page_origin == PAGE_ORIGIN
     assert row.allowed_origins == [PAGE_ORIGIN]
 
-
-async def test_reconcile_never_lifts_a_suspension(session, tmp_path, monkeypatch):
-    """Suspending a plug-in is the owner's, so a restart must not quietly
-    reverse it — the file still governs everything else."""
+    # Suspending a plug-in is the owner's, so a restart must not quietly
+    # reverse it — the file still governs everything else.
     row = await _listed(session, "acme.killswitch")
     entry = {"public_id": "acme.killswitch", "base_url": BASE_URL, "mandatory": False}
-    monkeypatch.setattr(
-        settings, "PLUGIN_SERVICES_CONFIG", _write_config(tmp_path, [entry])
-    )
+    mount([entry])
     await service.reconcile_from_config(session)
     await service.update_registration(session, row.id, suspended=True)
-
-    entry["mandatory"] = True
-    monkeypatch.setattr(
-        settings, "PLUGIN_SERVICES_CONFIG", _write_config(tmp_path, [entry])
-    )
+    mount([{**entry, "mandatory": True}])
     result = await service.reconcile_from_config(session)
-
     assert result.updated == 1
     stored = await _registration(session, "acme.killswitch")
     assert stored.suspended_at is not None
     assert stored.mandatory is True
 
-
-@pytest.mark.parametrize("config", [None, "{not json"], ids=["unset", "unreadable"])
-async def test_reconcile_without_a_readable_file_does_nothing(
-    session, tmp_path, monkeypatch, config
-):
-    """A malformed file costs the file, never the boot."""
-    if config is not None:
-        path = tmp_path / "broken.json"
-        path.write_text(config, encoding="utf-8")
-        config = str(path)
-    monkeypatch.setattr(settings, "PLUGIN_SERVICES_CONFIG", config)
-
-    assert (await service.reconcile_from_config(session)).total == 0
-
-
-async def test_a_repeated_public_id_costs_only_that_entry(
-    session, tmp_path, monkeypatch
-):
-    """A duplicate in the file is one operator mistake, not a failed boot: the
-    later entry is skipped, and the first one applies."""
+    # A duplicate in the file is one operator mistake, not a failed boot: the
+    # later entry is skipped, and the first one applies.
     await _listed(session, "acme.twice")
     await _listed(session, "acme.innocent")
-    monkeypatch.setattr(
-        settings,
-        "PLUGIN_SERVICES_CONFIG",
-        _write_config(
-            tmp_path,
-            [
-                {"public_id": "acme.twice", "base_url": BASE_URL},
-                {"public_id": "acme.twice", "base_url": "https://other.example.com"},
-                {"public_id": "acme.innocent", "base_url": BASE_URL},
-            ],
-        ),
+    mount(
+        [
+            {"public_id": "acme.twice", "base_url": BASE_URL},
+            {"public_id": "acme.twice", "base_url": "https://other.example.com"},
+            {"public_id": "acme.innocent", "base_url": BASE_URL},
+        ]
     )
-
     result = await service.reconcile_from_config(session)
-
     assert (result.updated, result.skipped) == (2, 1)
     # The first entry won, so the duplicate did not quietly retarget the plug-in.
     assert (await _registration(session, "acme.twice")).base_url == BASE_URL

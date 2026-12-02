@@ -68,9 +68,20 @@ class TestOperatorRescan:
     async def test_a_dropped_file_appears_without_a_restart(
         self, client, acting_user, catalog_dir, capfd
     ):
+        """Publishing a listing decides what this deployment offers everyone
+        on it, so it sits with app-wide configuration rather than with the
+        tiers that read or moderate, and needs a session. A rescan is
+        idempotent."""
         (catalog_dir / "standup.json").write_text(
             json.dumps(_manifest()), encoding="utf-8"
         )
+        assert (await client.post(RESCAN_URL)).status_code == 401
+        for tier in ("member", "support", "moderator", "operator"):
+            lower = await acting_user(tier)
+            capfd.readouterr()
+            refused = await client.post(RESCAN_URL, headers=lower.headers)
+            assert refused.status_code == 403, tier
+            assert emitted(capfd, AuditEventType.MARKETPLACE_CATALOG_REFRESHED) == []
         # An operator who is also in a guild, so the listing can be read back
         # from the marketplace the way anyone would meet it.
         actor = await acting_user("owner", guild_role=CommunityRole.admin)
@@ -102,23 +113,17 @@ class TestOperatorRescan:
         assert page.json()["source"] == "operator"
         assert page.json()["publisher"] == "Acme"
 
-    async def test_a_rescan_is_idempotent(self, client, acting_user, catalog_dir):
-        (catalog_dir / "standup.json").write_text(
-            json.dumps(_manifest()), encoding="utf-8"
-        )
-        actor = await acting_user("owner")
+        again = await client.post(RESCAN_URL, headers=actor.headers)
+        assert again.json() == response.json()
+        assert again.json()["withdrawn"] == 0
 
-        first = await client.post(RESCAN_URL, headers=actor.headers)
-        second = await client.post(RESCAN_URL, headers=actor.headers)
-
-        assert first.json() == second.json()
-        assert second.json()["withdrawn"] == 0
-
-    async def test_a_skipped_file_is_reported_by_name(
-        self, client, acting_user, catalog_dir
+    async def test_a_skipped_file_or_a_missing_directory_is_reported(
+        self, client, acting_user, catalog_dir, tmp_path, monkeypatch, capfd
     ):
         """The operator who just edited the file is the one reading this, so
-        the answer names the file rather than sending them to the server log."""
+        the answer names the file rather than sending them to the server log.
+        No directory configured, or one that did not mount, is a 400, and a
+        refused scan moved nothing and records nothing."""
         (catalog_dir / "broken.json").write_text("{ not json", encoding="utf-8")
         actor = await acting_user("owner")
 
@@ -129,59 +134,19 @@ class TestOperatorRescan:
         assert body["problems"][0]["file"] == "broken.json"
         assert body["problems"][0]["reason"]
 
-    async def test_no_directory_configured_is_a_400(
-        self, client, acting_user, monkeypatch, capfd
-    ):
-        monkeypatch.setattr(settings, "MARKETPLACE_EXTRA_CATALOG_DIR", None)
-        actor = await acting_user("owner")
-        capfd.readouterr()
-
-        response = await client.post(RESCAN_URL, headers=actor.headers)
-
-        assert response.status_code == 400
-        assert (
-            response.json()["detail"]
-            == MarketplaceMessages.OPERATOR_CATALOG_NOT_CONFIGURED
-        )
-        # A refused scan moved nothing and records nothing.
-        assert emitted(capfd, AuditEventType.MARKETPLACE_CATALOG_REFRESHED) == []
-
-    async def test_a_directory_that_did_not_mount_is_a_400(
-        self, client, acting_user, tmp_path, monkeypatch
-    ):
-        monkeypatch.setattr(
-            settings, "MARKETPLACE_EXTRA_CATALOG_DIR", str(tmp_path / "absent")
-        )
-        actor = await acting_user("owner")
-
-        response = await client.post(RESCAN_URL, headers=actor.headers)
-
-        assert response.status_code == 400
-        assert (
-            response.json()["detail"]
-            == MarketplaceMessages.OPERATOR_CATALOG_DIR_MISSING
-        )
-
-    @pytest.mark.parametrize("tier", ["member", "support", "moderator", "operator"])
-    async def test_only_the_config_capability_may_rescan(
-        self, client, acting_user, catalog_dir, tier, capfd
-    ):
-        """Publishing a listing decides what this deployment offers everyone
-        on it, so it sits with app-wide configuration rather than with the
-        tiers that read or moderate."""
-        (catalog_dir / "standup.json").write_text(
-            json.dumps(_manifest()), encoding="utf-8"
-        )
-        actor = await acting_user(tier)
-        capfd.readouterr()
-
-        response = await client.post(RESCAN_URL, headers=actor.headers)
-
-        assert response.status_code == 403
-        assert emitted(capfd, AuditEventType.MARKETPLACE_CATALOG_REFRESHED) == []
-
-    async def test_a_rescan_needs_a_session(self, client, catalog_dir):
-        assert (await client.post(RESCAN_URL)).status_code == 401
+        for directory, detail in (
+            (None, MarketplaceMessages.OPERATOR_CATALOG_NOT_CONFIGURED),
+            (
+                str(tmp_path / "absent"),
+                MarketplaceMessages.OPERATOR_CATALOG_DIR_MISSING,
+            ),
+        ):
+            monkeypatch.setattr(settings, "MARKETPLACE_EXTRA_CATALOG_DIR", directory)
+            capfd.readouterr()
+            response = await client.post(RESCAN_URL, headers=actor.headers)
+            assert response.status_code == 400, directory
+            assert response.json()["detail"] == detail
+            assert emitted(capfd, AuditEventType.MARKETPLACE_CATALOG_REFRESHED) == []
 
 
 UPLOAD_URL = "/api/v1/marketplace/local/upload"
@@ -218,9 +183,31 @@ def _plugin_manifest(**overrides) -> dict:
 
 class TestUploadingAListingFile:
     async def test_the_owner_publishes_a_file_as_a_local_listing(
-        self, client, acting_user
+        self, client, acting_user, session, catalog_dir
     ):
+        """Uploading is the owner's. A file it will not take says why, and a
+        uid another catalogue publishes is not taken over. Adding a private
+        plug-in is uploading its listing, then giving it deployment facts
+        under Plug-in services. A rescan of the operator's directory leaves
+        local listings alone."""
+        from app.testing import create_marketplace_listing
+
+        for tier in ("operator", "member"):
+            actor = await acting_user(tier)
+            refused = await client.post(
+                UPLOAD_URL, json={"manifest": _wiki_manifest()}, headers=actor.headers
+            )
+            assert refused.status_code == 403, tier
         owner = await acting_user("owner", guild_role=CommunityRole.member)
+
+        invalid = await client.post(
+            UPLOAD_URL,
+            json={"manifest": _wiki_manifest(definition={"type": "nope"})},
+            headers=owner.headers,
+        )
+        assert invalid.status_code == 422
+        assert invalid.json()["detail"] == MarketplaceMessages.LISTING_UPLOAD_INVALID
+        assert "initiative-wiki" in invalid.json()["problem"]
 
         response = await client.post(
             UPLOAD_URL, json={"manifest": _wiki_manifest()}, headers=owner.headers
@@ -238,51 +225,28 @@ class TestUploadingAListingFile:
         ]
         assert card["source"] == "local"
 
-    async def test_a_file_it_will_not_take_says_why(self, client, acting_user):
-        owner = await acting_user("owner")
-
-        response = await client.post(
+        await create_marketplace_listing(
+            session, uid="VPR0AD00000002", public_id="core.shipped"
+        )
+        taken = await client.post(
             UPLOAD_URL,
-            json={"manifest": _wiki_manifest(definition={"type": "nope"})},
+            json={
+                "manifest": _wiki_manifest(
+                    uid="VPR0AD00000002", public_id="ours.other-handbook"
+                )
+            },
             headers=owner.headers,
         )
+        assert taken.status_code == 422
+        assert "builtin" in taken.json()["problem"]
 
-        assert response.status_code == 422
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_UPLOAD_INVALID
-        assert "initiative-wiki" in response.json()["problem"]
-
-    async def test_a_uid_another_catalogue_publishes_is_not_taken_over(
-        self, client, acting_user, session
-    ):
-        from app.testing import create_marketplace_listing
-
-        await create_marketplace_listing(
-            session, uid="VPR0AD00000001", public_id="core.shipped"
-        )
-        owner = await acting_user("owner")
-
-        response = await client.post(
-            UPLOAD_URL, json={"manifest": _wiki_manifest()}, headers=owner.headers
-        )
-
-        assert response.status_code == 422
-        assert "builtin" in response.json()["problem"]
-
-    async def test_a_private_plugins_listing_brings_its_registration(
-        self, client, acting_user
-    ):
-        """Adding a private plug-in is uploading its listing, then giving it
-        deployment facts under Plug-in services."""
-        owner = await acting_user("owner")
         manifest = _plugin_manifest(
             registration={"kind": "container", "scope_ceiling": ["projects:read"]}
         )
-
-        response = await client.post(
+        plugin = await client.post(
             UPLOAD_URL, json={"manifest": manifest}, headers=owner.headers
         )
-
-        assert response.status_code == 201, response.text
+        assert plugin.status_code == 201, plugin.text
         services = await client.get("/api/v1/plugin-services/", headers=owner.headers)
         [registration] = services.json()["items"]
         assert registration["public_id"] == "ours.tracker"
@@ -294,25 +258,6 @@ class TestUploadingAListingFile:
         assert registration["scope_ceiling"] == ["projects:read"]
         assert registration["live"] is False
 
-    @pytest.mark.parametrize("tier", ["operator", "member"])
-    async def test_uploading_is_the_owners(self, client, acting_user, tier):
-        actor = await acting_user(tier)
-
-        response = await client.post(
-            UPLOAD_URL, json={"manifest": _wiki_manifest()}, headers=actor.headers
-        )
-
-        assert response.status_code == 403
-
-    async def test_a_rescan_leaves_local_listings_alone(
-        self, client, acting_user, catalog_dir
-    ):
-        owner = await acting_user("owner")
-        await client.post(
-            UPLOAD_URL, json={"manifest": _wiki_manifest()}, headers=owner.headers
-        )
-
         scan = await client.post(RESCAN_URL, headers=owner.headers)
-
         assert scan.status_code == 200, scan.text
         assert scan.json()["withdrawn"] == 0

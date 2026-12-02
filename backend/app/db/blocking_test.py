@@ -13,7 +13,6 @@ request failing at runtime.
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import pytest
 import sqlalchemy as sa
 from httpx2 import AsyncClient
 from sqlmodel import SQLModel
@@ -32,6 +31,7 @@ from app.testing.factories import (
     create_calendar,
     create_calendar_event,
     create_file,
+    create_project,
     create_task,
 )
 from app.testing.schema_harness import route_session_to_guild
@@ -41,29 +41,21 @@ from app.testing.schema_harness import route_session_to_guild
 # ---------------------------------------------------------------------------
 
 
-def test_every_rule_names_columns_that_exist():
+def test_every_rule_names_columns_that_exist_and_an_edge_may_reach_it():
+    """Building the expression is the check: a renamed column raises here. A
+    rule for a kind no relationship can reach would never be consulted. A
+    kind with no rule has no opinion: NULL, not false — "this never finishes"
+    is not the same claim as "this is finished", and only one of them should
+    keep a blocker off a count."""
     tables = {
         key.split(".")[-1]: table for key, table in SQLModel.metadata.tables.items()
     }
     for table_name in OPEN_WHEN:
         assert table_name in tables, f"{table_name} is not a table"
-        # Building the expression is the check: a renamed column raises here.
         assert open_expr(tables[table_name]) is not None
-
-
-def test_every_blocking_kind_is_something_an_edge_may_name():
-    """A rule for a kind no relationship can reach would never be consulted."""
     for kind, _table, _expr in blocking_kinds(BUILTIN_TOOLS):
-        assert kind in BUILTIN_TOOLS.endpoint_codes
-
-
-def test_a_kind_with_no_rule_has_no_opinion():
-    tables = {
-        key.split(".")[-1]: table for key, table in SQLModel.metadata.tables.items()
-    }
+        assert kind in BUILTIN_TOOLS.endpoint_codes, kind
     assert "files" not in OPEN_WHEN
-    # NULL, not false: "this never finishes" is not the same claim as "this is
-    # finished", and only one of them should keep a blocker off a count.
     assert open_expr(tables["files"]).compile().string == "NULL"
 
 
@@ -84,9 +76,12 @@ def _declared_item(open_while: dict[str, Any]) -> sa.Table:
     )
 
 
-@pytest.mark.parametrize(
-    ("open_while", "sql", "params"),
-    [
+def test_a_declared_open_while_reads_as_its_condition():
+    """A tool plug-in's item says when it is still outstanding, one condition
+    on one field, and every value it compares with is a bound parameter. An
+    item that declares nothing has no opinion."""
+    wrong = []
+    for open_while, sql, params in [
         ({"field": "count", "below": {"field": "max"}}, "count < max", {}),
         (
             {"field": "count", "at_least": 5},
@@ -103,19 +98,15 @@ def _declared_item(open_while: dict[str, Any]) -> sa.Table:
         ),
         ({"field": "due", "not_passed": True}, "due >= CURRENT_DATE", {}),
         ({"field": "ends", "not_passed": True}, "ends > now()", {}),
-    ],
-)
-def test_a_declared_open_while_reads_as_its_condition(open_while, sql, params):
-    """A tool plug-in's item says when it is still outstanding, one condition
-    on one field, and every value it compares with is a bound parameter."""
-    compiled = open_expr(_declared_item(open_while)).compile(
-        compile_kwargs={"render_postcompile": True}
-    )
-    assert compiled.string.replace("p_uid_item.", "") == sql
-    assert compiled.params == params
+    ]:
+        compiled = open_expr(_declared_item(open_while)).compile(
+            compile_kwargs={"render_postcompile": True}
+        )
+        got = (compiled.string.replace("p_uid_item.", ""), compiled.params)
+        if got != (sql, params):
+            wrong.append((open_while, got))
+    assert not wrong, wrong
 
-
-def test_an_item_that_declares_nothing_has_no_opinion():
     table = _declared_item({})
     table.info[DECLARED].pop("open_while")
     assert open_expr(table).compile().string == "NULL"
@@ -134,24 +125,34 @@ async def _is_open(
     return found[entity_id].is_open
 
 
-async def test_a_task_is_open_until_it_is_done(session: AsyncSession, acting_user):
+async def test_what_each_built_in_kind_says_about_being_in_the_way(
+    session: AsyncSession, acting_user
+):
+    """A task is open until it is done. An event blocks until it has passed;
+    a recurring one has no last occurrence for an end date to be the end of,
+    so it has no opinion — NULL rather than "finished", so a surface that dims
+    a dealt-with blocker does not strike through an event that recurs
+    forever. A project is open until every task in it is done; an empty one
+    has not finished ("all of them are done" is vacuously true of no tasks),
+    and an archived task neither holds it open nor closes it. Nothing on a
+    file says when it stops holding something up."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
     todo = await create_task(
         session, a.project, status_category=TaskStatusCategory.todo
     )
-    done = await create_task(
-        session, a.project, status_category=TaskStatusCategory.done
+    finished = await create_project(session, a.initiative, a.user)
+    done = await create_task(session, finished, status_category=TaskStatusCategory.done)
+    await create_task(session, finished, status_category=TaskStatusCategory.done)
+    empty = await create_project(session, a.initiative, a.user)
+    shelving = await create_project(session, a.initiative, a.user)
+    shelved_done = await create_task(
+        session, shelving, status_category=TaskStatusCategory.done
     )
-
-    await route_session_to_guild(session, a.guild.id)
-    assert await _is_open(session, SearchEntityType.task, todo.id, a.user.id) is True
-    assert await _is_open(session, SearchEntityType.task, done.id, a.user.id) is False
-
-
-async def test_an_event_blocks_until_it_has_passed(session: AsyncSession, acting_user):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    shelved = await create_task(
+        session, shelving, status_category=TaskStatusCategory.todo
+    )
     calendar = await create_calendar(session, a.initiative, a.user)
     now = datetime.now(UTC)
     upcoming = await create_calendar_event(
@@ -168,26 +169,7 @@ async def test_an_event_blocks_until_it_has_passed(session: AsyncSession, acting
         start_at=now - timedelta(hours=2),
         end_at=now - timedelta(hours=1),
     )
-
-    await route_session_to_guild(session, a.guild.id)
-    assert (
-        await _is_open(session, SearchEntityType.calendar_event, upcoming.id, a.user.id)
-        is True
-    )
-    assert (
-        await _is_open(session, SearchEntityType.calendar_event, past.id, a.user.id)
-        is False
-    )
-
-
-async def test_a_recurring_event_has_no_opinion(session: AsyncSession, acting_user):
-    """It has no last occurrence for an end date to be the end of. NULL rather
-    than "finished", so a surface that dims a dealt-with blocker does not strike
-    through an event that recurs forever."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    calendar = await create_calendar(session, a.initiative, a.user)
-    now = datetime.now(UTC)
-    event = await create_calendar_event(
+    recurring = await create_calendar_event(
         session,
         calendar,
         a.user,
@@ -195,93 +177,31 @@ async def test_a_recurring_event_has_no_opinion(session: AsyncSession, acting_us
         end_at=now + timedelta(hours=2),
         recurrence="FREQ=WEEKLY",
     )
+    doc = await create_file(session, a.initiative, a.user)
 
-    await route_session_to_guild(session, a.guild.id)
-    assert (
-        await _is_open(session, SearchEntityType.calendar_event, event.id, a.user.id)
-        is None
-    )
-
-
-async def test_a_project_is_open_until_its_work_is_done(
-    session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await create_task(session, a.project, status_category=TaskStatusCategory.todo)
-
-    await route_session_to_guild(session, a.guild.id)
-    assert (
-        await _is_open(session, SearchEntityType.project, a.project.id, a.user.id)
-        is True
-    )
-
-
-async def test_a_project_closes_when_every_task_is_done(
-    session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await create_task(session, a.project, status_category=TaskStatusCategory.done)
-    await create_task(session, a.project, status_category=TaskStatusCategory.done)
-
-    await route_session_to_guild(session, a.guild.id)
-    assert (
-        await _is_open(session, SearchEntityType.project, a.project.id, a.user.id)
-        is False
-    )
-
-
-async def test_an_empty_project_has_not_finished(session: AsyncSession, acting_user):
-    """ "All of them are done" is vacuously true of no tasks at all, and a
-    project nobody has filled in is the one thing it certainly is not."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-
-    await route_session_to_guild(session, a.guild.id)
-    assert (
-        await _is_open(session, SearchEntityType.project, a.project.id, a.user.id)
-        is True
-    )
-
-
-async def test_an_archived_task_neither_holds_a_project_open_nor_closes_it(
-    session: AsyncSession, acting_user
-):
-    """Archived work is not work anybody is waiting on. A project holding only
-    archived tasks has still never finished anything."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    done = await create_task(
-        session, a.project, status_category=TaskStatusCategory.done
-    )
-    shelved = await create_task(
-        session, a.project, status_category=TaskStatusCategory.todo
-    )
     await route_session_to_guild(session, a.guild.id)
     shelved.archived_at = datetime.now(UTC)
     session.add(shelved)
     await session.commit()
+    assert shelved_done.completed_at is not None
 
-    # The archived to-do no longer keeps it open; the done one closes it.
-    assert (
-        await _is_open(session, SearchEntityType.project, a.project.id, a.user.id)
-        is False
-    )
-    assert done.completed_at is not None
-
-
-async def test_a_file_never_answers(session: AsyncSession, acting_user):
-    """Nothing on a file says when it stops holding something up."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    doc = await create_file(session, a.initiative, a.user)
-
-    await route_session_to_guild(session, a.guild.id)
-    assert await _is_open(session, SearchEntityType.file, doc.id, a.user.id) is None
+    wrong = []
+    for kind, entity_id, is_open in [
+        (SearchEntityType.task, todo.id, True),
+        (SearchEntityType.task, done.id, False),
+        (SearchEntityType.calendar_event, upcoming.id, True),
+        (SearchEntityType.calendar_event, past.id, False),
+        (SearchEntityType.calendar_event, recurring.id, None),
+        (SearchEntityType.project, a.project.id, True),
+        (SearchEntityType.project, finished.id, False),
+        (SearchEntityType.project, empty.id, True),
+        (SearchEntityType.project, shelving.id, False),
+        (SearchEntityType.file, doc.id, None),
+    ]:
+        got = await _is_open(session, kind, entity_id, a.user.id)
+        if got is not is_open:
+            wrong.append((kind, entity_id, got))
+    assert not wrong, wrong
 
 
 async def test_a_tool_plugins_item_blocks_while_its_declaration_holds(

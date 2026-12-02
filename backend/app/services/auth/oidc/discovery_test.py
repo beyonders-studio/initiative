@@ -59,26 +59,20 @@ def _json(payload) -> httpx2.Response:
     return httpx2.Response(200, json=payload)
 
 
-# --- happy path -------------------------------------------------------------
-
-
-async def test_fetches_and_parses_metadata():
+async def test_fetches_and_parses_the_well_known_metadata():
     endpoint = _Endpoint(_json(_doc()))
-    discovery = OidcDiscovery(client_factory=endpoint.factory())
-
-    meta = await discovery.fetch(ISSUER)
+    meta = await OidcDiscovery(client_factory=endpoint.factory()).fetch(ISSUER)
     assert meta.issuer == ISSUER
     assert meta.authorization_endpoint == f"{ISSUER}/authorize"
     assert meta.token_endpoint == f"{ISSUER}/token"
     assert meta.jwks_uri == f"{ISSUER}/jwks"
     assert meta.id_token_signing_alg_values_supported == ("RS256", "ES256")
 
-
-async def test_requests_the_well_known_url():
-    seen = {}
+    # The well-known path is appended once.
+    seen = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
-        seen["url"] = str(request.url)
+        seen.append(str(request.url))
         return _json(_doc())
 
     discovery = OidcDiscovery(
@@ -86,129 +80,64 @@ async def test_requests_the_well_known_url():
             transport=httpx2.MockTransport(handler)
         )
     )
-    # A trailing slash on the configured issuer must not double up the path.
     await discovery.fetch(f"{ISSUER}/")
-    assert seen["url"] == f"{ISSUER}/.well-known/openid-configuration"
-
-
-async def test_already_well_known_issuer_not_doubled():
-    seen = {}
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        seen["url"] = str(request.url)
-        return _json(_doc())
-
-    discovery = OidcDiscovery(
-        client_factory=lambda: httpx2.AsyncClient(
-            transport=httpx2.MockTransport(handler)
-        )
-    )
     await discovery.fetch(f"{ISSUER}/.well-known/openid-configuration")
-    assert seen["url"] == f"{ISSUER}/.well-known/openid-configuration"
+    assert seen == [f"{ISSUER}/.well-known/openid-configuration"] * 2
 
-
-async def test_missing_optional_algs_is_none():
     endpoint = _Endpoint(_json(_doc(id_token_signing_alg_values_supported=None)))
-    discovery = OidcDiscovery(client_factory=endpoint.factory())
-
-    meta = await discovery.fetch(ISSUER)
+    meta = await OidcDiscovery(client_factory=endpoint.factory()).fetch(ISSUER)
     assert meta.id_token_signing_alg_values_supported is None
 
-
-async def test_metadata_keeps_the_provider_spelling():
-    """A trailing slash is ignored when matching, and kept in the metadata."""
+    # The issuer is matched without its trailing slash and stored as sent.
     endpoint = _Endpoint(_json(_doc(issuer=f"{ISSUER}/")))
-    discovery = OidcDiscovery(client_factory=endpoint.factory())
-
-    meta = await discovery.fetch(ISSUER)
+    meta = await OidcDiscovery(client_factory=endpoint.factory()).fetch(ISSUER)
     assert meta.issuer == f"{ISSUER}/"
 
 
-# --- issuer-match + validation ---------------------------------------------
+async def test_metadata_that_does_not_hold_is_refused():
+    cases = [
+        ("another issuer", _json(_doc(issuer="https://evil.example.com")), None),
+        *(
+            (f"no {field}", _json(_doc(**{field: None})), None)
+            for field in ("authorization_endpoint", "token_endpoint", "jwks_uri")
+        ),
+        *(
+            (
+                f"http {field}",
+                _json(_doc(**{field: "http://idp.example.com/x"})),
+                None,
+            )
+            for field in ("authorization_endpoint", "token_endpoint", "jwks_uri")
+        ),
+        ("not an object", _json(["not", "an", "object"]), None),
+        ("server error", httpx2.Response(500, text="down"), None),
+        # max_response_bytes applies to the fetch and raises its own message.
+        ("over the byte cap", _json(_doc(padding="x" * 5000)), "byte cap"),
+    ]
+    for case, response, match in cases:
+        endpoint = _Endpoint(response)
+        discovery = OidcDiscovery(
+            client_factory=endpoint.factory(),
+            **({"max_response_bytes": 256} if match else {}),
+        )
+        with pytest.raises(DiscoveryError, match=match):
+            await discovery.fetch(ISSUER)
+        assert endpoint.calls == 1, case
 
-
-async def test_issuer_mismatch_rejected():
-    """A document that claims a different issuer must not be trusted."""
-    endpoint = _Endpoint(_json(_doc(issuer="https://evil.example.com")))
-    discovery = OidcDiscovery(client_factory=endpoint.factory())
-
-    with pytest.raises(DiscoveryError):
-        await discovery.fetch(ISSUER)
-
-
-@pytest.mark.parametrize(
-    "field", ["authorization_endpoint", "token_endpoint", "jwks_uri"]
-)
-async def test_missing_required_endpoint_rejected(field):
-    endpoint = _Endpoint(_json(_doc(**{field: None})))
-    discovery = OidcDiscovery(client_factory=endpoint.factory())
-
-    with pytest.raises(DiscoveryError):
-        await discovery.fetch(ISSUER)
-
-
-@pytest.mark.parametrize(
-    "field", ["authorization_endpoint", "token_endpoint", "jwks_uri"]
-)
-async def test_non_https_endpoint_rejected(field):
-    endpoint = _Endpoint(_json(_doc(**{field: "http://idp.example.com/x"})))
-    discovery = OidcDiscovery(client_factory=endpoint.factory())
-
-    with pytest.raises(DiscoveryError):
-        await discovery.fetch(ISSUER)
-
-
-async def test_non_https_issuer_refused_without_fetching():
+    # An http issuer raises DiscoveryError with no request made.
     endpoint = _Endpoint(_json(_doc()))
-    discovery = OidcDiscovery(client_factory=endpoint.factory())
-
     with pytest.raises(DiscoveryError):
-        await discovery.fetch("http://idp.example.com")
+        await OidcDiscovery(client_factory=endpoint.factory()).fetch(
+            "http://idp.example.com"
+        )
     assert endpoint.calls == 0
 
 
-async def test_non_object_document_rejected():
-    endpoint = _Endpoint(_json(["not", "an", "object"]))
-    discovery = OidcDiscovery(client_factory=endpoint.factory())
-
-    with pytest.raises(DiscoveryError):
-        await discovery.fetch(ISSUER)
-
-
-async def test_http_error_raises_discovery_error():
-    endpoint = _Endpoint(httpx2.Response(500, text="down"))
-    discovery = OidcDiscovery(client_factory=endpoint.factory())
-
-    with pytest.raises(DiscoveryError):
-        await discovery.fetch(ISSUER)
-
-
-async def test_response_size_cap_passes_through():
-    """The per-instance size cap reaches the shared fetch, and the cap error
-    surfaces as itself (not masked into a generic fetch failure)."""
-    endpoint = _Endpoint(_json(_doc(padding="x" * 5000)))
-    discovery = OidcDiscovery(client_factory=endpoint.factory(), max_response_bytes=256)
-
-    with pytest.raises(DiscoveryError, match="byte cap"):
-        await discovery.fetch(ISSUER)
-
-
-# --- caching ----------------------------------------------------------------
-
-
-async def test_metadata_cached_within_ttl():
-    endpoint = _Endpoint(_json(_doc()))
-    discovery = OidcDiscovery(client_factory=endpoint.factory())
-
-    await discovery.fetch(ISSUER)
-    await discovery.fetch(ISSUER)
-    assert endpoint.calls == 1
-
-
-async def test_concurrent_cold_fetches_make_one_request():
+async def test_metadata_is_cached_within_its_ttl():
     endpoint = _Endpoint(_json(_doc()))
     discovery = OidcDiscovery(client_factory=endpoint.factory())
 
     results = await asyncio.gather(*(discovery.fetch(ISSUER) for _ in range(8)))
     assert all(m.token_endpoint == f"{ISSUER}/token" for m in results)
+    await discovery.fetch(ISSUER)
     assert endpoint.calls == 1

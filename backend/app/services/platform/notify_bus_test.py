@@ -101,45 +101,25 @@ async def _noop() -> None:
     return None
 
 
-async def test_a_refused_frame_is_sent_when_the_bus_returns(monkeypatch) -> None:
+async def test_a_refused_frame_is_sent_when_the_bus_returns(bus) -> None:
     """The far side is waiting on a signal that was dropped, not delayed."""
-    user_stream._pending_remote.clear()
-    monkeypatch.setattr(user_stream, "_dropped_remote", False)
-    sent: list[str] = []
-
-    async def _unavailable(_channel: str, _payload: str) -> None:
-        raise RuntimeError("bus not connected")
-
-    monkeypatch.setattr(notify_bus, "notify", _unavailable)
     await user_stream.publish([7], user_stream.build_frame("notification", "created"))
     assert len(user_stream._pending_remote) == 1
 
-    async def _capture(_channel: str, payload: str) -> None:
-        sent.append(payload)
+    await bus.come_up()
 
-    monkeypatch.setattr(notify_bus, "notify", _capture)
-    await user_stream.on_bus_connected()
-
-    assert len(sent) == 1
-    assert json.loads(sent[0])["user_ids"] == [7]
+    assert [notice["user_ids"] for notice in bus.heard] == [[7]]
     assert user_stream._pending_remote == {}
 
 
-async def test_repeat_frames_for_one_reader_collapse(monkeypatch) -> None:
+async def test_repeat_frames_for_one_reader_collapse(bus) -> None:
     """They carry no content, so "your inbox changed" twice is once."""
-    user_stream._pending_remote.clear()
-
-    async def _unavailable(_channel: str, _payload: str) -> None:
-        raise RuntimeError("bus not connected")
-
-    monkeypatch.setattr(notify_bus, "notify", _unavailable)
     for _ in range(5):
         await user_stream.publish(
             [7], user_stream.build_frame("notification", "created")
         )
 
     assert len(user_stream._pending_remote) == 1
-    user_stream._pending_remote.clear()
 
 
 async def test_this_process_own_sockets_are_told_to_re_read(
@@ -156,34 +136,23 @@ async def test_this_process_own_sockets_are_told_to_re_read(
     assert tab.sent[0]["ids"] == {}
 
 
-async def test_more_refused_than_can_be_held_tells_everybody(monkeypatch) -> None:
+async def test_more_refused_than_can_be_held_tells_everybody(bus, monkeypatch) -> None:
     """Past the bound the frames were never kept, so whose they were cannot be
     said — and a reader on another worker has no timer behind it any more."""
-    user_stream._pending_remote.clear()
-    monkeypatch.setattr(user_stream, "_dropped_remote", False)
     monkeypatch.setattr(user_stream, "MAX_PENDING_REMOTE", 2)
 
-    async def _unavailable(_channel: str, _payload: str) -> None:
-        raise RuntimeError("bus not connected")
-
-    monkeypatch.setattr(notify_bus, "notify", _unavailable)
     for reader in range(5):
         await user_stream.publish(
             [reader], user_stream.build_frame("notification", "created")
         )
 
-    sent: list[dict] = []
+    await bus.come_up()
 
-    async def _capture(_channel: str, payload: str) -> None:
-        sent.append(json.loads(payload))
-
-    monkeypatch.setattr(notify_bus, "notify", _capture)
-    await user_stream.on_bus_connected()
-
-    addressed_to_everyone = [message for message in sent if message["user_ids"] is None]
+    addressed_to_everyone = [
+        message for message in bus.heard if message["user_ids"] is None
+    ]
     assert len(addressed_to_everyone) == 1
     assert addressed_to_everyone[0]["frame"]["resource"] == user_stream.RESOURCE_RESYNC
-    user_stream._pending_remote.clear()
 
 
 async def test_a_frame_for_everybody_reaches_every_socket_here(
@@ -208,30 +177,20 @@ async def test_a_frame_for_everybody_reaches_every_socket_here(
     assert len(second.sent) == 1
 
 
-async def test_the_mark_stands_until_the_broad_frame_goes(monkeypatch) -> None:
+async def test_the_mark_stands_until_the_broad_frame_goes(bus, monkeypatch) -> None:
     """A bus that fails again while this is recovering must not consume it.
 
     The refused frames survive that by re-queueing; the mark that says frames
     were dropped has nowhere to be re-queued, so it is cleared on success only.
     """
-    user_stream._pending_remote.clear()
     monkeypatch.setattr(user_stream, "_dropped_remote", True)
 
-    async def _unavailable(_channel: str, _payload: str) -> None:
-        raise RuntimeError("bus not connected")
-
-    monkeypatch.setattr(notify_bus, "notify", _unavailable)
+    # The recovery runs with the bus gone again: its broad frame is refused.
     await user_stream.on_bus_connected()
 
     assert user_stream._dropped_remote is True
 
-    sent: list[dict] = []
+    await bus.come_up()
 
-    async def _capture(_channel: str, payload: str) -> None:
-        sent.append(json.loads(payload))
-
-    monkeypatch.setattr(notify_bus, "notify", _capture)
-    await user_stream.on_bus_connected()
-
-    assert [message["user_ids"] for message in sent] == [None]
+    assert [message["user_ids"] for message in bus.heard] == [None]
     assert user_stream._dropped_remote is False

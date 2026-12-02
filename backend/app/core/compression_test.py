@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from starlette.applications import Starlette
 from starlette.responses import Response
 from starlette.routing import Route
@@ -32,28 +31,24 @@ def _client() -> TestClient:
     return TestClient(app)
 
 
-@pytest.mark.parametrize(
-    ("path", "gzipped"),
-    [
+def test_only_text_worth_shrinking_is_gzipped():
+    """Text-like types shrink, and only for a client that takes gzip at a
+    quality above zero."""
+    client = _client()
+    for path, gzipped in (
         ("/json", True),
         ("/picture", False),
         ("/document", False),
         ("/part", False),
         ("/small", False),
-    ],
-)
-def test_only_text_worth_shrinking_is_gzipped(path, gzipped):
-    response = _client().get(path, headers={"Accept-Encoding": "gzip"})
+    ):
+        response = client.get(path, headers={"Accept-Encoding": "gzip"})
+        assert response.status_code == (206 if path == "/part" else 200), path
+        assert (response.headers.get("content-encoding") == "gzip") is gzipped, path
+        if path != "/small":
+            assert response.content == _BODY, path
 
-    assert response.status_code == (206 if path == "/part" else 200)
-    assert (response.headers.get("content-encoding") == "gzip") is gzipped
-    if path != "/small":
-        assert response.content == _BODY
-
-
-@pytest.mark.parametrize(
-    ("accept", "takes"),
-    [
+    for accept, takes in (
         ("gzip", True),
         ("br, gzip;q=0.5", True),
         ("*", True),
@@ -63,17 +58,11 @@ def test_only_text_worth_shrinking_is_gzipped(path, gzipped):
         ("gzip;q=0, *", False),
         ("gzip;q=nope", False),
         ("", False),
-    ],
-)
-def test_gzip_is_sent_only_with_a_quality_above_zero(accept, takes):
-    response = _client().get("/json", headers={"Accept-Encoding": accept})
+    ):
+        response = client.get("/json", headers={"Accept-Encoding": accept})
+        assert (response.headers.get("content-encoding") == "gzip") is takes, accept
 
-    assert (response.headers.get("content-encoding") == "gzip") is takes
-
-
-@pytest.mark.parametrize(
-    ("content_type", "shrinks"),
-    [
+    for content_type, shrinks in (
         ("application/json", True),
         ("text/html; charset=utf-8", True),
         ("image/svg+xml", True),
@@ -82,7 +71,5 @@ def test_gzip_is_sent_only_with_a_quality_above_zero(accept, takes):
         ("application/jsonl", False),
         ("video/mp4", False),
         ("application/zip", False),
-    ],
-)
-def test_text_like_types_shrink(content_type, shrinks):
-    assert compressible(content_type) is shrinks
+    ):
+        assert compressible(content_type) is shrinks, content_type

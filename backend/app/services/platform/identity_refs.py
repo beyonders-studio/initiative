@@ -18,17 +18,16 @@ import secrets
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, exists, func, or_
+from sqlalchemy import and_, exists, or_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
-from sqlmodel import delete, select, update
+from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db.request_context import Unattributed
 from app.models.platform.guild import Guild, GuildInvite
 from app.models.platform.identity_ref import (
     REF_ENTROPY_BYTES,
-    REF_GRACE_PERIOD,
     REF_MAX_LENGTH,
     IdentityEntity,
     IdentityPurpose,
@@ -39,7 +38,6 @@ from app.models.platform.user import User, UserStatus
 
 __all__ = [
     "IDENTITY_REF_SWEEP_POLL_SECONDS",
-    "REF_GRACE_PERIOD",
     "billing_ref",
     "billing_refs",
     "drop_entity_refs",
@@ -52,9 +50,6 @@ __all__ = [
     "process_identity_ref_sweep",
     "purge_orphaned_entity_refs",
     "purge_orphaned_sector_refs",
-    "purge_retired_refs",
-    "reissue_all_refs",
-    "reissue_ref",
     "resolve_billing_ref",
     "resolve_billing_refs",
     "resolve_ref",
@@ -118,8 +113,7 @@ async def ensure_ref(
             created_at=datetime.now(UTC),
         )
         # A core-level insert, so the model's default factories do not run and
-        # the conflict target must name the partial index's columns and
-        # predicate.
+        # the conflict target must name the unique index's columns.
         .on_conflict_do_nothing(
             index_elements=[
                 "entity_type",
@@ -128,7 +122,6 @@ async def ensure_ref(
                 "sector_guild_id",
                 "sector_plugin",
             ],
-            index_where=IdentityRef.retired_at.is_(None),
         )
     )
 
@@ -264,38 +257,23 @@ async def resolve_billing_refs(
     }
 
 
-async def resolve_ref(
-    session: AsyncSession, *, ref: str, now: datetime | None = None
-) -> IdentityRef | None:
-    """Which entity a reference names, or None.
-
-    A retired reference still resolves until its grace window closes; past
-    that it is treated as unknown even while the row waits to be swept.
-    """
-    found = await resolve_refs(session, refs=[ref], now=now)
+async def resolve_ref(session: AsyncSession, *, ref: str) -> IdentityRef | None:
+    """Which entity a reference names, or None."""
+    found = await resolve_refs(session, refs=[ref])
     return found[0] if found else None
 
 
 async def resolve_refs(
-    session: AsyncSession, *, refs: Sequence[str], now: datetime | None = None
+    session: AsyncSession, *, refs: Sequence[str]
 ) -> list[IdentityRef]:
     """The rows ``refs`` name, in one read, as :func:`resolve_ref` resolves
     each. A value that names nothing is left out."""
     wanted = [ref for ref in refs if ref and len(ref) <= REF_MAX_LENGTH]
     if not wanted:
         return []
-    moment = now or datetime.now(UTC)
     return list(
         (
-            await session.exec(
-                select(IdentityRef).where(
-                    IdentityRef.ref.in_(wanted),
-                    or_(
-                        IdentityRef.retired_at.is_(None),
-                        IdentityRef.retired_at > moment - REF_GRACE_PERIOD,
-                    ),
-                )
-            )
+            await session.exec(select(IdentityRef).where(IdentityRef.ref.in_(wanted)))
         ).all()
     )
 
@@ -316,101 +294,6 @@ def _sector_clause(sector: Sector):
         if plugin is None
         else IdentityRef.sector_plugin == plugin,
     )
-
-
-async def reissue_ref(
-    session: AsyncSession,
-    *,
-    entity_type: IdentityEntity,
-    entity_id: int,
-    purpose: IdentityPurpose,
-    sector_guild_id: int | None = None,
-    sector_plugin: str | None = None,
-    now: datetime | None = None,
-) -> str:
-    """Replace one entity's reference for one sector, and return the new one.
-
-    The old value keeps resolving for ``REF_GRACE_PERIOD``. Nothing else about
-    the entity moves, and no other entity is touched.
-    """
-    moment = now or datetime.now(UTC)
-    sector = (sector_guild_id, sector_plugin)
-    await session.exec(
-        update(IdentityRef)
-        .where(
-            IdentityRef.entity_type == entity_type,
-            IdentityRef.entity_id == entity_id,
-            IdentityRef.purpose == purpose,
-            IdentityRef.retired_at.is_(None),
-            _sector_clause(sector),
-        )
-        .values(retired_at=moment)
-    )
-    return await ensure_ref(
-        session,
-        entity_type=entity_type,
-        entity_id=entity_id,
-        purpose=purpose,
-        sector_guild_id=sector_guild_id,
-        sector_plugin=sector_plugin,
-    )
-
-
-async def reissue_all_refs(
-    session: AsyncSession,
-    *,
-    entity_type: IdentityEntity,
-    purpose: IdentityPurpose,
-    sector_guild_id: int | None = None,
-    sector_plugin: str | None = None,
-    now: datetime | None = None,
-) -> int:
-    """Replace every entity's reference for one sector. Returns the count.
-
-    The coarse lever, for references that have to move together rather than one
-    holder at a time. Resumable: retiring and re-minting are separate steps, so
-    a run interrupted between them is completed by the next one — an entity left
-    with no live reference gets a fresh one, and an entity already re-minted is
-    skipped.
-    """
-    moment = now or datetime.now(UTC)
-    sector = (sector_guild_id, sector_plugin)
-    retired = await session.exec(
-        update(IdentityRef)
-        .where(
-            IdentityRef.entity_type == entity_type,
-            IdentityRef.purpose == purpose,
-            IdentityRef.retired_at.is_(None),
-            _sector_clause(sector),
-        )
-        .values(retired_at=moment)
-        .returning(IdentityRef.entity_id)
-    )
-    entity_ids = {row for row in retired.scalars().all()}
-
-    # Entities whose retirement landed on a previous, interrupted run.
-    stranded = await session.exec(
-        select(IdentityRef.entity_id)
-        .where(
-            IdentityRef.entity_type == entity_type,
-            IdentityRef.purpose == purpose,
-            _sector_clause(sector),
-        )
-        .group_by(IdentityRef.entity_id)
-        .having(func.count().filter(IdentityRef.retired_at.is_(None)) == 0)
-    )
-    entity_ids.update(stranded.all())
-
-    for entity_id in sorted(entity_ids):
-        await ensure_ref(
-            session,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            purpose=purpose,
-            sector_guild_id=sector_guild_id,
-            sector_plugin=sector_plugin,
-        )
-    return len(entity_ids)
 
 
 async def drop_entity_refs(
@@ -551,34 +434,17 @@ async def purge_orphaned_entity_refs(session: AsyncSession) -> int:
     return result.rowcount or 0
 
 
-async def purge_retired_refs(
-    session: AsyncSession, *, now: datetime | None = None
-) -> int:
-    """Drop the rows whose grace window has closed. Returns the count."""
-    moment = now or datetime.now(UTC)
-    result = await session.exec(
-        delete(IdentityRef).where(
-            IdentityRef.retired_at.is_not(None),
-            IdentityRef.retired_at <= moment - REF_GRACE_PERIOD,
-        )
-    )
-    return result.rowcount or 0
-
-
-async def sweep_identity_refs(
-    session: AsyncSession, *, now: datetime | None = None
-) -> int:
+async def sweep_identity_refs(session: AsyncSession) -> int:
     """One pass of every reclaim above. Returns how many rows went.
 
     Split out from the loop entry point so tests can drive it with the test
-    session and a chosen ``now``.
+    session.
     """
     from app.db.session import set_rls_context
 
     await set_rls_context(session, Unattributed())
     dropped = await purge_orphaned_sector_refs(session)
     dropped += await purge_orphaned_entity_refs(session)
-    dropped += await purge_retired_refs(session, now=now)
     await session.commit()
     if dropped:
         logger.info("identity refs: swept %d reference(s)", dropped)
@@ -608,7 +474,6 @@ async def _live_ref(
                 IdentityRef.entity_type == entity_type,
                 IdentityRef.entity_id == entity_id,
                 IdentityRef.purpose == purpose,
-                IdentityRef.retired_at.is_(None),
                 _sector_clause(sector),
             )
         )

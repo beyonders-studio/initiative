@@ -42,11 +42,13 @@ async def _held_primary(
     return user, response.json()
 
 
-async def test_the_waiting_change_is_read_and_cancelled(
+async def test_the_waiting_change_is_read_cancelled_or_made_with_a_passkey(
     client: AsyncClient, session: AsyncSession
 ):
+    """A cancelled change is not made when it falls due. A session proved with
+    a passkey makes it at once; any other is refused."""
     user, held = await _held_primary(client, session, "cancels@example.com")
-    headers = get_auth_headers(user)
+    user_id, headers = user.id, get_auth_headers(user)
 
     read = await client.get(HELD, headers=headers)
     assert read.status_code == 200, read.text
@@ -59,40 +61,38 @@ async def test_the_waiting_change_is_read_and_cancelled(
     assert again.json()["detail"] == "HELD_CHANGE_NOT_FOUND"
     assert (await client.get(HELD, headers=headers)).json() is None
 
-    due = datetime.now(UTC) + held_changes.HOLD_FOR
-    assert await held_changes.apply_due(session, now=due) == 0
-    assert (
-        await addresses.primary_address(session, user_id=user.id)
-        == "cancels@example.com"
-    )
+    keyed, keyed_held = await _held_primary(client, session, "now@example.com")
+    keyed_id, keyed_headers = keyed.id, get_auth_headers(keyed)
+    apply = f"{HELD}/{keyed_held['id']}/apply"
 
-
-async def test_a_passkey_makes_the_waiting_change_at_once(
-    client: AsyncClient, session: AsyncSession
-):
-    user, held = await _held_primary(client, session, "now@example.com")
-    user_id, headers = user.id, get_auth_headers(user)
-    apply = f"{HELD}/{held['id']}/apply"
-
-    refused = await client.post(apply, headers=await signed_in_headers(session, user))
+    refused = await client.post(apply, headers=await signed_in_headers(session, keyed))
     assert refused.status_code == 403
     assert refused.json()["detail"] == "HELD_CHANGE_NEEDS_PASSKEY"
 
     made = await client.post(
-        apply, headers=await signed_in_headers(session, user, amr=["hwk"])
+        apply, headers=await signed_in_headers(session, keyed, amr=["hwk"])
     )
     assert made.status_code == 204, made.text
     session.expire_all()
-    assert await addresses.primary_address(session, user_id=user_id) == (
+    assert await addresses.primary_address(session, user_id=keyed_id) == (
         "spare-now@example.com"
     )
-    assert (await client.get(HELD, headers=headers)).json() is None
+    assert (await client.get(HELD, headers=keyed_headers)).json() is None
+
+    due = datetime.now(UTC) + held_changes.HOLD_FOR
+    assert await held_changes.apply_due(session, now=due) == 0
+    assert (
+        await addresses.primary_address(session, user_id=user_id)
+        == "cancels@example.com"
+    )
 
 
 async def test_a_change_the_account_no_longer_allows_is_cancelled_when_due(
     session: AsyncSession,
 ):
-    """Its address became the primary meanwhile, which is not removed."""
+    """Its address became the primary meanwhile, which is not removed. A
+    removal that is made keeps its hold, for the run of changes it counts
+    towards, past the address it took."""
     user = await create_user(session, email="lapses@example.com")
     user_id = user.id
     spare = addresses.record_address(
@@ -121,13 +121,10 @@ async def test_a_change_the_account_no_longer_allows_is_cancelled_when_due(
         "lapsing@example.com"
     )
 
-
-async def test_a_made_removal_keeps_its_hold(session: AsyncSession):
-    """For the run of changes it counts towards, past the address it took."""
-    user = await create_user(session, email="keeps-hold@example.com")
-    spare = addresses.record_address(
+    other = await create_user(session, email="keeps-hold@example.com")
+    taken = addresses.record_address(
         session,
-        user_id=user.id,
+        user_id=other.id,
         email="taken@example.com",
         source=addresses.SOURCE_ADDED,
         verified=True,
@@ -136,15 +133,15 @@ async def test_a_made_removal_keeps_its_hold(session: AsyncSession):
     await session.commit()
     hold = await held_changes.hold(
         session,
-        user,
+        other,
         kind=HeldChangeKind.remove_address,
         session_id=None,
-        address_id=spare.id,
+        address_id=taken.id,
     )
     hold_id = hold.id
     assert hold_id is not None
 
-    assert await held_changes.apply(session, user, hold_id=hold_id, risky=True)
+    assert await held_changes.apply(session, other, hold_id=hold_id, risky=True)
     session.expire_all()
     row = await session.get(AccountChangeHold, hold_id)
     assert row is not None and row.applied_at is not None

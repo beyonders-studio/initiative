@@ -105,17 +105,31 @@ def _forbidden_calls_in(source: str, *, filename: str = "<test>") -> set[str]:
     } & _FORBIDDEN_CALLS
 
 
-class TestNothingExecutesListingContent:
-    @pytest.mark.parametrize("path", _sources(), ids=lambda path: path.name)
-    def test_no_module_can_turn_text_into_behaviour(self, path):
-        found = _forbidden_calls_in(
-            path.read_text(encoding="utf-8"), filename=str(path)
+def test_no_module_can_turn_text_into_behaviour():
+    """No module calls, or imports, a way to run what it stores."""
+    offenders = {}
+    for path in _sources():
+        source = path.read_text(encoding="utf-8")
+        imported: set[str] = set()
+        for node in ast.walk(ast.parse(source, filename=str(path))):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module.split(".")[0])
+        found = _forbidden_calls_in(source, filename=str(path)) | (
+            imported & _FORBIDDEN_IMPORTS
         )
-        assert not found, f"{path.name} calls {sorted(found)}"
+        if found:
+            offenders[path.name] = sorted(found)
+    assert not offenders, offenders
 
-    @pytest.mark.parametrize(
-        "source",
-        [
+
+def test_the_guard_catches_a_call_however_it_is_reached():
+    """The allow-list is one receiver/method pair, not a blanket pass for
+    attribute calls — so no spelling of these slips by."""
+    missed = [
+        source
+        for source in [
             "exec(src)",
             "eval(src)",
             "compile(src, '<s>', 'exec')",
@@ -129,43 +143,30 @@ class TestNothingExecutesListingContent:
             "obj.attr.exec(src)",
             # The SQLModel exemption is one receiver/method pair.
             "shell.exec(statement)",
-        ],
+        ]
+        if not _forbidden_calls_in(source)
+    ]
+    assert not missed, missed
+
+
+def test_a_module_that_would_be_dangerous_to_run_is_simply_stored():
+    """The proof the guard is about something real: content that would do
+    damage if it were ever executed here goes in and comes out byte for byte,
+    because storing is all that happens to it."""
+    source = "__import__('os').system('echo nope')\n"
+    definition = normalize_listing_definition(
+        "plugin",
+        {
+            "plugin_kind": "service",
+            "service": {"public_id": "tests.widget-co"},
+            "features": ["widgets"],
+            "widgets": [
+                {
+                    "id": "summary",
+                    "meta": {"name": {"en": "Summary"}},
+                    "module_source": source,
+                }
+            ],
+        },
     )
-    def test_the_guard_catches_a_call_however_it_is_reached(self, source):
-        """The allow-list is one receiver/method pair, not a blanket pass for
-        attribute calls — so no spelling of these slips by."""
-        assert _forbidden_calls_in(source)
-
-    @pytest.mark.parametrize("path", _sources(), ids=lambda path: path.name)
-    def test_no_module_imports_a_way_to_run_something(self, path):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        imported: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                imported.update(alias.name.split(".")[0] for alias in node.names)
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                imported.add(node.module.split(".")[0])
-        found = imported & _FORBIDDEN_IMPORTS
-        assert not found, f"{path.name} imports {sorted(found)}"
-
-    def test_a_module_that_would_be_dangerous_to_run_is_simply_stored(self):
-        """The proof the guard is about something real: content that would do
-        damage if it were ever executed here goes in and comes out byte for
-        byte, because storing is all that happens to it."""
-        source = "__import__('os').system('echo nope')\n"
-        definition = normalize_listing_definition(
-            "plugin",
-            {
-                "plugin_kind": "service",
-                "service": {"public_id": "tests.widget-co"},
-                "features": ["widgets"],
-                "widgets": [
-                    {
-                        "id": "summary",
-                        "meta": {"name": {"en": "Summary"}},
-                        "module_source": source,
-                    }
-                ],
-            },
-        )
-        assert definition["widgets"][0]["module_source"] == source
+    assert definition["widgets"][0]["module_source"] == source

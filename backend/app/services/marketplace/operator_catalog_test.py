@@ -137,252 +137,214 @@ async def _listings(session) -> dict[str, MarketplaceListing]:
     return {row.public_id: row for row in rows}
 
 
-class TestUnconfigured:
-    async def test_no_directory_withdraws_what_a_directory_once_published(
-        self, session, monkeypatch
-    ):
-        """Unset reads as empty. The directory is the only source of operator
-        listings, so one left from a directory that is no longer set — the
-        Automations listing earlier releases copied into every deployment — is
-        withdrawn rather than offered forever."""
-        monkeypatch.setattr(settings, "MARKETPLACE_EXTRA_CATALOG_DIR", None)
-        await upsert_listing(session, _manifest(), source="operator")
-        # Only what the directory published is the directory's to withdraw.
-        await upsert_listing(
-            session,
-            _manifest(uid=BUILTIN_UID, public_id="core.shipped"),
-            source="builtin",
-        )
-        await upsert_listing(
-            session,
-            _manifest(uid=REGISTRY_UID, public_id="acme.registered"),
-            source="registry",
-        )
-        await session.commit()
+async def test_no_directory_withdraws_what_a_directory_once_published(
+    session, monkeypatch
+):
+    """Unset reads as empty. The directory is the only source of operator
+    listings, so one left from a directory that is no longer set — the
+    Automations listing earlier releases copied into every deployment — is
+    withdrawn rather than offered forever."""
+    # A blank setting reads as unset.
+    monkeypatch.setattr(settings, "MARKETPLACE_EXTRA_CATALOG_DIR", "   ")
+    assert service.operator_catalog_dir() is None
+    assert (await service.scan_operator_catalog(session)).configured is False
 
-        result = await service.scan_operator_catalog(session)
-        await session.commit()
-
-        assert result.configured is False
-        assert (result.published, result.withdrawn, result.skipped) == (0, 1, 0)
-        listings = await _listings(session)
-        assert listings["acme.standup"].available is False
-        assert listings["core.shipped"].available is True
-        assert listings["acme.registered"].available is True
-
-    async def test_a_blank_setting_reads_as_unset(self, session, monkeypatch):
-        monkeypatch.setattr(settings, "MARKETPLACE_EXTRA_CATALOG_DIR", "   ")
-        assert service.operator_catalog_dir() is None
-        assert (await service.scan_operator_catalog(session)).configured is False
-
-
-class TestPublishing:
-    async def test_editing_a_file_republishes_it(self, session, catalog_dir):
-        """Listing-level copy is editable in place; the version body is not,
-        which is the catalog's own rule and stays the catalog's own rule."""
-        _write(catalog_dir, "standup.json", _manifest())
-        await service.scan_operator_catalog(session)
-        await session.commit()
-
-        _write(catalog_dir, "standup.json", _manifest(name="Daily standup"))
-        await service.scan_operator_catalog(session)
-        await session.commit()
-
-        assert (await _listings(session))["acme.standup"].name == "Daily standup"
-
-    async def test_a_plugins_registration_block_gives_its_registration_the_plugin_facts(
-        self, session, catalog_dir
-    ):
-        """The same block a registry listing carries: the operator's file is
-        the trust, and its ceiling is their approval."""
-        block = {"kind": "container", "scope_ceiling": ["projects:read"]}
-        _write(catalog_dir, "tracker.json", _plugin_manifest(registration=block))
-
-        result = await service.scan_operator_catalog(session)
-        await session.commit()
-
-        assert result.problems == ()
-        row = (
-            await session.exec(
-                select(PluginServiceRegistration).where(
-                    PluginServiceRegistration.public_id == "acme.tracker"
-                )
-            )
-        ).one()
-        assert (row.listing_uid, row.scope_ceiling, row.source) == (
-            PLUGIN_UID,
-            ["projects:read"],
-            "operator",
-        )
-
-
-class TestBadFiles:
-    async def test_a_broken_file_does_not_stop_its_neighbours(
-        self, session, catalog_dir
-    ):
-        """One malformed manifest is the case that must never cost a boot. The
-        good file beside it publishes and the bad one is named."""
-        _write(catalog_dir, "aaa-broken.json", "{ not json at all")
-        _write(catalog_dir, "zzz-good.json", _manifest())
-        # Notes and artwork beside them are not read, and not a problem.
-        (catalog_dir / "README.md").write_text("notes", encoding="utf-8")
-        (catalog_dir / "logo.svg").write_text("<svg/>", encoding="utf-8")
-
-        result = await service.scan_operator_catalog(session)
-        await session.commit()
-
-        assert result.published == 1
-        assert result.skipped == 1
-        assert [problem.file for problem in result.problems] == ["aaa-broken.json"]
-        assert "acme.standup" in await _listings(session)
-
-    @pytest.mark.parametrize(
-        ("body", "reason"),
-        [
-            # Attribution is required, refused by the catalog's own validator.
-            ({k: v for k, v in _manifest().items() if k != "publisher"}, "publisher"),
-            # `core.*` says "shipped with this build"; the directory has its own.
-            (_manifest(public_id="core.standup"), "reserved"),
-            ([{"uid": OPERATOR_UID}], "is not a JSON object"),
-        ],
-        ids=["no-publisher", "core-namespace", "not-an-object"],
+    monkeypatch.setattr(settings, "MARKETPLACE_EXTRA_CATALOG_DIR", None)
+    await upsert_listing(session, _manifest(), source="operator")
+    # Only what the directory published is the directory's to withdraw.
+    await upsert_listing(
+        session,
+        _manifest(uid=BUILTIN_UID, public_id="core.shipped"),
+        source="builtin",
     )
-    async def test_a_file_the_catalog_refuses_is_named_not_raised(
-        self, session, catalog_dir, body, reason
-    ):
-        _write(catalog_dir, "refused.json", body)
+    await upsert_listing(
+        session,
+        _manifest(uid=REGISTRY_UID, public_id="acme.registered"),
+        source="registry",
+    )
+    await session.commit()
 
+    result = await service.scan_operator_catalog(session)
+    await session.commit()
+
+    assert result.configured is False
+    assert (result.published, result.withdrawn, result.skipped) == (0, 1, 0)
+    listings = await _listings(session)
+    assert listings["acme.standup"].available is False
+    assert listings["core.shipped"].available is True
+    assert listings["acme.registered"].available is True
+
+
+async def test_a_file_publishes_and_republishes_its_listing(session, catalog_dir):
+    """Listing-level copy is editable in place; the version body is not, which
+    is the catalog's own rule and stays the catalog's own rule."""
+    _write(catalog_dir, "standup.json", _manifest())
+    await service.scan_operator_catalog(session)
+    await session.commit()
+
+    _write(catalog_dir, "standup.json", _manifest(name="Daily standup"))
+    await service.scan_operator_catalog(session)
+    await session.commit()
+
+    assert (await _listings(session))["acme.standup"].name == "Daily standup"
+
+    # A plug-in's registration block gives its registration the plug-in facts:
+    # the same block a registry listing carries, where the operator's file is
+    # the trust and its ceiling is their approval.
+    block = {"kind": "container", "scope_ceiling": ["projects:read"]}
+    _write(catalog_dir, "tracker.json", _plugin_manifest(registration=block))
+
+    result = await service.scan_operator_catalog(session)
+    await session.commit()
+
+    assert result.problems == ()
+    row = (
+        await session.exec(
+            select(PluginServiceRegistration).where(
+                PluginServiceRegistration.public_id == "acme.tracker"
+            )
+        )
+    ).one()
+    assert (row.listing_uid, row.scope_ceiling, row.source) == (
+        PLUGIN_UID,
+        ["projects:read"],
+        "operator",
+    )
+
+
+async def test_a_bad_file_costs_only_itself(session, tmp_path, monkeypatch):
+    def directory(name: str) -> Path:
+        path = tmp_path / name
+        path.mkdir()
+        monkeypatch.setattr(settings, "MARKETPLACE_EXTRA_CATALOG_DIR", str(path))
+        return path
+
+    # A file the catalog refuses is named, not raised.
+    refused = directory("refused")
+    for body, reason in [
+        # Attribution is required, refused by the catalog's own validator.
+        ({k: v for k, v in _manifest().items() if k != "publisher"}, "publisher"),
+        # `core.*` says "shipped with this build"; the directory has its own.
+        (_manifest(public_id="core.standup"), "reserved"),
+        ([{"uid": OPERATOR_UID}], "is not a JSON object"),
+    ]:
+        _write(refused, "refused.json", body)
         result = await service.scan_operator_catalog(session)
         await session.commit()
-
-        assert (result.published, result.skipped) == (0, 1)
+        assert (result.published, result.skipped) == (0, 1), reason
         assert reason in result.problems[0].reason
         assert await _listings(session) == {}
 
-    async def test_an_oversized_file_is_skipped(
-        self, session, catalog_dir, monkeypatch
-    ):
-        monkeypatch.setattr(service, "MAX_MANIFEST_BYTES", 32)
-        _write(catalog_dir, "huge.json", _manifest())
-
+    # An oversized file is skipped.
+    _write(directory("oversized"), "huge.json", _manifest())
+    with monkeypatch.context() as patched:
+        patched.setattr(service, "MAX_MANIFEST_BYTES", 32)
         result = await service.scan_operator_catalog(session)
+    assert result.published == 0
+    assert "larger than" in result.problems[0].reason
 
-        assert result.published == 0
-        assert "larger than" in result.problems[0].reason
+    # One malformed manifest must never cost a boot: the good file beside it
+    # publishes and the bad one is named.
+    neighbours = directory("neighbours")
+    _write(neighbours, "aaa-broken.json", "{ not json at all")
+    _write(neighbours, "zzz-good.json", _manifest())
+    # Notes and artwork beside them are not read, and not a problem.
+    (neighbours / "README.md").write_text("notes", encoding="utf-8")
+    (neighbours / "logo.svg").write_text("<svg/>", encoding="utf-8")
 
+    result = await service.scan_operator_catalog(session)
+    await session.commit()
 
-class TestNamespaceAndCollisions:
-    async def test_a_uid_held_by_a_builtin_is_refused(self, session, catalog_dir):
-        """Refused loudly rather than overwritten: a built-in and an operator
-        file naming the same listing is a collision to fix, not an update."""
-        await upsert_listing(
-            session,
-            _manifest(uid=BUILTIN_UID, public_id="core.shipped"),
-            source="builtin",
-        )
-        await session.commit()
-
-        _write(
-            catalog_dir,
-            "clash.json",
-            _manifest(uid=BUILTIN_UID, public_id="acme.clash"),
-        )
-        result = await service.scan_operator_catalog(session)
-        await session.commit()
-
-        assert result.published == 0
-        assert "builtin catalog" in result.problems[0].reason
-        listing = (await _listings(session))["core.shipped"]
-        # The built-in is untouched — still its own, still offered.
-        assert listing.source == "builtin"
-        assert listing.available is True
-
-    async def test_a_public_id_held_by_another_source_is_refused(
-        self, session, catalog_dir
-    ):
-        await upsert_listing(
-            session,
-            _manifest(uid=REGISTRY_UID, public_id="acme.standup"),
-            source="registry",
-        )
-        await session.commit()
-
-        _write(catalog_dir, "clash.json", _manifest())
-        result = await service.scan_operator_catalog(session)
-        await session.commit()
-
-        assert result.published == 0
-        assert "registry catalog" in result.problems[0].reason
-        assert (await _listings(session))["acme.standup"].source == "registry"
+    assert result.published == 1
+    assert result.skipped == 1
+    assert [problem.file for problem in result.problems] == ["aaa-broken.json"]
+    assert "acme.standup" in await _listings(session)
 
 
-class TestWithdrawal:
-    async def test_removing_the_file_retires_the_listing(self, session, catalog_dir):
-        """Deleting a manifest is how an operator unpublishes. Withdrawn, not
-        deleted: a guild that installed it keeps its instance."""
-        path = _write(catalog_dir, "standup.json", _manifest())
-        await service.scan_operator_catalog(session)
-        await session.commit()
-        assert (await _listings(session))["acme.standup"].available is True
+async def test_it_cannot_take_over_another_sources_listing(session, catalog_dir):
+    """Refused loudly rather than overwritten: a built-in and an operator file
+    naming the same listing is a collision to fix, not an update."""
+    await upsert_listing(
+        session,
+        _manifest(uid=BUILTIN_UID, public_id="core.shipped"),
+        source="builtin",
+    )
+    await upsert_listing(
+        session,
+        _manifest(uid=REGISTRY_UID, public_id="acme.standup"),
+        source="registry",
+    )
+    await session.commit()
 
-        path.unlink()
-        result = await service.scan_operator_catalog(session)
-        await session.commit()
+    # The directory speaks for what the operator publishes and nothing else —
+    # a built-in is not absent from it, it is out of its scope.
+    result = await service.scan_operator_catalog(session)
+    await session.commit()
+    assert result.withdrawn == 0
+    assert (await _listings(session))["core.shipped"].available is True
 
-        assert result.withdrawn == 1
-        listing = (await _listings(session))["acme.standup"]
-        assert listing.available is False
-        assert listing.public_id == "acme.standup"
+    # A uid held by a built-in.
+    _write(
+        catalog_dir, "clash.json", _manifest(uid=BUILTIN_UID, public_id="acme.clash")
+    )
+    result = await service.scan_operator_catalog(session)
+    await session.commit()
+    assert result.published == 0
+    assert "builtin catalog" in result.problems[0].reason
+    listing = (await _listings(session))["core.shipped"]
+    # The built-in is untouched — still its own, still offered.
+    assert listing.source == "builtin"
+    assert listing.available is True
 
-        # Putting the file back publishes it again.
-        _write(catalog_dir, "standup.json", _manifest())
-        await service.scan_operator_catalog(session)
-        await session.commit()
-        assert (await _listings(session))["acme.standup"].available is True
+    # A public id held by another source.
+    _write(catalog_dir, "clash.json", _manifest())
+    result = await service.scan_operator_catalog(session)
+    await session.commit()
+    assert result.published == 0
+    assert "registry catalog" in result.problems[0].reason
+    assert (await _listings(session))["acme.standup"].source == "registry"
 
-    async def test_a_file_with_a_mistake_in_it_is_not_a_removal(
-        self, session, catalog_dir
-    ):
-        """An operator mid-edit has not unpublished anything. The file still
-        claims its uid, so the listing stays as it was while they fix it."""
-        _write(catalog_dir, "standup.json", _manifest())
-        await service.scan_operator_catalog(session)
-        await session.commit()
 
-        broken = _manifest()
-        del broken["publisher"]
-        _write(catalog_dir, "standup.json", broken)
-        result = await service.scan_operator_catalog(session)
-        await session.commit()
+async def test_removing_the_file_retires_the_listing(session, catalog_dir):
+    """Deleting a manifest is how an operator unpublishes. Withdrawn, not
+    deleted: a guild that installed it keeps its instance."""
+    path = _write(catalog_dir, "standup.json", _manifest())
+    await service.scan_operator_catalog(session)
+    await session.commit()
+    assert (await _listings(session))["acme.standup"].available is True
 
-        assert result.withdrawn == 0
-        assert result.skipped == 1
-        assert (await _listings(session))["acme.standup"].available is True
+    # An operator mid-edit has not unpublished anything. The file still claims
+    # its uid, so the listing stays as it was while they fix it.
+    broken = _manifest()
+    del broken["publisher"]
+    _write(catalog_dir, "standup.json", broken)
+    result = await service.scan_operator_catalog(session)
+    await session.commit()
+    assert result.withdrawn == 0
+    assert result.skipped == 1
+    assert (await _listings(session))["acme.standup"].available is True
 
-    async def test_listings_from_other_sources_are_never_withdrawn(
-        self, session, catalog_dir
-    ):
-        """The directory speaks for what the operator publishes and nothing
-        else — a built-in is not absent from it, it is out of its scope."""
-        await upsert_listing(
-            session,
-            _manifest(uid=BUILTIN_UID, public_id="core.shipped"),
-            source="builtin",
-        )
-        await session.commit()
+    path.unlink()
+    result = await service.scan_operator_catalog(session)
+    await session.commit()
 
-        result = await service.scan_operator_catalog(session)
-        await session.commit()
+    assert result.withdrawn == 1
+    listing = (await _listings(session))["acme.standup"]
+    assert listing.available is False
+    assert listing.public_id == "acme.standup"
 
-        assert result.withdrawn == 0
-        assert (await _listings(session))["core.shipped"].available is True
+    # Putting the file back publishes it again.
+    _write(catalog_dir, "standup.json", _manifest())
+    await service.scan_operator_catalog(session)
+    await session.commit()
+    assert (await _listings(session))["acme.standup"].available is True
 
 
 class TestBundledDashboards:
     """The seam between the two: a dashboard a manifest bundles is published by
     the same scan that would otherwise be asked to account for it."""
 
-    async def test_a_bundled_dashboard_survives_the_scan_that_publishes_it(
+    async def test_a_bundled_dashboard_lasts_as_long_as_its_entry(
         self, session, catalog_dir
     ):
         """Its uid is only ever written inside its plug-in's file, so the scan has
@@ -405,15 +367,9 @@ class TestBundledDashboards:
         assert result.withdrawn == 0
         assert (await _listings(session))["acme.tracker-overview"].available is True
 
-    async def test_dropping_the_entry_still_withdraws_the_dashboard(
-        self, session, catalog_dir
-    ):
-        """The plug-in no longer ships that arrangement, so it stops being offered
-        — while the plug-in itself carries on."""
-        _write(catalog_dir, "tracker.json", _plugin_manifest([_bundled_dashboard()]))
-        await service.scan_operator_catalog(session)
-        await session.commit()
-
+        # Dropping the entry still withdraws the dashboard: the plug-in no
+        # longer ships that arrangement, so it stops being offered — while the
+        # plug-in itself carries on.
         _write(catalog_dir, "tracker.json", _plugin_manifest([]))
         await service.scan_operator_catalog(session)
         await session.commit()
@@ -440,24 +396,19 @@ class TestBundledDashboards:
         assert listings["acme.tracker-overview"].available is False
 
 
-class TestOneAtATime:
-    async def test_a_second_scan_is_refused_while_one_runs(self, session, catalog_dir):
-        """Two scans over one directory would interleave their upserts and
-        their withdrawals, so the second is refused rather than queued."""
-        async with service._scan_lock:
-            with pytest.raises(service.OperatorCatalogScanRunning):
-                await service.scan_operator_catalog(session)
-
-    async def test_the_lock_is_released_when_a_scan_fails(
-        self, session, catalog_dir, monkeypatch
-    ):
-        """A scan that dies still leaves the next one able to run."""
-
-        def explode(root):
-            raise RuntimeError("disk went away")
-
-        monkeypatch.setattr(service, "_read_directory", explode)
-        with pytest.raises(RuntimeError):
+async def test_scans_go_one_at_a_time(session, catalog_dir, monkeypatch):
+    """Two scans over one directory would interleave their upserts and their
+    withdrawals, so the second is refused rather than queued."""
+    async with service._scan_lock:
+        with pytest.raises(service.OperatorCatalogScanRunning):
             await service.scan_operator_catalog(session)
 
-        assert service._scan_lock.locked() is False
+    # A scan that dies still leaves the next one able to run.
+    def explode(root):
+        raise RuntimeError("disk went away")
+
+    monkeypatch.setattr(service, "_read_directory", explode)
+    with pytest.raises(RuntimeError):
+        await service.scan_operator_catalog(session)
+
+    assert service._scan_lock.locked() is False

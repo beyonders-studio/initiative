@@ -29,9 +29,10 @@ def _catalogs() -> dict[str, dict]:
     }
 
 
-def test_every_language_names_every_starting_type_and_status():
+def test_every_language_names_every_starting_type_and_status_uniquely():
     """A key missing in one language would name that project's types in
-    English beside its own."""
+    English beside its own; and names are unique in a project whatever their
+    case."""
     catalogs = _catalogs()
     reference = _flatten(catalogs["en"])
     assert {
@@ -41,12 +42,13 @@ def test_every_language_names_every_starting_type_and_status():
         f"taskStatuses.defaults.{status['key']}"
         for status in task_statuses_service.DEFAULT_TASK_STATUSES
     } <= reference
+    mismatched = sorted(
+        locale for locale, catalog in catalogs.items() if _flatten(catalog) != reference
+    )
+    assert not mismatched, f"key mismatch: {mismatched}"
+    repeated = []
     for locale, catalog in catalogs.items():
-        assert _flatten(catalog) == reference, f"{locale} key mismatch"
-
-
-def test_the_starting_types_are_named_uniquely_in_every_language():
-    """Names are unique in a project whatever their case."""
-    for locale, catalog in _catalogs().items():
         names = [name.lower() for name in catalog["taskTypes"]["defaults"].values()]
-        assert len(set(names)) == len(names), locale
+        if len(set(names)) != len(names):
+            repeated.append(locale)
+    assert not repeated, repeated

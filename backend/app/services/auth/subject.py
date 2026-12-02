@@ -52,11 +52,6 @@ async def account_for_subject(
     The rule rides along because every request that authenticates by session
     asks what the deployment requires of an account next, and reading it here
     is one statement rather than two.
-
-    Live references only, and nothing re-issues one in this sector. A token
-    holding a replaced reference resolves to nobody until it lapses: the
-    caller turns that into 404, and the SPA renews on 401 alone. Wiring
-    re-issue up means settling that first.
     """
     if not subject or len(subject) > REF_MAX_LENGTH:
         return None
@@ -68,7 +63,6 @@ async def account_for_subject(
             IdentityRef.ref == subject,
             IdentityRef.entity_type == IdentityEntity.user,
             IdentityRef.purpose == IdentityPurpose.client,
-            IdentityRef.retired_at.is_(None),
         )
     )
     row = (await session.exec(statement)).one_or_none()

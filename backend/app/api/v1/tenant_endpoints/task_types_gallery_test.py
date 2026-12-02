@@ -35,39 +35,71 @@ async def _speaks(session: AsyncSession, user: User, locale: str) -> None:
     await session.commit()
 
 
-async def test_the_gallery_speaks_the_readers_language(
+async def test_task_types_start_from_the_gallery_another_type_or_project(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """A type starts from one place only. Starting values are set, carried to
+    a type started from it, and cleared (nothing in them is nothing to start).
+    A gallery type brings its look, its start and its fields, using a field
+    the initiative has of the same kind. Types copy from another project with
+    their pages, leaving behind properties of another initiative. The gallery
+    speaks the reader's language."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    await _speaks(session, a.user, "de")
+    url = _types_url(a, a.project.id)
 
-    response = await client.get(
-        _types_url(a, a.project.id) + "gallery", headers=a.headers
+    await route_session_to_guild(session, guild_of(a.project))
+    task_type = (
+        await task_types_service.ensure_default_types(
+            session, a.project.id, locale="en"
+        )
+    )[0]
+    await session.commit()
+    response = await client.post(
+        url,
+        json={
+            "name": "Both",
+            "gallery_key": "chore",
+            "start_from_type_id": task_type.id,
+        },
+        headers=a.headers,
     )
+    assert response.status_code == 422
 
-    assert response.status_code == 200, response.text
-    groups = {group["key"]: group for group in response.json()}
-    assert list(groups) == ["planning", "home", "groups", "making", "learning"]
-    assert groups["home"]["name"] == "Rund ums Haus"
-    bill = next(e for e in groups["home"]["entries"] if e["key"] == "bill")
-    assert bill["name"] == "Rechnung"
-    assert bill["layout_preset"] == "repeat"
-    assert bill["fields"] == [{"name": "Betrag", "type": "number"}]
-    assert bill["starting_values"]["recurrence"] == "RRULE:FREQ=MONTHLY"
-    bug = next(e for e in groups["making"]["entries"] if e["key"] == "bug")
-    assert bug["starting_values"]["description"].startswith("**Was ist passiert?**")
-
-
-async def test_a_gallery_type_brings_its_look_its_start_and_its_fields(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
+    created = await client.post(
+        url,
+        json={
+            "name": "Packing list",
+            "starting_values": {"checklist": ["Tent", "Stove"], "priority": "high"},
+        },
+        headers=a.headers,
     )
-    # One the initiative already has, one it has under another kind, and one
-    # it lacks.
+    assert _set(created.json()["starting_values"]) == {
+        "checklist": ["Tent", "Stove"],
+        "priority": "high",
+    }
+    type_id = created.json()["id"]
+    # Started from it, another starts a task the same way.
+    copied = await client.post(
+        url,
+        json={"name": "Camping", "start_from_type_id": type_id},
+        headers=a.headers,
+    )
+    assert copied.json()["starting_values"] == created.json()["starting_values"]
+    cleared = await client.patch(
+        url + str(type_id), json={"starting_values": None}, headers=a.headers
+    )
+    assert cleared.json()["starting_values"] is None
+    emptied = await client.patch(
+        url + str(copied.json()["id"]),
+        json={"starting_values": {"checklist": []}},
+        headers=a.headers,
+    )
+    assert emptied.json()["starting_values"] is None
+
+    # One field the initiative already has, one it has under another kind, and
+    # one it lacks.
     cost = await create_property_definition(
         session, a.initiative, name="cost", type=MetadataType.number
     )
@@ -75,13 +107,9 @@ async def test_a_gallery_type_brings_its_look_its_start_and_its_fields(
         session, a.initiative, name="Link", type=MetadataType.text
     )
     await session.commit()
-
     created = await client.post(
-        _types_url(a, a.project.id),
-        json={"name": "Buy", "gallery_key": "purchase"},
-        headers=a.headers,
+        url, json={"name": "Buy", "gallery_key": "purchase"}, headers=a.headers
     )
-
     assert created.status_code == 201, created.text
     body = created.json()
     assert (body["icon"], body["color"], body["layout_preset"]) == (
@@ -91,18 +119,12 @@ async def test_a_gallery_type_brings_its_look_its_start_and_its_fields(
     )
     # The Cost it had is used; the Link of another kind is left alone.
     assert body["field_ids"] == [cost.id]
-
     chore = await client.post(
-        _types_url(a, a.project.id),
-        json={"name": "Chore", "gallery_key": "chore"},
-        headers=a.headers,
+        url, json={"name": "Chore", "gallery_key": "chore"}, headers=a.headers
     )
     assert _set(chore.json()["starting_values"]) == {"recurrence": "RRULE:FREQ=WEEKLY"}
-
     event = await client.post(
-        _types_url(a, a.project.id),
-        json={"name": "Gig", "gallery_key": "event"},
-        headers=a.headers,
+        url, json={"name": "Gig", "gallery_key": "event"}, headers=a.headers
     )
     await route_session_to_guild(session, guild_of(a.project))
     [location] = (
@@ -116,84 +138,8 @@ async def test_a_gallery_type_brings_its_look_its_start_and_its_fields(
     assert location.type == MetadataType.text
     assert event.json()["field_ids"] == [location.id]
 
-
-async def test_a_type_starts_from_one_place_only(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await route_session_to_guild(session, guild_of(a.project))
-    task_type = (
-        await task_types_service.ensure_default_types(
-            session, a.project.id, locale="en"
-        )
-    )[0]
-    await session.commit()
-
-    response = await client.post(
-        _types_url(a, a.project.id),
-        json={
-            "name": "Both",
-            "gallery_key": "chore",
-            "start_from_type_id": task_type.id,
-        },
-        headers=a.headers,
-    )
-
-    assert response.status_code == 422
-
-
-async def test_starting_values_are_set_and_cleared(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    created = await client.post(
-        _types_url(a, a.project.id),
-        json={
-            "name": "Packing list",
-            "starting_values": {"checklist": ["Tent", "Stove"], "priority": "high"},
-        },
-        headers=a.headers,
-    )
-    assert _set(created.json()["starting_values"]) == {
-        "checklist": ["Tent", "Stove"],
-        "priority": "high",
-    }
-    type_id = created.json()["id"]
-
-    # Started from it, another starts a task the same way.
-    copied = await client.post(
-        _types_url(a, a.project.id),
-        json={"name": "Camping", "start_from_type_id": type_id},
-        headers=a.headers,
-    )
-    assert copied.json()["starting_values"] == created.json()["starting_values"]
-
-    cleared = await client.patch(
-        _types_url(a, a.project.id) + str(type_id),
-        json={"starting_values": None},
-        headers=a.headers,
-    )
-    assert cleared.json()["starting_values"] is None
-    # Nothing in them is nothing to start.
-    emptied = await client.patch(
-        _types_url(a, a.project.id) + str(copied.json()["id"]),
-        json={"starting_values": {"checklist": []}},
-        headers=a.headers,
-    )
-    assert emptied.json()["starting_values"] is None
-
-
-async def test_types_copy_from_another_project_with_their_pages(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
     source = await create_project(session, a.initiative, a.user, name="Source")
+    near = await create_project(session, a.initiative, a.user, name="Near")
     other_initiative = await create_initiative(
         session, a.guild, a.user, name="Elsewhere"
     )
@@ -227,11 +173,10 @@ async def test_types_copy_from_another_project_with_their_pages(
         )
     )
     await session.commit()
-
     # Into a project of the same initiative: Bug and the rest are already
     # there by name, so only Chore comes, with its page as it was.
     copied = await client.post(
-        _types_url(a, a.project.id) + "copy",
+        _types_url(a, near.id) + "copy",
         json={"source_project_id": source.id},
         headers=a.headers,
     )
@@ -249,7 +194,6 @@ async def test_types_copy_from_another_project_with_their_pages(
         )
     ).one()
     assert near_page.definition == page
-
     # Into another initiative's: its properties stay where they are.
     far_copy = await client.post(
         _types_url(a, far.id) + "copy",
@@ -265,7 +209,6 @@ async def test_types_copy_from_another_project_with_their_pages(
     ).one()
     assert (far_page.tool_id, far_page.initiative_id) == (far.id, other_initiative.id)
     assert far_page.definition == {"side": [page["side"][0]]}
-
     # A type that is not the source's is not found.
     missing = await client.post(
         _types_url(a, far.id) + "copy",
@@ -273,3 +216,18 @@ async def test_types_copy_from_another_project_with_their_pages(
         headers=a.headers,
     )
     assert missing.status_code == 404
+
+    # Last, as it changes the reader's language.
+    await _speaks(session, a.user, "de")
+    response = await client.get(url + "gallery", headers=a.headers)
+    assert response.status_code == 200, response.text
+    groups = {group["key"]: group for group in response.json()}
+    assert list(groups) == ["planning", "home", "groups", "making", "learning"]
+    assert groups["home"]["name"] == "Rund ums Haus"
+    bill = next(e for e in groups["home"]["entries"] if e["key"] == "bill")
+    assert bill["name"] == "Rechnung"
+    assert bill["layout_preset"] == "repeat"
+    assert bill["fields"] == [{"name": "Betrag", "type": "number"}]
+    assert bill["starting_values"]["recurrence"] == "RRULE:FREQ=MONTHLY"
+    bug = next(e for e in groups["making"]["entries"] if e["key"] == "bug")
+    assert bug["starting_values"]["description"].startswith("**Was ist passiert?**")
