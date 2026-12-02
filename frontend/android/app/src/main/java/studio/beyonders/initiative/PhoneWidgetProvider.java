@@ -28,7 +28,8 @@ import org.json.JSONObject;
  * The "Initiative" home-screen widget. Each placed widget shows one of the person's Home widgets:
  * on every update it draws what it already knows, then fetches the scene from
  * GET {server}/me/widgets/{type} with the device key and draws that. When the server cannot be
- * reached the last scene stays; when it refuses the key the widget shows the signed-out state.
+ * reached the last scene stays; when it refuses the key every placed widget shows the signed-out
+ * state.
  */
 public class PhoneWidgetProvider extends AppWidgetProvider {
 
@@ -125,7 +126,11 @@ public class PhoneWidgetProvider extends AppWidgetProvider {
             connection.setRequestProperty("Accept", "application/json");
             int status = connection.getResponseCode();
             if (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN) {
-                store.refuse(widgetId, key);
+                store.refuse(key);
+                for (int id : placed(context)) {
+                    PhoneWidgetViews.draw(context, manager, id);
+                }
+                return;
             } else if (status == HttpURLConnection.HTTP_OK) {
                 store.putScene(widgetId, key, asked, new JSONObject(body(connection)).getJSONObject("scene"));
             } else {

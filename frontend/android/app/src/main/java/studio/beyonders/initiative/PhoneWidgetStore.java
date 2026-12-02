@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -78,10 +79,14 @@ final class PhoneWidgetStore {
         return prefs.getBoolean(SIGNED_OUT, false) || (key() == null && server() != null);
     }
 
-    /** Stores what the app hands over. A null key keeps the stored one. */
+    /** Stores what the app hands over. A null key keeps the stored one; another key or server starts the drawn scenes afresh. */
     void sync(String server, String key, JSONArray entries) {
         synchronized (LOCK) {
-            SharedPreferences.Editor editor = prefs.edit().putString(SERVER, server).putString(ENTRIES, entries.toString());
+            SharedPreferences.Editor editor = prefs.edit();
+            if (!Objects.equals(server, server()) || (key != null && !key.equals(key()))) {
+                removeScenes(editor);
+            }
+            editor.putString(SERVER, server).putString(ENTRIES, entries.toString());
             if (key != null) {
                 editor.putString(KEY, key).remove(SIGNED_OUT);
             }
@@ -96,12 +101,16 @@ final class PhoneWidgetStore {
     void clear() {
         synchronized (LOCK) {
             SharedPreferences.Editor editor = prefs.edit().remove(SERVER).remove(KEY).remove(ENTRIES).putBoolean(SIGNED_OUT, true);
-            for (String name : prefs.getAll().keySet()) {
-                if (name.startsWith(WIDGET) && name.endsWith(SCENE)) {
-                    editor.remove(name);
-                }
-            }
+            removeScenes(editor);
             editor.commit();
+        }
+    }
+
+    private void removeScenes(SharedPreferences.Editor editor) {
+        for (String name : prefs.getAll().keySet()) {
+            if (name.startsWith(WIDGET) && name.endsWith(SCENE)) {
+                editor.remove(name);
+            }
         }
     }
 
@@ -175,11 +184,13 @@ final class PhoneWidgetStore {
         }
     }
 
-    /** The server refused this key: the widgets show the signed-out state until a scene arrives again. */
-    void refuse(int widgetId, String key) {
+    /** The server refused this key: every drawn scene goes, and the widgets show the signed-out state until a scene arrives again. */
+    void refuse(String key) {
         synchronized (LOCK) {
             if (key.equals(key())) {
-                prefs.edit().remove(WIDGET + widgetId + SCENE).putBoolean(SIGNED_OUT, true).commit();
+                SharedPreferences.Editor editor = prefs.edit().putBoolean(SIGNED_OUT, true);
+                removeScenes(editor);
+                editor.commit();
             }
         }
     }
