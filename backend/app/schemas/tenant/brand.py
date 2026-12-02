@@ -10,7 +10,9 @@ from __future__ import annotations
 from string import hexdigits
 from typing import Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import field_validator
+
+from app.schemas.base import SanitizedBaseModel
 
 BrandColorRole = Literal["primary", "secondary", "accent", "text", "background"]
 BrandFontRole = Literal["heading", "body"]
@@ -29,7 +31,7 @@ def is_font_name(name: str) -> bool:
     )
 
 
-class BrandFont(BaseModel):
+class BrandFont(SanitizedBaseModel):
     """One brand font: its name, and the uploaded file it is drawn from where
     it is one. Without a file, the name is a font the reader's device or the
     app draws, as the font menu offers it."""
@@ -46,7 +48,7 @@ class BrandFont(BaseModel):
         return value
 
 
-class Brand(BaseModel):
+class Brand(SanitizedBaseModel):
     """The colors and fonts the community set, by role; a role it left
     unset is absent. Replaced whole."""
 

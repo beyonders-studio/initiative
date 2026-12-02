@@ -99,6 +99,8 @@ async def write(
     session.add(settings)
     shown = upload_names(font.url for font in brand.fonts.values())
     if shown:
+        # A font uploaded in this request is written before it is claimed.
+        await session.flush()
         await session.exec(
             update(Upload)
             .where(ids_in(Upload.filename, shown), Upload.claimed_at.is_(None))  # type: ignore[union-attr]
