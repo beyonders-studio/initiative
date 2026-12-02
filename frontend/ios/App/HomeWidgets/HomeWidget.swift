@@ -56,6 +56,9 @@ struct SceneProvider: AppIntentTimelineProvider {
         guard let chosen = entries.first(where: { $0.entityID == chosenID }) else {
             return SceneEntry(content: .message("This widget was removed from Home"))
         }
+        if WidgetStore.off {
+            return SceneEntry(content: .message("Phone widgets are off on this server"))
+        }
         guard let key = WidgetStore.key else {
             return SceneEntry(content: .message("Open Initiative to sign in"))
         }

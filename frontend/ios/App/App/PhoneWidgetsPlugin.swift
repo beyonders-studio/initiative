@@ -15,20 +15,21 @@ public class PhoneWidgetsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise)
     ]
 
-    /// Resolves `{count}`: how many of the app's widgets are on the home screen.
+    /// Resolves `{count, keyed}`: how many of the app's widgets are on the home screen, and whether
+    /// a key the server has not refused is kept.
     @objc func placed(_ call: CAPPluginCall) {
         WidgetCenter.shared.getCurrentConfigurations { result in
             switch result {
             case .success(let widgets):
-                call.resolve(["count": widgets.count])
+                call.resolve(["count": widgets.count, "keyed": WidgetStore.keyed])
             case .failure(let error):
                 call.reject(error.localizedDescription)
             }
         }
     }
 
-    /// Keeps `server` and the `widgets` on offer, and `key` when it is a string (null or absent
-    /// keeps the one already kept), then has every widget draw again.
+    /// Keeps `server`, the `widgets` on offer and whether the server has them `off`, and `key` when
+    /// it is a string (null or absent keeps the one already kept), then has every widget draw again.
     @objc func sync(_ call: CAPPluginCall) {
         guard let server = call.getString("server"),
               let widgets = call.getArray("widgets"),
@@ -42,7 +43,7 @@ public class PhoneWidgetsPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("The key could not be kept")
             return
         }
-        WidgetStore.save(server: server, entries: entries)
+        WidgetStore.save(server: server, entries: entries, off: call.getBool("off", false))
         WidgetCenter.shared.reloadAllTimelines()
         call.resolve()
     }

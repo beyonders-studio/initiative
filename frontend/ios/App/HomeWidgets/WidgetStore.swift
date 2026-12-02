@@ -11,6 +11,7 @@ enum WidgetStore {
     private static let serverKey = "phone-widgets.server"
     private static let entriesKey = "phone-widgets.entries"
     private static let refusedKey = "phone-widgets.refused"
+    private static let offKey = "phone-widgets.off"
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
 
@@ -20,12 +21,20 @@ enum WidgetStore {
     /// The Home widgets on offer, as the JSON list the app handed over.
     static var entries: Data? { defaults?.data(forKey: entriesKey) }
 
-    /// Keeps the server and the Home widgets on offer. Another server starts the kept scenes afresh.
-    static func save(server: String, entries: Data) {
+    /// Keeps the server, the Home widgets on offer and whether the server has phone widgets off.
+    /// Another server starts the kept scenes afresh.
+    static func save(server: String, entries: Data, off: Bool) {
         if server != Self.server { removeScenes() }
         defaults?.set(server, forKey: serverKey)
         defaults?.set(entries, forKey: entriesKey)
+        defaults?.set(off, forKey: offKey)
     }
+
+    /// Whether the server has phone widgets off.
+    static var off: Bool { defaults?.bool(forKey: offKey) ?? false }
+
+    /// A key is kept and the server has not refused it.
+    static var keyed: Bool { key != nil && !refused }
 
     // An App Group is also a keychain access group its members share, so the extension reads the
     // key the app keeps here with no keychain-sharing entitlement and no team prefix.
@@ -99,6 +108,7 @@ enum WidgetStore {
         defaults?.removeObject(forKey: serverKey)
         defaults?.removeObject(forKey: entriesKey)
         defaults?.removeObject(forKey: refusedKey)
+        defaults?.removeObject(forKey: offKey)
         SecItemDelete(keyItem as CFDictionary)
         removeScenes()
     }

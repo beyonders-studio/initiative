@@ -193,6 +193,28 @@
         }
       }
     },
+    "Phone widgets are off on this server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widgets fürs Handy sind auf diesem Server ausgeschaltet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los widgets del teléfono están desactivados en este servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les widgets du téléphone sont désactivés sur ce serveur"
+          }
+        }
+      }
+    },
     "This widget was removed from Home" : {
       "localizations" : {
         "de" : {
