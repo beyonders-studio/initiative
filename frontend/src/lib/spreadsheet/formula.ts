@@ -325,6 +325,9 @@ export interface EvaluatorSheet {
   /** The user-facing name a cross-sheet reference spells. */
   name: string;
   cells: ReadonlyMap<string, CellValue>;
+  /** What the app a formula came from last computed for it (an xlsx
+   *  import), which stands in where a function can't be evaluated here. */
+  cached?: ReadonlyMap<string, CellValue>;
 }
 
 export interface EvaluatorWorkbook {
@@ -591,6 +594,11 @@ export const createEvaluator = (
         continue;
       }
       state.started.delete(key);
+      // A function we can't evaluate takes the value the cell shows, so a
+      // formula reading the cell sees it too.
+      const cached = state.sheet.cached?.get(key);
+      if (result.error === "#NAME?" && cached !== undefined)
+        result = { value: cached, error: null };
       state.results.set(key, result);
       stack.pop();
     }

@@ -306,12 +306,13 @@ export const SpreadsheetFileEditor = ({
       id: sheet.id,
       name: sheet.name,
       cells: cellsBySheet.get(sheet.id) ?? EMPTY_CELLS,
+      cached: views.get(sheet.id)?.cached,
     }));
     return createEvaluator({
       sheets: evaluatorSheets,
       activeSheetId: activeSheetId ?? "",
     });
-  }, [sheets, cellsBySheet, activeSheetId]);
+  }, [sheets, cellsBySheet, views, activeSheetId]);
 
   // Emit the JSON snapshot to the parent on every change to a local doc so
   // the existing autosave hook can PATCH ``file.content``. Captured in
@@ -915,13 +916,7 @@ export const SpreadsheetFileEditor = ({
       // raw "=..." text is what ``beginEdit`` puts back in the input. The
       // computed result also drives number formatting and the red-negative
       // rule, exactly as a literal value would.
-      let evaluated = isFormula(value) ? evaluator.evaluate(r, c) : null;
-      // A function we can't evaluate shows what the app that wrote the
-      // formula last computed, where it left one.
-      const cachedValue = activeView?.cached.get(keyOf(r, c));
-      if (evaluated?.error === "#NAME?" && cachedValue !== undefined) {
-        evaluated = { value: cachedValue, error: null };
-      }
+      const evaluated = isFormula(value) ? evaluator.evaluate(r, c) : null;
       const error = evaluated?.error ?? null;
       const resolved = evaluated ? evaluated.value : (value ?? null);
       const display = isEditing

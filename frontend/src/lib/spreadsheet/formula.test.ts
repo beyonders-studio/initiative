@@ -265,6 +265,27 @@ describe("text marked with an apostrophe", () => {
   });
 });
 
+describe("a value another app computed", () => {
+  it("stands in for a function we can't evaluate, for the formulas reading it too", () => {
+    const e = createEvaluator({
+      sheets: [
+        {
+          id: "s1",
+          name: "Sheet1",
+          cells: new Map<string, CellValue>([
+            ["0:0", "=NOSUCHFUNCTION(1)"],
+            ["0:1", "=A1+1"],
+          ]),
+          cached: new Map([["0:0", 10]]),
+        },
+      ],
+      activeSheetId: "s1",
+    });
+    expect(e.evaluate(0, 0)).toEqual({ value: 10, error: null });
+    expect(e.evaluate(0, 1)).toEqual({ value: 11, error: null });
+  });
+});
+
 describe("functions the library leaves unimplemented", () => {
   // A2..A6 = 4, 8, 1, 9, 6 — a set with a clear median and no ties.
   const data = { "1:0": 4, "2:0": 8, "3:0": 1, "4:0": 9, "5:0": 6 };
