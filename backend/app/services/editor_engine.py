@@ -104,10 +104,15 @@ async def bootstrap(content: dict | None) -> bytes:
     return base64.b64decode(reply["state"])
 
 
-async def render(state: bytes) -> dict:
-    """The editor JSON a Yjs state reads as."""
+async def render(state: bytes, *, suggestions: bool = False) -> dict:
+    """The editor JSON a Yjs state reads as: as it stands, every suggestion in
+    it left out, or, with ``suggestions``, as the live editor holds it."""
     reply = await _ask(
-        {"op": "render", "state": base64.b64encode(state).decode("ascii")}
+        {
+            "op": "render",
+            "state": base64.b64encode(state).decode("ascii"),
+            "suggestions": suggestions,
+        }
     )
     return reply["content"]
 
@@ -119,15 +124,20 @@ async def from_markdown(text: str, *, plain: bool = False) -> dict:
     return reply["content"]
 
 
-async def apply(state: bytes, content: dict) -> bytes:
+async def apply(
+    state: bytes, content: dict, *, replaces_suggestions: bool = False
+) -> bytes:
     """The Yjs update that makes ``state`` read as ``content``, rewriting only
-    what changed. Written as a Yjs client of its own."""
+    what changed. Written as a Yjs client of its own. A block ``content``
+    leaves alone keeps the suggestions in it, unless it
+    ``replaces_suggestions``, as a version put back from history does."""
     reply = await _ask(
         {
             "op": "apply",
             "state": base64.b64encode(state).decode("ascii"),
             "content": content,
             "client": secrets.randbits(32),
+            "replaces": replaces_suggestions,
         }
     )
     return base64.b64decode(reply["update"])

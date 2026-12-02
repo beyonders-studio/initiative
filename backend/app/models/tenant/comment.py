@@ -34,13 +34,17 @@ class CommentAudience(str, Enum):
     Every comment is said to the people who can read its thread. A comment on
     an operations case can also be said to the person who filed the case, who
     is not one of them: that is the conversation with them, and it is the only
-    part of the case they are ever shown. It is kept apart from the thread:
-    the case shows it on its own, and the thread, its counts and its feeds
-    never carry it.
+    part of the case they are ever shown. A comment on a suggestion in a
+    document is said to the document's editors, who alone suggest and settle
+    suggestions: its row policy asks edit access of the subject, and it names
+    the suggestion it is about (``suggestion_id``). Each is kept apart from
+    the thread: the case and the suggestion show theirs on their own, and the
+    thread, its counts and its feeds never carry them.
     """
 
     members = "members"
     filer = "filer"
+    editors = "editors"
 
 
 #: The audiences, as the CHECK spells them.
@@ -48,6 +52,10 @@ _AUDIENCE_SQL = ", ".join(f"'{a.value}'" for a in CommentAudience)
 
 #: Longest name of what the platform's writer posted a comment as.
 SYSTEM_KIND_LENGTH = 32
+
+#: Longest id of a suggestion a comment is about: a UUID, as the editor
+#: makes them, with room to spare.
+SUGGESTION_ID_LENGTH = 64
 
 
 class Comment(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
@@ -63,6 +71,12 @@ class Comment(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
         # and the ids of that kind, so the id leads.
         Index("ix_comments_subject", "subject_id", "subject_type"),
         CheckConstraint(f"audience IN ({_AUDIENCE_SQL})", name="ck_comments_audience"),
+        # A comment said to the editors is about one suggestion, and no other
+        # comment is about one.
+        CheckConstraint(
+            f"(audience = '{CommentAudience.editors.value}') = (suggestion_id IS NOT NULL)",
+            name="ck_comments_suggestion",
+        ),
     )
     # An import may attribute a comment to the account its author was matched
     # to, and only that: the match is made by a person, one row at a time, in
@@ -115,6 +129,12 @@ class Comment(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
             nullable=False,
             server_default=CommentAudience.members.value,
         ),
+    )
+    #: The suggestion a comment said to the editors is about: the id the
+    #: document's text marks it with. Null on every other comment.
+    suggestion_id: str | None = Field(
+        default=None,
+        sa_column=Column(String(length=SUGGESTION_ID_LENGTH), nullable=True),
     )
     #: What the platform posted this as, when the platform posted it — a
     #: repeat noted on an operations case, say. Null on everything a person or

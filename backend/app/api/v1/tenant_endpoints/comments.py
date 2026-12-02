@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
 
@@ -14,6 +14,7 @@ from app.api.deps import (
     plugin_scope,
 )
 from app.models.platform.user import User
+from app.models.tenant.comment import CommentAudience
 from app.schemas.tenant.comment import (
     CommentCreate,
     CommentListResponse,
@@ -48,6 +49,7 @@ async def create_comment(
         content=comment_in.content,
         parent_comment_id=comment_in.parent_comment_id,
         audience=comment_in.audience,
+        suggestion_id=comment_in.suggestion_id,
         subject=(comment_in.subject_type, comment_in.subject_id),
     )
 
@@ -85,10 +87,15 @@ async def list_comments(
     subject_id: Annotated[int, Query(gt=0)],
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None),
+    audience: Annotated[
+        Literal[CommentAudience.members, CommentAudience.editors], Query()
+    ] = CommentAudience.members,
 ) -> CommentListResponse:
     """One page of the thread on one subject: ``limit`` conversations, newest
     first, each with every reply under it. Follow ``next_cursor`` for older
-    conversations."""
+    conversations. ``audience`` ``editors`` reads the conversations on the
+    document's suggestions instead, each naming its suggestion: its editors'
+    alone."""
     page = await comments_service.list_comments(
         session,
         user=current_user,
@@ -96,6 +103,7 @@ async def list_comments(
         subject=(subject_type, subject_id),
         limit=limit,
         cursor=cursor,
+        audience=audience,
     )
 
     return CommentListResponse(

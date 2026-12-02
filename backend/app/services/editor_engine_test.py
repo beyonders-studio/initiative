@@ -292,3 +292,74 @@ async def test_an_edit_the_editor_refuses_is_an_error():
         await editor_engine.apply(
             state, _document({"type": "no-such-node", "version": 1})
         )
+
+
+def _suggested(text: str, kind: str) -> dict:
+    """Words someone suggested adding or taking away."""
+    suggestion = {"id": kind, "kind": kind, "by": 7, "at": "2026-12-01T00:00:00Z"}
+    return {**_text(text), "$": {"suggestion": suggestion}}
+
+
+SUGGESTED = _document(
+    _paragraph(_text("The "), _suggested("big ", "insert"), _text("cat")),
+    _paragraph(_text("sat "), _suggested("down", "delete")),
+)
+
+
+async def test_content_reads_as_the_document_stands():
+    """The content a state saves leaves out the suggestions in it, which its
+    history still reads."""
+    state = await editor_engine.bootstrap(SUGGESTED)
+
+    assert _without_defaults(await editor_engine.render(state)) == _without_defaults(
+        _document(_paragraph(_text("The cat")), _paragraph(_text("sat down")))
+    )
+    assert _without_defaults(
+        await editor_engine.render(state, suggestions=True)
+    ) == _without_defaults(SUGGESTED)
+
+
+def _listed() -> dict:
+    """SUGGESTED's words as the items of a list."""
+    listed = _list("", "")
+    for item, block in zip(listed["children"], SUGGESTED["root"]["children"]):
+        item["children"] = block["children"]
+    return _document(listed)
+
+
+@pytest.mark.parametrize(
+    ("document", "rewritten"),
+    [(SUGGESTED, (1,)), (_listed(), (0, 1))],
+    ids=["a block", "an item of a list"],
+)
+async def test_a_write_keeps_the_suggestions_in_blocks_it_leaves_alone(
+    document, rewritten
+):
+    """A write made from the content changes the block it rewrites and
+    nothing else, the suggestions in the other block included, however deep
+    the block sits."""
+    state = await editor_engine.bootstrap(document)
+    written = await editor_engine.render(state)
+    expected = copy.deepcopy(document)
+    for root in (written, expected):
+        block = root["root"]
+        for index in rewritten:
+            block = block["children"][index]
+        block["children"] = [_text("stood up")]
+
+    update = await editor_engine.apply(state, written)
+
+    rendered = await editor_engine.render(_merged(state, update), suggestions=True)
+    assert _without_defaults(rendered) == _without_defaults(expected)
+
+
+async def test_a_version_put_back_replaces_the_suggestions_too():
+    """A version from before anybody suggested anything reads as it did, the
+    suggestions made since gone with the rest of what changed."""
+    state = await editor_engine.bootstrap(SUGGESTED)
+    earlier = _document(_paragraph(_text("The cat")), _paragraph(_text("sat down")))
+
+    update = await editor_engine.apply(state, earlier, replaces_suggestions=True)
+
+    rendered = await editor_engine.render(_merged(state, update), suggestions=True)
+    assert _without_defaults(rendered) == _without_defaults(earlier)

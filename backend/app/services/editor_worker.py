@@ -55,11 +55,15 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                 base64.b64decode(request["state"]).hex(),
                 json.dumps(request["content"]),
                 request["client"],
+                bool(request.get("replaces")),
             )
             return {"update": base64.b64encode(bytes.fromhex(update)).decode("ascii")}
         if request["op"] == "render":
             state = base64.b64decode(request["state"]).hex()
-            return {"content": json.loads(engine.call("serverEditor.render", state))}
+            rendered = engine.call(
+                "serverEditor.render", state, bool(request.get("suggestions"))
+            )
+            return {"content": json.loads(rendered)}
         if request["op"] == "markdown":
             return {
                 "content": json.loads(

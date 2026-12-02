@@ -64,6 +64,7 @@ from app.db.authorization import (
 from app.db.presence import present, present_to_member
 from app.models.platform.guild import AdminSurface, community_surface
 from app.models.tenant.batched_notice import BatchedNoticeKind
+from app.models.tenant.comment import CommentAudience
 
 #: The legs a policy reads, off this statement's standing.
 _P = IN_POLICY
@@ -730,6 +731,15 @@ def comment_parents(tools: ToolSet) -> dict[str, CommentParent]:
 COMMENT_PARENTS: dict[str, CommentParent] = comment_parents(BUILTIN_TOOLS)
 
 
+def _or(flag: WriteFlag, condition: str) -> WriteFlag:
+    """``flag``, or else ``condition``: asked of every row it holds for."""
+    if flag is True:
+        return True
+    if flag is False:
+        return f"({condition})"
+    return f"({flag} OR {condition})"
+
+
 def _entity_call(kind: str, entity_id: str, write: WriteFlag, share: WriteFlag) -> str:
     return (
         f"{ENTITY_ACCESS_FN}({kind}, {entity_id}, "
@@ -745,12 +755,21 @@ def comments_path(tools: ToolSet) -> InitiativePath:
     task is gated by the same arm an edge to that task is. Membership and
     sharing ride in the one call; a comment is a response, so the renderer
     passes read for the sharing flag on every command (``DAC_WRITE_COMMANDS``).
+    A comment said to the subject's editors (a suggestion's conversation)
+    asks what editing the subject asks, on every command.
     """
 
     parents = comment_parents(tools).values()
+    editors = f"'{CommentAudience.editors.value}'"
 
     def folded(t: str, w: WriteFlag, sw: WriteFlag) -> str:
-        return _entity_call(f"{t}.subject_type", f"{t}.subject_id", w, sw)
+        said_to_editors = f"{t}.audience = {editors}"
+        return _entity_call(
+            f"{t}.subject_type",
+            f"{t}.subject_id",
+            _or(w, said_to_editors),
+            _or(sw, said_to_editors),
+        )
 
     def locate(r: str) -> str:
         arms = " ".join(

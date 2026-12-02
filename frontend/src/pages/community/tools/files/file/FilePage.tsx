@@ -250,7 +250,12 @@ export const FilePage = () => {
             ),
             // Over the body it holds now; an open room takes it as an edit.
             save: async (content) => {
-              await restoreFile.mutateAsync({ content, content_version: file.content_version });
+              // Whole, the suggestions it held with it.
+              await restoreFile.mutateAsync({
+                content,
+                content_version: file.content_version,
+                replaces_suggestions: true,
+              });
               clearWhiteboardSceneCache(file.id);
               setEdited(null);
               setRestored((count) => count + 1);

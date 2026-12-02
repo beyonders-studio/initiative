@@ -575,6 +575,7 @@ async def update_wiki_page(
 ) -> WikiPageRead:
     page = await resource_access.load_child(session, WikiPage, page_id, access="write")
     data = page_in.model_dump(exclude_unset=True)
+    replaces_suggestions = data.pop("replaces_suggestions", False)
     content_updated = "content" in data and data["content"] is not None
     room = (
         collaboration_manager.live_room(
@@ -619,7 +620,10 @@ async def update_wiki_page(
         # The writer read what the session holds now: the change goes into
         # it, reaches the open editors, and is saved with their edits.
         if not await room.write(
-            data["content"], version, user_id=guild_context.user_id
+            data["content"],
+            version,
+            user_id=guild_context.user_id,
+            replaces_suggestions=replaces_suggestions,
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -632,6 +636,12 @@ async def update_wiki_page(
         # its stored Yjs state has it written in, and the next session opens
         # on it.
         page.yjs_state = await saved_state(
+            body_states.LEXICAL,
+            page.yjs_state,
+            page.content,
+            replaces_suggestions=replaces_suggestions,
+        )
+        page.content = await body_states.saved_content(
             body_states.LEXICAL, page.yjs_state, page.content
         )
         if page.yjs_state is not None:

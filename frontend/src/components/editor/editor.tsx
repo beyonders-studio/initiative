@@ -1,11 +1,13 @@
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { PanelTop, RectangleEllipsis } from "lucide-react";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type * as Y from "yjs";
 
 import { writeWithAi } from "@/api/generated/ai/ai";
 import { FileType } from "@/api/generated/initiativeAPI.schemas";
 import { EditorInitiativeContext } from "@/components/editor/context/editor-initiative-context";
+import { DocumentSuggestions } from "@/components/editor/DocumentSuggestions";
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 import { AIWritingMenu, AIWritingPlugin } from "@/components/editor/plugins/ai-writing-plugin";
 import { EntityMentionsPlugin } from "@/components/editor/plugins/entity-mentions-plugin";
@@ -25,6 +27,7 @@ import { getUserDisplayName } from "@/lib/userDisplay";
 import type { CollaborationProvider } from "@/lib/yjs/CollaborationProvider";
 import { Editor as CoreEditor, type EditorProps as CoreEditorProps } from "@/ui/editor/editor";
 import type { InsertAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { getUserColorHsl } from "@/ui/lib/userColor";
 
 export interface EditorProps
@@ -37,6 +40,8 @@ export interface EditorProps
     | "insertActions"
     | "selectionActions"
     | "readImport"
+    | "suggestions"
+    | "aside"
   > {
   collaborative?: boolean;
   providerFactory?: ((id: string, yjsDocMap: Map<string, Y.Doc>) => CollaborationProvider) | null;
@@ -54,6 +59,9 @@ export interface EditorProps
    *  or a linked page has no body of its own to write in. */
   supportsEntityMentions?: boolean;
   onWikilinkNavigate?: (fileId: number) => void;
+  /** The document this body is, where its editors may suggest in it: its
+   *  margin then holds the suggestions and what is said about them. */
+  suggestable?: { subjectType: string; subjectId: number } | null;
 }
 
 /**
@@ -69,6 +77,14 @@ const readExport = (file: Record<string, unknown>): unknown => {
   return lexical ? file.content : null;
 };
 
+/** The host's typeaheads and writing help, which put things other than words
+ *  into the document: none of it is there while suggesting, which carries
+ *  words alone. */
+function HostPlugins({ children }: { children: ReactNode }) {
+  const suggesting = useExtensionSignalValue(SuggestionsExtension, "mode") === "suggesting";
+  return suggesting ? null : children;
+}
+
 /**
  * Initiative's document editor: the core with Initiative's extension, and
  * what goes with it on the page — references, chips and embeds from the
@@ -83,6 +99,7 @@ export function Editor({
   subject,
   supportsEntityMentions = false,
   onWikilinkNavigate,
+  suggestable = null,
   ...props
 }: EditorProps) {
   const { t } = useTranslation("editor");
@@ -141,8 +158,18 @@ export function Editor({
               }
             : null
         }
+        suggestions={
+          suggestable && user
+            ? { by: user.id, canSuggest: collaborative && Boolean(providerFactory) }
+            : null
+        }
+        aside={
+          suggestable && initiativeId !== null ? (
+            <DocumentSuggestions {...suggestable} initiativeId={initiativeId} />
+          ) : undefined
+        }
         plugins={(anchorElem) => (
-          <>
+          <HostPlugins>
             {!readOnly && <MentionsPlugin initiativeId={initiativeId ?? undefined} />}
             {supportsEntityMentions && !readOnly && (
               <EntityMentionsPlugin initiativeId={initiativeId} subject={subject} />
@@ -160,7 +187,7 @@ export function Editor({
                 }
               />
             )}
-          </>
+          </HostPlugins>
         )}
         pickerOptions={[
           // Live chips, offered where `#` is: prose only.

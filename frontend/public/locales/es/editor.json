@@ -311,5 +311,31 @@
     "clearEditor": "Vaciar el editor",
     "clearEditorConfirm": "¿Seguro que quieres vaciar el editor?",
     "treeView": "Vista de árbol"
+  },
+  "suggestions": {
+    "mode": "Modo: {{mode}}",
+    "modes": {
+      "editing": "Edición",
+      "suggesting": "Sugerencias",
+      "viewing": "Lectura"
+    },
+    "hints": {
+      "editing": "Edita el documento directamente",
+      "suggesting": "Tus cambios se vuelven sugerencias",
+      "viewing": "Léelo tal como está, sin sugerencias"
+    },
+    "needsLive": "Activa la edición en vivo para sugerir",
+    "acceptAll": "Aceptar todas",
+    "rejectAll": "Rechazar todas",
+    "accept": "Aceptar",
+    "reject": "Rechazar",
+    "add": "Añadir «{{words}}»",
+    "delete": "Eliminar «{{words}}»",
+    "replace": "Cambiar «{{deleted}}» por «{{inserted}}»",
+    "formatOn": "Formato: {{formats}}",
+    "formatOff": "Quitar formato: {{formats}}",
+    "newParagraph": "Párrafo nuevo",
+    "joinParagraphs": "Unir párrafos",
+    "margin": "Sugerencias"
   }
 }
