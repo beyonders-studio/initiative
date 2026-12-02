@@ -86,6 +86,36 @@ Switch the clock to a timer with the buttons on the widget itself. Select the ti
 
 Take every widget off a page and it offers **Start from a layout**, which fills it with one of the ready-made layouts listed under [Make a new view](#make-a-new-view). **Add widget** is beside it if you'd rather build from scratch.
 
+### Put a widget on your phone's home screen
+
+Most of Home fits on your phone's home screen too, one widget at a time, so you can see what's due before you've remembered which app it lives in. **Coming up**, **My tasks**, **Focus**, **Recent**, **Bookmarks**, **Activity** and **My progress** can go there, set up the way they are on Home.
+
+On Android:
+
+1. Touch and hold an empty spot on your home screen, and select **Widgets**.
+2. Find **Initiative** and drag it onto the screen.
+3. Pick one of your Home widgets.
+
+On an iPhone:
+
+1. Touch and hold an empty spot on your home screen, and select **Edit** › **Add Widget**.
+2. Select **Initiative**, pick a size, and select **Add Widget**.
+3. Touch and hold the new widget, select **Edit Widget**, and pick one of your Home widgets.
+
+The first time, the widget asks you to open Initiative. Do that once and it fills in. Tap a row to open it in the app, or the widget's name to open Home. Change a widget's settings on Home and your phone picks them up the next time you open the app on it.
+
+A community that hides what its notifications say, or keeps them off phones, stays off your home screen too, and a server can turn phone widgets off for everyone the same way. Signing out of the app empties the widgets, and so does removing the phone under [Where you're signed in](../account/sign-in-and-security.md#where-youre-signed-in).
+
+### Pop a widget out on your computer
+
+In the desktop app, any widget can open in a small window of its own, for keeping **Coming up** in a corner of the screen while you get on with everything else.
+
+1. On **Home**, select **Customize**.
+2. Select the pop-out button on the widget, the one showing a small window inside a bigger one.
+3. Select **Done**.
+
+Drag the window by its top edge to put it anywhere. The pin keeps it in front of your other windows, and the **X** closes it. Some Linux desktops don't let an app keep a window in front, and there the pin isn't offered. A popped-out widget opens again where you left it the next time the app starts, and taking the widget off Home closes its window.
+
 ## Keep more than one home page
 
 Here for more than one reason? Keep a view for each, and switch between them with tabs at the top of Home: work on one, the soccer league on another. You can have up to 10.
