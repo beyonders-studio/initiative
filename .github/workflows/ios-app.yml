@@ -1,0 +1,57 @@
+name: iOS App
+
+# Builds the iPhone app and its extensions (the share sheet and the
+# home-screen widgets) for the simulator, unsigned, so a change to the iOS
+# project is compiled before anything is released from it. A pull request
+# that changes the iOS project runs it. No signing, so no Apple account, and
+# nothing is uploaded.
+
+on:
+  pull_request:
+    branches:
+      - dev
+    paths:
+      - "frontend/ios/**"
+      # Where the platform's version and the app's config live, and the
+      # setup the build shares with the rest of CI.
+      - "frontend/package.json"
+      # A plugin's locked version is the Swift it brings.
+      - "frontend/pnpm-lock.yaml"
+      - "frontend/capacitor.config.ts"
+      - ".github/actions/setup-frontend/**"
+      - ".github/workflows/ios-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-frontend
+
+      - name: Build the web app
+        working-directory: frontend
+        run: pnpm build:capacitor
+
+      # Copies the web app and the config in, and lists the plugins' Swift
+      # packages in CapApp-SPM.
+      - name: Sync the iOS project
+        working-directory: frontend
+        run: pnpm exec cap sync ios
+
+      - name: Build for the simulator
+        working-directory: frontend/ios/App
+        run: |
+          xcodebuild -list -project App.xcodeproj
+          xcodebuild build \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -destination "generic/platform=iOS Simulator" \
+            CODE_SIGNING_ALLOWED=NO
