@@ -15,11 +15,13 @@ from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.v1.tenant_endpoints import field_catalog
+from app.core.messages import PluginMessages
 from app.core.tool_set import BUILTIN_TOOLS
 from app.models.platform.guild import CommunityRole
 from app.services.fields.registry import dataset_names
 from app.services.query.resolve import PLUGIN, SHEET, QueryError, resolve
-from app.testing import install_tool_plugin
+from app.testing import guild_url, install_tool_plugin
+from app.testing.plugin_clients import install_headers, install_plugin
 
 
 def read_query_vocabulary() -> Any:
@@ -128,3 +130,21 @@ class TestReadingIt:
             elsewhere.g("/query/vocabulary"), headers=elsewhere.headers
         )
         assert set(response.json()["datasets"]) == set(dataset_names())
+
+
+async def test_a_plug_in_reads_a_kinds_fields_with_its_tools_read(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session
+):
+    """What a plug-in narrowing a list asks first: which fields it takes."""
+    installed = await install_plugin(
+        session, acting_user, role_session, granted=["projects:read", "files:read"]
+    )
+    url = guild_url(installed.guild.id, "/fields/tasks")
+
+    refused = await client.get(url, headers=install_headers(installed, ["files:read"]))
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+
+    read = await client.get(url, headers=install_headers(installed, ["projects:read"]))
+    assert read.status_code == 200, read.text
+    assert "status_category" in {field["name"] for field in read.json()["fields"]}

@@ -22,6 +22,7 @@ from app.schemas.tenant.property import (
     PropertyDefinitionRead,
     PropertySummary,
     PropertyValueInput,
+    PropertyValuesSetRequest,
     annotated_properties,
 )
 from app.schemas.tenant.share_request import HiddenFiles
@@ -49,6 +50,14 @@ class CollectionFilesAdd(CollectionFiles):
     metadata each one it takes starts with: what its file page requires."""
 
     metadata: list[PropertyValueInput] = Field(default_factory=list)
+
+
+class CollectionMetadataBulkSetRequest(PropertyValuesSetRequest):
+    """Payload for ``PUT /collections/{collection_id}/files/metadata``: what
+    one file's metadata write takes, written to every one of many files in
+    the collection, or to none of them."""
+
+    file_ids: list[int] = Field(min_length=1, max_length=MAX_FILES_PER_CHANGE)
 
 
 #: A ready-made shape, by its key (``app.core.collection_shapes``).

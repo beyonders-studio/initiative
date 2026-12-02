@@ -18,6 +18,7 @@ from app.core.identity_boundary import names_withheld, responding_to_install
 from app.core.messages import PropertyMessages
 from app.models.tenant.metadata import CHOICE_TYPES, PLUGIN_ONLY_TYPES, MetadataType
 from app.schemas.base import SanitizedBaseModel
+from app.schemas.kinds import BULK_IDS_MAX
 from app.schemas.platform.user import PluginPerson
 
 # Cap on the number of property predicates accepted by list endpoints.
@@ -336,6 +337,14 @@ class PropertyValuesSetRequest(SanitizedBaseModel):
         if len(changed) != len(set(changed)) or written.intersection(changed):
             raise ValueError("a property changes or steps once, and alone")
         return self
+
+
+class PropertyValuesBulkSetRequest(PropertyValuesSetRequest):
+    """Payload for ``PUT /properties/{target}/bulk``: what
+    ``PUT /properties/{target}/{entity_id}`` takes, written to every one of
+    many things of one kind, or to none of them."""
+
+    entity_ids: list[int] = Field(min_length=1, max_length=BULK_IDS_MAX)
 
 
 class PropertiesOnCreate(SanitizedBaseModel):

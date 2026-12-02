@@ -86,6 +86,7 @@ from app.db.initiative_rls import (
     render_form_answer_open_fn,
     render_plugin_field_shown_on_fn,
     render_revision_readable_fn,
+    render_value_facet_fn,
 )
 from app.db.names import object_name
 from app.db.plugin_rls import (
@@ -2438,6 +2439,8 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         + render_entity_initiative_fn(tools)
         + "\n"
         + render_plugin_field_shown_on_fn()
+        + "\n"
+        + render_value_facet_fn()
         + "\n"
         + render_form_answer_open_fn()
         + "\n"

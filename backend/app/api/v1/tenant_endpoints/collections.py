@@ -36,12 +36,14 @@ from app.db.frozen import row_is_frozen
 from app.models.tenant.collection import Collection
 from app.models.tenant.file import File
 from app.models.tenant.initiative import Initiative
+from app.schemas.kinds import BulkResponse
 from app.schemas.tenant.collection import (
     MAX_FILES_PER_CHANGE,
     CollectionCan,
     CollectionCreate,
     CollectionFilesAdd,
     CollectionListResponse,
+    CollectionMetadataBulkSetRequest,
     CollectionRead,
     CollectionShapeGroup,
     CollectionUpdate,
@@ -368,6 +370,72 @@ async def get_collection_file_metadata(
     return summaries.get(file_id, [])
 
 
+async def _write_metadata(
+    session: AsyncSession,
+    collection_id: int,
+    file_ids: list[int],
+    payload: PropertyValuesSetRequest,
+    guild_context: ActorContext,
+) -> None:
+    """Write ``payload`` as the collection's metadata on each file named and
+    commit, or roll every one back when any one is refused. Each file is one
+    in the collection the reader can open, and the values are the
+    collection's: they take the right to change the collection, not to edit
+    the file."""
+    collection = await resource_access.load_child(
+        session, Collection, collection_id, access="write"
+    )
+    try:
+        for file_id in dict.fromkeys(file_ids):
+            file = None
+            if await collections_service.holds(session, collection.id, file_id):
+                file = (
+                    await session.exec(select(File).where(File.id == file_id))
+                ).first()
+            if file is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=CollectionMessages.FILE_NOT_IN_COLLECTION,
+                )
+            required = await required_fields.required_of(
+                session, guild_context, file, collection_id=collection.id
+            )
+            await metadata_service.set_values(
+                session,
+                file,
+                payload.values,
+                initiative_id=collection.initiative_id,
+                removed=payload.removed if payload.merge else None,
+                options=payload.options,
+                steps=payload.steps,
+                collection_id=collection.id,
+            )
+            await required_fields.refuse_emptied(session, required)
+    except HTTPException, CodedError:
+        await session.rollback()
+        raise
+    await session.commit()
+
+
+# Before the single form, so ``metadata`` is never read as a file's id.
+@router.put("/{collection_id}/files/metadata", response_model=BulkResponse)
+async def set_collection_metadata_in_bulk(
+    collection_id: int,
+    payload: CollectionMetadataBulkSetRequest,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: FilesWrite,
+) -> BulkResponse:
+    """What ``PUT /collections/{collection_id}/files/{file_id}/metadata`` does,
+    to each of many files in the collection: every one of them, or none when
+    any one is refused. With ``merge``, each keeps the values the request
+    does not name."""
+    await _write_metadata(
+        session, collection_id, payload.file_ids, payload, guild_context
+    )
+    return BulkResponse(updated_count=len(set(payload.file_ids)))
+
+
 @router.put(
     "/{collection_id}/files/{file_id}/metadata", response_model=list[PropertySummary]
 )
@@ -384,36 +452,7 @@ async def set_collection_file_metadata(
     property. The file is one in the collection the reader can open, and the
     values are the collection's: they take the right to change the
     collection, not to edit the file. An empty list clears them all."""
-    collection = await resource_access.load_child(
-        session, Collection, collection_id, access="write"
-    )
-    file = None
-    if await collections_service.holds(session, collection.id, file_id):
-        file = (await session.exec(select(File).where(File.id == file_id))).first()
-    if file is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=CollectionMessages.FILE_NOT_IN_COLLECTION,
-        )
-    required = await required_fields.required_of(
-        session, guild_context, file, collection_id=collection.id
-    )
-    try:
-        await metadata_service.set_values(
-            session,
-            file,
-            payload.values,
-            initiative_id=collection.initiative_id,
-            removed=payload.removed if payload.merge else None,
-            options=payload.options,
-            steps=payload.steps,
-            collection_id=collection.id,
-        )
-        await required_fields.refuse_emptied(session, required)
-    except HTTPException, CodedError:
-        await session.rollback()
-        raise
-    await session.commit()
+    await _write_metadata(session, collection_id, [file_id], payload, guild_context)
     summaries = await metadata_service.summaries_by_id(
         session, Tool.file.value, [file_id], collection_id=collection_id
     )

@@ -1676,6 +1676,23 @@ async def test_list_tasks_rejects_conditions_nested_too_deeply(
     assert response.json()["detail"] == "QUERY_INVALID_CONDITIONS"
 
 
+async def test_list_tasks_refuses_a_field_tasks_do_not_have(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Left out instead, the condition would widen what the list matches."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    conditions = json.dumps([{"field": "nope", "op": "eq", "value": 1}])
+
+    response = await client.get(
+        a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "QUERY_INVALID_CONDITIONS"
+
+
 async def test_read_task_includes_creator_summary(
     client: AsyncClient, session: AsyncSession, acting_user
 ):

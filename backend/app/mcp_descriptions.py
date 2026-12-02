@@ -74,6 +74,11 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "with what each publishes about itself. None of their content."
     ),
     "get_initiative": "Read one initiative by id: its settings and which tools it has on.",
+    "list_initiative_pins": (
+        "The tools pinned to an initiative's sidebar, each tool's pins in the "
+        "order the caller keeps that tool's list in. Of one initiative "
+        "(`initiative_id`), or of every initiative the caller reads."
+    ),
     "get_initiative_defaults": (
         "What a community sets for every initiative in it: each tool's switch, "
         "what the built-in member role may do, and whether managers may add "

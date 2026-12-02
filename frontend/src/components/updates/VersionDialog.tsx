@@ -87,7 +87,7 @@ export const VersionDialog = ({
 }: VersionDialogProps) => {
   const { t } = useTranslation("communities");
 
-  const { data, isLoading } = useChangelog({ limit: 20 }, { enabled: open ?? true });
+  const { data, isLoading } = useChangelog({ page_size: 20 }, { enabled: open ?? true });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -162,13 +162,13 @@ export const VersionDialog = ({
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin" />
               </div>
-            ) : data?.entries && data.entries.length > 0 ? (
+            ) : data?.items && data.items.length > 0 ? (
               <ScrollArea className="[&_[data-radix-scroll-area-viewport]>div]:block! flex-1">
                 {/* Radix lays the viewport's content out as a table, which
                     widens to fit a strip of pictures instead of letting it
                     scroll; the override above keeps it to the dialog's width. */}
                 <div className="space-y-4 pr-6">
-                  {data.entries.map((entry, entryIdx) => (
+                  {data.items.map((entry, entryIdx) => (
                     <Release
                       key={entry.version}
                       entry={entry}

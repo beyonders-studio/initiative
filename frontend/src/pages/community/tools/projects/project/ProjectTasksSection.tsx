@@ -511,8 +511,7 @@ export const ProjectTasksSection = ({
   });
 
   const bulkArchiveTasks = useBulkArchiveTasks({
-    onSuccess: (updatedTasks) => {
-      const count = updatedTasks.length;
+    onSuccess: ({ updated_count: count }) => {
       toast.success(t("tasks.archivedSuccess", { count }));
       setSelectedTasks([]);
       setLocalOverride(null);

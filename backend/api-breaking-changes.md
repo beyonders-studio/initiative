@@ -315,10 +315,10 @@ finishing an app's flow may answer `choose` (with the accounts) or `install`
 
 ### The changelog is read a page at a time
 
-`limit` takes 1 to 50 entries, and `offset` starts the page further in.
+The changelog pages as every list does: `page` and `page_size` (1 to 50) in
+place of `limit`, and the entries in `items`, beside `has_next`.
 
-- GET /api/v1/changelog for the `query` request parameter `limit`, the max was set to `50.00`
-- GET /api/v1/changelog for the `query` request parameter `limit`, the min was set to `1.00`
+- GET /api/v1/changelog removed the required property `entries` from the response with the `200` status
 
 ## After 0.79.2
 
