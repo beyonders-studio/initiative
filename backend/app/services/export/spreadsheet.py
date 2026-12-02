@@ -219,11 +219,14 @@ def render_csv(content: dict) -> bytes:
     )
     sheet = sheets[index]
     cells = _layer(sheet, "cells")
-    shown = (
-        editor_engine.sheet_values({"sheets": sheets}, only=index)[index]
-        if _has_formulas(sheet)
-        else {}
-    )
+    shown: dict = {}
+    if _has_formulas(sheet):
+        try:
+            shown = editor_engine.sheet_values({"sheets": sheets}, only=index)[index]
+        except editor_engine.EditorError:
+            # Each formula is written as itself, as a reader that calculates
+            # takes it.
+            pass
     filled = [coords for key in cells if (coords := _cell_coords(key)) is not None]
     rows = max((r for r, _ in filled), default=-1) + 1
     cols = max((c for _, c in filled), default=-1) + 1
@@ -240,6 +243,8 @@ def _csv_value(sheet: dict, shown: dict, r: int, c: int, value: Any) -> object:
     """What a cell shows, as CSV holds it."""
     if isinstance(value, str) and value.startswith("="):
         result = _layer(shown, f"{r}:{c}")
+        if not result:
+            return value
         value = result.get("error", result.get("value"))
     elif isinstance(value, str) and value.startswith("'"):
         value = value[1:]

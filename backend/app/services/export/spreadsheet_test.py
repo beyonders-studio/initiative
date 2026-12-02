@@ -10,8 +10,10 @@ import io
 from datetime import datetime
 from typing import Any
 
+import pytest
 from openpyxl import load_workbook
 
+from app.services import editor_engine
 from app.services.export.spreadsheet import render_csv, render_xlsx, sheets_of
 
 
@@ -352,3 +354,15 @@ def test_csv_holds_what_each_cell_of_the_first_sheet_on_show_shows() -> None:
         ["2", "-6", "#DIV/0!", "01/05/2026", "'=A1", "quoted", "'-text"],
         ["2026-01-05", "2026-05-01 18:00", "1900-01-01", "", "", "", ""],
     ]
+
+
+def test_csv_writes_a_formula_as_itself_when_its_value_cannot_be_worked_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(*_: Any, **__: Any) -> Any:
+        raise editor_engine.EditorError("the editor ran out of memory")
+
+    monkeypatch.setattr(editor_engine, "sheet_values", refuse)
+    content = _workbook(_sheet("S", {"0:0": 2, "0:1": "=A1*2"}))
+    rows = list(csv.reader(io.StringIO(render_csv(content).decode("utf-8-sig"))))
+    assert rows == [["2", "=A1*2"]]

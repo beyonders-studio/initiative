@@ -46,8 +46,9 @@ import {
   SPREADSHEET_SCHEMA_VERSION,
   type SpreadsheetContent,
   type SpreadsheetSheetContent,
+  separateMerges,
 } from "./content";
-import { type CellRange, type CellValue, parseKey } from "./coords";
+import { type CellRange, type CellValue, parseKey, rangeContains } from "./coords";
 import {
   type FormulaSheets,
   isFormula,
@@ -318,8 +319,18 @@ export const readCellAt = (
   };
 };
 
-/** Merged blocks by position. A block whose end lines were deleted shrinks to
- *  what is left of it, like a range; one left covering a single cell, or
+/** Where the merged block stored as ``key`` → ``value`` lies now. A block
+ *  whose end lines were deleted shrinks to what is left of it, like a range;
+ *  ``null`` once nothing is. */
+const blockOf = (rows: Axis, cols: Axis, key: string, value: unknown): CellRange | null => {
+  const start = splitKey(key);
+  const end = typeof value === "string" ? splitKey(value) : null;
+  const r = start && end ? rows.span(start[0], end[0]) : null;
+  const c = start && end ? cols.span(start[1], end[1]) : null;
+  return r && c ? { r1: r[0], r2: r[1], c1: c[0], c2: c[1] } : null;
+};
+
+/** Merged blocks by position. One left covering a single cell, or
  *  overlapping one before it (two people merging at once), isn't merged. */
 const readMerges = (
   container: SheetContainer | null,
@@ -328,26 +339,11 @@ const readMerges = (
 ): Record<string, CellSpan> => {
   const blocks: CellRange[] = [];
   sheetPart(container, SHEET_MERGES)?.forEach((value, key) => {
-    const start = splitKey(key);
-    const end = typeof value === "string" ? splitKey(value) : null;
-    if (!start || !end) return;
-    const rowSpan = rows.span(start[0], end[0]);
-    const colSpan = cols.span(start[1], end[1]);
-    if (!rowSpan || !colSpan) return;
-    const [r1, r2] = rowSpan;
-    const [c1, c2] = colSpan;
-    if ((r1 === r2 && c1 === c2) || r2 >= MAX_ROWS || c2 >= MAX_COLS) return;
-    blocks.push({ r1, c1, r2, c2 });
+    const b = blockOf(rows, cols, key, value);
+    if (!b || (b.r1 === b.r2 && b.c1 === b.c2) || b.r2 >= MAX_ROWS || b.c2 >= MAX_COLS) return;
+    blocks.push(b);
   });
-  blocks.sort((a, b) => a.r1 - b.r1 || a.c1 - b.c1);
-  const out: Record<string, CellSpan> = {};
-  const kept: CellRange[] = [];
-  for (const b of blocks) {
-    if (kept.some((k) => b.r1 <= k.r2 && k.r1 <= b.r2 && b.c1 <= k.c2 && k.c1 <= b.c2)) continue;
-    kept.push(b);
-    out[`${b.r1}:${b.c1}`] = { rows: b.r2 - b.r1 + 1, cols: b.c2 - b.c1 + 1 };
-  }
-  return out;
+  return separateMerges(blocks);
 };
 
 /** Read one sheet as a {@link SheetView}. Every value is bounded as it is
@@ -790,12 +786,9 @@ export const writeMerge = (
   if (!merges) return;
   const { rows, cols } = axesOf(container);
   doc.transact(() => {
-    for (const key of Array.from(merges.keys())) {
-      const at = splitKey(key);
-      const r = at ? rows.positionOf(at[0]) : null;
-      const c = at ? cols.positionOf(at[1]) : null;
-      if (r === null || c === null) continue;
-      if (r >= range.r1 && r <= range.r2 && c >= range.c1 && c <= range.c2) merges.delete(key);
+    for (const [key, value] of Array.from(merges.entries())) {
+      const b = blockOf(rows, cols, key, value);
+      if (b && rangeContains(range, b.r1, b.c1)) merges.delete(key);
     }
     if (merge && (range.r1 !== range.r2 || range.c1 !== range.c2)) {
       merges.set(

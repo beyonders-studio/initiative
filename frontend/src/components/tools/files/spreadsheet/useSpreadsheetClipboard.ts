@@ -25,6 +25,7 @@ import {
 } from "@/lib/spreadsheet/coords";
 import { type CellInput, clipboardToCells, parseCellInput } from "@/lib/spreadsheet/csv";
 import { type Evaluator, isFormula } from "@/lib/spreadsheet/formula";
+import { showFormula, storeFormula } from "@/lib/spreadsheet/formula-refs";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId, SheetMeta } from "@/lib/spreadsheet/sheets";
 import {
@@ -35,6 +36,7 @@ import {
 } from "@/lib/spreadsheet/styles";
 import {
   followMovedCells,
+  workbookFormulas,
   writeCells,
   writeFormats,
   writeMerge,
@@ -44,6 +46,15 @@ import { styleFromCss, styleToCss } from "@/ui/cell-format";
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
 import type { SpreadsheetSelection } from "./useSpreadsheetSelection";
+
+/** ``cells`` with each formula put through ``rewrite``. */
+const rewriteFormulas = (
+  cells: Record<string, CellValue>,
+  rewrite: (formula: string) => string
+): Record<string, CellValue> =>
+  Object.fromEntries(
+    Object.entries(cells).map(([key, value]) => [key, isFormula(value) ? rewrite(value) : value])
+  );
 
 interface UseSpreadsheetClipboardArgs {
   readOnly: boolean;
@@ -149,20 +160,24 @@ export const useSpreadsheetClipboard = ({
   const takenRange = sel.mode === "range" ? selBox : cellRange(sel.focus.row, sel.focus.col);
 
   const takeClip = useCallback(
-    (mode: ClipMode): Clip | null =>
-      activeSheet
-        ? clipFromSelection(
-            mode,
-            {
-              sheetId: activeSheet.id,
-              sheetName: activeSheet.name,
-              range: takenRange,
-              merges: grid.blocks,
-            },
-            clipReader
-          )
-        : null,
-    [activeSheet, takenRange, grid, clipReader]
+    (mode: ClipMode): Clip | null => {
+      if (!activeSheet) return null;
+      const taken = clipFromSelection(
+        mode,
+        {
+          sheetId: activeSheet.id,
+          sheetName: activeSheet.name,
+          range: takenRange,
+          merges: grid.blocks,
+        },
+        clipReader
+      );
+      // Held by id until the paste, so its formulas go on meaning the cells
+      // they did while lines are added, moved or deleted meanwhile.
+      const formulas = workbookFormulas(doc)(activeSheet.id);
+      return { ...taken, cells: rewriteFormulas(taken.cells, (f) => storeFormula(f, formulas)) };
+    },
+    [activeSheet, takenRange, grid, clipReader, doc]
   );
 
   // Cut is driven from the keyboard because a non-editable grid gets no
@@ -277,7 +292,16 @@ export const useSpreadsheetClipboard = ({
       // OS clipboard had to reduce it to.
       if (clipMatchesClipboard(clip, text)) {
         e.preventDefault();
-        const placed = placeClip(clip, { sheetId: activeSheet.id, row, col });
+        // As its sheet reads now, under the name it has now.
+        const source = workbookFormulas(doc)(clip.sheetId);
+        const placed = placeClip(
+          {
+            ...clip,
+            sheetName: source.sheet(clip.sheetId)?.name ?? clip.sheetName,
+            cells: rewriteFormulas(clip.cells, (f) => showFormula(f, source)),
+          },
+          { sheetId: activeSheet.id, row, col }
+        );
         writeBlock(
           {
             inputs: Object.fromEntries(
@@ -361,7 +385,7 @@ export const useSpreadsheetClipboard = ({
       writeBlock({ inputs });
       selectBlock({ r1: row, c1: col, r2: row + parsed.rows - 1, c2: col + parsed.cols - 1 });
     },
-    [readOnly, activeSheet, clip, sel.focus, grid, setSel, setInputsOn, writeBlock]
+    [readOnly, activeSheet, clip, doc, sel.focus, grid, setSel, setInputsOn, writeBlock]
   );
 
   // A pending cut or copy points at its cells, not their positions: when

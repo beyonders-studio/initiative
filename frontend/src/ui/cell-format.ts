@@ -258,13 +258,17 @@ export const styleFromCss = (css: CSSStyleDeclaration): CellStyle | undefined =>
     const edge = borderFromCss(css, side);
     if (edge) border[side] = edge;
   }
+  // Other apps write their default black text and white fill on every cell;
+  // kept, they would hold each cell to them whatever the theme.
+  const color = cssColorToHex(css.color);
+  const fill = cssColorToHex(css.backgroundColor);
   return sanitizeStyle({
     bold: weight === "bold" || weight === "bolder" || Number(weight) >= 600 || undefined,
     italic: css.fontStyle === "italic" || css.fontStyle === "oblique" || undefined,
     underline: decoration.includes("underline") || undefined,
     strike: decoration.includes("line-through") || undefined,
-    color: cssColorToHex(css.color),
-    fill: cssColorToHex(css.backgroundColor),
+    color: color === "#000000" ? undefined : color,
+    fill: fill === "#ffffff" ? undefined : fill,
     align: css.textAlign,
     valign: css.verticalAlign,
     fontSize: size === undefined ? undefined : Math.round(size),
