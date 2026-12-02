@@ -2,9 +2,9 @@
 
 The one statement the canvas compiles to has to say exactly what each widget
 says on its own, to exactly the same reader. The first test holds that for the
-shapes a canvas holds; the rest hold the ways a canvas load differs from one
-widget's: a failing widget does not take the others with it, and a guild with
-no free slot refuses the canvas as a whole.
+shapes a canvas holds, and the ways a canvas load differs from one widget's: a
+failing widget does not take the others with it, and a guild with no free slot
+refuses the canvas as a whole. The second holds it for a community's canvas.
 """
 
 from __future__ import annotations
@@ -93,7 +93,17 @@ async def _author_with_tasks(session, acting_user):
 async def test_the_canvas_answers_what_each_widget_answers(
     client, session, acting_user, monkeypatch
 ):
-    author, _ = await _author_with_tasks(session, acting_user)
+    """To the same reader: a member reads their own rows until the canvas
+    runs as its initiative. A widget that fails does not blank the others, a
+    property is reported across its initiative and no further, and a guild
+    with no free slot refuses the canvas as a whole."""
+    author, project = await _author_with_tasks(session, acting_user)
+    reader = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=author.guild,
+        initiative=author.initiative,
+        initiative_role="member",
+    )
     statements = (
         "SELECT count(*) AS n FROM tasks",
         "SELECT priority, count(*) AS n FROM tasks GROUP BY priority",
@@ -147,50 +157,52 @@ async def test_the_canvas_answers_what_each_widget_answers(
     assert [row[1] for row in canvas["w9"]["result"]["rows"]] == [1, 2, 2]
     assert canvas["w11"]["result"]["rows"] == [["North", 15], ["South", 20]]
 
-
-async def test_a_reader_sees_their_own_rows_or_the_initiatives(
-    client, session, acting_user
-):
-    author, _project = await _author_with_tasks(session, acting_user)
-    reader = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=author.guild,
-        initiative=author.initiative,
-        initiative_role="member",
-    )
-    dashboard_id = await _canvas(
+    # A reader sees their own rows, or the initiative's once it runs as it.
+    shared_id = await _canvas(
         client,
         author,
         "SELECT count(*) AS n FROM tasks",
         "SELECT count(*) AS n FROM tasks WHERE status.category = 'done'",
         "SELECT count(*) AS n FROM sheet('Q3 Budget')",
     )
-
-    before = await _data(client, reader, dashboard_id)
+    before = await _data(client, reader, shared_id)
     assert [before[w]["result"]["rows"] for w in ("w1", "w2")] == [[[0]], [[0]]]
     assert before["w3"]["error"] == QueryMessages.SHEET_NOT_FOUND
-
     shared = await client.put(
-        author.g(f"/dashboards/{dashboard_id}/view-mode"),
+        author.g(f"/dashboards/{shared_id}/view-mode"),
         json={"mode": "initiative"},
         headers=author.headers,
     )
     assert shared.status_code == 200, shared.text
-
-    after = await _data(client, reader, dashboard_id)
+    after = await _data(client, reader, shared_id)
     assert [after[w]["result"]["rows"] for w in ("w1", "w2", "w3")] == [
         [[3]],
         [[1]],
         [[3]],
     ]
 
+    failing_id = await _canvas(
+        client,
+        author,
+        "SELECT count(*) AS n FROM tasks",
+        "SELECT 1 / (count(*) - count(*)) AS broken FROM tasks",
+        "SELECT count(*) AS n FROM sheet('Nowhere')",
+    )
+    failed = await _data(client, author, failing_id)
+    assert failed["w1"]["result"]["rows"] == [[3]]
+    assert failed["w2"] == {
+        "result": None,
+        "plugin": None,
+        "error": QueryMessages.EXECUTION_FAILED,
+    }
+    assert failed["w3"] == {
+        "result": None,
+        "plugin": None,
+        "error": QueryMessages.SHEET_NOT_FOUND,
+    }
 
-async def test_a_property_is_reported_across_the_initiative(
-    client, session, acting_user
-):
-    """A property is the initiative's, so its values add up whatever carries
-    them. Another initiative's property of the same name stays out."""
-    author, project = await _author_with_tasks(session, acting_user)
+    # A property is the initiative's, so its values add up whatever carries
+    # them. Another initiative's property of the same name stays out.
     points = await create_property_definition(
         session, author.initiative, name="Points", type=MetadataType.number
     )
@@ -235,46 +247,14 @@ async def test_a_property_is_reported_across_the_initiative(
     )
     assert one_choice["rows"] == [[1]]
 
-
-async def test_a_widget_that_fails_does_not_blank_the_canvas(
-    client, session, acting_user
-):
-    author, _ = await _author_with_tasks(session, acting_user)
-    dashboard_id = await _canvas(
-        client,
-        author,
-        "SELECT count(*) AS n FROM tasks",
-        "SELECT 1 / (count(*) - count(*)) AS broken FROM tasks",
-        "SELECT count(*) AS n FROM sheet('Nowhere')",
-    )
-
-    canvas = await _data(client, author, dashboard_id)
-
-    assert canvas["w1"]["result"]["rows"] == [[3]]
-    assert canvas["w2"] == {
-        "result": None,
-        "plugin": None,
-        "error": QueryMessages.EXECUTION_FAILED,
-    }
-    assert canvas["w3"] == {
-        "result": None,
-        "plugin": None,
-        "error": QueryMessages.SHEET_NOT_FOUND,
-    }
-
-
-async def test_a_guild_with_no_free_slot_refuses_the_canvas(
-    client, session, acting_user, monkeypatch
-):
-    author, _ = await _author_with_tasks(session, acting_user)
-    dashboard_id = await _canvas(client, author, "SELECT count(*) AS n FROM tasks")
+    busy_id = await _canvas(client, author, "SELECT count(*) AS n FROM tasks")
 
     async def taken(_connection, _guild_id):
         return False
 
     monkeypatch.setattr(executor, "_claim_a_slot", taken)
     response = await client.get(
-        author.g(f"/dashboards/{dashboard_id}/data"), headers=author.headers
+        author.g(f"/dashboards/{busy_id}/data"), headers=author.headers
     )
     assert response.status_code == 429
     assert response.json()["detail"] == QueryMessages.BUSY

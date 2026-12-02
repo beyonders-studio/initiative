@@ -53,163 +53,161 @@ async def _pin(
     )
 
 
-async def test_a_new_initiative_pins_its_projects_and_nothing_else(
-    client: AsyncClient, acting_user
+async def test_an_initiative_pins_what_it_makes_where_its_kind_pins(
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    response = await client.post(
+    """A new initiative pins its projects and nothing else. A tool made where
+    its kind pins is pinned, a template is not, and nothing is pinned where the
+    initiative does not pin its kind. The project API's ``pinned`` pins through
+    the initiative, and a tool made a template is unpinned and cannot be pinned
+    again."""
+    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=manager.guild)
+    fresh = await client.post(
         admin.g("/initiatives/"), json={"name": "Fresh"}, headers=admin.headers
     )
-    assert response.status_code == 201, response.text
-    auto_pin = response.json()["auto_pin"]
+    assert fresh.status_code == 201, fresh.text
+    auto_pin = fresh.json()["auto_pin"]
     assert auto_pin[Tool.project.value] is True
     assert {kind for kind, on in auto_pin.items() if on} == {Tool.project.value}
 
+    async def make(name: str, **extra):
+        made = await client.post(
+            manager.g("/projects/"),
+            json={"name": name, "initiative_id": manager.initiative.id, **extra},
+            headers=manager.headers,
+        )
+        assert made.status_code == 201, made.text
+        return made.json()["id"]
 
-async def test_a_tool_made_where_its_kind_pins_is_pinned_but_not_a_template(
-    client: AsyncClient, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
     body = await _auto_pin(client, manager, Tool.project.value, True)
     assert body["auto_pin"][Tool.project.value] is True
-    made = await client.post(
-        manager.g("/projects/"),
-        json={"name": "Pinned", "initiative_id": manager.initiative.id},
-        headers=manager.headers,
-    )
-    assert made.status_code == 201, made.text
-    template = await client.post(
-        manager.g("/projects/"),
-        json={
-            "name": "Blueprint",
-            "initiative_id": manager.initiative.id,
-            "is_template": True,
-        },
-        headers=manager.headers,
-    )
-    assert template.status_code == 201, template.text
-
-    assert await _pins(client, manager) == [(Tool.project.value, made.json()["id"])]
-
-
-async def test_nothing_is_pinned_where_the_initiative_does_not_pin_its_kind(
-    client: AsyncClient, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    pinned = await make("Pinned")
+    await make("Blueprint", is_template=True)
+    assert await _pins(client, manager) == [(Tool.project.value, pinned)]
     body = await _auto_pin(client, manager, Tool.project.value, False)
     assert body["auto_pin"][Tool.project.value] is False
-    made = await client.post(
-        manager.g("/projects/"),
-        json={"name": "Unpinned", "initiative_id": manager.initiative.id},
-        headers=manager.headers,
-    )
-    assert made.status_code == 201, made.text
+    await make("Unpinned")
+    assert await _pins(client, manager) == [(Tool.project.value, pinned)]
 
+    url = manager.g(f"/projects/{pinned}")
+    response = await client.patch(url, json={"pinned": False}, headers=manager.headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["pinned_at"] is None
     assert await _pins(client, manager) == []
+    response = await client.patch(url, json={"pinned": True}, headers=manager.headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["pinned_at"] is not None
+    assert await _pins(client, manager) == [(Tool.project.value, pinned)]
+
+    await route_session_to_guild(session, manager.guild.id)
+    await session.exec(
+        update(Project).where(col(Project.id) == pinned).values(is_template=True)
+    )
+    await session.commit()
+    assert await _pins(client, manager) == []
+    response = await _pin(
+        client, manager, manager.initiative.id, Tool.project.value, pinned
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == InitiativeMessages.PIN_TEMPLATE
 
 
-async def test_a_pin_shows_only_to_whoever_can_read_its_tool(
+async def test_whoever_manages_the_initiative_arranges_its_pins_each_reader_sees_theirs(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """Only whoever manages the initiative pins, and only its own tools; a pin
+    shows only to whoever can read its tool. Setting the list pins what it
+    names and unpins the rest the writer can read, leaving a pin the writer
+    cannot read. A tool moved to another initiative loses its pin."""
     manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    initiative_id = manager.initiative.id
     member = await acting_user(
         guild=manager.guild, initiative=manager.initiative, initiative_role="member"
     )
+    other = await acting_user(guild=manager.guild, initiative=manager.initiative)
+    elsewhere = await create_initiative(session, manager.guild, manager.user)
+    theirs = await create_project(session, manager.initiative, member.user)
     private = await create_project(session, manager.initiative, manager.user)
     shared = await create_project(session, manager.initiative, manager.user)
+    third = await create_project(session, manager.initiative, manager.user)
+    away = await create_project(session, elsewhere, manager.user)
     await create_resource_grant(session, shared, all_initiative_members=True)
-    for project in (private, shared):
-        response = await _pin(
-            client, manager, manager.initiative.id, Tool.project.value, project.id
-        )
-        assert response.status_code == 200, response.text
+    project = Tool.project.value
 
-    assert await _pins(client, manager) == [
-        (Tool.project.value, private.id),
-        (Tool.project.value, shared.id),
-    ]
-    assert await _pins(client, member) == [(Tool.project.value, shared.id)]
-
-
-async def test_only_whoever_manages_the_initiative_pins(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    member = await acting_user(
-        guild=manager.guild, initiative=manager.initiative, initiative_role="member"
-    )
-    project = await create_project(session, manager.initiative, member.user)
-
-    response = await _pin(
-        client, member, manager.initiative.id, Tool.project.value, project.id
-    )
+    response = await _pin(client, member, initiative_id, project, theirs.id)
     assert response.status_code == 403
     assert response.json()["detail"] == InitiativeMessages.MANAGER_REQUIRED
     assert await _pins(client, member) == []
 
+    for tool in (private, shared):
+        response = await _pin(client, manager, initiative_id, project, tool.id)
+        assert response.status_code == 200, response.text
+    assert await _pins(client, manager) == [(project, private.id), (project, shared.id)]
+    assert await _pins(client, member) == [(project, shared.id)]
 
-async def test_a_tool_of_another_initiative_is_not_pinned_here(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    elsewhere = await create_initiative(session, manager.guild, manager.user)
-    project = await create_project(session, elsewhere, manager.user)
-
-    response = await _pin(
-        client, manager, manager.initiative.id, Tool.project.value, project.id
-    )
+    response = await _pin(client, manager, initiative_id, project, away.id)
     assert response.status_code == 400
     assert response.json()["detail"] == InitiativeMessages.PIN_OTHER_INITIATIVE
 
-
-async def test_unpinning_takes_a_tool_off_the_list(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    project = await create_project(session, manager.initiative, manager.user)
-    await _pin(client, manager, manager.initiative.id, Tool.project.value, project.id)
-
-    response = await client.delete(
-        manager.g(f"/initiatives/{manager.initiative.id}/pins/project/{project.id}"),
-        headers=manager.headers,
+    # Another manager who cannot read the private project clears what they see.
+    response = await client.put(
+        other.g(f"/initiatives/{initiative_id}/pins"),
+        json={"pins": []},
+        headers=other.headers,
     )
     assert response.status_code == 200, response.text
-    assert response.json() == []
+    assert await _pins(client, manager) == [(project, private.id)]
 
-
-async def test_setting_the_list_pins_what_it_names_and_unpins_the_rest(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    first, second, third = [
-        await create_project(session, manager.initiative, manager.user)
-        for _ in range(3)
-    ]
-    await _pin(client, manager, manager.initiative.id, Tool.project.value, first.id)
-    await _pin(client, manager, manager.initiative.id, Tool.project.value, second.id)
-
+    await _pin(client, manager, initiative_id, project, shared.id)
     response = await client.put(
-        manager.g(f"/initiatives/{manager.initiative.id}/pins"),
+        manager.g(f"/initiatives/{initiative_id}/pins"),
         json={
             "pins": [
-                {"entity_type": Tool.project.value, "entity_id": third.id},
-                {"entity_type": Tool.project.value, "entity_id": first.id},
+                {"entity_type": project, "entity_id": third.id},
+                {"entity_type": project, "entity_id": private.id},
             ]
         },
         headers=manager.headers,
     )
     assert response.status_code == 200, response.text
-    assert await _pins(client, manager) == [
-        (Tool.project.value, first.id),
-        (Tool.project.value, third.id),
+    assert await _pins(client, manager) == [(project, private.id), (project, third.id)]
+
+    response = await client.delete(
+        manager.g(f"/initiatives/{initiative_id}/pins/project/{private.id}"),
+        headers=manager.headers,
+    )
+    assert response.status_code == 200, response.text
+    assert [(pin["entity_type"], pin["entity_id"]) for pin in response.json()] == [
+        (project, third.id)
     ]
 
+    await route_session_to_guild(session, manager.guild.id)
+    await session.exec(
+        update(Project)
+        .where(col(Project.id) == third.id)
+        .values(initiative_id=elsewhere.id)
+    )
+    await session.commit()
+    await route_session_to_guild(session, manager.guild.id)
+    left = (
+        await session.exec(
+            select(InitiativePin).where(col(InitiativePin.entity_id) == third.id)
+        )
+    ).all()
+    assert left == []
 
-async def test_each_reader_sees_pins_in_their_own_order_of_the_tool(
+
+async def test_each_reader_keeps_their_own_order_of_a_tool_and_its_pins(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """What is pinned is the initiative's; the order is each reader's, the one
-    they dragged the tool's list into, as projects always were."""
+    they dragged the tool's list into, as projects always were. Dragging any
+    tool's cards puts its list in the reader's order; a tool whose list keeps
+    no reader order is not reordered, and every tool that takes a reader's
+    order is one whose list reads it."""
+    from app.api.v1.tenant_endpoints.tool_lists import READER_ORDERED, TOOL_LISTS
+
     manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
     member = await acting_user(
         guild=manager.guild, initiative=manager.initiative, initiative_role="member"
@@ -230,7 +228,6 @@ async def test_each_reader_sees_pins_in_their_own_order_of_the_tool(
         headers=manager.headers,
     )
     assert response.status_code == 204, response.text
-
     assert await _pins(client, manager) == [
         (Tool.project.value, second.id),
         (Tool.project.value, first.id),
@@ -240,16 +237,8 @@ async def test_each_reader_sees_pins_in_their_own_order_of_the_tool(
         (Tool.project.value, second.id),
     ]
 
-
-async def test_any_tool_keeps_the_readers_own_order(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Dragging a tool's cards puts its list in the reader's order, as a
-    project's always did."""
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
     older = await create_wiki(session, manager.initiative, manager.user, name="Older")
     newer = await create_wiki(session, manager.initiative, manager.user, name="Newer")
-
     response = await client.post(
         manager.g("/tools/wiki/reorder"),
         json={"ids": [older.id, newer.id]},
@@ -263,101 +252,10 @@ async def test_any_tool_keeps_the_readers_own_order(
     assert listed.status_code == 200, listed.text
     assert [row["id"] for row in listed.json()["items"]] == [older.id, newer.id]
 
-
-async def test_setting_the_list_leaves_a_pin_the_writer_cannot_read(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    other = await acting_user(guild=manager.guild, initiative=manager.initiative)
-    private = await create_project(session, manager.initiative, manager.user)
-    await _pin(client, manager, manager.initiative.id, Tool.project.value, private.id)
-
-    response = await client.put(
-        other.g(f"/initiatives/{manager.initiative.id}/pins"),
-        json={"pins": []},
-        headers=other.headers,
-    )
-    assert response.status_code == 200, response.text
-    assert await _pins(client, manager) == [(Tool.project.value, private.id)]
-
-
-async def test_a_tool_moved_to_another_initiative_loses_its_pin(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    elsewhere = await create_initiative(session, manager.guild, manager.user)
-    project = await create_project(session, manager.initiative, manager.user)
-    await _pin(client, manager, manager.initiative.id, Tool.project.value, project.id)
-
-    await route_session_to_guild(session, manager.guild.id)
-    await session.exec(
-        update(Project)
-        .where(col(Project.id) == project.id)
-        .values(initiative_id=elsewhere.id)
-    )
-    await session.commit()
-
-    await route_session_to_guild(session, manager.guild.id)
-    left = (
-        await session.exec(
-            select(InitiativePin).where(col(InitiativePin.entity_id) == project.id)
-        )
-    ).all()
-    assert left == []
-
-
-async def test_the_project_api_pins_through_the_initiative(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    project = await create_project(session, manager.initiative, manager.user)
-    url = manager.g(f"/projects/{project.id}")
-
-    response = await client.patch(url, json={"pinned": True}, headers=manager.headers)
-    assert response.status_code == 200, response.text
-    assert response.json()["pinned_at"] is not None
-    assert await _pins(client, manager) == [(Tool.project.value, project.id)]
-
-    response = await client.patch(url, json={"pinned": False}, headers=manager.headers)
-    assert response.status_code == 200, response.text
-    assert response.json()["pinned_at"] is None
-    assert await _pins(client, manager) == []
-
-
-async def test_a_tool_made_a_template_is_unpinned_and_a_template_is_not_pinned(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    project = await create_project(session, manager.initiative, manager.user)
-    await _pin(client, manager, manager.initiative.id, Tool.project.value, project.id)
-
-    await route_session_to_guild(session, manager.guild.id)
-    await session.exec(
-        update(Project).where(col(Project.id) == project.id).values(is_template=True)
-    )
-    await session.commit()
-    assert await _pins(client, manager) == []
-
-    response = await _pin(
-        client, manager, manager.initiative.id, Tool.project.value, project.id
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == InitiativeMessages.PIN_TEMPLATE
-
-
-async def test_a_tool_whose_list_keeps_no_reader_order_is_not_reordered(
-    client: AsyncClient, acting_user
-):
-    manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
     response = await client.post(
         manager.g("/tools/post/reorder"), json={"ids": []}, headers=manager.headers
     )
     assert response.status_code == 404
 
-
-def test_every_tool_a_reader_orders_reads_their_order_first():
-    """A tool that takes a reader's order is one whose list reads it."""
-    from app.api.v1.tenant_endpoints.tool_lists import READER_ORDERED, TOOL_LISTS
-
-    for tool in READER_ORDERED:
-        assert TOOL_LISTS[tool].refine is not None, tool
+    unread = [tool for tool in READER_ORDERED if TOOL_LISTS[tool].refine is None]
+    assert not unread, unread

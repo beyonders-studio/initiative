@@ -5,7 +5,6 @@ Integration tests for file endpoints — create with permissions.
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 from httpx2 import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -64,31 +63,14 @@ async def _create_uploaded_file(
     )
 
 
-async def test_create_refuses_when_files_are_switched_off(
+async def test_a_switched_off_initiative_holds_and_lists_no_files(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Files are a tool like any other now: an initiative that has turned
-    them off refuses to hold one, and names the reason instead of failing at
-    the row."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await switch_tools(session, a.initiative, {Tool.file: False})
-
-    response = await client.post(
-        a.g("/files/"),
-        headers=a.headers,
-        json={"name": "Nope", "initiative_id": a.initiative.id},
-    )
-
-    assert response.status_code == 403
-    assert response.json() == Tool.file.disabled().body
-
-
-async def test_a_guild_admin_does_not_list_files_of_a_switched_off_initiative(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The mirror of the projects case: the RLS leg keeps a guild admin and a
-    PAM reader able to reach the rows for maintenance, and the list declines to
-    be the place that shows them."""
+    """Files are a tool like any other: an initiative that has turned them
+    off refuses to hold one, and names the reason instead of failing at the
+    row. The mirror of the projects case: the RLS leg keeps a guild admin and
+    a PAM reader able to reach the rows for maintenance, and the list declines
+    to be the place that shows them."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     doc = await create_file(session, a.initiative, a.user)
 
@@ -102,11 +84,24 @@ async def test_a_guild_admin_does_not_list_files_of_a_switched_off_initiative(
     assert listed.status_code == 200
     assert listed.json()["items"] == []
 
+    response = await client.post(
+        a.g("/files/"),
+        headers=a.headers,
+        json={"name": "Nope", "initiative_id": a.initiative.id},
+    )
+    assert response.status_code == 403
+    assert response.json() == Tool.file.disabled().body
 
-async def test_create_file_with_permissions(
+
+async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Test creating a file with both role and user permissions."""
+    """A file is shared as its creator asks, or with every initiative member
+    as Viewer (+ owner) when nothing is asked. A whiteboard starts as the
+    empty Excalidraw scene rather than the Lexical root shape, an uploaded
+    file is not made here, and a smart link stores only its http(s) URL,
+    which the list reports without the body. Removal from the initiative ends
+    a member's access to a file shared with them: it reads as absent."""
     admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     member = await acting_user(
         guild_role=CommunityRole.member,
@@ -116,59 +111,43 @@ async def test_create_file_with_permissions(
     )
     initiative = admin.initiative
 
-    # Find the member role
-    result = await session.exec(
-        select(InitiativeRoleModel).where(
-            InitiativeRoleModel.initiative_id == initiative.id,
-            InitiativeRoleModel.name == "member",
+    member_role = (
+        await session.exec(
+            select(InitiativeRoleModel).where(
+                InitiativeRoleModel.initiative_id == initiative.id,
+                InitiativeRoleModel.name == "member",
+            )
         )
-    )
-    member_role = result.one()
-
-    payload = {
-        "name": "Doc With Permissions",
-        "initiative_id": initiative.id,
-        "grants": [
-            {"role_id": member_role.id, "level": "read"},
-            {"user_id": member.user.id, "level": "write"},
-        ],
-    }
+    ).one()
 
     response = await client.post(
-        admin.g("/files/"), headers=admin.headers, json=payload
+        admin.g("/files/"),
+        headers=admin.headers,
+        json={
+            "name": "Doc With Permissions",
+            "initiative_id": initiative.id,
+            "grants": [
+                {"role_id": member_role.id, "level": "read"},
+                {"user_id": member.user.id, "level": "write"},
+            ],
+        },
     )
-
     assert response.status_code == 201
     data = response.json()
     assert data["name"] == "Doc With Permissions"
-
-    grants = data["grants"]
-    # Owner grant + member's write user grant.
-    user_grants = {g["user_id"]: g["level"] for g in grants if g["user_id"]}
+    user_grants = {g["user_id"]: g["level"] for g in data["grants"] if g["user_id"]}
     assert user_grants.get(admin.user.id) == "owner"
     assert user_grants.get(member.user.id) == "write"
-    # Role grant for the member role at read.
-    role_grants = [g for g in grants if g["role_id"] is not None]
+    role_grants = [g for g in data["grants"] if g["role_id"] is not None]
     assert len(role_grants) == 1
     assert role_grants[0]["role_id"] == member_role.id
     assert role_grants[0]["level"] == "read"
 
-
-async def test_create_file_defaults_to_all_members_viewer(
-    client: AsyncClient, acting_user
-):
-    """Omitting `grants` defaults to Viewer for all initiative members (+ owner)."""
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-
-    payload = {
-        "name": "Doc Default Share",
-        "initiative_id": admin.initiative.id,
-    }
-
     response = await client.post(
-        admin.g("/files/"), headers=admin.headers, json=payload
+        admin.g("/files/"),
+        headers=admin.headers,
+        json={"name": "Doc Default Share", "initiative_id": initiative.id},
     )
-
     assert response.status_code == 201
     data = response.json()
     assert any(
@@ -177,6 +156,95 @@ async def test_create_file_defaults_to_all_members_viewer(
     assert any(
         g["all_initiative_members"] and g["level"] == "read" for g in data["grants"]
     )
+    shared_id = data["id"]
+
+    response = await client.post(
+        admin.g("/files/"),
+        headers=admin.headers,
+        json={
+            "name": "My Whiteboard",
+            "initiative_id": initiative.id,
+            "file_type": "excalidraw",
+        },
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["file_type"] == "excalidraw"
+    assert body["content"] == {"elements": [], "appState": {}, "files": {}}
+    assert "root" not in body["content"]
+
+    response = await client.post(
+        admin.g("/files/"),
+        headers=admin.headers,
+        json={"name": "Not a file", "initiative_id": initiative.id, "file_type": "pdf"},
+    )
+    assert response.status_code == 422
+
+    url = "https://www.figma.com/design/abc/Example"
+    response = await client.post(
+        admin.g("/files/"),
+        headers=admin.headers,
+        json={
+            "name": "Design file",
+            "initiative_id": initiative.id,
+            "file_type": "url",
+            # Anything beside the URL is left out.
+            "content": {"url": url, "extra": "ignored"},
+        },
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["file_type"] == "url"
+    assert body["content"] == {"url": url}
+    assert body["smart_link_url"] == url
+
+    listed = await client.get(admin.g("/files/"), headers=admin.headers)
+    assert listed.status_code == 200, listed.text
+    [row] = [item for item in listed.json()["items"] if item["id"] == body["id"]]
+    assert row["smart_link_url"] == url
+    assert "content" not in row
+
+    for content, detail in (
+        ({}, "FILE_SMART_LINK_URL_REQUIRED"),
+        (None, "FILE_SMART_LINK_URL_REQUIRED"),
+        ({"url": "ftp://example.com/file"}, "FILE_SMART_LINK_URL_INVALID"),
+    ):
+        response = await client.post(
+            admin.g("/files/"),
+            headers=admin.headers,
+            json={
+                "name": "Bad link",
+                "initiative_id": initiative.id,
+                "file_type": "url",
+                "content": content,
+            },
+        )
+        assert response.status_code == 400, content
+        assert response.json()["detail"] == detail, content
+
+    response = await client.put(
+        admin.g(f"/files/{shared_id}/grants"),
+        headers=admin.headers,
+        json=[{"user_id": member.user.id, "level": "write"}],
+    )
+    assert response.status_code == 200
+    shared = member.g(f"/files/{shared_id}")
+    assert (await client.get(shared, headers=member.headers)).status_code == 200
+    response = await client.get(member.g("/files/"), headers=member.headers)
+    assert shared_id in {d["id"] for d in response.json()["items"]}
+
+    response = await client.delete(
+        admin.g(f"/initiatives/{initiative.id}/members/{member.user.id}"),
+        headers=admin.headers,
+    )
+    assert response.status_code == 204
+
+    # Out of the initiative, its RLS hides the file entirely: open is 404 (not
+    # 403), and the list no longer contains it. The admin is unaffected.
+    assert (await client.get(shared, headers=member.headers)).status_code == 404
+    response = await client.get(member.g("/files/"), headers=member.headers)
+    assert shared_id not in {d["id"] for d in response.json()["items"]}
+    assert (await client.get(shared, headers=admin.headers)).status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -235,30 +303,16 @@ async def test_duplicate_is_held_to_create_and_keeps_the_sources_sharing(
 # ---------------------------------------------------------------------------
 
 
-async def test_download_owner_can_download(
+async def test_a_download_is_answered_by_access_and_served_safely(
     client: AsyncClient, session: AsyncSession, acting_user
 ) -> None:
-    """File owner can download their uploaded file."""
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    doc = await _create_uploaded_file(
-        session, initiative=owner.initiative, owner=owner.user, filename="dl_owner.pdf"
-    )
-    response = await client.get(
-        owner.g(f"/files/{doc.id}/download"), headers=owner.headers
-    )
-    assert response.status_code == 200
-    assert "attachment" in response.headers.get("content-disposition", "")
-    assert response.headers.get("x-content-type-options") == "nosniff"
-
-
-async def test_download_is_answered_by_access(
-    client: AsyncClient, session: AsyncSession, acting_user
-) -> None:
-    """Signed out is 401 and another community's member finds nothing. Both
-    download routes load the file the same way, so an initiative member the
-    sharing does not reach is refused the same way by each, until a read grant
-    lets them download."""
+    """The owner downloads an uploaded file as an attachment, or inline with
+    ?inline=1. Signed out is 401 and another community's member finds nothing.
+    Both download routes load the file the same way, so an initiative member
+    the sharing does not reach is refused the same way by each, until a read
+    grant lets them download. Inline HTML/SVG can be framed by the same-origin
+    viewer but cannot run scripts; downloaded, it stays an attachment under the
+    global framing deny. A native file has nothing to download."""
     owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
     other = await acting_user(
         guild_role=CommunityRole.member,
@@ -272,6 +326,20 @@ async def test_download_is_answered_by_access(
         session, initiative=owner.initiative, owner=owner.user, filename="dl.pdf"
     )
     download = owner.g(f"/files/{doc.id}/download")
+
+    response = await client.get(download, headers=owner.headers)
+    assert response.status_code == 200
+    assert "attachment" in response.headers.get("content-disposition", "")
+    assert response.headers.get("x-content-type-options") == "nosniff"
+
+    response = await client.get(
+        f"{download}?inline=1",
+        headers={**owner.headers, "Sec-Fetch-Dest": "document"},
+    )
+    assert response.status_code == 200
+    assert "attachment" not in response.headers.get("content-disposition", "")
+    assert "sandbox" not in response.headers.get("content-security-policy", "")
+
     assert (await client.get(download)).status_code == 401
     assert (await client.get(download, headers=outsider.headers)).status_code == 404
 
@@ -285,79 +353,32 @@ async def test_download_is_answered_by_access(
     await create_resource_grant(session, doc, user=other.user)
     assert (await client.get(download, headers=other.headers)).status_code == 200
 
+    for filename in ("dl.html", "dl.svg"):
+        markup = await _create_uploaded_file(
+            session, initiative=owner.initiative, owner=owner.user, filename=filename
+        )
+        markup_download = owner.g(f"/files/{markup.id}/download")
 
-async def test_download_inline_returns_no_attachment_header(
-    client: AsyncClient, session: AsyncSession, acting_user
-) -> None:
-    """?inline=1 serves the file without Content-Disposition: attachment."""
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
+        inline = await client.get(f"{markup_download}?inline=1", headers=owner.headers)
+        assert inline.status_code == 200, filename
+        # Same-origin framing allowed (overrides the global DENY middleware)
+        assert inline.headers.get("x-frame-options") == "SAMEORIGIN", filename
+        assert inline.headers.get("content-security-policy") == (
+            f"{USER_CONTENT_CSP}; frame-ancestors 'self'"
+        ), filename
+        assert "attachment" not in inline.headers.get("content-disposition", "")
 
-    doc = await _create_uploaded_file(
-        session, initiative=owner.initiative, owner=owner.user, filename="dl_inline.pdf"
-    )
-    response = await client.get(
-        owner.g(f"/files/{doc.id}/download?inline=1"),
-        headers={**owner.headers, "Sec-Fetch-Dest": "document"},
-    )
-    assert response.status_code == 200
-    assert "attachment" not in response.headers.get("content-disposition", "")
-    assert "sandbox" not in response.headers.get("content-security-policy", "")
+        opened = await client.get(
+            f"{markup_download}?inline=1",
+            headers={**owner.headers, "Sec-Fetch-Dest": "document"},
+        )
+        assert "attachment" in opened.headers.get("content-disposition", ""), filename
 
-
-@pytest.mark.parametrize("filename", ["dl_inline.html", "dl_inline.svg"])
-async def test_download_inline_html_svg_is_same_origin_framable_but_scriptless(
-    client: AsyncClient, session: AsyncSession, acting_user, filename: str
-) -> None:
-    """Inline HTML/SVG can be framed by the same-origin viewer but cannot run scripts."""
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    doc = await _create_uploaded_file(
-        session, initiative=owner.initiative, owner=owner.user, filename=filename
-    )
-    response = await client.get(
-        owner.g(f"/files/{doc.id}/download?inline=1"),
-        headers=owner.headers,
-    )
-    assert response.status_code == 200
-    # Same-origin framing allowed (overrides the global DENY middleware)
-    assert response.headers.get("x-frame-options") == "SAMEORIGIN"
-    assert response.headers.get("content-security-policy") == (
-        f"{USER_CONTENT_CSP}; frame-ancestors 'self'"
-    )
-    assert "attachment" not in response.headers.get("content-disposition", "")
-
-    opened = await client.get(
-        owner.g(f"/files/{doc.id}/download?inline=1"),
-        headers={**owner.headers, "Sec-Fetch-Dest": "document"},
-    )
-    assert "attachment" in opened.headers.get("content-disposition", "")
-
-
-@pytest.mark.parametrize("filename", ["dl_attach.html", "dl_attach.svg"])
-async def test_download_non_inline_html_svg_keeps_global_deny(
-    client: AsyncClient, session: AsyncSession, acting_user, filename: str
-) -> None:
-    """Non-inline HTML/SVG downloads stay attachments and do not relax framing."""
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    doc = await _create_uploaded_file(
-        session, initiative=owner.initiative, owner=owner.user, filename=filename
-    )
-    response = await client.get(
-        owner.g(f"/files/{doc.id}/download"), headers=owner.headers
-    )
-    assert response.status_code == 200
-    # Served as an attachment; the framing relaxation must not apply here
-    assert "attachment" in response.headers.get("content-disposition", "")
-    assert response.headers.get("x-frame-options") != "SAMEORIGIN"
-    assert response.headers.get("content-security-policy") == USER_CONTENT_CSP
-
-
-async def test_download_native_file_returns_404(
-    client: AsyncClient, acting_user
-) -> None:
-    """A native file (not an upload) returns 404 from the download endpoint."""
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
+        attached = await client.get(markup_download, headers=owner.headers)
+        assert attached.status_code == 200, filename
+        assert "attachment" in attached.headers.get("content-disposition", "")
+        assert attached.headers.get("x-frame-options") != "SAMEORIGIN", filename
+        assert attached.headers.get("content-security-policy") == USER_CONTENT_CSP
 
     response = await client.post(
         owner.g("/files/"),
@@ -365,12 +386,8 @@ async def test_download_native_file_returns_404(
         json={"name": "Native Doc", "initiative_id": owner.initiative.id},
     )
     assert response.status_code == 201
-    doc_id = response.json()["id"]
-
-    response = await client.get(
-        owner.g(f"/files/{doc_id}/download"), headers=owner.headers
-    )
-    assert response.status_code == 404
+    native = owner.g(f"/files/{response.json()['id']}/download")
+    assert (await client.get(native, headers=owner.headers)).status_code == 404
 
 
 async def _words(state: bytes) -> str:
@@ -382,13 +399,42 @@ async def _words(state: bytes) -> str:
     )
 
 
-async def test_update_content_is_written_into_yjs_state(
-    client: AsyncClient, session: AsyncSession, acting_user
+async def test_a_file_s_content_is_written_in_turn_with_its_live_session(
+    client: AsyncClient,
+    session: AsyncSession,
+    acting_user,
+    role_session,
+    monkeypatch,
 ) -> None:
-    """PATCH /files/{id} with content writes it into the stored Yjs state,
-    which the next collaborative session opens on."""
+    """A file's body is the largest thing this API returns, so a read can
+    leave it out and still answer "what is this file now". A content PATCH is
+    written into the stored Yjs state the next collaborative session opens
+    on, and one naming a version since changed is refused. A file being
+    edited live has its room as the writer of its content: a rendering
+    arriving over REST belongs to a tab outside it and is refused (the rest
+    of the file still changes), while a write naming the session's current
+    content reaches the room, where the editors are."""
     owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    before, after = lexical_body("before"), lexical_body("after")
+
+    file = await create_file(session, owner.initiative, owner.user)
+    file.content = {"root": {"children": [{"type": "paragraph"}]}}
+    session.add(file)
+    await session.commit()
+    file_url = owner.g(f"/files/{file.id}")
+    full = await client.get(file_url, headers=owner.headers)
+    assert full.status_code == 200, full.text
+    assert full.json()["content"] == {"root": {"children": [{"type": "paragraph"}]}}
+    slim = await client.get(
+        file_url, params={"include_content": "false"}, headers=owner.headers
+    )
+    assert slim.status_code == 200, slim.text
+    body = slim.json()
+    assert body["content"] == {}
+    assert body["id"] == file.id
+    assert body["name"] == full.json()["name"]
+    assert body["updated_at"] == full.json()["updated_at"]
+
+    before = lexical_body("before")
     doc = await create_file(
         session,
         owner.initiative,
@@ -396,29 +442,18 @@ async def test_update_content_is_written_into_yjs_state(
         content=before,
         yjs_state=await editor_engine.bootstrap(before),
     )
-
-    patch_resp = await client.patch(
-        owner.g(f"/files/{doc.id}"), headers=owner.headers, json={"content": after}
+    url = owner.g(f"/files/{doc.id}")
+    patched = await client.patch(
+        url, headers=owner.headers, json={"content": lexical_body("after")}
     )
-    assert patch_resp.status_code == 200
-
+    assert patched.status_code == 200
     await session.refresh(doc, ["yjs_state"])
     assert doc.yjs_state is not None
     rendered = await editor_engine.render(doc.yjs_state)
     (paragraph,) = rendered["root"]["children"]
     assert [node["text"] for node in paragraph["children"]] == ["after"]
 
-
-async def test_a_write_naming_a_version_since_changed_is_refused(
-    client: AsyncClient, session: AsyncSession, acting_user
-) -> None:
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    doc = await create_file(
-        session, owner.initiative, owner.user, content=lexical_body("first")
-    )
-    url = owner.g(f"/files/{doc.id}")
     version = (await client.get(url, headers=owner.headers)).json()["content_version"]
-
     taken = await client.patch(
         url,
         headers=owner.headers,
@@ -429,30 +464,46 @@ async def test_a_write_naming_a_version_since_changed_is_refused(
         headers=owner.headers,
         json={"content": lexical_body("third"), "content_version": version},
     )
-
     assert taken.status_code == 200, taken.text
     assert taken.json()["content_version"] != version
     assert stale.status_code == 409
     assert stale.json()["detail"] == "CONTENT_CHANGED"
 
+    await session.refresh(doc, ["content"])
+    original = doc.content
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            collaboration_manager,
+            "live_room",
+            # A room somebody is in; reads leave a room the browser renders alone.
+            lambda *_a: SimpleNamespace(renders_content=False),
+        )
+        response = await client.patch(
+            url,
+            headers=owner.headers,
+            json={"content": {"root": "written outside the session"}},
+        )
+        assert response.status_code == 409
+        assert response.json()["detail"] == "LIVE_SESSION_OWNS_CONTENT"
+        await session.refresh(doc, ["content"])
+        assert doc.content == original
+        response = await client.patch(
+            url, headers=owner.headers, json={"name": "Renamed while live"}
+        )
+        assert response.status_code == 200
+        assert response.json()["name"] == "Renamed while live"
 
-async def test_a_versioned_write_goes_into_a_live_session(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-) -> None:
-    """A write naming the session's current content reaches the room, where
-    the editors are; one naming no version is still refused."""
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    doc = await create_file(
+    live = await create_file(
         session, owner.initiative, owner.user, content=lexical_body("in the session")
     )
     routed = await role_session("app_user")
     await route_as(routed, user_id=owner.user.id, guild_id=owner.guild.id)
     room = await collaboration_manager.get_or_create_room(
-        owner.guild.id, SearchEntityType.file.value, doc.id, routed
+        owner.guild.id, SearchEntityType.file.value, live.id, routed
     )
     room.hold()  # somebody is in it
     try:
-        url = owner.g(f"/files/{doc.id}")
+        url = owner.g(f"/files/{live.id}")
         read = (await client.get(url, headers=owner.headers)).json()
 
         unversioned = await client.patch(
@@ -484,110 +535,21 @@ async def test_a_versioned_write_goes_into_a_live_session(
     finally:
         room.release()
         await collaboration_manager.leave(
-            owner.guild.id, SearchEntityType.file.value, doc.id
+            owner.guild.id, SearchEntityType.file.value, live.id
         )
 
 
-async def test_create_whiteboard_file(client: AsyncClient, acting_user) -> None:
-    """POST /files/ with file_type='excalidraw' creates a whiteboard doc.
-
-    The response's content should be the empty Excalidraw scene shape
-    ({elements, appState, files}) rather than the Lexical root shape. This
-    guards against normalize_file_content corrupting whiteboard payloads.
-    An uploaded file is not made here: it comes from uploading its file.
-    """
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    response = await client.post(
-        owner.g("/files/"),
-        headers=owner.headers,
-        json={
-            "name": "My Whiteboard",
-            "initiative_id": owner.initiative.id,
-            "file_type": "excalidraw",
-        },
-    )
-    assert response.status_code == 201
-    body = response.json()
-    assert body["file_type"] == "excalidraw"
-    assert body["content"] == {"elements": [], "appState": {}, "files": {}}
-    # Ensure the Lexical shape was NOT force-injected
-    assert "root" not in body["content"]
-
-    file_doc = await client.post(
-        owner.g("/files/"),
-        headers=owner.headers,
-        json={
-            "name": "Not a file",
-            "initiative_id": owner.initiative.id,
-            "file_type": "pdf",
-        },
-    )
-    assert file_doc.status_code == 422
-
-
-async def test_create_smart_link_file(client: AsyncClient, acting_user) -> None:
-    """POST /files/ with file_type='url' stores only the URL,
-    and the list reports the URL without the body."""
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    url = "https://www.figma.com/design/abc/Example"
-
-    response = await client.post(
-        owner.g("/files/"),
-        headers=owner.headers,
-        json={
-            "name": "Design file",
-            "initiative_id": owner.initiative.id,
-            "file_type": "url",
-            # Anything beside the URL is left out.
-            "content": {"url": url, "extra": "ignored"},
-        },
-    )
-    assert response.status_code == 201
-    body = response.json()
-    assert body["file_type"] == "url"
-    assert body["content"] == {"url": url}
-    assert body["smart_link_url"] == url
-
-    listed = await client.get(owner.g("/files/"), headers=owner.headers)
-    assert listed.status_code == 200, listed.text
-    [row] = listed.json()["items"]
-    assert row["smart_link_url"] == url
-    assert "content" not in row
-
-
-@pytest.mark.parametrize(
-    ("content", "detail"),
-    [
-        ({}, "FILE_SMART_LINK_URL_REQUIRED"),
-        (None, "FILE_SMART_LINK_URL_REQUIRED"),
-        ({"url": "ftp://example.com/file"}, "FILE_SMART_LINK_URL_INVALID"),
-    ],
-)
-async def test_create_smart_link_refuses_a_missing_or_non_http_url(
-    client: AsyncClient, acting_user, content, detail
-) -> None:
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    response = await client.post(
-        owner.g("/files/"),
-        headers=owner.headers,
-        json={
-            "name": "Bad link",
-            "initiative_id": owner.initiative.id,
-            "file_type": "url",
-            "content": content,
-        },
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == detail
-
-
-async def test_list_files_filters_by_template_and_type(
+async def test_the_list_and_tag_tree_narrow_by_template_and_type(
     client: AsyncClient, session, acting_user
 ):
     """``is_template``/``file_type`` narrow the listing in SQL so the
-    template picker doesn't walk the whole corpus."""
+    template picker doesn't walk the whole corpus, and the tag tree honors
+    the type the list beside it is narrowed to. Each uploaded file in a list
+    reports its current version's file, read for the whole page at once
+    rather than once per row."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
     actor = await acting_user(guild_role=CommunityRole.admin, initiative=True)
 
     native_template = await create_file(
@@ -602,52 +564,44 @@ async def test_list_files_filters_by_template_and_type(
     )
     plain = await create_file(session, actor.initiative, actor.user)
 
-    response = await client.get(
-        actor.g("/files/"),
-        headers=actor.headers,
-        params={"is_template": True},
-    )
-    assert response.status_code == 200
-    assert {item["id"] for item in response.json()["items"]} == {
+    async def listed_ids(**params) -> list[int]:
+        response = await client.get(
+            actor.g("/files/"), headers=actor.headers, params=params
+        )
+        assert response.status_code == 200, (params, response.text)
+        return [item["id"] for item in response.json()["items"]]
+
+    assert set(await listed_ids(is_template=True)) == {
         native_template.id,
         whiteboard_template.id,
     }
-
+    assert await listed_ids(is_template=True, file_type="lexical") == [
+        native_template.id
+    ]
+    assert await listed_ids(is_template=True, kind="whiteboard") == [
+        whiteboard_template.id
+    ]
+    assert await listed_ids(is_template=False) == [plain.id]
     response = await client.get(
         actor.g("/files/"),
         headers=actor.headers,
         params={"is_template": True, "file_type": "lexical"},
     )
-    assert response.status_code == 200
-    data = response.json()
-    assert [item["id"] for item in data["items"]] == [native_template.id]
-    assert data["total_count"] == 1
+    assert response.json()["total_count"] == 1
 
-    response = await client.get(
-        actor.g("/files/"),
-        headers=actor.headers,
-        params={"is_template": True, "kind": "whiteboard"},
-    )
-    assert [item["id"] for item in response.json()["items"]] == [whiteboard_template.id]
+    async def untagged(**params) -> int:
+        response = await client.get(
+            actor.g("/tools/file/counts"),
+            headers=actor.headers,
+            params={**params, "include_tags": True},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["untagged_count"]
 
-    response = await client.get(
-        actor.g("/files/"),
-        headers=actor.headers,
-        params={"is_template": False},
-    )
-    assert response.status_code == 200
-    assert [item["id"] for item in response.json()["items"]] == [plain.id]
+    assert await untagged(view="templates") == 2
+    assert await untagged(view="templates", filters='{"file_type": "excalidraw"}') == 1
+    assert await untagged(filters='{"file_type": "lexical"}') == 1
 
-
-async def test_a_list_reads_its_files_in_one_statement(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Each uploaded file in a list reports its current version's file, read
-    for the whole page at once rather than once per row."""
-    from sqlalchemy import event
-    from sqlalchemy.engine import Engine
-
-    actor = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     names = [f"page-{n}.pdf" for n in range(3)]
     for name in names:
         await create_file(
@@ -675,36 +629,6 @@ async def test_a_list_reads_its_files_in_one_statement(
     items = listed.json()["items"]
     assert sorted(item["original_filename"] for item in items) == names
     assert len([s for s in sent if "FROM file_versions" in s]) == 1, sent
-
-
-async def test_the_tag_tree_narrows_by_file_type(
-    client: AsyncClient, session, acting_user
-):
-    """The one filter of its own the counts route reads for files: the
-    tag tree honors the type the list beside it is narrowed to."""
-    actor = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await create_file(session, actor.initiative, actor.user, is_template=True)
-    await create_file(
-        session,
-        actor.initiative,
-        actor.user,
-        is_template=True,
-        file_type=FileType.excalidraw,
-    )
-    await create_file(session, actor.initiative, actor.user)
-
-    async def untagged(**params) -> int:
-        response = await client.get(
-            actor.g("/tools/file/counts"),
-            headers=actor.headers,
-            params={**params, "include_tags": True},
-        )
-        assert response.status_code == 200, response.text
-        return response.json()["untagged_count"]
-
-    assert await untagged(view="templates") == 2
-    assert await untagged(view="templates", filters='{"file_type": "excalidraw"}') == 1
-    assert await untagged(filters='{"file_type": "lexical"}') == 1
 
 
 async def test_file_counts_by_initiative(
@@ -744,94 +668,3 @@ async def test_file_counts_by_initiative(
     )
     assert response.status_code == 200
     assert response.json()["counts"]["file"] == {str(admin.initiative.id): 2}
-
-
-async def test_reading_a_file_can_leave_the_body_out(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A file's body is the largest thing this API returns, and a caller
-    reacting to a change usually does not need it. Everything else is
-    unchanged, so one request still answers "what is this file now"."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    file = await create_file(session, a.initiative, a.user)
-    file.content = {"root": {"children": [{"type": "paragraph"}]}}
-    session.add(file)
-    await session.commit()
-    file_id = file.id
-
-    full = await client.get(a.g(f"/files/{file_id}"), headers=a.headers)
-    assert full.status_code == 200, full.text
-    assert full.json()["content"] == {"root": {"children": [{"type": "paragraph"}]}}
-
-    slim = await client.get(
-        a.g(f"/files/{file_id}"),
-        params={"include_content": "false"},
-        headers=a.headers,
-    )
-    assert slim.status_code == 200, slim.text
-    body = slim.json()
-    assert body["content"] == {}
-    assert body["id"] == file_id
-    assert body["name"] == full.json()["name"]
-    assert body["updated_at"] == full.json()["updated_at"]
-
-
-async def test_a_content_patch_against_a_live_file_is_refused(
-    client: AsyncClient, session: AsyncSession, acting_user, monkeypatch
-) -> None:
-    """A file being edited live has its room as the writer of its content.
-
-    Editors inside the session report their rendering to the room over their
-    own sockets. A rendering arriving over REST belongs to a tab outside it,
-    and is refused rather than taken and reported as saved.
-    """
-    from app.services.tenant.collaboration import collaboration_manager
-
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    doc = await create_file(session, owner.initiative, owner.user)
-    original = doc.content
-
-    monkeypatch.setattr(
-        collaboration_manager,
-        "live_room",
-        # A room somebody is in; reads leave a room the browser renders alone.
-        lambda *_a: SimpleNamespace(renders_content=False),
-    )
-
-    response = await client.patch(
-        owner.g(f"/files/{doc.id}"),
-        headers=owner.headers,
-        json={"content": {"root": "written outside the session"}},
-    )
-
-    assert response.status_code == 409
-    assert response.json()["detail"] == "LIVE_SESSION_OWNS_CONTENT"
-    await session.refresh(doc, ["content"])
-    assert doc.content == original
-
-
-async def test_a_live_file_can_still_be_renamed(
-    client: AsyncClient, session: AsyncSession, acting_user, monkeypatch
-) -> None:
-    """Only the content column belongs to the room; the rest of a file
-    is unrelated to what its editors are doing and still applies."""
-    from app.services.tenant.collaboration import collaboration_manager
-
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    doc = await create_file(session, owner.initiative, owner.user)
-
-    monkeypatch.setattr(
-        collaboration_manager,
-        "live_room",
-        # A room somebody is in; reads leave a room the browser renders alone.
-        lambda *_a: SimpleNamespace(renders_content=False),
-    )
-
-    response = await client.patch(
-        owner.g(f"/files/{doc.id}"),
-        headers=owner.headers,
-        json={"name": "Renamed while live"},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["name"] == "Renamed while live"

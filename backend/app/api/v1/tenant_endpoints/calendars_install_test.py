@@ -69,14 +69,17 @@ async def _member_of_a(acting_user: Any, installed: Any) -> Any:
     )
 
 
-# ---------------------------------------------------------------------------
-# Reach
-# ---------------------------------------------------------------------------
-
-
-async def test_reads_the_calendars_and_events_open_to_its_initiative(
+async def test_a_read_scope_reads_what_its_initiative_holds_and_changes_nothing(
     client, session, acting_user, role_session
 ):
+    """Each occurrence of a weekly meeting in a window is listed, named by its
+    start in the series, one moved on its own at its new time, and only what
+    the install may read. The calendars and events open to its initiative
+    read, and another initiative's do not; a token narrowed to the initiative
+    reaches nothing of the community's as a whole. What a plug-in asking "is it
+    soon?" needs of a weekly meeting: the event still to come, not the series'
+    first, and how to name it to change it. Changing anything needs the write
+    scope."""
     installed = await install_plugin(
         session, acting_user, role_session, granted=["calendars:read"]
     )
@@ -86,118 +89,13 @@ async def test_reads_the_calendars_and_events_open_to_its_initiative(
     # Both are open to their initiative's members (the factory's default).
     in_a = await create_calendar(session, installed.placed, seat.user, name="A")
     in_b = await create_calendar(session, installed.unplaced, seat.user, name="B")
-    event_a = await create_calendar_event(session, in_a, seat.user, title="In A")
-    event_b = await create_calendar_event(session, in_b, seat.user, title="In B")
-    community = await create_guild_calendar(session, installed.guild, seat.user)
     headers = install_headers(installed, ["calendars:read"])
 
-    read = await client.get(
-        guild_url(guild_id, f"/calendars/{in_a.id}"), headers=headers
-    )
-    assert read.status_code == 200, read.text
-    assert read.json()["name"] == "A"
-    assert read.json()["can"]["edit"] is False
-
-    event = await client.get(
-        guild_url(guild_id, f"/calendar-events/{event_a.id}"), headers=headers
-    )
-    assert event.status_code == 200, event.text
-    assert event.json()["title"] == "In A"
-    assert event.json()["can"]["edit"] is False
-
-    for path in (
-        f"/calendars/{in_b.id}",
-        f"/calendar-events/{event_b.id}",
-    ):
-        response = await client.get(guild_url(guild_id, path), headers=headers)
-        assert response.status_code == 404, (path, response.text)
-
-    # A token narrowed to A reaches nothing that belongs to the community as
-    # a whole.
-    narrowed = install_headers(
-        installed, ["calendars:read"], initiative_id=installed.placed.id
-    )
-    guild_level = await client.get(
-        guild_url(guild_id, f"/calendars/{community.id}"), headers=narrowed
-    )
-    assert guild_level.status_code == 404, guild_level.text
-    still_a = await client.get(
-        guild_url(guild_id, f"/calendars/{in_a.id}"), headers=narrowed
-    )
-    assert still_a.status_code == 200, still_a.text
-
-
-async def test_a_repeating_event_reads_its_next_start(
-    client, session, acting_user, role_session
-):
-    """What a plug-in asking "is it soon?" needs of a weekly meeting: the event
-    still to come, not the series' first, and how to name it to change it. A
-    meeting moved on its own starts at its new time."""
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["calendars:read"]
-    )
-    await _switch_on(session, installed.placed)
-    calendar = await create_calendar(session, installed.placed, installed.seat.user)
-    first = datetime.now(UTC).replace(microsecond=0) - timedelta(days=20)
-    weekly = await create_calendar_event(
-        session,
-        calendar,
-        installed.seat.user,
-        start_at=first,
-        end_at=first + timedelta(hours=1),
-        recurrence="RRULE:FREQ=WEEKLY",
-    )
-    once = await create_calendar_event(session, calendar, installed.seat.user)
-    headers = install_headers(installed, ["calendars:read"])
-
-    def read(event_id: int):
-        return client.get(
-            guild_url(installed.guild.id, f"/calendar-events/{event_id}"),
-            headers=headers,
-        )
-
-    body = (await read(weekly.id)).json()
-    due = first + timedelta(days=21)
-    assert datetime.fromisoformat(body["next_start"]) == due
-    assert datetime.fromisoformat(body["next_occurrence"]) == due
-
-    # The next meeting moved two days later on its own: it starts then, and is
-    # still the one its original start names.
-    await create_calendar_event(
-        session,
-        calendar,
-        installed.seat.user,
-        series_id=weekly.id,
-        original_start=due,
-        start_at=due + timedelta(days=2),
-        end_at=due + timedelta(days=2, hours=1),
-    )
-    body = (await read(weekly.id)).json()
-    assert datetime.fromisoformat(body["next_start"]) == due + timedelta(days=2)
-    assert datetime.fromisoformat(body["next_occurrence"]) == due
-
-    single = (await read(once.id)).json()
-    assert single["next_start"] is None and single["next_occurrence"] is None
-
-
-async def test_lists_the_events_in_a_window_with_each_repeat_once_a_date(
-    client, session, acting_user, role_session
-):
-    """Each occurrence of a weekly meeting in the window, named by its start in
-    the series, one moved on its own at its new time, and only what the install
-    may read."""
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["calendars:read"]
-    )
-    await _switch_on(session, installed.placed, installed.unplaced)
-    seat = installed.seat.user
-    in_a = await create_calendar(session, installed.placed, seat, name="A")
-    in_b = await create_calendar(session, installed.unplaced, seat, name="B")
     first = datetime.now(UTC).replace(microsecond=0) + timedelta(days=1)
     weekly = await create_calendar_event(
         session,
         in_a,
-        seat,
+        seat.user,
         title="Standup",
         start_at=first,
         end_at=first + timedelta(hours=1),
@@ -206,17 +104,17 @@ async def test_lists_the_events_in_a_window_with_each_repeat_once_a_date(
     await create_calendar_event(
         session,
         in_a,
-        seat,
+        seat.user,
         series_id=weekly.id,
         original_start=first + timedelta(days=7),
         start_at=first + timedelta(days=9),
         end_at=first + timedelta(days=9, hours=1),
     )
-    await create_calendar_event(session, in_b, seat, title="Elsewhere", start_at=first)
-    headers = install_headers(installed, ["calendars:read"])
-
+    await create_calendar_event(
+        session, in_b, seat.user, title="Elsewhere", start_at=first
+    )
     listed = await client.get(
-        guild_url(installed.guild.id, "/calendar-events/"),
+        guild_url(guild_id, "/calendar-events/"),
         headers=headers,
         params={
             "start_after": datetime.now(UTC).isoformat(),
@@ -237,183 +135,115 @@ async def test_lists_the_events_in_a_window_with_each_repeat_once_a_date(
         (first + timedelta(days=14), first + timedelta(days=14)),
     ]
 
+    event_a = await create_calendar_event(session, in_a, seat.user, title="In A")
+    event_b = await create_calendar_event(session, in_b, seat.user, title="In B")
+    community = await create_guild_calendar(session, installed.guild, seat.user)
+    read = await client.get(
+        guild_url(guild_id, f"/calendars/{in_a.id}"), headers=headers
+    )
+    assert read.status_code == 200, read.text
+    assert read.json()["name"] == "A"
+    assert read.json()["can"]["edit"] is False
+    event = await client.get(
+        guild_url(guild_id, f"/calendar-events/{event_a.id}"), headers=headers
+    )
+    assert event.status_code == 200, event.text
+    assert event.json()["title"] == "In A"
+    assert event.json()["can"]["edit"] is False
+    for path in (f"/calendars/{in_b.id}", f"/calendar-events/{event_b.id}"):
+        response = await client.get(guild_url(guild_id, path), headers=headers)
+        assert response.status_code == 404, (path, response.text)
 
-async def test_skips_one_date_of_a_repeating_event(
-    client, session, acting_user, role_session
-):
-    """As deleting just that date does: restoring it brings it back."""
-    granted = ["calendars:read", "calendars:write"]
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=granted
+    # A token narrowed to A reaches nothing that belongs to the community as
+    # a whole.
+    narrowed = install_headers(
+        installed, ["calendars:read"], initiative_id=installed.placed.id
     )
-    await _switch_on(session, installed.placed)
-    headers = install_headers(installed, granted)
-    gid = installed.guild.id
-    calendar = await client.post(
-        guild_url(gid, "/calendars/"),
-        headers=headers,
-        json={"name": "Its own", "initiative_id": installed.placed.id},
+    guild_level = await client.get(
+        guild_url(guild_id, f"/calendars/{community.id}"), headers=narrowed
     )
-    assert calendar.status_code == 201, calendar.text
-    first = datetime.now(UTC).replace(microsecond=0) + timedelta(days=1)
-    weekly = await client.post(
-        guild_url(gid, "/calendar-events/"),
-        headers=headers,
-        json={
-            "calendar_id": calendar.json()["id"],
-            "title": "Standup",
-            "start_at": first.isoformat(),
-            "end_at": (first + timedelta(hours=1)).isoformat(),
-            "recurrence": "RRULE:FREQ=WEEKLY",
-        },
+    assert guild_level.status_code == 404, guild_level.text
+    still_a = await client.get(
+        guild_url(guild_id, f"/calendars/{in_a.id}"), headers=narrowed
     )
-    assert weekly.status_code == 201, weekly.text
-    url = guild_url(gid, f"/calendar-events/{weekly.json()['id']}/occurrences/skip")
+    assert still_a.status_code == 200, still_a.text
 
-    read_only = install_headers(installed, ["calendars:read"])
-    refused = await client.post(
-        url, headers=read_only, json={"start": first.isoformat()}
-    )
-    assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
-
-    skipped = await client.post(url, headers=headers, json={"start": first.isoformat()})
-    assert skipped.status_code == 200, skipped.text
-    assert [datetime.fromisoformat(s) for s in skipped.json()["skipped_starts"]] == [
-        first
-    ]
-    assert datetime.fromisoformat(skipped.json()["next_start"]) == first + timedelta(
-        days=7
-    )
-
-    not_a_date = await client.post(
-        url, headers=headers, json={"start": (first + timedelta(hours=3)).isoformat()}
-    )
-    assert not_a_date.status_code == 422, not_a_date.text
-
-    restored = await client.post(
-        guild_url(gid, f"/calendar-events/{weekly.json()['id']}/occurrences/restore"),
-        headers=headers,
-        json={"start": first.isoformat()},
-    )
-    assert restored.status_code == 200, restored.text
-    assert restored.json()["skipped_starts"] == []
-
-
-async def test_skipping_a_date_with_its_own_guests_tells_them(
-    client, session, acting_user, role_session
-):
-    """A date with a row of its own has its own attendees: they hear it is
-    cancelled, and the series' do not."""
-    granted = ["calendars:read", "calendars:write"]
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=granted
-    )
-    await _switch_on(session, installed.placed)
-    headers = install_headers(installed, granted)
-    gid = installed.guild.id
-    created = await client.post(
-        guild_url(gid, "/calendars/"),
-        headers=headers,
-        json={"name": "Its own", "initiative_id": installed.placed.id},
-    )
-    # Open to the initiative, so its attendees can read what they are named on.
-    await route_session_to_guild(session, gid)
-    calendar = await session.get(Calendar, created.json()["id"])
-    assert calendar is not None
-    await create_resource_grant(session, calendar, all_initiative_members=True)
-    regular = await _member_of_a(acting_user, installed)
-    guest = await _member_of_a(acting_user, installed)
-    first = datetime.now(UTC).replace(microsecond=0) + timedelta(days=1)
-    weekly = await create_calendar_event(
+    began = datetime.now(UTC).replace(microsecond=0) - timedelta(days=20)
+    repeating = await create_calendar_event(
         session,
-        calendar,
-        installed.seat.user,
-        start_at=first,
-        end_at=first + timedelta(hours=1),
+        in_a,
+        seat.user,
+        start_at=began,
+        end_at=began + timedelta(hours=1),
         recurrence="RRULE:FREQ=WEEKLY",
-        attendees=[regular.user],
     )
-    second = first + timedelta(days=7)
+    once = await create_calendar_event(session, in_a, seat.user)
+
+    def read_event(event_id: int):
+        return client.get(
+            guild_url(guild_id, f"/calendar-events/{event_id}"), headers=headers
+        )
+
+    body = (await read_event(repeating.id)).json()
+    due = began + timedelta(days=21)
+    assert datetime.fromisoformat(body["next_start"]) == due
+    assert datetime.fromisoformat(body["next_occurrence"]) == due
+    # The next meeting moved two days later on its own: it starts then, and is
+    # still the one its original start names.
     await create_calendar_event(
         session,
-        calendar,
-        installed.seat.user,
-        series_id=weekly.id,
-        original_start=second,
-        start_at=second,
-        end_at=second + timedelta(hours=1),
-        attendees=[guest.user],
+        in_a,
+        seat.user,
+        series_id=repeating.id,
+        original_start=due,
+        start_at=due + timedelta(days=2),
+        end_at=due + timedelta(days=2, hours=1),
     )
+    body = (await read_event(repeating.id)).json()
+    assert datetime.fromisoformat(body["next_start"]) == due + timedelta(days=2)
+    assert datetime.fromisoformat(body["next_occurrence"]) == due
+    single = (await read_event(once.id)).json()
+    assert single["next_start"] is None and single["next_occurrence"] is None
 
-    skipped = await client.post(
-        guild_url(gid, f"/calendar-events/{weekly.id}/occurrences/skip"),
-        headers=headers,
-        json={"start": second.isoformat()},
-    )
-    assert skipped.status_code == 200, skipped.text
-
-    await drain_notices()
-    told = (
-        await session.exec(
-            select(Notification.user_id).where(
-                Notification.type == NotificationType.event_cancelled
-            )
-        )
-    ).all()
-    assert told == [guest.user.id]
-
-
-async def test_changing_anything_needs_the_write_scope(
-    client, session, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["calendars:read"]
-    )
-    seat = installed.seat
-    guild_id = installed.guild.id
-    await _switch_on(session, installed.placed)
-    calendar = await create_calendar(session, installed.placed, seat.user)
-    event = await create_calendar_event(session, calendar, seat.user)
-    headers = install_headers(installed, ["calendars:read"])
-
-    for method, path, body in (
+    for method, path, payload in (
         ("POST", "/calendars/", {"name": "New", "initiative_id": installed.placed.id}),
-        ("PATCH", f"/calendars/{calendar.id}", {"name": "Renamed"}),
+        ("PATCH", f"/calendars/{in_a.id}", {"name": "Renamed"}),
         (
             "POST",
             "/calendar-events/",
-            {"calendar_id": calendar.id, "title": "New", **_window()},
+            {"calendar_id": in_a.id, "title": "New", **_window()},
         ),
-        ("PATCH", f"/calendar-events/{event.id}", {"title": "Renamed"}),
-        ("PUT", f"/calendar-events/{event.id}/attendees", []),
+        ("PATCH", f"/calendar-events/{event_a.id}", {"title": "Renamed"}),
+        ("PUT", f"/calendar-events/{event_a.id}/attendees", []),
     ):
         response = await client.request(
-            method, guild_url(guild_id, path), headers=headers, json=body
+            method, guild_url(guild_id, path), headers=headers, json=payload
         )
         assert response.status_code == 403, (method, path, response.text)
         assert response.json()["detail"] == PluginMessages.SCOPE_REQUIRED
 
 
-# ---------------------------------------------------------------------------
-# Authorship and the boundary
-# ---------------------------------------------------------------------------
-
-
-async def test_what_it_creates_is_its_own_and_names_nobody(
+async def test_a_write_scope_makes_its_own_calendars_and_skips_their_dates(
     client, session, acting_user, role_session
 ):
+    """What it creates is its own and names nobody; it shares nothing and
+    makes no community calendar. It skips one date of a repeating event as
+    deleting just that date does, and restoring it brings it back; a date with
+    a row of its own has its own attendees, who hear it is cancelled while the
+    series' do not."""
     await lift_person_and_guild_ids(session)
+    granted = ["calendars:read", "calendars:write"]
     installed = await install_plugin(
-        session, acting_user, role_session, granted=["calendars:write"]
+        session, acting_user, role_session, granted=granted
     )
     guild_id = installed.guild.id
     await _switch_on(session, installed.placed)
-    headers = install_headers(installed, ["calendars:write"])
+    write_only = install_headers(installed, ["calendars:write"])
+    headers = install_headers(installed, granted)
 
     created = await client.post(
         guild_url(guild_id, "/calendars/"),
-        headers=headers,
+        headers=write_only,
         json={"name": "Made by the plug-in", "initiative_id": installed.placed.id},
     )
     assert created.status_code == 201, created.text
@@ -425,7 +255,7 @@ async def test_what_it_creates_is_its_own_and_names_nobody(
 
     event_created = await client.post(
         guild_url(guild_id, "/calendar-events/"),
-        headers=headers,
+        headers=write_only,
         json={"calendar_id": calendar["id"], "title": "Stand-up", **_window()},
     )
     assert event_created.status_code == 201, event_created.text
@@ -437,15 +267,14 @@ async def test_what_it_creates_is_its_own_and_names_nobody(
 
     renamed = await client.patch(
         guild_url(guild_id, f"/calendars/{calendar['id']}"),
-        headers=headers,
+        headers=write_only,
         json={"name": "Renamed by the plug-in"},
     )
     assert renamed.status_code == 200, renamed.text
     assert renamed.json()["name"] == "Renamed by the plug-in"
-
     moved = await client.patch(
         guild_url(guild_id, f"/calendar-events/{event['id']}"),
-        headers=headers,
+        headers=write_only,
         json={"title": "Retro"},
     )
     assert moved.status_code == 200, moved.text
@@ -474,20 +303,9 @@ async def test_what_it_creates_is_its_own_and_names_nobody(
         stored_event.created_by_kind,
     ) == (installed.plugin.id, ActorKind.plugin)
 
-
-async def test_it_shares_nothing_and_makes_no_community_calendar(
-    client, session, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["calendars:write"]
-    )
-    guild_id = installed.guild.id
-    await _switch_on(session, installed.placed)
-    headers = install_headers(installed, ["calendars:write"])
-
     shared = await client.post(
         guild_url(guild_id, "/calendars/"),
-        headers=headers,
+        headers=write_only,
         json={
             "name": "Shared",
             "initiative_id": installed.placed.id,
@@ -496,17 +314,119 @@ async def test_it_shares_nothing_and_makes_no_community_calendar(
     )
     assert shared.status_code == 403, shared.text
     assert shared.json()["detail"] == PluginMessages.SHARING_NOT_AVAILABLE
-
-    community = await client.post(
-        guild_url(guild_id, "/calendars/"), headers=headers, json={"name": "Everyone"}
+    everyone = await client.post(
+        guild_url(guild_id, "/calendars/"),
+        headers=write_only,
+        json={"name": "Everyone"},
     )
-    assert community.status_code == 403, community.text
-    assert community.json()["detail"] == CalendarMessages.PLUGIN_INITIATIVE_REQUIRED
+    assert everyone.status_code == 403, everyone.text
+    assert everyone.json()["detail"] == CalendarMessages.PLUGIN_INITIATIVE_REQUIRED
+
+    own = await client.post(
+        guild_url(guild_id, "/calendars/"),
+        headers=headers,
+        json={"name": "Its own", "initiative_id": installed.placed.id},
+    )
+    assert own.status_code == 201, own.text
+    first = datetime.now(UTC).replace(microsecond=0) + timedelta(days=1)
+    weekly = await client.post(
+        guild_url(guild_id, "/calendar-events/"),
+        headers=headers,
+        json={
+            "calendar_id": own.json()["id"],
+            "title": "Standup",
+            "start_at": first.isoformat(),
+            "end_at": (first + timedelta(hours=1)).isoformat(),
+            "recurrence": "RRULE:FREQ=WEEKLY",
+        },
+    )
+    assert weekly.status_code == 201, weekly.text
+    url = guild_url(
+        guild_id, f"/calendar-events/{weekly.json()['id']}/occurrences/skip"
+    )
+    read_only = install_headers(installed, ["calendars:read"])
+    refused = await client.post(
+        url, headers=read_only, json={"start": first.isoformat()}
+    )
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    skipped = await client.post(url, headers=headers, json={"start": first.isoformat()})
+    assert skipped.status_code == 200, skipped.text
+    assert [datetime.fromisoformat(s) for s in skipped.json()["skipped_starts"]] == [
+        first
+    ]
+    assert datetime.fromisoformat(skipped.json()["next_start"]) == first + timedelta(
+        days=7
+    )
+    not_a_date = await client.post(
+        url, headers=headers, json={"start": (first + timedelta(hours=3)).isoformat()}
+    )
+    assert not_a_date.status_code == 422, not_a_date.text
+    restored = await client.post(
+        guild_url(
+            guild_id, f"/calendar-events/{weekly.json()['id']}/occurrences/restore"
+        ),
+        headers=headers,
+        json={"start": first.isoformat()},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["skipped_starts"] == []
+
+    guests_made = await client.post(
+        guild_url(guild_id, "/calendars/"),
+        headers=headers,
+        json={"name": "Its own", "initiative_id": installed.placed.id},
+    )
+    # Open to the initiative, so its attendees can read what they are named on.
+    await route_session_to_guild(session, guild_id)
+    with_guests = await session.get(Calendar, guests_made.json()["id"])
+    assert with_guests is not None
+    await create_resource_grant(session, with_guests, all_initiative_members=True)
+    regular = await _member_of_a(acting_user, installed)
+    guest = await _member_of_a(acting_user, installed)
+    series = await create_calendar_event(
+        session,
+        with_guests,
+        installed.seat.user,
+        start_at=first,
+        end_at=first + timedelta(hours=1),
+        recurrence="RRULE:FREQ=WEEKLY",
+        attendees=[regular.user],
+    )
+    second = first + timedelta(days=7)
+    await create_calendar_event(
+        session,
+        with_guests,
+        installed.seat.user,
+        series_id=series.id,
+        original_start=second,
+        start_at=second,
+        end_at=second + timedelta(hours=1),
+        attendees=[guest.user],
+    )
+    skipped = await client.post(
+        guild_url(guild_id, f"/calendar-events/{series.id}/occurrences/skip"),
+        headers=headers,
+        json={"start": second.isoformat()},
+    )
+    assert skipped.status_code == 200, skipped.text
+    await drain_notices()
+    told = (
+        await session.exec(
+            select(Notification.user_id).where(
+                Notification.type == NotificationType.event_cancelled
+            )
+        )
+    ).all()
+    assert told == [guest.user.id]
 
 
-async def test_invites_attendees_by_reference_in_its_own_name(
+async def test_it_invites_attendees_by_reference_in_its_own_name(
     client, session, acting_user, role_session
 ):
+    """An attendee is named by the reference the install knows them by, and
+    hears of the invitation and of a move in the plug-in's name; a row id, a
+    reference of another plug-in's or a made-up one is unprocessable."""
     await lift_person_and_guild_ids(session)
     installed = await install_plugin(
         session,
@@ -605,22 +525,8 @@ async def test_invites_attendees_by_reference_in_its_own_name(
     assert line.data["entity_id"] == event_id
     assert line.data["commenters"] == [{"id": None, "name": installed.plugin.name}]
 
-
-async def test_an_attendee_it_does_not_know_is_unprocessable(
-    client, session, acting_user, role_session
-):
-    installed = await install_plugin(
-        session,
-        acting_user,
-        role_session,
-        granted=["calendars:write", "members:read"],
-    )
-    seat = installed.seat
-    guild_id = installed.guild.id
-    attendee = await _member_of_a(acting_user, installed)
-    await _switch_on(session, installed.placed)
-    calendar = await create_calendar(session, installed.placed, seat.user)
-    event = await create_calendar_event(session, calendar, seat.user)
+    open_calendar = await create_calendar(session, installed.placed, seat.user)
+    open_event = await create_calendar_event(session, open_calendar, seat.user)
     # Open to A's members for writing, so the refusals below are the
     # references' and nothing else's.
     await route_session_to_guild(session, guild_id)
@@ -628,7 +534,7 @@ async def test_an_attendee_it_does_not_know_is_unprocessable(
         await session.exec(
             select(ResourceGrant).where(
                 ResourceGrant.resource_type == "calendar",
-                ResourceGrant.resource_id == calendar.id,
+                ResourceGrant.resource_id == open_calendar.id,
                 ResourceGrant.all_initiative_members == True,
             )
         )
@@ -651,11 +557,9 @@ async def test_an_attendee_it_does_not_know_is_unprocessable(
         public_id=other.definition["service"]["public_id"],
         user_id=attendee.user.id,
     )
-    headers = install_headers(installed, ["calendars:write", "members:read"])
-
     for attendees in ([attendee.user.id], [foreign], ["uplu_" + "x" * 32]):
         response = await client.put(
-            guild_url(guild_id, f"/calendar-events/{event.id}/attendees"),
+            guild_url(guild_id, f"/calendar-events/{open_event.id}/attendees"),
             headers=headers,
             json=attendees,
         )
@@ -663,15 +567,14 @@ async def test_an_attendee_it_does_not_know_is_unprocessable(
         assert PluginMessages.REFERENCE_UNKNOWN in {
             error["msg"] for error in response.json()["detail"]
         }
-
-    created = await client.post(
+    by_row_id = await client.post(
         guild_url(guild_id, "/calendar-events/"),
         headers=headers,
         json={
-            "calendar_id": calendar.id,
+            "calendar_id": open_calendar.id,
             "title": "Named by row id",
             "attendee_ids": [attendee.user.id],
             **_window(),
         },
     )
-    assert created.status_code == 422, created.text
+    assert by_row_id.status_code == 422, by_row_id.text
