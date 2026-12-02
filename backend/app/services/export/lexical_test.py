@@ -511,6 +511,24 @@ def test_a_formatted_table_reaches_word():
     assert table.cell(1, 1).paragraphs[0].runs[0].font.name is None
 
 
+def test_text_set_in_a_colour_or_size_wins_over_its_cell_in_word():
+    import docx
+
+    red = {**_text("red"), "style": "color: rgb(255, 0, 0); font-size: 12pt"}
+    cell = {**_cell(""), "$": {"color": "#0000ff", "fontSize": 18}}
+    cell["children"] = [{"type": "paragraph", "children": [red, _text(" blue")]}]
+    state = _state([{"type": "table", "children": [_row(cell)]}])
+    out = render_docx(
+        {"title": "", "blocks": blocks_from_editor_state(state, guild_id=GUILD)[0]},
+        lambda key: b"",
+    )
+    runs = docx.Document(io.BytesIO(out)).tables[0].cell(0, 0).paragraphs[0].runs
+    assert [(str(r.font.color.rgb), r.font.size.pt) for r in runs] == [
+        ("FF0000", 12.0),
+        ("0000FF", 13.5),
+    ]
+
+
 def test_merged_cells_export_as_multimarkdown():
     content, _ctype, _name = render_markdown(
         {"title": "", "blocks": blocks_from_editor_state(MERGED, guild_id=GUILD)[0]},

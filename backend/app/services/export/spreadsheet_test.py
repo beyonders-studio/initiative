@@ -334,15 +334,21 @@ def test_csv_holds_what_each_cell_of_the_first_sheet_on_show_shows() -> None:
                 "0:5": "'quoted",
                 "0:6": "-text",
                 "1:0": "2026-01-05",
+                "1:1": 46143.75,
+                "1:2": 1,
             },
             cellStyles={
                 "0:3": {"format": {"type": "date", "pattern": "us"}},
                 "1:0": {"format": {"type": "date", "pattern": "iso"}},
+                "1:1": {"format": {"type": "date", "pattern": "iso"}},
+                "1:2": {"format": {"type": "date", "pattern": "iso"}},
             },
         ),
     )
     rows = list(csv.reader(io.StringIO(render_csv(content).decode("utf-8-sig"))))
+    # A date shows its time of day when it has one, and Excel's count of days
+    # (serial 1 is 1 January 1900).
     assert rows == [
         ["2", "-6", "#DIV/0!", "01/05/2026", "'=A1", "quoted", "'-text"],
-        ["2026-01-05", "", "", "", "", "", ""],
+        ["2026-01-05", "2026-05-01 18:00", "1900-01-01", "", "", "", ""],
     ]

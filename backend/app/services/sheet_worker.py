@@ -39,7 +39,7 @@ from defusedxml.ElementTree import iterparse
 from openpyxl import load_workbook
 from openpyxl.cell.read_only import ReadOnlyCell
 from openpyxl.utils.cell import range_boundaries
-from openpyxl.utils.datetime import MAC_EPOCH
+from openpyxl.utils.datetime import MAC_EPOCH, to_excel
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 from openpyxl.worksheet._reader import VALUE_TAG, WorkSheetParser
 from openpyxl.worksheet.formula import ArrayFormula
@@ -69,7 +69,8 @@ def _serial(value: date | time | timedelta) -> int | float:
         value = datetime.combine(_EPOCH, value)
     elif not isinstance(value, datetime):
         value = datetime.combine(value, time())
-    return _number((value - _EPOCH).total_seconds() / 86400)
+    # Excel's own count, which has a 29 February 1900 the calendar doesn't.
+    return _number(to_excel(value))
 
 
 def _text(value: str, *, typed_as_text: bool = False) -> str:

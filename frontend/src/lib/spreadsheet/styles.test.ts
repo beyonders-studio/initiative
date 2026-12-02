@@ -1,13 +1,34 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dateToSerial,
   formatCellValue,
   negativeRendersRed,
   resolveCellFormat,
   resolveCellStyle,
   sanitizeFormat,
   sanitizeFormatting,
+  serialToDate,
 } from "./styles";
+
+describe("date serials", () => {
+  it("count days as Excel does, its 29 February 1900 included", () => {
+    const day = (year: number, month: number, d: number) => ({
+      year,
+      month,
+      day: d,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+    });
+    expect(dateToSerial(day(1900, 1, 1))).toBe(1);
+    expect(dateToSerial(day(1900, 2, 28))).toBe(59);
+    expect(dateToSerial(day(1900, 3, 1))).toBe(61);
+    expect(dateToSerial(day(2026, 12, 2))).toBe(46358);
+    expect(serialToDate(1)).toEqual(day(1900, 1, 1));
+    expect(serialToDate(61)).toEqual(day(1900, 3, 1));
+  });
+});
 
 describe("number format depth (grouping / negatives)", () => {
   it("keeps grouping + negatives for fixed/currency, ignores for percent", () => {

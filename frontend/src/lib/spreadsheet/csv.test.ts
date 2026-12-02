@@ -98,6 +98,12 @@ describe("clipboardToCells", () => {
     expect(clipboardToCells("")).toEqual({ cells: {}, formats: {}, rows: 0, cols: 0 });
   });
 
+  it("measures the block with its blank edges, but not the closing line break", () => {
+    expect(clipboardToCells("a\t\n\t\n")).toMatchObject({ rows: 2, cols: 2 });
+    expect(clipboardToCells("a\n\n")).toMatchObject({ rows: 2, cols: 1 });
+    expect(clipboardToCells("a\tb\n")).toMatchObject({ rows: 1, cols: 2 });
+  });
+
   it("puts comma text in a single column, one row per line, with its formats", () => {
     expect(clipboardToCells("a,b\nc,d\n12%")).toEqual({
       cells: { "0:0": "a,b", "1:0": "c,d", "2:0": 0.12 },

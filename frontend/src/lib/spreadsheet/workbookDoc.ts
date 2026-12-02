@@ -318,15 +318,6 @@ export const readCellAt = (
   };
 };
 
-/** The first line of a range at ``id``: itself, or where it was. */
-const rangeStart = (axis: Axis, id: string): number | null => axis.slotOf(id);
-/** The last line of a range at ``id``: itself, or the one before where it
- *  was. */
-const rangeEnd = (axis: Axis, id: string): number | null => {
-  const slot = axis.slotOf(id);
-  return axis.positionOf(id) ?? (slot === null ? null : slot - 1);
-};
-
 /** Merged blocks by position. A block whose end lines were deleted shrinks to
  *  what is left of it, like a range; one left covering a single cell, or
  *  overlapping one before it (two people merging at once), isn't merged. */
@@ -340,13 +331,12 @@ const readMerges = (
     const start = splitKey(key);
     const end = typeof value === "string" ? splitKey(value) : null;
     if (!start || !end) return;
-    const r1 = rangeStart(rows, start[0]);
-    const c1 = rangeStart(cols, start[1]);
-    const r2 = rangeEnd(rows, end[0]);
-    const c2 = rangeEnd(cols, end[1]);
-    if (r1 === null || c1 === null || r2 === null || c2 === null) return;
-    if (r2 < r1 || c2 < c1 || (r1 === r2 && c1 === c2)) return;
-    if (r2 >= MAX_ROWS || c2 >= MAX_COLS) return;
+    const rowSpan = rows.span(start[0], end[0]);
+    const colSpan = cols.span(start[1], end[1]);
+    if (!rowSpan || !colSpan) return;
+    const [r1, r2] = rowSpan;
+    const [c1, c2] = colSpan;
+    if ((r1 === r2 && c1 === c2) || r2 >= MAX_ROWS || c2 >= MAX_COLS) return;
     blocks.push({ r1, c1, r2, c2 });
   });
   blocks.sort((a, b) => a.r1 - b.r1 || a.c1 - b.c1);

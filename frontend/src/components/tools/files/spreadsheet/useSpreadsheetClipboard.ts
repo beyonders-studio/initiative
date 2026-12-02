@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type * as Y from "yjs";
 
 import { toast } from "@/lib/mascotToast";
+import type { LineMover } from "@/lib/spreadsheet/axis";
 import { CEILING, type CellPos, type SheetGrid } from "@/lib/spreadsheet/bounds";
 import {
   type Clip,
@@ -32,7 +33,12 @@ import {
   resolveCellFormat,
   resolveCellStyle,
 } from "@/lib/spreadsheet/styles";
-import { followMovedCells, writeFormats } from "@/lib/spreadsheet/workbookDoc";
+import {
+  followMovedCells,
+  writeCells,
+  writeFormats,
+  writeMerge,
+} from "@/lib/spreadsheet/workbookDoc";
 import { styleFromCss, styleToCss } from "@/ui/cell-format";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
@@ -53,7 +59,6 @@ interface UseSpreadsheetClipboardArgs {
   colWidth: (col: number) => number;
   rowHeight: (row: number) => number;
   setInputsOn: SpreadsheetCellsStore["setInputsOn"];
-  bulkUpdateOn: SpreadsheetCellsStore["bulkUpdateOn"];
 }
 
 /** Inline CSS, as an element's ``style`` attribute spells it. */
@@ -98,7 +103,6 @@ export const useSpreadsheetClipboard = ({
   colWidth,
   rowHeight,
   setInputsOn,
-  bulkUpdateOn,
 }: UseSpreadsheetClipboardArgs) => {
   const { t } = useTranslation("files");
   // A cut isn't destructive until a paste consumes it, so the marquee is a
@@ -208,10 +212,15 @@ export const useSpreadsheetClipboard = ({
       doc.transact(() => {
         // A cut is a move: the source loses its values and its formatting,
         // and every formula reading the moved cells follows them.
+        // Written against the document, not the view: the source clear just
+        // changed it, and a block cut onto itself writes back cells it cleared.
         if (move) {
-          bulkUpdateOn(move.sheetId, (draft) => {
-            for (const key of move.keys) draft.delete(key);
-          });
+          writeCells(
+            doc,
+            move.sheetId,
+            move.keys.map((key) => [key, null]),
+            SPREADSHEET_ORIGINS.PASTE
+          );
           writeFormats(
             doc,
             move.sheetId,
@@ -220,6 +229,7 @@ export const useSpreadsheetClipboard = ({
             () => undefined,
             SPREADSHEET_ORIGINS.PASTE
           );
+          writeMerge(doc, move.sheetId, move.from, false, SPREADSHEET_ORIGINS.PASTE);
         }
         setInputsOn(activeSheet.id, inputs, SPREADSHEET_ORIGINS.PASTE);
         if (move) {
@@ -245,7 +255,7 @@ export const useSpreadsheetClipboard = ({
       }, SPREADSHEET_ORIGINS.PASTE);
       if (dropped > 0) toast.info(t("spreadsheet.pasteClipped", { count: dropped }));
     },
-    [doc, activeSheet, setInputsOn, bulkUpdateOn, formatting, grid, t]
+    [doc, activeSheet, setInputsOn, formatting, grid, t]
   );
 
   const paste = useCallback(
@@ -298,12 +308,16 @@ export const useSpreadsheetClipboard = ({
         const inputs: Record<string, CellInput> = {};
         const values: Record<string, CellFmt> = {};
         const merges: CellRange[] = [];
-        for (let r = 0; r < table.rows; r++) {
-          for (let c = 0; c < table.cols; c++) inputs[keyOf(row + r, col + c)] = { value: null };
+        // Blanks only as far as the sheet goes; what lies past it is counted
+        // as dropped where the block is written.
+        for (let r = 0; r < Math.min(table.rows, CEILING.rows - row); r++) {
+          for (let c = 0; c < Math.min(table.cols, CEILING.cols - col); c++) {
+            inputs[keyOf(row + r, col + c)] = { value: null };
+          }
         }
         for (const cell of table.cells) {
           const key = keyOf(row + cell.row, col + cell.col);
-          const { value, format } = parseCellInput(cell.text.trim());
+          const { value, format } = parseCellInput(cell.text);
           inputs[key] = { value };
           const style = cssStyle(cell.css);
           if (style || format)
@@ -351,18 +365,28 @@ export const useSpreadsheetClipboard = ({
   );
 
   // A pending cut or copy points at its cells, not their positions: when
-  // lines around them move, the marquee and the cut's source go with them.
+  // lines around it move, the marquee and the cut's source go with it. Once a
+  // line inside it is added, deleted or moved apart, the block is no longer
+  // what was taken, so it is let go.
   const follow = useCallback(
-    (moverFor: (sheetId: SheetId) => ((pos: CellPos) => CellPos) | null) =>
+    (moverFor: (sheetId: SheetId) => LineMover | null) =>
       setClip((c) => {
         const move = c ? moverFor(c.sheetId) : null;
         if (!c || !move) return c;
-        const a = move({ row: c.origin.r1, col: c.origin.c1 });
-        const b = move({ row: c.origin.r2, col: c.origin.c2 });
-        if (b.row < a.row || b.col < a.col) return null;
         const { r1, c1, r2, c2 } = c.origin;
-        if (a.row === r1 && a.col === c1 && b.row === r2 && b.col === c2) return c;
-        return { ...c, origin: { r1: a.row, c1: a.col, r2: b.row, c2: b.col } };
+        const top = move.exactly({ row: r1, col: c1 });
+        if (!top) return null;
+        for (let r = r1 + 1; r <= r2; r++) {
+          if (move.exactly({ row: r, col: c1 })?.row !== top.row + r - r1) return null;
+        }
+        for (let col = c1 + 1; col <= c2; col++) {
+          if (move.exactly({ row: r1, col })?.col !== top.col + col - c1) return null;
+        }
+        if (top.row === r1 && top.col === c1) return c;
+        return {
+          ...c,
+          origin: { r1: top.row, c1: top.col, r2: top.row + r2 - r1, c2: top.col + c2 - c1 },
+        };
       }),
     []
   );

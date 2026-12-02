@@ -12,6 +12,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { toast } from "@/lib/mascotToast";
+import type { LineMover } from "@/lib/spreadsheet/axis";
 import type { CellPos, SheetGrid } from "@/lib/spreadsheet/bounds";
 import { type CellValue, colIndexToLetter, keyOf } from "@/lib/spreadsheet/coords";
 import { parseCellInput } from "@/lib/spreadsheet/csv";
@@ -166,24 +167,30 @@ export const useSpreadsheetEditing = ({
     [cells, readOnly, activeSheetId, scrollCellIntoView, onBegin, draft, formatAt]
   );
 
-  // The cell being edited is a record, not a position: when lines around it
-  // are added, moved or deleted, the edit goes with it.
-  const follow = useCallback(
-    (moverFor: (sheetId: SheetId) => ((pos: CellPos) => CellPos) | null) =>
-      setEditing((e) => {
-        const move = e ? moverFor(e.sheetId) : null;
-        if (!e || !move) return e;
-        const at = move(e);
-        return at.row === e.row && at.col === e.col ? e : { ...e, ...at };
-      }),
-    []
-  );
-
   const endEdit = useCallback(() => {
     setEditing(null);
     draft.set("");
     pointRefRef.current = null;
   }, [draft]);
+
+  // The cell being edited is a record, not a position: when lines around it
+  // are added or moved, the edit goes with it. When its own row or column is
+  // deleted there is nowhere for it to go, and committing it would write over
+  // whichever cell took its place, so it ends.
+  const follow = useCallback(
+    (moverFor: (sheetId: SheetId) => LineMover | null) => {
+      const move = editing ? moverFor(editing.sheetId) : null;
+      if (!editing || !move) return;
+      const at = move.exactly(editing);
+      if (!at) {
+        endEdit();
+        toast.info(t("spreadsheet.editLineRemoved"));
+      } else if (at.row !== editing.row || at.col !== editing.col) {
+        setEditing({ ...editing, ...at });
+      }
+    },
+    [editing, endEdit, t]
+  );
 
   const commitEdit = useCallback(
     (next?: CellPos) => {

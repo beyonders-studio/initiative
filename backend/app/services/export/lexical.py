@@ -131,12 +131,18 @@ class _Parser:
                     run["code"] = True
                 if link:
                     run["link"] = link
-                # The font the text is set in: the first family its style
+                # The font, colour and size the text is set in, which win
+                # over a table cell's defaults: the first family its style
                 # names, which Word draws where it has the font.
                 for declaration in str(node.get("style") or "").split(";"):
                     prop, _, value = declaration.partition(":")
-                    if prop.strip() == "font-family" and value.strip():
+                    prop, value = prop.strip(), value.strip()
+                    if prop == "font-family" and value:
                         run["font"] = value.split(",")[0].strip().strip("\"'")
+                    elif prop == "color" and (color := _hex_color(value)):
+                        run["color"] = color
+                    elif prop == "font-size" and (size := _px(value)):
+                        run["fontSize"] = size
                 runs.append(run)
                 continue
             # Unknown node: recurse if it has children, else drop.
@@ -745,6 +751,31 @@ def _md_runs(runs: list[dict]) -> str:
 # ---------------------------------------------------------------------------
 # DOCX
 # ---------------------------------------------------------------------------
+
+
+_RGB = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)")
+_HEX = re.compile(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})")
+
+
+def _hex_color(value: str) -> str | None:
+    """A CSS colour as ``#rrggbb``: hex or ``rgb()``; ``None`` for a name."""
+    if match := _HEX.fullmatch(value):
+        digits = match[1] if len(match[1]) == 6 else "".join(c * 2 for c in match[1])
+        return f"#{digits.lower()}"
+    if match := _RGB.match(value):
+        return "#" + "".join(f"{min(int(part), 255):02x}" for part in match.groups())
+    return None
+
+
+def _px(value: str) -> float | None:
+    """A CSS font size in px, from px or pt."""
+    for unit, scale in (("px", 1.0), ("pt", 1 / 0.75)):
+        if value.endswith(unit):
+            try:
+                return float(value[: -len(unit)]) * scale
+            except ValueError:
+                return None
+    return None
 
 
 # CSS px to points, and the width of the default page's text in points.

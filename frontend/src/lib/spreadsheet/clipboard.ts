@@ -27,6 +27,7 @@
  * applies the returned writes inside its own transaction.
  */
 
+import { MAX_COLS } from "@/lib/spreadsheet/bounds";
 import {
   type CellRange,
   type CellValue,
@@ -153,12 +154,61 @@ export interface HtmlCell {
   cols: number;
 }
 
+/** Inline CSS for what a tag means on its own. */
+const TAG_CSS: Record<string, string> = {
+  B: "font-weight:700",
+  STRONG: "font-weight:700",
+  I: "font-style:italic",
+  EM: "font-style:italic",
+  U: "text-decoration:underline",
+  S: "text-decoration:line-through",
+  STRIKE: "text-decoration:line-through",
+  DEL: "text-decoration:line-through",
+};
+
+const BLOCKS = new Set(["P", "DIV", "LI", "H1", "H2", "H3", "H4", "H5", "H6"]);
+
+/** A cell's text as it reads: a ``<br>`` or a new paragraph starts a new
+ *  line, and runs of whitespace in the markup are one space. */
+const cellText = (node: Node): string => {
+  let out = "";
+  for (const child of Array.from(node.childNodes)) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      out += (child.textContent ?? "").replace(/[\s\u00a0]+/g, " ");
+    } else if (child.nodeName === "BR") {
+      out += "\n";
+    } else if (child.nodeType === Node.ELEMENT_NODE) {
+      const inner = cellText(child);
+      out += BLOCKS.has(child.nodeName) && out && !out.endsWith("\n") ? `\n${inner}` : inner;
+    }
+  }
+  return out;
+};
+
+/** The look of whatever wraps all of a cell's text, outermost first: a
+ *  document puts a cell's bold or colour on the text inside it rather than
+ *  on the cell. */
+const wrapperCss = (td: Element): string[] => {
+  const out: string[] = [];
+  let at: Element = td;
+  for (;;) {
+    const elements = Array.from(at.children);
+    const loose = Array.from(at.childNodes).some(
+      (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== ""
+    );
+    if (elements.length !== 1 || loose) return out;
+    at = elements[0];
+    out.push(TAG_CSS[at.nodeName] ?? "", at.getAttribute("style") ?? "");
+  }
+};
+
 /**
  * The first table in clipboard HTML, as a grid: Excel, Google Sheets,
  * LibreOffice and documents all put a range on the clipboard this way.
  * Excel styles its cells by class from a ``<style>`` block, the others
- * inline, so a cell's CSS is its classes' declarations followed by its own.
- * ``null`` when there is no table.
+ * inline, and a document on the text inside, so a cell's CSS is its
+ * classes', then its own, then its text's. A span reaches no further than
+ * the table's rows or the sheet's columns. ``null`` when there is no table.
  */
 export const readHtmlTable = (
   html: string
@@ -177,12 +227,13 @@ export const readHtmlTable = (
   const taken = new Set<string>();
   let rows = 0;
   let cols = 0;
-  Array.from(table.rows).forEach((tr, row) => {
+  const trs = Array.from(table.rows);
+  trs.forEach((tr, row) => {
     let col = 0;
     for (const td of Array.from(tr.cells)) {
       while (taken.has(keyOf(row, col))) col++;
-      const rowSpan = Math.max(1, td.rowSpan || 1);
-      const colSpan = Math.max(1, td.colSpan || 1);
+      const rowSpan = Math.max(1, Math.min(td.rowSpan || 1, trs.length - row));
+      const colSpan = Math.max(1, Math.min(td.colSpan || 1, MAX_COLS - col));
       for (let r = row; r < row + rowSpan; r++) {
         for (let c = col; c < col + colSpan; c++) taken.add(keyOf(r, c));
       }
@@ -192,9 +243,10 @@ export const readHtmlTable = (
       cells.push({
         row,
         col,
-        // A line break inside a cell is part of its text, not a new row.
-        text: (td.innerText ?? td.textContent ?? "").replace(/\u00a0/g, " "),
-        css: [...fromClasses, td.getAttribute("style") ?? ""].join(";"),
+        text: cellText(td).trim(),
+        css: [...fromClasses, td.getAttribute("style") ?? "", ...wrapperCss(td)]
+          .filter(Boolean)
+          .join(";"),
         rows: rowSpan,
         cols: colSpan,
       });

@@ -42,6 +42,8 @@ from xml.sax.saxutils import escape
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import column_index_from_string, get_column_letter
+from openpyxl.utils.datetime import from_excel, to_excel
+from openpyxl.worksheet.cell_range import CellRange
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.services import editor_engine
@@ -58,8 +60,6 @@ _VALIGN_MAP = {"top": "top", "middle": "center", "bottom": "bottom"}
 
 _DATE_FORMATS = {"iso": "yyyy-mm-dd", "us": "mm/dd/yyyy", "eu": "dd/mm/yyyy"}
 
-#: Day zero of the serial numbers dates are held as.
-_EPOCH = datetime(1899, 12, 30)
 
 #: Functions Excel's file format names with a ``_xlfn.`` prefix, as newer than
 #: the format itself ([MS-XLSX] 2.2.2, "Future Functions"). Import strips the
@@ -159,21 +159,51 @@ def _serial(value: Any) -> float | None:
         moment = datetime.fromisoformat(value.strip()).replace(tzinfo=None)
     except ValueError:
         return None
-    return (moment - _EPOCH).total_seconds() / 86400
+    return to_excel(moment)
 
 
 def _date_text(serial: float, pattern: Any) -> str | None:
-    """A serial date as the grid shows it: the date alone, in ``pattern``."""
+    """A serial date as the grid shows it: the date in ``pattern``, and its
+    time of day when it has one (``formatCellValue``)."""
     try:
-        day = _EPOCH + timedelta(days=serial)
-    except OverflowError:
+        moment = from_excel(serial)
+    except OverflowError, ValueError:
         return None
-    y, m, d = day.year, f"{day.month:02}", f"{day.day:02}"
-    if pattern == "us":
-        return f"{m}/{d}/{y}"
-    if pattern == "eu":
-        return f"{d}/{m}/{y}"
-    return f"{y}-{m}-{d}"
+    if not isinstance(moment, datetime):
+        return None
+    moment = (moment + timedelta(microseconds=500_000)).replace(microsecond=0)
+    y, m, d = moment.year, f"{moment.month:02}", f"{moment.day:02}"
+    day = (
+        f"{m}/{d}/{y}"
+        if pattern == "us"
+        else f"{d}/{m}/{y}"
+        if pattern == "eu"
+        else f"{y}-{m}-{d}"
+    )
+    if moment.time() == datetime.min.time():
+        return day
+    seconds = f":{moment.second:02}" if moment.second else ""
+    return f"{day} {moment.hour:02}:{moment.minute:02}{seconds}"
+
+
+def cell_count(content: dict) -> int:
+    """How many cells an export of ``content`` writes: each holding a value
+    or a look of its own, and each where a styled row crosses a styled
+    column."""
+
+    def styled(sheet: dict, part: str) -> int:
+        return sum(
+            1
+            for entry in _layer(sheet, part).values()
+            if isinstance(entry, dict) and entry.get("style")
+        )
+
+    return sum(
+        len(_layer(sheet, "cells"))
+        + len(_layer(sheet, "cellStyles"))
+        + styled(sheet, "rows") * styled(sheet, "columns")
+        for sheet in sheets_of(content)
+    )
 
 
 # ── CSV ──────────────────────────────────────────────────────────────────────
@@ -421,12 +451,13 @@ def _render_sheet(sheet: Worksheet, content: dict) -> None:
             dimension.hidden = True
         _apply_style(dimension, _layer(entry, "style"))
 
+    # The block is recorded as a range rather than through ``merge_cells``,
+    # which makes an object for every cell it covers.
     for r, c, height, width in merges:
-        sheet.merge_cells(
-            start_row=r + 1,
-            start_column=c + 1,
-            end_row=r + height,
-            end_column=c + width,
+        sheet.merged_cells.add(
+            CellRange(
+                min_row=r + 1, min_col=c + 1, max_row=r + height, max_col=c + width
+            )
         )
 
     frozen = _layer(content, "frozen")

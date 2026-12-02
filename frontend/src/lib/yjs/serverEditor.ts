@@ -470,6 +470,7 @@ function sheetValues(content: string, only: number | null): string {
       id: sheet.id,
       name: sheet.name,
       cells: new Map(Object.entries(sheet.cells)),
+      cached: new Map(Object.entries(sheet.cached)),
     })),
     activeSheetId: workbook.sheets[0].id,
   });
@@ -477,17 +478,11 @@ function sheetValues(content: string, only: number | null): string {
     workbook.sheets.map((sheet, index) => {
       const shown: Record<string, { value: CellValue } | { error: string }> = {};
       if (only !== null && index !== only) return shown;
-      const { cached } = sheet;
       for (const [key, cell] of Object.entries(sheet.cells)) {
         if (!isFormula(cell)) continue;
         const [row, col] = key.split(":").map(Number);
         const { value, error } = evaluator.evaluate(row, col, sheet.id);
-        shown[key] =
-          error === "#NAME?" && key in cached
-            ? { value: cached[key] }
-            : error
-              ? { error }
-              : { value };
+        shown[key] = error ? { error } : { value };
       }
       return shown;
     })

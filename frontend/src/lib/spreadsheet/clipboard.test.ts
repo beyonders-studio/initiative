@@ -68,7 +68,7 @@ describe("readHtmlTable", () => {
         row: 0,
         col: 0,
         text: "Merged",
-        css: "background:#ffff00;font-weight:700;",
+        css: "background:#ffff00;font-weight:700",
         rows: 2,
         cols: 2,
       },
@@ -78,6 +78,16 @@ describe("readHtmlTable", () => {
       { row: 2, col: 1, text: "B3", css: "", rows: 1, cols: 1 },
     ]);
     expect(readHtmlTable("<p>no table</p>")).toBeNull();
+  });
+
+  it("keeps a cell's line breaks and the look of its text, and bounds its spans", () => {
+    const html = `<table><tr><td rowspan="65534" colspan="5000">first<br>second</td>
+      <td><p><span style="color: rgb(255, 0, 0)"><strong>Red</strong></span></p><p>more</p></td>
+      <td><p><span style="color: rgb(0, 0, 255)"><strong>Blue</strong></span></p></td></tr></table>`;
+    const [spanned, two, one] = readHtmlTable(html)?.cells ?? [];
+    expect(spanned).toMatchObject({ text: "first\nsecond", rows: 1, cols: 1000 });
+    expect(two).toMatchObject({ text: "Red\nmore", css: "" });
+    expect(one).toMatchObject({ text: "Blue", css: "color: rgb(0, 0, 255);font-weight:700" });
   });
 });
 
