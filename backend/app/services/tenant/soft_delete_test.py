@@ -592,12 +592,15 @@ async def test_restore_initiative_brings_back_archived_tools_children(
 
 async def test_trash_listing_shows_a_trashed_wiki_alone(session: AsyncSession, client):
     """A wiki in the bin is one entry: its pages, the pages under them and both
-    threads come back with it, so none of them is offered on its own.
+    threads come back with it, so none of them is offered on its own. A content
+    grant reads the bin as the admin does.
 
     Restoring it puts each page back under the address it had."""
     from app.models.platform.guild import CommunityRole
+    from app.models.platform.user import UserRole
     from app.models.tenant.wiki import WikiPage
     from app.testing.factories import (
+        create_access_grant,
         create_comment,
         create_guild_membership,
         create_wiki,
@@ -624,11 +627,16 @@ async def test_trash_listing_shows_a_trashed_wiki_alone(session: AsyncSession, c
     )
     await session.commit()
 
+    support = await create_user(session, role=UserRole.support)
+    await create_access_grant(session, user=support, guild=guild)
     headers = get_auth_headers(user)
-    response = await client.get(f"/api/v1/c/{guild.id}/trash/", headers=headers)
-    assert response.status_code == 200, response.text
-    listed = {(i["entity_type"], i["entity_id"]) for i in response.json()["items"]}
-    assert listed == {("wiki", wiki.id)}
+    for reader in (headers, get_auth_headers(support)):
+        response = await client.get(f"/api/v1/c/{guild.id}/trash/", headers=reader)
+        assert response.status_code == 200, response.text
+        items = response.json()["items"]
+        assert {(i["entity_type"], i["entity_id"]) for i in items} == {
+            ("wiki", wiki.id)
+        }
 
     response = await client.post(
         f"/api/v1/c/{guild.id}/trash/wiki/{wiki.id}/restore", headers=headers
