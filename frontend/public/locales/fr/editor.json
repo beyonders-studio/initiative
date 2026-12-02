@@ -52,6 +52,8 @@
   "embed": "Intégrer",
   "embedContent": "Intégrer {{contentName}}",
   "expandCallout": "Déplier l'encadré",
+  "font": "Police",
+  "fontDefault": "Par défaut",
   "fontSize": "Taille de police",
   "format": "Format",
   "horizontalRule": "Règle horizontale",

@@ -52,6 +52,8 @@
   "embed": "Embed",
   "embedContent": "Embed {{contentName}}",
   "expandCallout": "Expand callout",
+  "font": "Font",
+  "fontDefault": "Default",
   "fontSize": "Font size",
   "format": "Format",
   "horizontalRule": "Horizontal rule",

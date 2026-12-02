@@ -52,6 +52,8 @@
   "embed": "Insertar",
   "embedContent": "Insertar {{contentName}}",
   "expandCallout": "Expandir aviso",
+  "font": "Fuente",
+  "fontDefault": "Predeterminada",
   "fontSize": "Tamaño de fuente",
   "format": "Formato",
   "horizontalRule": "Línea horizontal",

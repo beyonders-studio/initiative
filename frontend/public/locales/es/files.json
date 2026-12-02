@@ -240,6 +240,7 @@
       "underline": "Subrayado",
       "strike": "Tachado",
       "fontSize": "Tamaño de fuente",
+      "fontDefault": "Predeterminada",
       "valignment": "Alineación vertical",
       "alignTop": "Alinear arriba",
       "alignMiddle": "Alinear al medio",

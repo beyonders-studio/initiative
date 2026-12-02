@@ -240,6 +240,7 @@
       "underline": "Souligné",
       "strike": "Barré",
       "fontSize": "Taille de police",
+      "fontDefault": "Par défaut",
       "valignment": "Alignement vertical",
       "alignTop": "Aligner en haut",
       "alignMiddle": "Aligner au milieu",
