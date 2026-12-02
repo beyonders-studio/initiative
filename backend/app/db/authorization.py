@@ -1665,6 +1665,7 @@ GUILD_FUNCTION_SIGNATURES: dict[str, str] = {
     "entity_initiative": "(text, integer)",
     "plugin_field_shown_on": "(integer)",
     "value_facet": "(integer)",
+    "fn_definition_values_first": "()",
     "form_answer_open": "(integer, integer)",
     "content_item_of": "(text, integer, jsonb)",
     "revision_readable": "(text, integer, integer, text, integer, text, jsonb, public.standing)",

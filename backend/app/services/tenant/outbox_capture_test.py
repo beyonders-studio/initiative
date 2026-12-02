@@ -12,13 +12,14 @@ from __future__ import annotations
 from datetime import UTC
 
 import pytest
-from sqlmodel import delete, select
+from sqlmodel import col, delete, select
 
 from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.collection import CollectionFile
 from app.models.tenant.event_outbox import EventOutbox
+from app.models.tenant.metadata import MetadataDefinition
 from app.testing import (
     create_collection,
     create_comment,
@@ -185,6 +186,27 @@ async def test_a_value_and_a_definition_report_by_who_owns_them(session, acting_
         ("tasks", task.id, ["properties"]),
         ("tasks", task.id, ["metadata"]),
         ("files", file.id, ["metadata"]),
+    ]
+
+    # Deleting a definition takes its values, which still report as its owner's.
+    before = len(await _outbox(session, a.guild.id))
+    for definition in (release, caption):
+        await session.exec(
+            delete(MetadataDefinition).where(
+                col(MetadataDefinition.id) == definition.id
+            )
+        )
+    await session.commit()
+
+    reported = [
+        (r.resource_type, r.resource_id, r.changed)
+        for r in (await _outbox(session, a.guild.id))[before:]
+    ]
+    assert reported == [
+        ("tasks", task.id, ["metadata"]),
+        ("projects", a.project.id, ["metadata"]),
+        ("files", file.id, ["metadata"]),
+        ("collections", collection.id, ["metadata"]),
     ]
 
 

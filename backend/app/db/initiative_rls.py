@@ -1084,6 +1084,9 @@ $plugin_field_shown_on$;
 #: change capture.
 VALUE_FACET_FN = "value_facet"
 
+#: Removes a definition's values before the definition itself.
+DEFINITION_VALUES_FIRST_FN = "fn_definition_values_first"
+
 
 def render_value_facet_fn() -> str:
     """The label a change to a value of definition ``p_property_id`` reports
@@ -1093,6 +1096,11 @@ def render_value_facet_fn() -> str:
     value's change capture asks it of every value written, so it is a
     ``plpgsql`` function, which keeps its plan for the session, run as the
     caller like :func:`render_plugin_field_shown_on_fn`.
+
+    A definition's values go with it, and a cascade would remove them after
+    it, when nothing is left to say who owned them. So deleting a definition
+    removes its values first, while it is still there to answer; the cascade
+    then finds none left.
     """
     return f"""
 CREATE OR REPLACE FUNCTION {VALUE_FACET_FN}(p_property_id integer)
@@ -1111,6 +1119,18 @@ BEGIN
     ), 'properties');
 END;
 $value_facet$;
+
+CREATE OR REPLACE FUNCTION {DEFINITION_VALUES_FIRST_FN}() RETURNS trigger
+    LANGUAGE plpgsql AS $values_first$
+BEGIN
+    DELETE FROM metadata_values WHERE property_id = OLD.id;
+    RETURN OLD;
+END;
+$values_first$;
+
+CREATE OR REPLACE TRIGGER tr_metadata_definitions_values_first
+    BEFORE DELETE ON metadata_definitions FOR EACH ROW
+    EXECUTE FUNCTION {DEFINITION_VALUES_FIRST_FN}();
 """
 
 
