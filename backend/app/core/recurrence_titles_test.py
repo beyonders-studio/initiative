@@ -33,32 +33,43 @@ _DUE = datetime(2026, 10, 23, 6, 59, tzinfo=UTC)
 _ZONE = "America/Los_Angeles"
 
 
-def test_the_list_has_cases():
+def test_every_title_repeat_is_a_task_rule():
+    """Normalizing what normalizing wrote changes nothing, the rule passes the
+    task validation and stores as written, with the shift the title reader
+    shows it with (``shiftFor``). An hourly repeat is counted from completion,
+    and refused as a fixed one."""
     assert len(_CASES) >= 20
-
-
-@pytest.mark.parametrize("case", _CASES, ids=[case["text"] for case in _CASES])
-def test_a_title_repeat_is_a_task_rule(case):
-    rule = recurrence.normalize(case["rrule"], kind="task")
-    # Normalizing what normalizing wrote changes nothing.
-    assert recurrence.normalize(rule, kind="task") == rule
-    validate_task_recurrence(rule=rule, strategy=case["strategy"], limit=None, due=_DUE)
-    stored, shift = recurrence.stored(rule, _DUE, _ZONE, kind="task")
-    assert stored == rule
-    # The shift the title reader shows the rule with (``shiftFor``).
-    hourly = recurrence.parse(rule).rule["FREQ"] == ["HOURLY"]
-    assert shift == (-7 * 60 if hourly else -1440)
-
-
-def test_an_hourly_title_repeat_is_counted_from_completion():
-    hourly = [case for case in _CASES if "FREQ=HOURLY" in case["rrule"]]
-    assert hourly
-    for case in hourly:
-        assert case["strategy"] == "rolling"
-        with pytest.raises(ValueError):
+    assert any("FREQ=HOURLY" in case["rrule"] for case in _CASES)
+    offenders = []
+    for case in _CASES:
+        try:
+            rule = recurrence.normalize(case["rrule"], kind="task")
             validate_task_recurrence(
-                rule=case["rrule"], strategy="fixed", limit=None, due=_DUE
+                rule=rule, strategy=case["strategy"], limit=None, due=_DUE
             )
+            stored, shift = recurrence.stored(rule, _DUE, _ZONE, kind="task")
+        except ValueError as exc:
+            offenders.append((case["text"], repr(exc)))
+            continue
+        hourly = recurrence.parse(rule).rule["FREQ"] == ["HOURLY"]
+        if (
+            recurrence.normalize(rule, kind="task") != rule
+            or stored != rule
+            or shift != (-7 * 60 if hourly else -1440)
+        ):
+            offenders.append((case["text"], rule, stored, shift))
+        if "FREQ=HOURLY" in case["rrule"]:
+            if case["strategy"] != "rolling":
+                offenders.append((case["text"], case["strategy"]))
+            try:
+                validate_task_recurrence(
+                    rule=case["rrule"], strategy="fixed", limit=None, due=_DUE
+                )
+            except ValueError:
+                pass
+            else:
+                offenders.append((case["text"], "taken as fixed"))
+    assert not offenders, offenders
 
 
 def test_an_interval_from_completion_runs_from_the_day_it_was_done():

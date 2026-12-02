@@ -170,121 +170,111 @@ def _parameter(index: int, **changes):
 _LIST = "GET /projects/ response 200 application/json.items[]"
 
 
-@pytest.mark.parametrize(
-    ("change", "found"),
-    [
-        pytest.param(lambda d: None, [], id="the-same-document"),
-        pytest.param(_add, [], id="additions"),
-        pytest.param(
-            lambda d: d["paths"].pop("/projects/"),
-            ["GET /projects/: removed", "POST /projects/: removed"],
-            id="removed-path",
+_CHANGES = [
+    ("the-same-document", lambda d: None, []),
+    ("additions", _add, []),
+    (
+        "removed-path",
+        lambda d: d["paths"].pop("/projects/"),
+        ["GET /projects/: removed", "POST /projects/: removed"],
+    ),
+    (
+        "removed-method",
+        lambda d: d["paths"]["/projects/"].pop("post"),
+        ["POST /projects/: removed"],
+    ),
+    (
+        "removed-property-through-its-references",
+        lambda d: _schemas(d)["Person"]["properties"].pop("id"),
+        [f"{_LIST}.owner.id: removed"],
+    ),
+    (
+        "changed-type",
+        _project(name={"type": "integer"}),
+        [f"{_LIST}.name: type string is now integer"],
+    ),
+    # A component is compared once, where it is first reached.
+    (
+        "response-field-may-now-be-null",
+        _project(name={"anyOf": [{"type": "string"}, {"type": "null"}]}),
+        [f"{_LIST}.name: type string is now null|string"],
+    ),
+    (
+        "response-field-no-longer-always-sent",
+        lambda d: _schemas(d)["Project"]["required"].remove("name"),
+        [f"{_LIST}.name: no longer always sent"],
+    ),
+    (
+        "narrower-response-type",
+        _project(count={"type": "integer"}, owner={"$ref": f"{_REF}Person"}),
+        [],
+    ),
+    (
+        "removed-parameter",
+        lambda d: _list_operation(d)["parameters"].pop(0),
+        ["GET /projects/ query parameter page: removed"],
+    ),
+    (
+        "parameter-moved",
+        _parameter(0, **{"in": "header"}),
+        ["GET /projects/ query parameter page: removed"],
+    ),
+    (
+        "parameter-of-another-type",
+        _parameter(0, schema={"type": "string"}),
+        ["GET /projects/ query parameter page: type integer is now string"],
+    ),
+    (
+        "parameter-no-longer-takes-null",
+        _parameter(1, schema={"type": "boolean"}),
+        ["GET /projects/ query parameter archived: type boolean|null is now boolean"],
+    ),
+    ("parameter-takes-more", _parameter(0, schema={"type": "number"}), []),
+    (
+        "new-required-parameter",
+        lambda d: _list_operation(d)["parameters"].append(
+            {
+                "name": "scope",
+                "in": "query",
+                "required": True,
+                "schema": {"type": "string"},
+            }
         ),
-        pytest.param(
-            lambda d: d["paths"]["/projects/"].pop("post"),
-            ["POST /projects/: removed"],
-            id="removed-method",
+        ["GET /projects/ query parameter scope: new and required"],
+    ),
+    (
+        "request-property-now-required",
+        lambda d: _schemas(d)["ProjectCreate"]["required"].append("kind"),
+        ["POST /projects/ request body application/json.kind: now required"],
+    ),
+    (
+        "request-value-no-longer-taken",
+        lambda d: _schemas(d)["ProjectCreate"]["properties"]["kind"].update(enum=["a"]),
+        ["POST /projects/ request body application/json.kind: no longer takes ['b']"],
+    ),
+    (
+        "removed-response",
+        lambda d: d["paths"]["/projects/"]["post"].update(
+            responses={"200": d["paths"]["/projects/"]["post"]["responses"]["201"]}
         ),
-        pytest.param(
-            lambda d: _schemas(d)["Person"]["properties"].pop("id"),
-            [f"{_LIST}.owner.id: removed"],
-            id="removed-property-through-its-references",
-        ),
-        pytest.param(
-            _project(name={"type": "integer"}),
-            [f"{_LIST}.name: type string is now integer"],
-            id="changed-type",
-        ),
-        # A component is compared once, where it is first reached.
-        pytest.param(
-            _project(name={"anyOf": [{"type": "string"}, {"type": "null"}]}),
-            [f"{_LIST}.name: type string is now null|string"],
-            id="response-field-may-now-be-null",
-        ),
-        pytest.param(
-            lambda d: _schemas(d)["Project"]["required"].remove("name"),
-            [f"{_LIST}.name: no longer always sent"],
-            id="response-field-no-longer-always-sent",
-        ),
-        pytest.param(
-            _project(count={"type": "integer"}, owner={"$ref": f"{_REF}Person"}),
-            [],
-            id="narrower-response-type",
-        ),
-        pytest.param(
-            lambda d: _list_operation(d)["parameters"].pop(0),
-            ["GET /projects/ query parameter page: removed"],
-            id="removed-parameter",
-        ),
-        pytest.param(
-            _parameter(0, **{"in": "header"}),
-            ["GET /projects/ query parameter page: removed"],
-            id="parameter-moved",
-        ),
-        pytest.param(
-            _parameter(0, schema={"type": "string"}),
-            ["GET /projects/ query parameter page: type integer is now string"],
-            id="parameter-of-another-type",
-        ),
-        pytest.param(
-            _parameter(1, schema={"type": "boolean"}),
-            [
-                (
-                    "GET /projects/ query parameter archived: "
-                    "type boolean|null is now boolean"
-                )
-            ],
-            id="parameter-no-longer-takes-null",
-        ),
-        pytest.param(
-            _parameter(0, schema={"type": "number"}), [], id="parameter-takes-more"
-        ),
-        pytest.param(
-            lambda d: _list_operation(d)["parameters"].append(
-                {
-                    "name": "scope",
-                    "in": "query",
-                    "required": True,
-                    "schema": {"type": "string"},
-                }
-            ),
-            ["GET /projects/ query parameter scope: new and required"],
-            id="new-required-parameter",
-        ),
-        pytest.param(
-            lambda d: _schemas(d)["ProjectCreate"]["required"].append("kind"),
-            ["POST /projects/ request body application/json.kind: now required"],
-            id="request-property-now-required",
-        ),
-        pytest.param(
-            lambda d: _schemas(d)["ProjectCreate"]["properties"]["kind"].update(
-                enum=["a"]
-            ),
-            [
-                (
-                    "POST /projects/ request body application/json.kind: "
-                    "no longer takes ['b']"
-                )
-            ],
-            id="request-value-no-longer-taken",
-        ),
-        pytest.param(
-            lambda d: d["paths"]["/projects/"]["post"].update(
-                responses={"200": d["paths"]["/projects/"]["post"]["responses"]["201"]}
-            ),
-            ["POST /projects/ response 201: removed"],
-            id="removed-response",
-        ),
-        pytest.param(_rename_and_inline, [], id="component-inlined-or-renamed"),
-    ],
-)
-def test_the_comparator_finds_what_the_served_document_no_longer_serves(change, found):
+        ["POST /projects/ response 201: removed"],
+    ),
+    ("component-inlined-or-renamed", _rename_and_inline, []),
+]
+
+
+def test_the_comparator_finds_what_the_served_document_no_longer_serves():
     """What it finds when the served document is changed and the published one
     is not: additions and narrower answers are fine, and a component compares
     by what it holds, not its name."""
-    served = _document()
-    change(served)
-    assert missing_from(served, _document()) == found
+    offenders = []
+    for case, change, found in _CHANGES:
+        served = _document()
+        change(served)
+        got = missing_from(served, _document())
+        if got != found:
+            offenders.append((case, got, found))
+    assert not offenders, offenders
 
 
 @pytest.mark.always

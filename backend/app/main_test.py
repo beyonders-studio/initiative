@@ -99,50 +99,48 @@ def test_wasm_worker_match_names_only_those_files() -> None:
     assert not match("assets/pdfjs-wasm/6.3.289/jbig2_nowasm_fallback.js")
 
 
-@pytest.mark.parametrize(
-    ("stem", "suffix"),
-    [("sandbox.worker", ".js"), ("ratchet.worker", ".js"), ("pdf.worker", ".mjs")],
-)
 async def test_only_the_wasm_worker_assets_carry_their_policy(
-    client: AsyncClient, stem: str, suffix: str
+    client: AsyncClient,
 ) -> None:
     # End-to-end through the SPA file route: the worker bundle answers with the
     # WebAssembly policy, and the chunk next to it answers with the app-wide one.
-    # Both filenames carry the stem: the cases share one static directory and can
-    # run on different xdist workers, so a name common to both would be deleted
-    # out from under whichever case is still reading it.
-    worker = main_module.static_path / "assets" / "workers" / f"{stem}-t3st{suffix}"
-    ordinary = main_module.static_path / "assets" / f"index-{stem}-t3st{suffix}"
-    worker.parent.mkdir(parents=True, exist_ok=True)
-    ordinary.parent.mkdir(parents=True, exist_ok=True)
-    worker.write_text("// wasm worker\n")
-    ordinary.write_text("// app chunk\n")
-    try:
-        worker_resp = await client.get(f"/assets/workers/{worker.name}")
-        other_resp = await client.get(f"/assets/{ordinary.name}")
-    finally:
-        worker.unlink(missing_ok=True)
-        ordinary.unlink(missing_ok=True)
+    # Both filenames carry the stem: the static directory is shared with other
+    # xdist workers, so a name common to two runs would be deleted out from
+    # under whichever is still reading it.
+    for stem, suffix in (
+        ("sandbox.worker", ".js"),
+        ("ratchet.worker", ".js"),
+        ("pdf.worker", ".mjs"),
+    ):
+        assets = main_module.static_path / "assets"
+        worker = assets / "workers" / f"{stem}-t3st{suffix}"
+        ordinary = assets / f"index-{stem}-t3st{suffix}"
+        worker.parent.mkdir(parents=True, exist_ok=True)
+        ordinary.parent.mkdir(parents=True, exist_ok=True)
+        worker.write_text("// wasm worker\n")
+        ordinary.write_text("// app chunk\n")
+        try:
+            worker_resp = await client.get(f"/assets/workers/{worker.name}")
+            other_resp = await client.get(f"/assets/{ordinary.name}")
+        finally:
+            worker.unlink(missing_ok=True)
+            ordinary.unlink(missing_ok=True)
 
-    assert worker_resp.status_code == 200
-    worker_csp = worker_resp.headers.get("content-security-policy", "")
-    assert worker_csp == settings.wasm_worker_content_security_policy
+        assert worker_resp.status_code == 200, stem
+        worker_csp = worker_resp.headers.get("content-security-policy", "")
+        assert worker_csp == settings.wasm_worker_content_security_policy, stem
 
-    assert other_resp.status_code == 200
-    other_csp = other_resp.headers.get("content-security-policy", "")
-    assert "'wasm-unsafe-eval'" not in other_csp
-    assert "script-src 'self'" in other_csp
+        assert other_resp.status_code == 200, stem
+        other_csp = other_resp.headers.get("content-security-policy", "")
+        assert "'wasm-unsafe-eval'" not in other_csp, stem
+        assert "script-src 'self'" in other_csp, stem
 
 
 # --- The registered plug-in frame origins (named on documents, and only there) ---
 
 
-@pytest.mark.parametrize(
-    "route",
-    ["/c/7/plugins/12", "/c/7/initiatives/3/plugins/12", "/"],
-)
 async def test_every_document_frames_the_registered_plugins(
-    client: AsyncClient, session: AsyncSession, route: str
+    client: AsyncClient, session: AsyncSession
 ) -> None:
     """One header, whatever the route. A plug-in opens the same way from a guild
     page, from inside an initiative, and from a tab the SPA navigated to after
@@ -161,16 +159,20 @@ async def test_every_document_frames_the_registered_plugins(
         index.parent.mkdir(parents=True, exist_ok=True)
         index.write_text("<!doctype html>\n")
     try:
-        document = await client.get(route)
+        documents = [
+            await client.get(route)
+            for route in ("/c/7/plugins/12", "/c/7/initiatives/3/plugins/12", "/")
+        ]
         api = await client.get("/api/v1/config")
     finally:
         if written:
             index.unlink(missing_ok=True)
 
-    assert document.status_code == 200
-    assert "https://framed.example.test" in document.headers.get(
-        "content-security-policy", ""
-    )
+    for document in documents:
+        assert document.status_code == 200, document.url
+        assert "https://framed.example.test" in document.headers.get(
+            "content-security-policy", ""
+        ), document.url
     # Only a document frames anything, so every other response is unchanged.
     assert "https://framed.example.test" not in api.headers.get(
         "content-security-policy", ""

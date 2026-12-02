@@ -1,11 +1,11 @@
-import pytest
-
 from app.core.email_masking import mask_email
 
 
-@pytest.mark.parametrize(
-    "raw,masked",
-    [
+def test_masks_both_halves():
+    """An address that was never set stays falsy, so callers can branch on
+    it; one that does not parse is never echoed back, since it may still be
+    an address."""
+    for raw, masked in (
         # The canonical shape: both halves keep their first and last character.
         ("user1@example.com", "u***1@e***m"),
         ("jordan@example.com", "j***n@e***m"),
@@ -21,22 +21,14 @@ from app.core.email_masking import mask_email
         # Display-only: case is kept, surrounding whitespace is not.
         ("Jordan@Example.COM", "J***n@E***M"),
         ("  user1@example.com  ", "u***1@e***m"),
-    ],
-)
-def test_masks_both_halves(raw: str, masked: str) -> None:
-    assert mask_email(raw) == masked
-
-
-@pytest.mark.parametrize("empty", [None, ""])
-def test_passes_through_unset_addresses(empty) -> None:
-    """An address that was never set stays falsy, so callers can branch on it."""
-    assert mask_email(empty) == empty
-
-
-@pytest.mark.parametrize(
-    "malformed",
-    ["not-an-email", "@example.com", "user1@", "   ", "@"],
-)
-def test_masks_anything_that_does_not_parse(malformed: str) -> None:
-    """Never echo back a value we couldn't parse — it may still be an address."""
-    assert mask_email(malformed) == "***"
+        # Unset.
+        (None, None),
+        ("", ""),
+        # Malformed.
+        ("not-an-email", "***"),
+        ("@example.com", "***"),
+        ("user1@", "***"),
+        ("   ", "***"),
+        ("@", "***"),
+    ):
+        assert mask_email(raw) == masked, raw

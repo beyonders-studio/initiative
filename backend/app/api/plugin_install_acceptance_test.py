@@ -91,13 +91,21 @@ def _counting() -> Generator[list[str]]:
 
 
 # ---------------------------------------------------------------------------
-# Reach
+# Reach, authorship and the boundary (files)
 # ---------------------------------------------------------------------------
 
 
-async def test_reads_the_files_open_to_its_initiative(
-    client, session, acting_user, role_session
+async def test_reads_the_files_open_to_its_initiative_and_writes_nothing(
+    client, session, acting_user, role_session, monkeypatch
 ):
+    """A files:read install reads what is open to the initiative it is placed
+    in, and a file shared with it, never a file in another initiative. A file a
+    person made names them by reference: without sharing:read the install is
+    shown who owns it, not the grants. A list costs two statements before its
+    handler. It cannot write even what is shared with it at write, nor create
+    a project, nor reach a route not marked for installs, and its role is
+    refused the community's settings."""
+    await lift_person_and_guild_ids(session)
     installed = await install_plugin(
         session, acting_user, role_session, granted=["files:read"]
     )
@@ -113,10 +121,12 @@ async def test_reads_the_files_open_to_its_initiative(
     )
     await share_with_members(session, in_b, installed.unplaced.id)
     headers = install_headers(installed, ["files:read"])
+    names_nobody = [installed.seat.user.id, installed.guild.id]
 
     listed = await client.get(guild_url(installed.guild.id, "/files/"), headers=headers)
     assert listed.status_code == 200, listed.text
     assert [d["name"] for d in listed.json()["items"]] == ["Open in A"]
+    assert_names_nobody(listed.text, names_nobody)
 
     # The plug-in API's document serves from /c/0: the token names the community.
     advertised = await client.get(guild_url(0, "/files/"), headers=headers)
@@ -127,13 +137,35 @@ async def test_reads_the_files_open_to_its_initiative(
         guild_url(installed.guild.id, f"/files/{shared.id}"), headers=headers
     )
     assert read.status_code == 200, read.text
-    assert read.json()["name"] == "Open in A"
-    assert read.json()["can"]["edit"] is False
+    body = read.json()
+    assert body["name"] == "Open in A"
+    assert body["can"]["edit"] is False
+    assert isinstance(body["created_by"], str)
+    assert body["owner"]["id"] == body["created_by"]
+    assert body["grants"] == []
+    assert_names_nobody(read.text, names_nobody)
+    assert listed.json()["items"][0]["created_by"] == body["created_by"]
+
+    # A person reading the same file is served row ids, as always.
+    person = await client.get(
+        guild_url(installed.guild.id, f"/files/{shared.id}"),
+        headers=installed.seat.headers,
+    )
+    assert person.status_code == 200, person.text
+    assert person.json()["created_by"] == installed.seat.user.id
+    assert person.json()["community_id"] == installed.guild.id
 
     other = await client.get(
         guild_url(installed.guild.id, f"/files/{in_b.id}"), headers=headers
     )
     assert other.status_code == 404, other.text
+
+    with _counting() as statements, _handler_start(monkeypatch, statements) as seen:
+        response = await client.get(
+            guild_url(installed.guild.id, "/files/"), headers=headers
+        )
+    assert response.status_code == 200, response.text
+    assert seen == [2], statements[:4]
 
     # A private file is read only once shared with the plug-in.
     url = guild_url(installed.guild.id, f"/files/{private.id}")
@@ -148,10 +180,58 @@ async def test_reads_the_files_open_to_its_initiative(
     assert shared_with_it.status_code == 200, shared_with_it.text
     assert shared_with_it.json()["can"]["edit"] is False
 
+    unmarked = await client.get(
+        guild_url(installed.guild.id, "/tools/file/counts"), headers=headers
+    )
+    assert unmarked.status_code == 401, unmarked.text
 
-# ---------------------------------------------------------------------------
-# Authorship and the boundary (files)
-# ---------------------------------------------------------------------------
+    s = await role_session("app_user")
+    await route_as_install(
+        s,
+        guild_id=installed.guild.id,
+        install_id=installed.plugin.id,
+        client_id=CLIENT,
+        scopes=["files:read"],
+    )
+    with pytest.raises(DBAPIError, match="permission denied"):
+        await s.exec(text("SELECT * FROM guild_settings"))
+
+    file = await create_file(
+        session, installed.placed, installed.seat.user, name="Shared at write"
+    )
+    await create_resource_grant(
+        session,
+        file,
+        plugin_install_id=installed.plugin.id,
+        level=ResourceAccessLevel.write,
+    )
+    url = guild_url(installed.guild.id, f"/files/{file.id}")
+
+    # A token that asks for the read scope only.
+    refused = await client.patch(url, headers=headers, json={"name": "Renamed"})
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+
+    # A token claiming a write scope the seat never granted is held to the
+    # grant: the standing holds no write.
+    claimed = await client.patch(
+        url,
+        headers=install_headers(installed, ["files:write"]),
+        json={"name": "Renamed"},
+    )
+    assert claimed.status_code == 403, claimed.text
+
+    await route_session_to_guild(session, installed.guild.id)
+    await session.refresh(file)
+    assert file.name == "Shared at write"
+
+    project = await client.post(
+        guild_url(installed.guild.id, "/projects/"),
+        headers=headers,
+        json={"name": "Nope", "initiative_id": installed.placed.id},
+    )
+    assert project.status_code == 403, project.text
+    assert project.json()["detail"] == PluginMessages.SCOPE_REQUIRED
 
 
 async def test_what_it_creates_is_its_own_and_names_nobody(
@@ -195,117 +275,6 @@ async def test_what_it_creates_is_its_own_and_names_nobody(
         ActorKind.plugin,
         installed.plugin.id,
     )
-
-
-async def test_a_file_a_person_made_names_them_by_reference(
-    client, session, acting_user, role_session
-):
-    await lift_person_and_guild_ids(session)
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    shared = await create_file(
-        session, installed.placed, installed.seat.user, name="Theirs"
-    )
-    await share_with_members(session, shared, installed.placed.id)
-    headers = install_headers(installed, ["files:read"])
-
-    read = await client.get(
-        guild_url(installed.guild.id, f"/files/{shared.id}"), headers=headers
-    )
-    assert read.status_code == 200, read.text
-    body = read.json()
-    assert isinstance(body["created_by"], str)
-    assert body["owner"]["id"] == body["created_by"]
-    # Without sharing:read the install is shown who owns it, not the grants.
-    assert body["grants"] == []
-    assert_names_nobody(read.text, [installed.seat.user.id, installed.guild.id])
-
-    listed = await client.get(guild_url(installed.guild.id, "/files/"), headers=headers)
-    assert listed.status_code == 200, listed.text
-    assert listed.json()["items"][0]["created_by"] == body["created_by"]
-    assert_names_nobody(listed.text, [installed.seat.user.id, installed.guild.id])
-
-    # A person reading the same file is served row ids, as always.
-    person = await client.get(
-        guild_url(installed.guild.id, f"/files/{shared.id}"),
-        headers=installed.seat.headers,
-    )
-    assert person.status_code == 200, person.text
-    assert person.json()["created_by"] == installed.seat.user.id
-    assert person.json()["community_id"] == installed.guild.id
-
-
-# ---------------------------------------------------------------------------
-# Reach, continued
-# ---------------------------------------------------------------------------
-
-
-async def test_it_cannot_write_even_what_is_shared_with_it_at_write(
-    client, session, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    file = await create_file(
-        session, installed.placed, installed.seat.user, name="Shared at write"
-    )
-    await create_resource_grant(
-        session,
-        file,
-        plugin_install_id=installed.plugin.id,
-        level=ResourceAccessLevel.write,
-    )
-    url = guild_url(installed.guild.id, f"/files/{file.id}")
-
-    # A token that asks for the read scope only.
-    refused = await client.patch(
-        url,
-        headers=install_headers(installed, ["files:read"]),
-        json={"name": "Renamed"},
-    )
-    assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
-
-    # A token claiming a write scope the seat never granted is held to the
-    # grant: the standing holds no write.
-    claimed = await client.patch(
-        url,
-        headers=install_headers(installed, ["files:write"]),
-        json={"name": "Renamed"},
-    )
-    assert claimed.status_code == 403, claimed.text
-
-    await route_session_to_guild(session, installed.guild.id)
-    await session.refresh(file)
-    assert file.name == "Shared at write"
-
-    # Nor create a project.
-    project = await client.post(
-        guild_url(installed.guild.id, "/projects/"),
-        headers=install_headers(installed, ["files:read"]),
-        json={"name": "Nope", "initiative_id": installed.placed.id},
-    )
-    assert project.status_code == 403, project.text
-    assert project.json()["detail"] == PluginMessages.SCOPE_REQUIRED
-
-
-async def test_the_role_refuses_the_communitys_settings(
-    session, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    s = await role_session("app_user")
-    await route_as_install(
-        s,
-        guild_id=installed.guild.id,
-        install_id=installed.plugin.id,
-        client_id=CLIENT,
-        scopes=["files:read"],
-    )
-    with pytest.raises(DBAPIError, match="permission denied"):
-        await s.exec(text("SELECT * FROM guild_settings"))
 
 
 # ---------------------------------------------------------------------------
@@ -412,86 +381,82 @@ async def _names(client: Any, installed: Any, headers: dict[str, str]) -> Any:
     return [d["name"] for d in response.json()["items"]]
 
 
-@pytest.mark.parametrize(
-    ("change", "after"),
-    [
-        ("placement", []),
-        ("scope", 403),
-        ("registration", 401),
-        ("install", 401),
-        ("guild", 401),
-    ],
-)
 async def test_a_change_takes_effect_on_the_next_request(
-    client, session, acting_user, role_session, change, after
+    client, session, acting_user, role_session
 ):
-    """Removing the placement or the scope, or switching off the registration,
-    the install or the community."""
+    """Switching off the registration, the install or the community refuses
+    the token, and switching it back on restores it; removing the placement
+    empties what it reads, and removing the scope refuses the route."""
     installed = await install_plugin(
         session, acting_user, role_session, granted=["files:read"]
     )
     await _open_file(session, installed)
     headers = install_headers(installed, ["files:read"])
     assert await _names(client, installed, headers) == ["Open in A"]
+    guild = await session.get(Guild, installed.guild.id)
+    assert guild is not None
 
-    if change == "placement":
-        await route_session_to_guild(session, installed.guild.id)
-        placement = await session.get(
-            PluginPlacement, (installed.plugin.id, installed.placed.id)
-        )
-        await session.delete(placement)
-    elif change == "scope":
-        # As the community's seat holder, on the request path.
-        s = await role_session("app_user")
-        await route_as(s, user_id=installed.seat.user.id, guild_id=installed.guild.id)
-        row = (
-            await s.exec(
-                select(GuildPlugin).where(GuildPlugin.id == installed.plugin.id)
-            )
-        ).one()
-        row.granted_scopes = []
-        s.add(row)
-        await s.commit()
-    elif change == "registration":
-        await session.exec(
-            text(
+    for change, params, off, on in (
+        (
+            "registration",
+            {"c": CLIENT},
+            (
                 "UPDATE public.plugin_service_registrations SET suspended_at = now() "
                 "WHERE public_id = :c"
             ),
-            params={"c": CLIENT},
-        )
-    elif change == "install":
+            (
+                "UPDATE public.plugin_service_registrations SET suspended_at = NULL "
+                "WHERE public_id = :c"
+            ),
+        ),
+        (
+            "install",
+            {"i": installed.plugin.id},
+            "UPDATE guild_plugins SET enabled = false WHERE id = :i",
+            "UPDATE guild_plugins SET enabled = true WHERE id = :i",
+        ),
+    ):
         await route_session_to_guild(session, installed.guild.id)
-        await session.exec(
-            text("UPDATE guild_plugins SET enabled = false WHERE id = :i"),
-            params={"i": installed.plugin.id},
-        )
-    else:
-        guild = await session.get(Guild, installed.guild.id)
-        assert guild is not None
-        guild.status = CommunityStatus.suspended
-        session.add(guild)
-    await session.commit()
+        await session.exec(text(off), params=params)
+        await session.commit()
+        assert await _names(client, installed, headers) == 401, change
+        await route_session_to_guild(session, installed.guild.id)
+        await session.exec(text(on), params=params)
+        await session.commit()
+        assert await _names(client, installed, headers) == ["Open in A"], change
 
-    assert await _names(client, installed, headers) == after
+    for status, after in (
+        (CommunityStatus.suspended, 401),
+        (CommunityStatus.active, ["Open in A"]),
+    ):
+        guild.status = status
+        session.add(guild)
+        await session.commit()
+        assert await _names(client, installed, headers) == after, status
+
+    await route_session_to_guild(session, installed.guild.id)
+    placement = await session.get(
+        PluginPlacement, (installed.plugin.id, installed.placed.id)
+    )
+    await session.delete(placement)
+    await session.commit()
+    assert await _names(client, installed, headers) == []
+
+    # As the community's seat holder, on the request path.
+    s = await role_session("app_user")
+    await route_as(s, user_id=installed.seat.user.id, guild_id=installed.guild.id)
+    row = (
+        await s.exec(select(GuildPlugin).where(GuildPlugin.id == installed.plugin.id))
+    ).one()
+    row.granted_scopes = []
+    s.add(row)
+    await s.commit()
+    assert await _names(client, installed, headers) == 403
 
 
 # ---------------------------------------------------------------------------
 # Route opt-in
 # ---------------------------------------------------------------------------
-
-
-async def test_an_unmarked_route_refuses_an_installation_token(
-    client, session, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    response = await client.get(
-        guild_url(installed.guild.id, "/tools/file/counts"),
-        headers=install_headers(installed, ["files:read"]),
-    )
-    assert response.status_code == 401, response.text
 
 
 def test_every_marked_route_names_scopes_in_the_vocabulary():
@@ -529,23 +494,6 @@ def _handler_start(monkeypatch: Any, statements: list[str]) -> Generator[list[in
     yield seen
 
 
-async def test_a_list_costs_two_statements_before_its_handler(
-    client, session, acting_user, role_session, monkeypatch
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    await _open_file(session, installed)
-    headers = install_headers(installed, ["files:read"])
-
-    with _counting() as statements, _handler_start(monkeypatch, statements) as seen:
-        response = await client.get(
-            guild_url(installed.guild.id, "/files/"), headers=headers
-        )
-    assert response.status_code == 200, response.text
-    assert seen == [2], statements[:4]
-
-
 # ---------------------------------------------------------------------------
 # People (members:read)
 # ---------------------------------------------------------------------------
@@ -554,16 +502,19 @@ async def test_a_list_costs_two_statements_before_its_handler(
 async def test_member_search_names_members_by_reference_and_carries_no_address(
     client, session, acting_user, role_session
 ):
+    """The reference resolves a known selection, as a row id does for a
+    person; a row id, or somebody outside its sector, names nobody. The search
+    narrows to an initiative the install is placed in, and a token without
+    members:read is refused."""
     await lift_person_and_guild_ids(session)
     installed = await install_plugin(
         session, acting_user, role_session, granted=["members:read"]
     )
     elsewhere = await acting_user(guild_role=CommunityRole.member)
     headers = install_headers(installed, ["members:read"])
+    url = guild_url(installed.guild.id, "/users/search")
 
-    response = await client.get(
-        guild_url(installed.guild.id, "/users/search"), headers=headers
-    )
+    response = await client.get(url, headers=headers)
     assert response.status_code == 200, response.text
     items = response.json()["items"]
     assert [item["username"] for item in items] == [installed.seat.user.username]
@@ -574,30 +525,15 @@ async def test_member_search_names_members_by_reference_and_carries_no_address(
         [installed.seat.user.id, elsewhere.user.id, installed.guild.id],
     )
 
-    # The reference resolves a known selection, as a row id does for a person.
     ref = items[0]["id"]
-    picked = await client.get(
-        guild_url(installed.guild.id, "/users/search"),
-        headers=headers,
-        params={"user_id": ref},
-    )
+    picked = await client.get(url, headers=headers, params={"user_id": ref})
     assert [item["id"] for item in picked.json()["items"]] == [ref]
 
-    # A row id, or somebody outside its sector, names nobody.
     unknown = await client.get(
-        guild_url(installed.guild.id, "/users/search"),
-        headers=headers,
-        params={"user_id": str(elsewhere.user.id)},
+        url, headers=headers, params={"user_id": str(elsewhere.user.id)}
     )
     assert unknown.status_code == 422, unknown.text
 
-
-async def test_member_search_narrows_to_an_initiative_the_install_is_placed_in(
-    client, session, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["members:read"]
-    )
     inside = await acting_user(
         guild_role=CommunityRole.member,
         guild=installed.guild,
@@ -605,9 +541,6 @@ async def test_member_search_narrows_to_an_initiative_the_install_is_placed_in(
         initiative_role="member",
     )
     outside = await acting_user(guild_role=CommunityRole.member, guild=installed.guild)
-    headers = install_headers(installed, ["members:read"])
-    url = guild_url(installed.guild.id, "/users/search")
-
     narrowed = await client.get(
         url, headers=headers, params={"initiative_id": installed.placed.id}
     )
@@ -621,14 +554,12 @@ async def test_member_search_narrows_to_an_initiative_the_install_is_placed_in(
     )
     assert unplaced.status_code == 403, unplaced.text
 
-    # A token without members:read is refused.
     unscoped = await client.get(url, headers=install_headers(installed, []))
     assert unscoped.status_code == 403, unscoped.text
 
 
-@pytest.mark.parametrize("reads_names", [True, False])
 async def test_a_person_is_named_to_a_plugin_only_under_members_read(
-    reads_names, client, session, acting_user, role_session
+    client, session, acting_user, role_session
 ):
     await lift_person_and_guild_ids(session)
     # A property's definition is read under initiatives:read.
@@ -648,40 +579,43 @@ async def test_a_person_is_named_to_a_plugin_only_under_members_read(
         session, installed.placed, name="Owner", type=MetadataType.user_reference
     )
     await create_property_value(session, task, owner, value_user_id=seat.user.id)
-    headers = install_headers(
-        installed, [*reads, "members:read"] if reads_names else reads
-    )
     guild_id = installed.guild.id
-
-    responses = [
-        await client.get(guild_url(guild_id, path), headers=headers)
-        for path in (
-            f"/tasks/{task.id}",
-            "/tasks/",
-            thread_path("task", task.id),
-        )
-    ]
-    for response in responses:
-        assert response.status_code == 200, response.text
-        assert "pictures.example" not in response.text
-        assert_names_nobody(response.text, [seat.user.id, guild_id])
-    read, listed, comments = (response.json() for response in responses)
-    [property_value] = read["properties"]
-    [on_task] = comments["comments"]
-    people = [
-        read["assignees"][0],
-        listed["items"][0]["assignees"][0],
-        on_task["author"],
-        property_value["value"],
-    ]
-    ref = people[0]["id"]
-    assert isinstance(ref, str)
     names = {
         "username": seat.user.username,
         "discriminator": seat.user.discriminator,
         "display_name": "The Seat",
     }
-    assert people == [{"id": ref, **(names if reads_names else {})}] * len(people)
+
+    for reads_names in (True, False):
+        headers = install_headers(
+            installed, [*reads, "members:read"] if reads_names else reads
+        )
+        responses = [
+            await client.get(guild_url(guild_id, path), headers=headers)
+            for path in (
+                f"/tasks/{task.id}",
+                "/tasks/",
+                thread_path("task", task.id),
+            )
+        ]
+        for response in responses:
+            assert response.status_code == 200, response.text
+            assert "pictures.example" not in response.text
+            assert_names_nobody(response.text, [seat.user.id, guild_id])
+        read, listed, comments = (response.json() for response in responses)
+        [property_value] = read["properties"]
+        [on_task] = comments["comments"]
+        people = [
+            read["assignees"][0],
+            listed["items"][0]["assignees"][0],
+            on_task["author"],
+            property_value["value"],
+        ]
+        ref = people[0]["id"]
+        assert isinstance(ref, str)
+        assert people == [{"id": ref, **(names if reads_names else {})}] * len(
+            people
+        ), reads_names
 
 
 async def test_an_uploaded_picture_reaches_a_plugin_by_reference_under_members_read(
@@ -806,9 +740,8 @@ def _with_picture(body: dict[str, Any], src: str) -> dict[str, Any]:
     return body
 
 
-@pytest.mark.parametrize("reads_names", [True, False])
 async def test_a_mention_names_a_person_by_reference_and_never_by_name(
-    reads_names, client, session, acting_user, role_session
+    client, session, acting_user, role_session
 ):
     """Content written before names were left out still carries one, and it
     reaches no plug-in, nor does anything derived from the text."""
@@ -844,46 +777,51 @@ async def test_a_mention_names_a_person_by_reference_and_never_by_name(
         ),
     )
     await share_with_members(session, file, installed.placed.id)
-    headers = install_headers(
-        installed, [*reads, "members:read"] if reads_names else reads
-    )
     guild_id = installed.guild.id
-
-    responses = [
-        await client.get(guild_url(guild_id, path), headers=headers)
-        for path in (
-            f"/tasks/{task.id}",
-            thread_path("task", task.id),
-            f"/files/{file.id}",
-            f"/posts/{post.id}",
-            f"/tasks/?project_id={project.id}",
+    for reads_names in (True, False):
+        headers = install_headers(
+            installed, [*reads, "members:read"] if reads_names else reads
         )
-    ]
-    for response in responses:
-        assert response.status_code == 200, response.text
-        assert_names_nobody(response.text, [seat.user.id, guild_id])
-        assert "The Seat" not in response.text
-        assert "/uploads/" not in response.text
-    read, comments, opened, posted, listed = (r.json() for r in responses)
-    ref = read["assignees"][0]["id"]
-    # A stored picture is there, without its path.
-    assert read["description"] == f"Over to @[]({ref}) ![shot]()"
-    assert comments["comments"][0]["content"] == read["description"]
-    [_, node] = opened["content"]["root"]["children"][0]["children"]
-    assert (node["mentionUserId"], node["mentionName"], node["text"]) == (ref, "", "")
-    assert opened["content"]["root"]["children"][1]["src"] == ""
-    assert posted["body"]["root"]["children"][1]["src"] == ""
-    assert posted["excerpt"] == f"Over to @[]({ref})"
-    assert listed["items"][0]["description_excerpt"] == f"Over to @[]({ref})"
-    # The person's handle finds what mentions them only for a plug-in that may
-    # read names.
-    found = await client.get(
-        guild_url(guild_id, "/files/"),
-        headers=headers,
-        params={"search": seat.user.username},
-    )
-    assert found.status_code == 200, found.text
-    assert len(found.json()["items"]) == int(reads_names)
+        responses = [
+            await client.get(guild_url(guild_id, path), headers=headers)
+            for path in (
+                f"/tasks/{task.id}",
+                thread_path("task", task.id),
+                f"/files/{file.id}",
+                f"/posts/{post.id}",
+                f"/tasks/?project_id={project.id}",
+            )
+        ]
+        for response in responses:
+            assert response.status_code == 200, response.text
+            assert_names_nobody(response.text, [seat.user.id, guild_id])
+            assert "The Seat" not in response.text
+            assert "/uploads/" not in response.text
+        read, comments, opened, posted, listed = (r.json() for r in responses)
+        ref = read["assignees"][0]["id"]
+        # A stored picture is there, without its path.
+        assert read["description"] == f"Over to @[]({ref}) ![shot]()"
+        assert comments["comments"][0]["content"] == read["description"]
+        [_, node] = opened["content"]["root"]["children"][0]["children"]
+        assert (node["mentionUserId"], node["mentionName"], node["text"]) == (
+            ref,
+            "",
+            "",
+        )
+        assert opened["content"]["root"]["children"][1]["src"] == ""
+        assert posted["body"]["root"]["children"][1]["src"] == ""
+        assert posted["excerpt"] == f"Over to @[]({ref})"
+        assert listed["items"][0]["description_excerpt"] == f"Over to @[]({ref})"
+        # The person's handle finds what mentions them only for a plug-in that
+        # may read names.
+        found = await client.get(
+            guild_url(guild_id, "/files/"),
+            headers=headers,
+            params={"search": seat.user.username},
+        )
+        assert found.status_code == 200, found.text
+        assert len(found.json()["items"]) == int(reads_names)
+
     # A person reads the same with its paths.
     for path in (f"/tasks/{task.id}", f"/files/{file.id}", f"/posts/{post.id}"):
         as_person = await client.get(guild_url(guild_id, path), headers=seat.headers)
@@ -1017,24 +955,31 @@ async def _suggest(client: Any, installed: Any, headers: dict[str, str], **param
     )
 
 
-async def test_suggests_only_the_tasks_it_could_read(
+async def test_suggests_only_what_it_could_read(
     client, session, acting_user, role_session
 ):
+    """Tasks it could read, and no kind it holds no scope for. A comment on a
+    task is read through the task's project, so finding one needs
+    ``projects:read`` beside ``comments:read``. Its title is the start of what
+    was written, and mentions and shows files as the comment does; when the
+    first characters end inside a mention or a stored file's address, the
+    title ends before it."""
+    await lift_person_and_guild_ids(session)
     installed = await install_plugin(
-        session, acting_user, role_session, granted=["projects:read"]
+        session,
+        acting_user,
+        role_session,
+        granted=["projects:read", "comments:read"],
     )
+    seat = installed.seat.user
     open_a = await _open_project(session, installed, installed.placed, "Open A")
-    private_a = await create_project(
-        session, installed.placed, installed.seat.user, name="Private A"
-    )
+    private_a = await create_project(session, installed.placed, seat, name="Private A")
     open_b = await _open_project(session, installed, installed.unplaced, "Open B")
     readable = await create_task(session, open_a, title="harbor open")
     await create_task(session, private_a, title="harbor private")
     await create_task(session, open_b, title="harbor elsewhere")
     lantern = await create_task(session, open_a, title="lantern task")
-    file = await create_file(
-        session, installed.placed, installed.seat.user, name="lantern doc"
-    )
+    file = await create_file(session, installed.placed, seat, name="lantern doc")
     await share_with_members(session, file, installed.placed.id)
     headers = install_headers(installed, ["projects:read"])
 
@@ -1065,23 +1010,7 @@ async def test_suggests_only_the_tasks_it_could_read(
     assert refused.status_code == 403, refused.text
     assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
 
-
-async def test_suggest_asks_the_scope_of_the_tool_a_comment_is_on(
-    client, session, acting_user, role_session
-):
-    """A comment on a task is read through the task's project, so finding one
-    needs ``projects:read`` beside ``comments:read``. Its title is the start of
-    what was written, and mentions and shows files as the comment does."""
-    await lift_person_and_guild_ids(session)
-    installed = await install_plugin(
-        session,
-        acting_user,
-        role_session,
-        granted=["projects:read", "comments:read"],
-    )
-    project = await _open_project(session, installed, installed.placed, "Open A")
-    task = await create_task(session, project, title="stage build")
-    seat = installed.seat.user
+    task = await create_task(session, open_a, title="stage build")
     picture = f"/uploads/{installed.guild.id}/pasted-shot.png?size=small"
     comment = await create_comment(
         session,
@@ -1089,7 +1018,6 @@ async def test_suggest_asks_the_scope_of_the_tool_a_comment_is_on(
         task=task,
         content=f"beacon confirmed @[The Seat]({seat.id}) ![shot]({picture})",
     )
-
     comments_only = await _suggest(
         client,
         installed,
@@ -1100,12 +1028,9 @@ async def test_suggest_asks_the_scope_of_the_tool_a_comment_is_on(
     assert comments_only.status_code == 200, comments_only.text
     assert comments_only.json() == []
 
+    both_scopes = install_headers(installed, ["comments:read", "projects:read"])
     with_projects = await _suggest(
-        client,
-        installed,
-        install_headers(installed, ["comments:read", "projects:read"]),
-        search="beacon",
-        types=["comment"],
+        client, installed, both_scopes, search="beacon", types=["comment"]
     )
     assert with_projects.status_code == 200, with_projects.text
     [found] = with_projects.json()
@@ -1114,33 +1039,16 @@ async def test_suggest_asks_the_scope_of_the_tool_a_comment_is_on(
     assert found["title"].endswith(") ![shot]()")
     assert_names_nobody(found["title"], [seat.id, installed.guild.id])
 
-
-@pytest.mark.parametrize(
-    "written", ["@[The Seat]({seat})", "![shot](/uploads/{guild}/pasted-shot.png)"]
-)
-async def test_a_cut_comment_title_ends_before_what_the_cut_goes_through(
-    written, client, session, acting_user, role_session
-):
-    """A comment's title is its first characters. When they end inside a
-    mention or a stored file's address, the title ends before it."""
-    scopes = ["projects:read", "comments:read"]
-    await lift_person_and_guild_ids(session)
-    installed = await install_plugin(session, acting_user, role_session, granted=scopes)
-    seat = installed.seat.user
-    project = await _open_project(session, installed, installed.placed, "Open A")
-    task = await create_task(session, project, title="stage build")
-    written = written.format(seat=seat.id, guild=installed.guild.id)
-    row_id = str(seat.id) if "@" in written else str(installed.guild.id)
-    # The cut goes through the row id's first digit.
-    lead = "beacon " + "x" * (COMMENT_PREVIEW_CHARS - written.index(row_id) - 9)
-    await create_comment(session, seat, task=task, content=f"{lead} {written} end")
-
-    response = await _suggest(
-        client,
-        installed,
-        install_headers(installed, scopes),
-        search="beacon",
-        types=["comment"],
-    )
-    assert response.status_code == 200, response.text
-    assert [found["title"] for found in response.json()] == [f"{lead} "]
+    for word, written in (
+        ("signal", f"@[The Seat]({seat.id})"),
+        ("anchor", f"![shot](/uploads/{installed.guild.id}/pasted-shot.png)"),
+    ):
+        row_id = str(seat.id) if "@" in written else str(installed.guild.id)
+        # The cut goes through the row id's first digit.
+        lead = f"{word} " + "x" * (COMMENT_PREVIEW_CHARS - written.index(row_id) - 9)
+        await create_comment(session, seat, task=task, content=f"{lead} {written} end")
+        response = await _suggest(
+            client, installed, both_scopes, search=word, types=["comment"]
+        )
+        assert response.status_code == 200, response.text
+        assert [found["title"] for found in response.json()] == [f"{lead} "], word
