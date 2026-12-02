@@ -22,14 +22,29 @@ import {
 } from "@/lib/spreadsheet/coords";
 import { clipboardToCells, coerceScalar, offsetCells } from "@/lib/spreadsheet/csv";
 import { type Evaluator, isFormula } from "@/lib/spreadsheet/formula";
+import { showFormula, storeFormula } from "@/lib/spreadsheet/formula-refs";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId, SheetMeta } from "@/lib/spreadsheet/sheets";
 import type { CellFmt } from "@/lib/spreadsheet/styles";
-import { followMovedCells, writeCells, writeFormats } from "@/lib/spreadsheet/workbookDoc";
+import {
+  followMovedCells,
+  workbookFormulas,
+  writeCells,
+  writeFormats,
+} from "@/lib/spreadsheet/workbookDoc";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
 import type { SpreadsheetSelection } from "./useSpreadsheetSelection";
+
+/** ``cells`` with each formula put through ``rewrite``. */
+const rewriteFormulas = (
+  cells: Record<string, CellValue>,
+  rewrite: (formula: string) => string
+): Record<string, CellValue> =>
+  Object.fromEntries(
+    Object.entries(cells).map(([key, value]) => [key, isFormula(value) ? rewrite(value) : value])
+  );
 
 interface UseSpreadsheetClipboardArgs {
   readOnly: boolean;
@@ -97,13 +112,17 @@ export const useSpreadsheetClipboard = ({
       // A whole-column or whole-row selection has no bounded rectangle, so
       // it takes the focus cell.
       const range = sel.mode === "range" ? selBox : cellRange(sel.focus.row, sel.focus.col);
-      return clipFromSelection(
+      const taken = clipFromSelection(
         mode,
         { sheetId: activeSheet.id, sheetName: activeSheet.name, range },
         clipReader
       );
+      // Held by id until the paste, so its formulas go on meaning the cells
+      // they did while lines are added, moved or deleted meanwhile.
+      const formulas = workbookFormulas(doc)(activeSheet.id);
+      return { ...taken, cells: rewriteFormulas(taken.cells, (f) => storeFormula(f, formulas)) };
     },
-    [activeSheet, sel.mode, sel.focus, selBox, clipReader]
+    [activeSheet, sel.mode, sel.focus, selBox, clipReader, doc]
   );
 
   // Cut is driven from the keyboard because a non-editable grid gets no
@@ -208,7 +227,16 @@ export const useSpreadsheetClipboard = ({
       // the OS clipboard had to reduce it to.
       if (clipMatchesClipboard(clip, text)) {
         e.preventDefault();
-        const placed = placeClip(clip, { sheetId: activeSheet.id, row, col });
+        // As its sheet reads now, under the name it has now.
+        const source = workbookFormulas(doc)(clip.sheetId);
+        const placed = placeClip(
+          {
+            ...clip,
+            sheetName: source.sheet(clip.sheetId)?.name ?? clip.sheetName,
+            cells: rewriteFormulas(clip.cells, (f) => showFormula(f, source)),
+          },
+          { sheetId: activeSheet.id, row, col }
+        );
         writeBlock(
           { cells: placed.cells, styles: { range: placed.target, values: placed.styles } },
           placed.clear.length > 0
@@ -237,7 +265,7 @@ export const useSpreadsheetClipboard = ({
       const parsed = clipboardToCells(text);
       writeBlock({ cells: offsetCells(parsed.cells, row, col) });
     },
-    [readOnly, activeSheet, clip, sel.focus, grid, setSel, setCell, writeBlock]
+    [readOnly, activeSheet, clip, doc, sel.focus, grid, setSel, setCell, writeBlock]
   );
 
   // A pending cut or copy points at its cells, not their positions: when
