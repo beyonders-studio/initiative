@@ -60,12 +60,13 @@ const select = (editor: LexicalEditor, from: number, to = from) =>
 
 /** Each run of the first paragraph: its words and what is suggested of them. */
 const runs = (editor: LexicalEditor) =>
-  editor.getEditorState().read(() =>
-    $getRoot()
-      .getFirstChildOrThrow<ElementNode>()
-      .getChildren()
-      .map((node) => [node.getTextContent(), $suggestionOf(node)?.kind ?? null])
-  );
+  editor
+    .getEditorState()
+    .read(() =>
+      ($getRoot().getFirstChildOrThrow() as ElementNode)
+        .getChildren()
+        .map((node) => [node.getTextContent(), $suggestionOf(node)?.kind ?? null])
+    );
 
 describe("the suggestions extension", () => {
   it("leaves typing alone while editing", () => {

@@ -68,7 +68,8 @@ function show(editor: LexicalEditor): string[] {
       .map((block) => {
         const mark = (node: LexicalNode, text: string) => {
           const suggestion = $suggestionOf(node);
-          const sign = { insert: "+", delete: "-", format: "~" }[suggestion?.kind ?? ""];
+          const signs: Record<string, string> = { insert: "+", delete: "-", format: "~" };
+          const sign = signs[suggestion?.kind ?? ""];
           return sign ? `[${sign}${text}]` : text;
         };
         const words = ($isElementNode(block) ? block.getChildren() : [])
