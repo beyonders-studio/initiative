@@ -39,7 +39,10 @@ from sqlmodel import col, select
 
 from app.db import session as db_session
 from app.models.platform.app_setting import AppSetting
-from app.models.platform.marketplace import MarketplaceListing
+from app.models.platform.marketplace import (
+    MarketplaceListing,
+    MarketplaceListingVersion,
+)
 from app.models.platform.plugin_install import (
     SERVING_STATES,
     PluginInstall,
@@ -72,6 +75,7 @@ __all__ = [
     "install_state",
     "invalidate_registrations",
     "is_declarative",
+    "listing_registration",
     "live_registration_clause",
     "load_registrations",
     "mandatory_registrations",
@@ -458,6 +462,45 @@ async def declarative_registration(
         ),
         None,
     )
+
+
+async def listing_registration(listing_uid: str) -> RegistrationSnapshot | None:
+    """The registration speaking for listing ``listing_uid``: the plug-in an
+    install of it is, or ``None`` when no registration speaks for it.
+
+    A listing whose versions named two services leaves two registrations
+    speaking for it; the one its latest version names is the plug-in a new
+    install is.
+    """
+    speaking = [
+        snapshot
+        for snapshot in (await load_registrations()).values()
+        if snapshot.listing_uid == listing_uid
+    ]
+    if len(speaking) <= 1:
+        return speaking[0] if speaking else None
+    async with db_session.SystemSessionLocal() as session:
+        latest = (
+            await session.exec(
+                select(
+                    MarketplaceListing.public_id, MarketplaceListingVersion.definition
+                )
+                .join(
+                    MarketplaceListingVersion,
+                    MarketplaceListingVersion.id
+                    == MarketplaceListing.latest_version_id,
+                )
+                .where(MarketplaceListing.uid == listing_uid)
+            )
+        ).first()
+    if latest is None:
+        return None
+    listing_public_id, definition = latest
+    named = (
+        service_public_id(definition, listing_public_id=listing_public_id)
+        or listing_public_id
+    )
+    return next((s for s in speaking if s.public_id == named), None)
 
 
 @dataclass(frozen=True)

@@ -254,6 +254,22 @@ class CommunitiesReadRequest(BillingBatch):
     community_refs: list[CommunityRef] = Field(min_length=1, max_length=BATCH_MAX)
 
 
+class PluginRefsReadRequest(BillingBatch):
+    """Body of ``plugin-refs/read``."""
+
+    items: list[Any] = Field(min_length=1, max_length=BATCH_MAX)
+
+
+class PluginRefItem(SanitizedBaseModel):
+    """One (community, listing) whose plug-in's name for the community billing
+    asks for, to sign the listing's statements for that community with."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    community_ref: CommunityRef
+    listing_uid: str = Field(min_length=UID_LENGTH, max_length=UID_LENGTH, strict=True)
+
+
 class NoticesRequest(BillingBatch):
     """Body of ``notices``."""
 
@@ -330,6 +346,11 @@ class EntitlementStatementClaims(SanitizedBaseModel):
     (community, listing). ``values`` is a flat object whose keys belong to the
     plug-in, and ``version`` rises with every change.
 
+    ``community_ref`` is billing's reference for the community, which this
+    deployment finds the community by. ``sub``, when present, is the plug-in's
+    own: the ``community_ref`` its tokens carry in that community
+    (``plugin-refs/read``), which the plug-in holds the statement to.
+
     Claims this deployment does not read (``iat``, ``kid`` in the header) are
     left to the plug-in, which verifies the whole statement again.
     """
@@ -341,6 +362,9 @@ class EntitlementStatementClaims(SanitizedBaseModel):
     listing_uid: str = Field(min_length=UID_LENGTH, max_length=UID_LENGTH, strict=True)
     version: int = Field(ge=1, le=MAX_ENTITLEMENT_VERSION, strict=True)
     values: dict[str, Any] = Field(strict=True)
+    sub: str | None = Field(
+        default=None, min_length=1, max_length=REF_MAX_LENGTH, strict=True
+    )
 
     @field_validator("iss")
     @classmethod

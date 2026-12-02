@@ -16,9 +16,15 @@ initiative-billing).
   when newer than the one held. Under the ``initiative_billing`` role, scoped
   to each community in turn, one savepoint per item.
 * ``statements``: signed entitlement statements, verified against billing's
-  statement key, kept when newer, and handed to the installed plug-in.
+  statement key, kept when newer, and handed to the installed plug-in. A
+  statement's ``sub``, when it carries one, must be the listing's plug-in's
+  name for the community (``plugin-refs/read``).
 * ``communities/read``: each community's status, usage, members, guests,
   name, the state version it holds and each statement's version.
+* ``plugin-refs/read``: what a listing's plug-in calls a community, the
+  ``community_ref`` its tokens there carry, which billing signs that listing's
+  statements for the community with (``sub``). Named on first ask, before any
+  install, and the same name an install is handed later.
 * ``notices``: a notice for a community's seat, once per key.
 * ``changes``: the change log after a cursor (``app.services.platform.billing_changes``).
 
@@ -50,10 +56,12 @@ from app.schemas.platform.billing import (
     CommunitySyncRequest,
     NoticeItem,
     NoticesRequest,
+    PluginRefItem,
+    PluginRefsReadRequest,
     StatementsRequest,
     read_entitlement_statement,
 )
-from app.services.marketplace import plugin_entitlements
+from app.services.marketplace import plugin_entitlements, plugin_refs
 from app.services.platform import billing as billing_service
 from app.services.platform import billing_changes, identity_refs
 from app.services.platform import guilds as guilds_service
@@ -186,6 +194,15 @@ async def statements(request: Request) -> dict:
         if await plugin_entitlements.listing_terms(claims.listing_uid) is None:
             results.append({**answer, "error": BillingMessages.LISTING_HAS_NO_TERMS})
             continue
+        # A statement without ``sub`` is still taken until billing signs every
+        # statement with one.
+        if claims.sub is not None and not await plugin_entitlements.subject_matches(
+            guild_id, claims.listing_uid, claims.sub
+        ):
+            results.append(
+                {**answer, "error": BillingMessages.STATEMENT_SUBJECT_MISMATCH}
+            )
+            continue
         try:
             stored = await plugin_entitlements.store_statement(
                 guild_id,
@@ -239,6 +256,91 @@ async def read_communities(request: Request, session: SessionDep) -> dict:
         )
     await session.commit()
     return {"communities": out}
+
+
+@router.post("/plugin-refs/read")
+async def read_plugin_refs(request: Request) -> dict:
+    """What each listing's plug-in calls each community, named on first ask.
+
+    Each item is ``{community_ref, listing_uid}`` and is answered with
+    ``plugin_community_ref``, the ``community_ref`` the listing's plug-in is
+    handed in that community, or an ``error``: the community is unknown, the
+    listing takes no statements here or no registration speaks for it, or the
+    plug-in may not be given a name there now.
+    """
+    payload = await _verified(request, PluginRefsReadRequest)
+    guild_ids = await identity_refs.resolve_billing_refs(
+        _refs(payload.items), IdentityEntity.guild
+    )
+    results: list[dict[str, Any]] = []
+    #: Each answer still owed a name, by its place in ``results``.
+    owed: dict[int, tuple[int, str]] = {}
+    plugins: dict[str, tuple[str | None, str]] = {}
+    for raw in payload.items:
+        try:
+            item = PluginRefItem.model_validate(raw)
+        except ValidationError:
+            results.append(
+                {
+                    "community_ref": _text(raw, "community_ref"),
+                    "listing_uid": _text(raw, "listing_uid"),
+                    "error": BillingMessages.INVALID_PAYLOAD,
+                }
+            )
+            continue
+        answer: dict[str, Any] = {
+            "community_ref": item.community_ref,
+            "listing_uid": item.listing_uid,
+        }
+        guild_id = guild_ids.get(item.community_ref)
+        if guild_id is None:
+            results.append({**answer, "error": BillingMessages.COMMUNITY_NOT_FOUND})
+            continue
+        if item.listing_uid not in plugins:
+            plugins[item.listing_uid] = await _statement_plugin(item.listing_uid)
+        public_id, error = plugins[item.listing_uid]
+        if public_id is None:
+            results.append({**answer, "error": error})
+            continue
+        owed[len(results)] = (guild_id, public_id)
+        results.append(answer)
+    if owed:
+        try:
+            named: (
+                dict[tuple[int, str], str] | None
+            ) = await plugin_refs.ensure_plugin_guild_refs(
+                dict.fromkeys(owed.values()), require_install=False
+            )
+        except Exception:
+            logger.exception("billing: plug-in references not read")
+            named = None
+        for index, sector in owed.items():
+            if named is None:
+                results[index]["error"] = BillingMessages.ITEM_FAILED
+            elif sector in named:
+                results[index]["plugin_community_ref"] = named[sector]
+            else:
+                results[index]["error"] = BillingMessages.PLUGIN_REF_REFUSED
+    return {"results": results}
+
+
+async def _statement_plugin(listing_uid: str) -> tuple[str | None, str]:
+    """The plug-in a listing's statements are for, or the code saying why
+    there is none: the same refusal ``statements`` gives a listing without
+    terms, or no registration speaking for it."""
+    if await plugin_entitlements.listing_terms(listing_uid) is None:
+        return None, BillingMessages.LISTING_HAS_NO_TERMS
+    public_id = await plugin_entitlements.statement_plugin(listing_uid)
+    if public_id is None:
+        return None, BillingMessages.LISTING_UNKNOWN
+    return public_id, ""
+
+
+def _text(raw: Any, key: str) -> str | None:
+    """``raw[key]`` when ``raw`` is an object holding text there, for echoing
+    an item that did not validate."""
+    value = raw.get(key) if isinstance(raw, dict) else None
+    return value if isinstance(value, str) else None
 
 
 async def _statement_versions(guild_ids: list[int]) -> dict[int, dict[str, int]]:

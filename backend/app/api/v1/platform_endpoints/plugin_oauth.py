@@ -9,6 +9,13 @@ itself (RFC 7523 §2.1); see :mod:`app.services.marketplace.plugin_oauth`. Sign 
 with Initiative's ``authorization_code`` and ``refresh_token`` grants are answered
 here too (:mod:`app.services.marketplace.plugin_sign_in`).
 
+The endpoint takes no part in the default limit, which counts by address: each
+grant is counted against the plug-in its assertion verified as, in an
+allowance for its token grants and another for its sign-in grants
+(:func:`app.services.marketplace.plugin_oauth.take_grant`). Only a request
+refused before any plug-in is verified as asking is counted by its address
+(:func:`~app.services.marketplace.plugin_oauth.refuse_unverified`).
+
 ``GET /plugin-platform/installations`` takes a **plug-in token** and lists the plug-in's
 installs, a page at a time, each named by the reference the plug-in asks for an
 installation token with.
@@ -29,6 +36,7 @@ from app.core.identify import bearer_plugin_token
 from app.core.messages import AuthMessages
 from app.core.plugin_access_token import PluginAccessToken
 from app.core.plugin_scopes import InstallLevel
+from app.core.rate_limit import client_address_key, limiter
 from app.schemas.platform.plugin_oauth import (
     PluginAccessTokenResponse,
     PluginInstallationRead,
@@ -109,10 +117,13 @@ _TOKEN_REQUEST_BODY: dict[str, Any] = {
 
 
 def _oauth_error(exc: plugin_oauth.OAuthError) -> JSONResponse:
+    headers = dict(_NO_STORE)
+    if exc.retry_after is not None:
+        headers["Retry-After"] = str(exc.retry_after)
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": exc.error, "error_description": exc.description},
-        headers=_NO_STORE,
+        headers=headers,
     )
 
 
@@ -125,13 +136,13 @@ async def _read_form(request: Request) -> dict[str, str | None]:
     """
     content_type = request.headers.get("content-type", "")
     if content_type.split(";", 1)[0].strip().lower() != _FORM_CONTENT_TYPE:
-        raise plugin_oauth.OAuthError(
+        raise plugin_oauth.Unverified(
             "invalid_request", f"the body must be {_FORM_CONTENT_TYPE}"
         )
     try:
         form = await request.form()
     except Exception as exc:
-        raise plugin_oauth.OAuthError(
+        raise plugin_oauth.Unverified(
             "invalid_request", "the body could not be read"
         ) from exc
     values: dict[str, str | None] = {}
@@ -139,16 +150,16 @@ async def _read_form(request: Request) -> dict[str, str | None]:
         entries = form.getlist(name)
         if len(entries) > 1:
             if name == "resource":
-                raise plugin_oauth.OAuthError(
+                raise plugin_oauth.Unverified(
                     "invalid_target", "name at most one resource"
                 )
-            raise plugin_oauth.OAuthError("invalid_request", f"{name} is repeated")
+            raise plugin_oauth.Unverified("invalid_request", f"{name} is repeated")
         if not entries:
             values[name] = None
             continue
         value = entries[0]
         if not isinstance(value, str):
-            raise plugin_oauth.OAuthError("invalid_request", f"{name} must be text")
+            raise plugin_oauth.Unverified("invalid_request", f"{name} must be text")
         values[name] = value
     return values
 
@@ -162,6 +173,7 @@ async def _read_form(request: Request) -> dict[str, str | None]:
     },
     openapi_extra=_TOKEN_REQUEST_BODY,
 )
+@limiter.exempt
 async def issue_plugin_access_token(
     request: Request, session: SystemSessionDep
 ) -> JSONResponse:
@@ -204,6 +216,10 @@ async def issue_plugin_access_token(
             resource=params["resource"],
             level=params["level"],
             assertion=params["assertion"],
+        )
+    except plugin_oauth.Unverified as exc:
+        return _oauth_error(
+            await plugin_oauth.refuse_unverified(exc, client_address_key())
         )
     except plugin_oauth.OAuthError as exc:
         return _oauth_error(exc)
