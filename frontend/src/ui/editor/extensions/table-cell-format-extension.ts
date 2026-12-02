@@ -1,0 +1,222 @@
+import {
+  $findCellNode,
+  $getTableCellNodeRect,
+  $isTableCellNode,
+  $isTableSelection,
+  TableCellNode,
+} from "@lexical/table";
+import { $findMatchingParent } from "@lexical/utils";
+import {
+  $getNodeByKey,
+  $getSelection,
+  $getState,
+  $isRangeSelection,
+  $setState,
+  createState,
+  type DOMConversion,
+  defineExtension,
+  isHTMLElement,
+  type LexicalEditor,
+  type LexicalNode,
+} from "lexical";
+import type { CSSProperties } from "react";
+
+import {
+  type BorderEdge,
+  type BorderPreset,
+  borderAfterPreset,
+  type CellStyle,
+  cssColorToHex,
+  sanitizeStyle,
+  styleFromCss,
+  styleToCss,
+} from "@/ui/cell-format";
+
+/**
+ * A document table cell's format: the kit's {@link CellStyle}, kept on the
+ * cell.
+ *
+ * Fill and vertical alignment are Lexical's own fields on the cell. The
+ * borders and the defaults for the cell's text are node state, a key each, so
+ * they save in the document's JSON and two people formatting one cell at once
+ * each keep what they set. Formatting set on the text itself wins over the
+ * cell's, as CSS inheritance has it.
+ */
+type StateKey = Exclude<keyof CellStyle, "fill" | "valign">;
+
+const STATE_KEYS: readonly StateKey[] = [
+  "bold",
+  "italic",
+  "underline",
+  "strike",
+  "color",
+  "align",
+  "fontSize",
+  "fontFamily",
+  "border",
+];
+
+const cellStates = new Map(
+  STATE_KEYS.map(
+    (key) =>
+      [
+        key,
+        createState(key, {
+          parse: (value) => sanitizeStyle({ [key]: value })?.[key],
+          isEqual: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+        }),
+      ] as const
+  )
+);
+
+/** The part of a cell's format its node state holds. */
+const $stateStyle = (cell: TableCellNode): CellStyle =>
+  sanitizeStyle(
+    Object.fromEntries([...cellStates].map(([key, state]) => [key, $getState(cell, state)]))
+  ) ?? {};
+
+/** A table cell's whole format. */
+export const $getCellStyle = (cell: TableCellNode): CellStyle =>
+  sanitizeStyle({
+    ...$stateStyle(cell),
+    fill: cssColorToHex(cell.getBackgroundColor() ?? ""),
+    valign: cell.getVerticalAlign(),
+  }) ?? {};
+
+/** Change a table cell's format; a key given as `undefined` is cleared. */
+export function $setCellStyle(cell: TableCellNode, patch: Partial<CellStyle>): void {
+  if ("fill" in patch) cell.setBackgroundColor(patch.fill ?? null);
+  // Lexical's cell knows only middle and bottom; top is its default.
+  if ("valign" in patch) cell.setVerticalAlign(patch.valign === "top" ? null : patch.valign);
+  for (const [key, state] of cellStates) {
+    if (key in patch) $setState(cell, state, patch[key]);
+  }
+}
+
+/** The cells a format applies to: those selected, or the one the caret is
+ *  in, with the one the selection starts in first. */
+export function $selectedCells(): TableCellNode[] {
+  const selection = $getSelection();
+  if ($isRangeSelection(selection)) {
+    const cell = $findMatchingParent(selection.anchor.getNode(), $isTableCellNode);
+    return cell ? [cell] : [];
+  }
+  if (!$isTableSelection(selection)) return [];
+  const cells = selection.getNodes().filter($isTableCellNode);
+  const anchor = $findCellNode(selection.anchor.getNode());
+  return anchor ? [anchor, ...cells.filter((cell) => !cell.is(anchor))] : cells;
+}
+
+/** Draw a border preset over cells, as the block they make on their table's
+ *  grid; a single side goes the way the first cell says. */
+export function $borderCells(cells: TableCellNode[], preset: BorderPreset, edge: BorderEdge) {
+  const [first] = cells;
+  if (!first) return;
+  const side = preset === "all" || preset === "outer" || preset === "none" ? null : preset;
+  const turnOn = side !== null && !$getCellStyle(first).border?.[side];
+  const spans = cells.map((cell) => {
+    const rect = $getTableCellNodeRect(cell);
+    const top = rect?.rowIndex ?? 0;
+    const left = rect?.columnIndex ?? 0;
+    return {
+      cell,
+      top,
+      left,
+      bottom: top + (rect?.rowSpan ?? 1) - 1,
+      right: left + (rect?.colSpan ?? 1) - 1,
+    };
+  });
+  const top = Math.min(...spans.map((span) => span.top));
+  const left = Math.min(...spans.map((span) => span.left));
+  const bottom = Math.max(...spans.map((span) => span.bottom));
+  const right = Math.max(...spans.map((span) => span.right));
+  for (const span of spans) {
+    const onEdge = {
+      top: span.top === top,
+      left: span.left === left,
+      bottom: span.bottom === bottom,
+      right: span.right === right,
+    };
+    $setCellStyle(span.cell, {
+      border: borderAfterPreset(preset, edge, $getCellStyle(span.cell).border, onEdge, turnOn),
+    });
+  }
+}
+
+/** What Lexical reads off a pasted cell and presses into the cell's words,
+ *  where {@link styleFromCss} reads it whenever Lexical would. */
+const TEXT_CSS = ["font-weight", "font-style", "text-decoration"];
+
+/** A pasted `td` or `th`: Lexical's own conversion, with the cell's format
+ *  read from its inline CSS and kept on the cell. */
+const importCell =
+  (tag: "td" | "th") =>
+  (element: HTMLElement): DOMConversion | null => {
+    const lexical = TableCellNode.importDOM?.()?.[tag]?.(element);
+    if (!lexical) return null;
+    return {
+      priority: 1,
+      conversion: (dom) => {
+        const style = styleFromCss(dom.style);
+        const css = dom.style.cssText;
+        for (const property of TEXT_CSS) dom.style.removeProperty(property);
+        // A colour named rather than given is left to Lexical's own reading.
+        if (style?.color) dom.style.removeProperty("color");
+        const output = lexical.conversion(dom);
+        dom.style.cssText = css;
+        if (style && output?.node instanceof TableCellNode) $setCellStyle(output.node, style);
+        return output;
+      },
+    };
+  };
+
+/** A cell copied out: Lexical's `td`, carrying the cell's format and nothing
+ *  of Lexical's own look (its black grid, a header's grey, a default width),
+ *  so it pastes back, here or into a spreadsheet, as it was. */
+function exportCell(editor: LexicalEditor, node: LexicalNode) {
+  const cell = node as TableCellNode;
+  const output = cell.exportDOM(editor);
+  const element = output.element;
+  if (isHTMLElement(element)) {
+    element.style.removeProperty("border");
+    if (!cell.getWidth()) element.style.removeProperty("width");
+    if (cell.getBackgroundColor() === null) element.style.removeProperty("background-color");
+    Object.assign(element.style, styleToCss($stateStyle(cell)));
+  }
+  return output;
+}
+
+/** The CSS last drawn on each cell, so a format taken off is undrawn. */
+const drawn = new WeakMap<HTMLElement, CSSProperties>();
+
+function drawCell(dom: HTMLElement, css: CSSProperties) {
+  const undrawn = Object.fromEntries(Object.keys(drawn.get(dom) ?? {}).map((key) => [key, ""]));
+  Object.assign(dom.style, undrawn, css);
+  drawn.set(dom, css);
+}
+
+/** Table cells' formats: kept on the cell, drawn on it, and carried through
+ *  copy and paste. */
+export const TableCellFormatExtension = defineExtension({
+  name: "@initiative/table-cell-format",
+  html: {
+    export: new Map([[TableCellNode, exportCell]]),
+    import: { td: importCell("td"), th: importCell("th") },
+  },
+  register: (editor) =>
+    editor.registerMutationListener(
+      TableCellNode,
+      (mutations) => {
+        editor.getEditorState().read(() => {
+          for (const [key, mutation] of mutations) {
+            const cell = $getNodeByKey(key);
+            const dom = editor.getElementByKey(key);
+            if (mutation !== "destroyed" && $isTableCellNode(cell) && dom) {
+              drawCell(dom, styleToCss($stateStyle(cell)));
+            }
+          }
+        });
+      },
+      { skipInitialization: false }
+    ),
+});

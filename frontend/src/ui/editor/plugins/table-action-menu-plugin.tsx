@@ -12,8 +12,8 @@ import {
   $unmergeCell,
   TableCellHeaderStates,
   type TableCellNode,
-  type TableNode,
 } from "@lexical/table";
+import { $findMatchingParent } from "@lexical/utils";
 import { $getSelection, $isRangeSelection } from "lexical";
 import {
   ArrowDownToLine,
@@ -23,6 +23,7 @@ import {
   ChevronDown,
   Heading,
   Merge,
+  PaintBucket,
   Split,
   Trash2,
 } from "lucide-react";
@@ -30,6 +31,13 @@ import { type CSSProperties, type ReactPortal, useCallback, useEffect, useState 
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
+import type { BorderEdge, BorderPreset, CellStyle } from "@/ui/cell-format";
+import {
+  CellAlignControls,
+  CellBorderControls,
+  CellColorControls,
+  CellFontSizeSelect,
+} from "@/ui/cell-format-controls";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +45,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import {
+  $borderCells,
+  $getCellStyle,
+  $selectedCells,
+  $setCellStyle,
+} from "@/ui/editor/extensions/table-cell-format-extension";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 
 interface MenuPosition {
   top: number;
@@ -45,6 +60,15 @@ interface MenuPosition {
   canMerge: boolean;
   /** The cell the caret is in spans more than itself. */
   canUnmerge: boolean;
+  /** The format of the cell the selection starts in. */
+  style: CellStyle;
+}
+
+/** The cell the caret is in. */
+function $caretCell(): TableCellNode | null {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) return null;
+  return $findMatchingParent(selection.anchor.getNode(), $isTableCellNode);
 }
 
 function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
@@ -58,25 +82,17 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
     let cellKey: string | null = null;
     let canMerge = false;
     let canUnmerge = false;
+    let style: CellStyle = {};
 
     editor.getEditorState().read(() => {
-      const selection = $getSelection();
-      if ($isTableSelection(selection)) {
-        const cells = selection.getNodes().filter($isTableCellNode);
-        canMerge = cells.length > 1;
-        cellKey = cells[0]?.getKey() ?? null;
-        return;
-      }
-      if (!$isRangeSelection(selection)) return;
-      let node: ReturnType<typeof selection.anchor.getNode> | null = selection.anchor.getNode();
-      while (node !== null) {
-        if ($isTableCellNode(node)) {
-          cellKey = node.getKey();
-          canUnmerge = node.getColSpan() > 1 || node.getRowSpan() > 1;
-          return;
-        }
-        node = node.getParent();
-      }
+      const cells = $selectedCells();
+      const [first] = cells;
+      if (!first) return;
+      cellKey = first.getKey();
+      style = $getCellStyle(first);
+      canMerge = cells.length > 1;
+      canUnmerge =
+        !$isTableSelection($getSelection()) && (first.getColSpan() > 1 || first.getRowSpan() > 1);
     });
 
     if (!cellKey) {
@@ -94,9 +110,10 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
     const anchorRect = anchorElem.getBoundingClientRect();
     setPosition({
       top: cellRect.top - anchorRect.top + 4,
-      left: cellRect.right - anchorRect.left - 24,
+      left: cellRect.right - anchorRect.left - 48,
       canMerge,
       canUnmerge,
+      style,
     });
   }, [editor, anchorElem]);
 
@@ -164,45 +181,16 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
 
   const deleteTable = useCallback(() => {
     editor.update(() => {
-      const selection = $getSelection();
-      if (!$isRangeSelection(selection)) return;
-      let node: ReturnType<typeof selection.anchor.getNode> | null = selection.anchor.getNode();
-      let cellNode: TableCellNode | null = null;
-      while (node !== null) {
-        if ($isTableCellNode(node)) {
-          cellNode = node;
-          break;
-        }
-        node = node.getParent();
-      }
-      if (!cellNode) return;
-      const tableNode: TableNode = $getTableNodeFromLexicalNodeOrThrow(cellNode);
-      tableNode.remove();
+      const cell = $caretCell();
+      if (cell) $getTableNodeFromLexicalNodeOrThrow(cell).remove();
     });
   }, [editor]);
 
   // Toggle the header state for the entire row containing the active cell
   const toggleHeaderRow = useCallback(() => {
     editor.update(() => {
-      const selection = $getSelection();
-      if (!$isRangeSelection(selection)) return;
-      let node: ReturnType<typeof selection.anchor.getNode> | null = selection.anchor.getNode();
-      let activeCell: TableCellNode | null = null;
-      while (node !== null) {
-        if ($isTableCellNode(node)) {
-          activeCell = node;
-          break;
-        }
-        node = node.getParent();
-      }
-      if (!activeCell) return;
-      const rowNode = activeCell.getParent();
-      if (!rowNode) return;
-      // Apply toggleHeaderStyle to every cell in the row
-      for (const child of rowNode.getChildren()) {
-        if ($isTableCellNode(child)) {
-          child.toggleHeaderStyle(TableCellHeaderStates.ROW);
-        }
+      for (const cell of $caretCell()?.getParent()?.getChildren() ?? []) {
+        if ($isTableCellNode(cell)) cell.toggleHeaderStyle(TableCellHeaderStates.ROW);
       }
     });
   }, [editor]);
@@ -210,17 +198,7 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
   // Toggle the header state for the entire column containing the active cell
   const toggleHeaderColumn = useCallback(() => {
     editor.update(() => {
-      const selection = $getSelection();
-      if (!$isRangeSelection(selection)) return;
-      let node: ReturnType<typeof selection.anchor.getNode> | null = selection.anchor.getNode();
-      let activeCell: TableCellNode | null = null;
-      while (node !== null) {
-        if ($isTableCellNode(node)) {
-          activeCell = node;
-          break;
-        }
-        node = node.getParent();
-      }
+      const activeCell = $caretCell();
       if (!activeCell) return;
       const tableNode = $getTableNodeFromLexicalNodeOrThrow(activeCell);
       // The column is found on the table's grid rather than by counting
@@ -240,6 +218,22 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
     });
   }, [editor]);
 
+  const formatCells = useCallback(
+    (patch: Partial<CellStyle>) => {
+      editor.update(() => {
+        for (const cell of $selectedCells()) $setCellStyle(cell, patch);
+      });
+    },
+    [editor]
+  );
+
+  const borderCells = useCallback(
+    (preset: BorderPreset, edge: BorderEdge) => {
+      editor.update(() => $borderCells($selectedCells(), preset, edge));
+    },
+    [editor]
+  );
+
   if (!position) {
     return null;
   }
@@ -251,13 +245,24 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
     zIndex: 20,
   };
 
+  const trigger =
+    "inline-flex h-5 w-5 items-center justify-center rounded border bg-background text-muted-foreground shadow-sm outline-none hover:bg-accent";
+
   return (
-    <div style={style}>
+    <div style={style} className="flex gap-1">
+      <Popover>
+        <PopoverTrigger className={trigger} aria-label={t("formatCells")}>
+          <PaintBucket className="h-3 w-3" />
+        </PopoverTrigger>
+        <PopoverContent align="end" className="flex w-auto max-w-[18rem] flex-col gap-3 p-3">
+          <CellColorControls style={position.style} onChange={formatCells} />
+          <CellAlignControls style={position.style} onChange={formatCells} />
+          <CellFontSizeSelect style={position.style} onChange={formatCells} defaultSize={16} />
+          <CellBorderControls onBorder={borderCells} />
+        </PopoverContent>
+      </Popover>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          className="inline-flex h-5 w-5 items-center justify-center rounded border bg-background text-muted-foreground shadow-sm outline-none hover:bg-accent"
-          aria-label={t("tableActions")}
-        >
+        <DropdownMenuTrigger className={trigger} aria-label={t("tableActions")}>
           <ChevronDown className="h-3 w-3" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
