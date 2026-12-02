@@ -320,6 +320,17 @@ finishing an app's flow may answer `choose` (with the accounts) or `install`
 - GET /api/v1/changelog for the `query` request parameter `limit`, the max was set to `50.00`
 - GET /api/v1/changelog for the `query` request parameter `limit`, the min was set to `1.00`
 
+### What editors say about a suggestion
+
+A comment can be said to a document's editors about one of its suggestions,
+a new audience, `editors`. Only those editors read one, and the thread never
+carries it.
+
+- GET /api/v1/c/{community_id}/comments/ added the new `editors` enum value to the `comments/items/audience` response property for the response status `200`
+- POST /api/v1/c/{community_id}/comments/ added the new `editors` enum value to the `audience` response property for the response status `201`
+- GET /api/v1/c/{community_id}/comments/{comment_id} added the new `editors` enum value to the `audience` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/comments/{comment_id} added the new `editors` enum value to the `audience` response property for the response status `200`
+
 ## After 0.79.2
 
 ### A universal route takes any kind its community has
