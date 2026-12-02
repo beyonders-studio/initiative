@@ -665,6 +665,7 @@ NOT_SEARCHABLE: dict[str, str] = {
     "personal_items": "one member's own opens, bookmarks and subscriptions",
     "engagement_levels": "how widely an item was engaged with, not content",
     "tool_layouts": "how a tool is laid out, reached from the tool",
+    "initiative_pins": "which tools a sidebar lists, each indexed on its own",
     "task_statuses": "column names, reached from the project",
     "task_types": "type names, reached from the project",
     "file_versions": "history of a file already indexed",

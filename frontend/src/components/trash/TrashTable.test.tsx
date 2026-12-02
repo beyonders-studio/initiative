@@ -32,7 +32,7 @@ describe("TrashTable", () => {
   it("renders the empty state when the trash list is empty", async () => {
     server.use(http.get(myTrashEndpoint, () => HttpResponse.json(buildTrashListResponse([]))));
 
-    renderWithProviders(<TrashTable variant="user" showPurgeAction={false} />);
+    renderWithProviders(<TrashTable variant="user" actions="restore" />);
 
     expect(await screen.findByText(/Trash is empty\./i)).toBeInTheDocument();
   });
@@ -49,13 +49,16 @@ describe("TrashTable", () => {
       )
     );
 
-    renderWithProviders(<TrashTable variant="community" showPurgeAction />);
+    // As a grantee reads it: the rows, and nothing to do with them.
+    renderWithProviders(<TrashTable variant="community" actions="none" />);
 
     expect(await screen.findByText("Lost Mines")).toBeInTheDocument();
     expect(screen.getByText("Find the cleric")).toBeInTheDocument();
     // entityType labels come from the trash namespace.
     expect(screen.getByText("Project")).toBeInTheDocument();
     expect(screen.getByText("Task")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Restore/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /Actions/i })).not.toBeInTheDocument();
   });
 
   it("names a tool plug-in's row by its own community's install", async () => {
@@ -79,7 +82,7 @@ describe("TrashTable", () => {
       http.get("/api/v1/c/3/plugins/", () => HttpResponse.json({}, { status: 403 }))
     );
 
-    renderWithProviders(<TrashTable variant="user" showPurgeAction={false} />);
+    renderWithProviders(<TrashTable variant="user" actions="restore" />);
 
     const badge = async (name: string) =>
       within((await screen.findByText(name)).closest("tr") as HTMLElement);
@@ -112,7 +115,7 @@ describe("TrashTable", () => {
       })
     );
 
-    renderWithProviders(<TrashTable variant="user" showPurgeAction={false} />);
+    renderWithProviders(<TrashTable variant="user" actions="restore" />);
 
     await screen.findByText("Newest");
     await userEvent.click(screen.getByRole("button", { name: /Next/i }));
@@ -139,10 +142,10 @@ describe("TrashTable", () => {
       })
     );
 
-    renderWithProviders(<TrashTable variant="user" showPurgeAction={false} />);
+    renderWithProviders(<TrashTable variant="user" actions="restore" />);
 
     await screen.findByText("Test task");
-    // No Delete now column with showPurgeAction=false.
+    // Restoring alone: no Delete now.
     expect(screen.queryByRole("button", { name: /Delete now/i })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Restore/i }));
 
@@ -168,7 +171,7 @@ describe("TrashTable", () => {
       })
     );
 
-    renderWithProviders(<TrashTable variant="community" showPurgeAction />);
+    renderWithProviders(<TrashTable variant="community" actions="all" />);
 
     await screen.findByText("old-tag");
     await userEvent.click(screen.getByRole("button", { name: /Delete now/i }));

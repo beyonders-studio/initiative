@@ -11,7 +11,7 @@ export const TrashPage = () => {
       {/* Personal, cross-community "my deletions" view (/me/trash). The
           Delete-now purge button is hidden — that action is admin-only and is
           reached through the community Settings → Trash tab instead. */}
-      <TrashTable variant="user" showPurgeAction={false} />
+      <TrashTable variant="user" actions="restore" />
     </SettingsSection>
   );
 };

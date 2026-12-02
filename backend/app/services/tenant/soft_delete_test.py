@@ -371,10 +371,12 @@ async def test_the_trash_lists_each_tree_once_and_restores_it_whole(
     over the ``Tool`` enum, so a new tool is held to it."""
     from app.core.tools import Tool
     from app.models.platform.guild import CommunityRole
+    from app.models.platform.user import UserRole
     from app.models.tenant.comment import Comment
     from app.models.tenant.wiki import WikiPage
     from app.testing.factories import (
         TOOL_FACTORIES,
+        create_access_grant,
         create_comment,
         create_guild_membership,
         create_wiki,
@@ -391,8 +393,8 @@ async def test_the_trash_lists_each_tree_once_and_restores_it_whole(
     headers = get_auth_headers(user)
     trash = f"/api/v1/c/{guild.id}/trash"
 
-    async def listed() -> set[tuple[str, int]]:
-        response = await client.get(f"{trash}/", headers=headers)
+    async def listed(reader: dict[str, str] = headers) -> set[tuple[str, int]]:
+        response = await client.get(f"{trash}/", headers=reader)
         assert response.status_code == 200, response.text
         return {(i["entity_type"], i["entity_id"]) for i in response.json()["items"]}
 
@@ -418,6 +420,13 @@ async def test_the_trash_lists_each_tree_once_and_restores_it_whole(
     )
     await session.commit()
     assert await listed() == {("comment", parent.id), ("wiki", wiki.id)}
+    # A content grant reads the bin as the admin does.
+    support = await create_user(session, role=UserRole.support)
+    await create_access_grant(session, user=support, guild=guild)
+    assert await listed(get_auth_headers(support)) == {
+        ("comment", parent.id),
+        ("wiki", wiki.id),
+    }
     response = await client.post(f"{trash}/wiki/{wiki.id}/restore", headers=headers)
     assert response.status_code == 200, response.text
     pages = await session.exec(

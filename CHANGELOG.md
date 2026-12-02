@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **More than one community can connect the same GitHub organization.** **Connect** on **GitHub organization** signs you in to GitHub and connects the organization you own that has the app. If you own several, you pick one. GitHub's install page opens only when none of yours has the app yet.
 - **Community jobs on a custom role work.** A member whose custom role holds **Community calendars** or **Community contacts** adds and changes the community's own calendars, their events and its contacts, as an admin does.
 - **Dashboards stack cleanly on a narrow screen.** When a dashboard's top row held several tiles, a narrow window left a gap at the top and moved those tiles below the rest. Its tiles now stack top to bottom and left to right, with no gap, as the home page's widgets do.
+- **An access grant reads the trash.** Staff reaching a community on an access grant see its trash under **Community settings › Trash**, as its admins do. Restoring, deleting for good and how long the trash keeps things stay with the community.
 
 ## [0.80.2] - 2026-11-28
 
