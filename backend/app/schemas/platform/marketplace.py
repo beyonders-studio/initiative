@@ -247,7 +247,8 @@ class MarketplaceInstallRequest(SanitizedBaseModel):
     initiative_id: int
     start_from: ListingStartFrom = ListingStartFrom.blank
     #: Where the listing's dates land: its earliest one falls on this day, and
-    #: the rest keep their distance from it. Today when omitted.
+    #: the rest keep their distance from it. Today when omitted. A calendar's
+    #: listing keeps its own dates and ignores it.
     starts_on: date | None = None
 
 

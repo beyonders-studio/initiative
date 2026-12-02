@@ -37,6 +37,7 @@ const PAGE_SIZE = 24;
 const SUBTITLE_KEYS = {
   [ListingKind.dashboard]: "subtitle",
   [ListingKind.project]: "subtitleProjects",
+  [ListingKind.calendar]: "subtitleCalendars",
   [ListingKind.plugin]: "subtitlePlugins",
   [ListingKind.auto]: "subtitleAuto",
 } as const satisfies Record<CommunityShelf, string>;

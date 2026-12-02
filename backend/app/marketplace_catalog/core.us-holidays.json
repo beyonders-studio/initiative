@@ -1,0 +1,127 @@
+{
+  "uid": "VJ2CYNCHXSJ4VB",
+  "public_id": "core.us-holidays",
+  "kind": "calendar",
+  "name": "US federal holidays",
+  "publisher": "Initiative",
+  "description": "The eleven federal holidays, and the days the clocks change.",
+  "long_description": "The holidays federal law sets for the United States, each an all-day event that comes back every year on its own date, so everyone sees it on the same day wherever they are: New Year's Day, Martin Luther King Jr. Day, Washington's Birthday, Memorial Day, Juneteenth, Independence Day, Labor Day, Columbus Day, Veterans Day, Thanksgiving and Christmas. It also marks the days daylight saving time starts and ends.\n\nEach holiday sits on its own date. When one falls on a weekend, the day off usually moves to the Friday before or the Monday after.",
+  "avatar_url": "/marketplace/core-us-holidays.svg",
+  "images": [],
+  "version": "1.0.0",
+  "definition": {
+    "type": "initiative-calendar",
+    "schema_version": 1,
+    "name": "US federal holidays",
+    "description": "The eleven federal holidays, and the days the clocks change.",
+    "color": "#2563EB",
+    "events": [
+      {
+        "title": "New Year's Day",
+        "start_at": "2026-01-01T00:00:00+00:00",
+        "end_at": "2026-01-01T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYMONTHDAY=1;BYMONTH=1"
+      },
+      {
+        "title": "Martin Luther King Jr. Day",
+        "start_at": "2026-01-19T00:00:00+00:00",
+        "end_at": "2026-01-19T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYDAY=3MO;BYMONTH=1"
+      },
+      {
+        "title": "Washington's Birthday (Presidents' Day)",
+        "start_at": "2026-02-16T00:00:00+00:00",
+        "end_at": "2026-02-16T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYDAY=3MO;BYMONTH=2"
+      },
+      {
+        "title": "Daylight saving time starts",
+        "start_at": "2026-03-08T00:00:00+00:00",
+        "end_at": "2026-03-08T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3",
+        "description": "Clocks go forward an hour at 2 a.m. Hawaii, most of Arizona and the US territories keep their time."
+      },
+      {
+        "title": "Memorial Day",
+        "start_at": "2026-05-25T00:00:00+00:00",
+        "end_at": "2026-05-25T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYDAY=-1MO;BYMONTH=5"
+      },
+      {
+        "title": "Juneteenth",
+        "start_at": "2026-06-19T00:00:00+00:00",
+        "end_at": "2026-06-19T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYMONTHDAY=19;BYMONTH=6"
+      },
+      {
+        "title": "Independence Day",
+        "start_at": "2026-07-04T00:00:00+00:00",
+        "end_at": "2026-07-04T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYMONTHDAY=4;BYMONTH=7"
+      },
+      {
+        "title": "Labor Day",
+        "start_at": "2026-09-07T00:00:00+00:00",
+        "end_at": "2026-09-07T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYDAY=1MO;BYMONTH=9"
+      },
+      {
+        "title": "Columbus Day",
+        "start_at": "2026-10-12T00:00:00+00:00",
+        "end_at": "2026-10-12T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYDAY=2MO;BYMONTH=10"
+      },
+      {
+        "title": "Daylight saving time ends",
+        "start_at": "2026-11-01T00:00:00+00:00",
+        "end_at": "2026-11-01T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11",
+        "description": "Clocks go back an hour at 2 a.m. Hawaii, most of Arizona and the US territories keep their time."
+      },
+      {
+        "title": "Veterans Day",
+        "start_at": "2026-11-11T00:00:00+00:00",
+        "end_at": "2026-11-11T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYMONTHDAY=11;BYMONTH=11"
+      },
+      {
+        "title": "Thanksgiving Day",
+        "start_at": "2026-11-26T00:00:00+00:00",
+        "end_at": "2026-11-26T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYDAY=4TH;BYMONTH=11"
+      },
+      {
+        "title": "Christmas Day",
+        "start_at": "2026-12-25T00:00:00+00:00",
+        "end_at": "2026-12-25T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYMONTHDAY=25;BYMONTH=12"
+      }
+    ]
+  }
+}

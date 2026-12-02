@@ -15,9 +15,10 @@ Three things a listing stores differ from a file on disk:
   from the shelf is the thing that appears in their initiative.
 * **What belongs to the community stays behind** — people, links out of the
   item, uploads — and dates become offsets from a fixed day
-  (``publish_profile``). That applies to a listing from any source, so an
-  install never names somebody or points somewhere in the installer's
-  community by accident.
+  (``publish_profile``), except for a tool whose listings keep their dates
+  (``listing_keeps_dates`` on the exporter: a calendar's holidays are on their
+  own days). That applies to a listing from any source, so an install never
+  names somebody or points somewhere in the installer's community by accident.
 * **A listing may carry an example** beside what it installs: the same tool's
   envelope, filled in. A tool made of queries over a community's data does not
   take one from its publisher (``example_is_generated`` on the exporter); its
@@ -65,6 +66,7 @@ __all__ = [
     "example_is_generated",
     "install_tool_listing",
     "installable_body",
+    "keeps_dates",
     "listing_example",
     "normalize_tool_example",
     "normalize_tool_listing",
@@ -108,6 +110,14 @@ def example_is_generated(tool: Tool) -> bool:
     from app.services.export.adapters import ADAPTERS
 
     return bool(ADAPTERS[tool_export_source(tool)].example_is_generated)
+
+
+def keeps_dates(tool: Tool) -> bool:
+    """Whether this tool's listings keep their dates as they are rather than
+    as offsets an install moves — the exporter's declaration."""
+    from app.services.export.adapters import ADAPTERS
+
+    return bool(ADAPTERS[tool_export_source(tool)].listing_keeps_dates)
 
 
 def _wrap_dashboard_definition(body: dict[str, Any]) -> dict[str, Any]:
@@ -161,7 +171,9 @@ def normalize_tool_listing(
     # What belongs to the community stays behind, and the dates become offsets,
     # before the importer reads it — so the importer's own dump is the last
     # word on the stored form, and normalizing a stored body again is a no-op.
-    body = anchor_dates(tool, strip_for_listing(tool, body))
+    body = strip_for_listing(tool, body)
+    if not keeps_dates(tool):
+        body = anchor_dates(tool, body)
 
     importer = _importer(tool)
     try:
@@ -320,7 +332,8 @@ async def install_tool_listing(
     applies it. The copy then records which listing and version it came from.
 
     A listing keeps its dates as offsets from :data:`DATE_ANCHOR`; they land
-    relative to ``starts_on``, today when it is not given.
+    relative to ``starts_on``, today when it is not given. A tool whose
+    listings keep their dates (:func:`keeps_dates`) lands on them as they are.
 
     Flush-only, like every apply: the caller commits.
     """
@@ -335,8 +348,9 @@ async def install_tool_listing(
     if body is None:
         raise ImportEngineError(ImportEngineMessages.IMPORT_INVALID_PARAMS)
 
-    start = starts_on or datetime.now(UTC).date()
-    body = shift_dates(tool, body, (start - DATE_ANCHOR).days)
+    if not keeps_dates(tool):
+        start = starts_on or datetime.now(UTC).date()
+        body = shift_dates(tool, body, (start - DATE_ANCHOR).days)
 
     importer = _importer(tool)
     importer.validate(_named(tool, body, listing.name))
