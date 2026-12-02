@@ -82,11 +82,13 @@ enum WidgetStore {
     }
 
     /// The server refused `key`: its kept scenes go, and the widgets ask the person to sign in
-    /// until a scene arrives again.
-    static func refuse(key: String) {
-        guard key == Self.key else { return }
+    /// until a scene arrives again. True when it had not already been refused.
+    @discardableResult
+    static func refuse(key: String) -> Bool {
+        guard key == Self.key, !refused else { return false }
         removeScenes()
         defaults?.set(true, forKey: refusedKey)
+        return true
     }
 
     /// Whether the server refused the key the widgets hold.

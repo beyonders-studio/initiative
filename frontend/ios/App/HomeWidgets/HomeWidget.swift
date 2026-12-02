@@ -64,7 +64,8 @@ struct SceneProvider: AppIntentTimelineProvider {
            let reply = try? await Self.session.data(for: request) {
             switch (reply.1 as? HTTPURLResponse)?.statusCode ?? 0 {
             case 401, 403:
-                WidgetStore.refuse(key: key)
+                // Every placed widget asks the person to sign in, not only this one.
+                if WidgetStore.refuse(key: key) { WidgetCenter.shared.reloadAllTimelines() }
                 return SceneEntry(content: .message("Open Initiative to sign in"))
             case 200:
                 if let scene = SceneReply.scene(from: reply.0) {
