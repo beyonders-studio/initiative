@@ -48,8 +48,11 @@ def test_build_csv_neutralizes_only_a_leading_formula_trigger() -> None:
             )
         ),
         # Non-string cells are stringified without spurious quoting, and None
-        # is an empty cell rather than 'None'.
+        # is an empty cell rather than 'None'. A number is never quoted,
+        # whatever its sign: it is data a spreadsheet reads as a number.
         (42, "42"),
+        (-5, "-5"),
+        (-0.25, "-0.25"),
         (True, "True"),
         (None, ""),
     ]
