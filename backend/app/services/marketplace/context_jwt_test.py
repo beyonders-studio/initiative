@@ -76,133 +76,119 @@ def _claims(token: str) -> dict:
     )
 
 
-class TestClaims:
-    def test_the_token_is_pinned_to_one_guild_and_one_install(self):
-        claims = _claims(_mint(guild_ref="gplu_testguild42", plugin_install_id=9))
-        assert claims["community_ref"] == "gplu_testguild42"
-        assert claims["plugin_install_id"] == 9
-        assert claims["scope"] == "endpoint"
+def test_a_token_names_one_community_install_and_plugin_for_about_a_minute():
+    claims = _claims(_mint(guild_ref="gplu_testguild42", plugin_install_id=9))
+    assert claims["community_ref"] == "gplu_testguild42"
+    assert claims["plugin_install_id"] == 9
+    assert claims["scope"] == "endpoint"
 
-    def test_the_audience_names_exactly_one_plugin(self):
-        token = _mint()
-        assert _claims(token)["aud"] == f"initiative-plugin:{PUBLIC_ID}"
+    token = _mint()
+    assert _claims(token)["aud"] == f"initiative-plugin:{PUBLIC_ID}"
+    # Another plug-in's service must not accept it, which is what verifying
+    # against its own audience proves.
+    with pytest.raises(jwt.InvalidAudienceError):
+        jwt.decode(
+            token,
+            _keypair.public_key(),
+            algorithms=["EdDSA"],
+            audience="initiative-plugin:other.plugin",
+        )
 
-        # Another plug-in's service must not accept it, which is what verifying
-        # against its own audience proves.
-        with pytest.raises(jwt.InvalidAudienceError):
-            jwt.decode(
-                token,
-                _keypair.public_key(),
-                algorithms=["EdDSA"],
-                audience="initiative-plugin:other.plugin",
-            )
-
-    @pytest.mark.parametrize(
-        ("overrides", "seconds"),
-        [({}, 60), ({"lifetime": timedelta(seconds=15)}, 15)],
-        ids=["about-a-minute", "shorter"],
-    )
-    def test_it_expires_in_about_a_minute_or_less(self, overrides, seconds):
+    for overrides, seconds in [({}, 60), ({"lifetime": timedelta(seconds=15)}, 15)]:
         claims = _claims(_mint(**overrides))
         assert claims["exp"] - claims["iat"] == seconds
 
-    def test_it_carries_no_user_identity_at_all(self):
-        """Not "no ``sub``" — nothing anywhere in the payload that is a person.
+    # Connection refs travel only when a member credential is involved.
+    assert "connection_refs" not in _claims(_mint())
+    assert _claims(_mint(connection_refs={"github": "cr_1"}))["connection_refs"] == {
+        "github": "cr_1"
+    }
 
-        Asserted over the whole serialized claim set rather than a field list,
-        so a later claim carrying an identity fails here rather than shipping.
-        """
-        token = _mint(connection_refs={"github": "cr_7f3abc"})
-        claims = _claims(token)
+    # One scope covers reads and writes, so the endpoint id is what narrows a
+    # token: one minted to read the order summary cannot be spent changing an
+    # order.
+    claims = _claims(_mint(endpoint_id="plugin.acme.tracker.orders-summary"))
+    assert claims["endpoint_id"] == "plugin.acme.tracker.orders-summary"
+    assert "endpoint_id" not in _claims(_mint())
 
-        assert "sub" not in claims
-        assert set(claims) <= {
-            "jti",
-            "iss",
-            "aud",
-            "iat",
-            "exp",
-            "community_ref",
-            "plugin_install_id",
-            "community_status",
-            "scope",
-            "endpoint_id",
-            "connection_refs",
-        }
-        body = json.dumps(claims)
-        for identity in ("user_id", "email", "display_name", "username", "sub"):
-            assert identity not in body
+    # Every token has its own jti, and its header types it and names its key
+    # for a rotation.
+    assert _claims(_mint())["jti"] != _claims(_mint())["jti"]
+    header = jwt.get_unverified_header(_mint())
+    assert header["kid"] == KEY_ID
+    assert header["typ"] == "initiative-context+jwt"
 
-    def test_connection_refs_travel_only_when_a_member_credential_is_involved(self):
-        assert "connection_refs" not in _claims(_mint())
-        assert _claims(_mint(connection_refs={"github": "cr_1"}))[
-            "connection_refs"
-        ] == {"github": "cr_1"}
+    # It says where the community stands.
+    for standing in ["active", "read_only", "suspended", "on_hold", "deleted"]:
+        assert _claims(_mint(community_status=standing))["community_status"] == (
+            standing
+        )
 
-    def test_the_endpoint_is_named_on_every_call(self):
-        # One scope covers reads and writes, so the id is what narrows a token:
-        # one minted to read the order summary cannot be spent changing an order.
-        claims = _claims(_mint(endpoint_id="plugin.acme.tracker.orders-summary"))
-        assert claims["endpoint_id"] == "plugin.acme.tracker.orders-summary"
-        assert "endpoint_id" not in _claims(_mint())
 
-    def test_every_token_has_its_own_jti(self):
-        assert _claims(_mint())["jti"] != _claims(_mint())["jti"]
+def test_it_carries_no_user_identity_at_all():
+    """Not "no ``sub``" — nothing anywhere in the payload that is a person.
 
-    def test_the_header_types_it_and_names_its_key_for_a_rotation(self):
-        header = jwt.get_unverified_header(_mint())
-        assert header["kid"] == KEY_ID
-        assert header["typ"] == "initiative-context+jwt"
+    Asserted over the whole serialized claim set rather than a field list, so a
+    later claim carrying an identity fails here rather than shipping.
+    """
+    token = _mint(connection_refs={"github": "cr_7f3abc"})
+    claims = _claims(token)
 
-    @pytest.mark.parametrize(
-        "standing", ["active", "read_only", "suspended", "on_hold", "deleted"]
-    )
-    def test_it_says_where_the_community_stands(self, standing):
-        assert _claims(_mint(community_status=standing))["community_status"] == standing
+    assert "sub" not in claims
+    assert set(claims) <= {
+        "jti",
+        "iss",
+        "aud",
+        "iat",
+        "exp",
+        "community_ref",
+        "plugin_install_id",
+        "community_status",
+        "scope",
+        "endpoint_id",
+        "connection_refs",
+    }
+    body = json.dumps(claims)
+    for identity in ("user_id", "email", "display_name", "username", "sub"):
+        assert identity not in body
 
-    @pytest.mark.parametrize(
-        "overrides",
-        [
-            {"community_status": "paused"},
-            {"scope": "admin"},
-            # More handles than a call can need.
-            {"connection_refs": {f"c{i}": f"ref{i}" for i in range(11)}},
-        ],
-        ids=["status", "scope", "handles"],
-    )
-    def test_a_claim_outside_its_vocabulary_is_refused(self, overrides):
+
+def test_a_claim_outside_its_vocabulary_is_refused():
+    for overrides in [
+        {"community_status": "paused"},
+        {"scope": "admin"},
+        # More handles than a call can need.
+        {"connection_refs": {f"c{i}": f"ref{i}" for i in range(11)}},
+    ]:
         with pytest.raises(context_jwt.ContextTokenError):
             _mint(**overrides)
 
 
-class TestJwks:
-    def test_a_minted_token_verifies_against_the_published_key(self):
-        """The assertion a plug-in actually makes."""
-        document = context_jwt.context_jwks()
-        entry = document["keys"][0]
+def test_a_minted_token_verifies_against_the_published_key(monkeypatch):
+    """The assertion a plug-in actually makes."""
+    document = context_jwt.context_jwks()
+    entry = document["keys"][0]
 
-        rebuilt = OKPAlgorithm.from_jwk(entry)
-        claims = jwt.decode(
-            _mint(),
-            rebuilt,
-            algorithms=["EdDSA"],
-            audience=f"initiative-plugin:{PUBLIC_ID}",
-        )
-        assert claims["community_ref"] == "gplu_testguild7"
+    rebuilt = OKPAlgorithm.from_jwk(entry)
+    claims = jwt.decode(
+        _mint(),
+        rebuilt,
+        algorithms=["EdDSA"],
+        audience=f"initiative-plugin:{PUBLIC_ID}",
+    )
+    assert claims["community_ref"] == "gplu_testguild7"
 
-    def test_a_key_that_is_not_ed25519_is_reported_rather_than_published(
-        self, monkeypatch
-    ):
-        pem = (
-            rsa.generate_private_key(public_exponent=65537, key_size=2048)
-            .private_bytes(
-                serialization.Encoding.PEM,
-                serialization.PrivateFormat.PKCS8,
-                serialization.NoEncryption(),
-            )
-            .decode()
+    # A key that is not Ed25519 is reported rather than published.
+    pem = (
+        rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        .private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
         )
-        monkeypatch.setattr(settings, "PLUGIN_PLATFORM_SIGNING_PRIVATE_KEY_PEM", pem)
-        monkeypatch.setattr(context_jwt, "_jwks_cache", None, raising=False)
-        with pytest.raises(context_jwt.ContextTokenError):
-            context_jwt.context_jwks()
+        .decode()
+    )
+    monkeypatch.setattr(settings, "PLUGIN_PLATFORM_SIGNING_PRIVATE_KEY_PEM", pem)
+    monkeypatch.setattr(context_jwt, "_jwks_cache", None, raising=False)
+    with pytest.raises(context_jwt.ContextTokenError):
+        context_jwt.context_jwks()

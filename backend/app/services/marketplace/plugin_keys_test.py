@@ -61,67 +61,52 @@ def _fresh_cache():
     plugin_keys.clear_fetched_keys()
 
 
-async def test_a_published_key_is_found_by_its_kid():
+async def test_a_key_is_pasted_or_fetched_from_the_plugins_own_origin(monkeypatch):
+    # A pasted key answers without a fetch.
+    fetched, transport = _serving({"keys": []})
+    snapshot = _snapshot(keys={"paste-1": _pasted.public_key()})
+    assert await plugin_keys.key_for(snapshot, "paste-1", transport=transport)
+    assert fetched == []
+
+    # An address off the plug-in's origin is not fetched.
+    for jwks_uri in [
+        "http://127.0.0.1:9443/jwks.json",
+        "https://127.0.0.2:9443/jwks.json",
+        "https://127.0.0.1:9444/jwks.json",
+    ]:
+        fetched, transport = _serving({"keys": [_jwk(_published, "pub-1")]})
+        key = await plugin_keys.key_for(
+            _snapshot(jwks_uri=jwks_uri), "pub-1", transport=transport
+        )
+        assert (key, fetched) == (None, []), jwks_uri
+
+    # A failed fetch finds no key.
+    fetched, transport = _serving({"detail": "nope"}, status=500)
+    assert await plugin_keys.key_for(_snapshot(), "pub-1", transport=transport) is None
+    assert fetched == [JWKS_URI]
+
+    # A published key is found by its kid.
+    plugin_keys.clear_fetched_keys()
     fetched, transport = _serving({"keys": [_jwk(_published, "pub-1")]})
-
     key = await plugin_keys.key_for(_snapshot(), "pub-1", transport=transport)
-
     assert key is not None
     assert key.public_bytes_raw() == _published.public_key().public_bytes_raw()
     assert fetched == [JWKS_URI]
 
-
-async def test_a_fetched_set_is_reused_for_a_minute(monkeypatch):
+    # A fetched set is reused for a minute.
+    plugin_keys.clear_fetched_keys()
     fetched, transport = _serving({"keys": [_jwk(_published, "pub-1")]})
     now = [1000.0]
     monkeypatch.setattr(plugin_keys.time, "monotonic", lambda: now[0])
-
     await plugin_keys.key_for(_snapshot(), "pub-1", transport=transport)
     await plugin_keys.key_for(_snapshot(), "unknown", transport=transport)
     assert len(fetched) == 1
-
     now[0] += 61
     await plugin_keys.key_for(_snapshot(), "pub-1", transport=transport)
     assert len(fetched) == 2
 
-
-async def test_a_pasted_key_answers_without_a_fetch():
-    fetched, transport = _serving({"keys": []})
-    snapshot = _snapshot(keys={"paste-1": _pasted.public_key()})
-
-    key = await plugin_keys.key_for(snapshot, "paste-1", transport=transport)
-
-    assert key is not None
-    assert fetched == []
-
-
-@pytest.mark.parametrize(
-    "jwks_uri",
-    [
-        "http://127.0.0.1:9443/jwks.json",
-        "https://127.0.0.2:9443/jwks.json",
-        "https://127.0.0.1:9444/jwks.json",
-    ],
-)
-async def test_an_address_off_the_plugins_origin_is_not_fetched(jwks_uri):
-    fetched, transport = _serving({"keys": [_jwk(_published, "pub-1")]})
-
-    key = await plugin_keys.key_for(
-        _snapshot(jwks_uri=jwks_uri), "pub-1", transport=transport
-    )
-
-    assert key is None
-    assert fetched == []
-
-
-async def test_a_failed_fetch_finds_no_key():
-    fetched, transport = _serving({"detail": "nope"}, status=500)
-
-    assert await plugin_keys.key_for(_snapshot(), "pub-1", transport=transport) is None
-    assert fetched == [JWKS_URI]
-
-
-async def test_private_symmetric_and_non_ed25519_entries_are_left_out():
+    # Private, symmetric and non-Ed25519 entries are left out.
+    plugin_keys.clear_fetched_keys()
     private = _jwk(_published, "priv-1")
     private["d"] = "AAAA"
     symmetric = {"kty": "oct", "kid": "sym-1", "k": "c2VjcmV0"}
@@ -130,12 +115,11 @@ async def test_private_symmetric_and_non_ed25519_entries_are_left_out():
     )
     p256["kid"] = "p256-1"
     _fetched, transport = _serving({"keys": [private, symmetric, p256]})
-
     for kid in ("priv-1", "sym-1", "p256-1"):
         assert await plugin_keys.key_for(_snapshot(), kid, transport=transport) is None
 
 
-def test_the_address_rule():
+def test_the_address_rule_and_the_thumbprint():
     assert plugin_keys.jwks_uri_allowed(JWKS_URI, BASE)
     assert plugin_keys.jwks_uri_allowed(f"{BASE}/keys", f"{BASE}/prefix")
     assert not plugin_keys.jwks_uri_allowed(JWKS_URI, "http://127.0.0.1:9443")
@@ -145,10 +129,8 @@ def test_the_address_rule():
         "http://github:8080/.well-known/jwks.json", "http://github:8080"
     )
 
-
-def test_a_thumbprint_is_rfc_7638():
-    """RFC 8037 §A.3: an Ed25519 key's thumbprint, over crv, kty and x only,
-    whatever else the key carries."""
+    # RFC 8037 §A.3: an Ed25519 key's thumbprint, over crv, kty and x only,
+    # whatever else the key carries.
     key = {
         "kty": "OKP",
         "crv": "Ed25519",
@@ -156,7 +138,6 @@ def test_a_thumbprint_is_rfc_7638():
         "kid": "ignored",
         "use": "sig",
     }
-
     assert (
         plugin_keys.jwk_thumbprint(key) == "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k"
     )

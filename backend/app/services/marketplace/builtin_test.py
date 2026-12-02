@@ -178,35 +178,7 @@ async def _initiative_metadata(session, initiative_id: int) -> list[str]:
 
 
 class TestShippedManifests:
-    def test_every_shipped_project_has_its_own_types_and_their_pages(self):
-        """A project listing without types installs the four every new project
-        starts with, which name nothing the project is for. Each type it lists
-        is laid out for what it is, and the blank and the example agree."""
-        for manifest in load_builtin_manifests():
-            if manifest["kind"] != "project":
-                continue
-            envelopes = [manifest["definition"], manifest.get("example")]
-            for envelope in filter(None, envelopes):
-                types = envelope.get("task_types") or []
-                assert types, manifest["public_id"]
-                pages = {
-                    layout.get("task_type")
-                    for layout in envelope["layouts"]
-                    if layout["kind"] == "task"
-                }
-                assert pages == set(range(1, len(types) + 1)), manifest["public_id"]
-                names = {t["name"] for t in types}
-                assert {task.get("type_name") for task in envelope["tasks"]} <= names, (
-                    manifest["public_id"]
-                )
-            if manifest.get("example"):
-                for key in ("task_types", "layouts", "task_statuses"):
-                    assert manifest["definition"][key] == manifest["example"][key], (
-                        manifest["public_id"],
-                        key,
-                    )
-
-    async def test_every_shipped_manifest_passes_the_validator(self):
+    def test_every_shipped_manifest_is_whole(self):
         """The manifest-level checks, on every file, with no database in the way.
 
         Seeding logs and skips a manifest it cannot accept, so a shipped file
@@ -231,18 +203,42 @@ class TestShippedManifests:
                 f"{RESERVED_PUBLIC_ID_PREFIX}*"
             )
 
-    async def test_every_shipped_dashboard_asks_something_the_surface_runs(self):
-        """The statements, and the options beside them.
+        # A project listing without types installs the four every new project
+        # starts with, which name nothing the project is for. Each type it
+        # lists is laid out for what it is, and the blank and the example
+        # agree.
+        for manifest in manifests:
+            if manifest["kind"] != "project":
+                continue
+            envelopes = [manifest["definition"], manifest.get("example")]
+            for envelope in filter(None, envelopes):
+                types = envelope.get("task_types") or []
+                assert types, manifest["public_id"]
+                pages = {
+                    layout.get("task_type")
+                    for layout in envelope["layouts"]
+                    if layout["kind"] == "task"
+                }
+                assert pages == set(range(1, len(types) + 1)), manifest["public_id"]
+                names = {t["name"] for t in types}
+                assert {task.get("type_name") for task in envelope["tasks"]} <= names, (
+                    manifest["public_id"]
+                )
+            if manifest.get("example"):
+                for key in ("task_types", "layouts", "task_statuses"):
+                    assert manifest["definition"][key] == manifest["example"][key], (
+                        manifest["public_id"],
+                        key,
+                    )
 
-        ``normalize_listing_definition`` reads a definition's shape and stops
-        there: it does not check that an option is one the widget offers, and a
-        widget drawing nothing because its option was invented is a tile that
-        looks broken to whoever installed it. The statements it does check —
-        but only in passing, and it is worth saying plainly what a shipped
-        dashboard promises, because a refused one is an error on every tile in
-        every guild that took it.
-        """
-        for manifest in load_builtin_manifests():
+        # Every shipped dashboard asks something the surface runs: the
+        # statements, and the options beside them. Normalizing reads a
+        # definition's shape and stops there: it does not check that an option
+        # is one the widget offers, and a widget drawing nothing because its
+        # option was invented is a tile that looks broken to whoever installed
+        # it. A refused statement is an error on every tile in every guild
+        # that took it.
+        for manifest in manifests:
             if manifest.get("kind") != "dashboard":
                 continue
             public_id = manifest.get("public_id", "?")
@@ -275,11 +271,10 @@ class TestShippedManifests:
                     f"{len(columns)}"
                 )
 
-    async def test_every_shipped_dashboard_has_the_picture_it_names(self):
-        """The avatar is a file in the web build, and a listing naming one that
-        is not there shows a broken image on the marketplace shelf."""
+        # The avatar is a file in the web build, and a listing naming one that
+        # is not there shows a broken image on the marketplace shelf.
         assets = pathlib.Path(__file__).resolve().parents[4] / "frontend" / "public"
-        for manifest in load_builtin_manifests():
+        for manifest in manifests:
             avatar = manifest.get("avatar_url") or ""
             if not avatar.startswith("/"):
                 continue
@@ -288,7 +283,9 @@ class TestShippedManifests:
                 "not ship"
             )
 
-    async def test_every_shipped_manifest_seeds(self, session):
+    async def test_every_shipped_manifest_seeds_and_installs(
+        self, client, acting_user, session
+    ):
         """Not "seeding did not raise" — seeding logs and skips. Every file on
         disk has to end up as a row."""
         expected = {m["public_id"] for m in load_builtin_manifests()}
@@ -309,14 +306,9 @@ class TestShippedManifests:
             )
             assert version is not None, f"{listing.public_id} is not installable"
 
-    async def test_every_shipped_tool_listing_installs(
-        self, client, acting_user, session
-    ):
-        """Validating reads a listing's shape; only installing runs the
-        importer, which is what places its repeat rules and select values, and
-        drops one it cannot read rather than refusing the install."""
-        await seed_builtin_listings(session)
-        await session.commit()
+        # Validating reads a listing's shape; only installing runs the
+        # importer, which is what places its repeat rules and select values,
+        # and drops one it cannot read rather than refusing the install.
         actor = await acting_user(guild_role=CommunityRole.member, initiative=True)
         await switch_tools(
             session, actor.initiative, dict.fromkeys(TOOL_LISTING_KINDS.values(), True)
@@ -369,21 +361,14 @@ class TestShippedManifests:
         # every one adds nothing to the initiative's metadata.
         assert await _initiative_metadata(session, actor.initiative.id) == []
 
-    async def test_a_shipped_project_brings_its_own_properties(
-        self, client, acting_user, session
-    ):
-        """Installing a ready-made project makes its fields on the project,
-        none among the initiative's metadata, with the example's values on its
-        tasks, money in its currency, and its layouts naming them."""
+        # Installing a ready-made project makes its fields on the project, none
+        # among the initiative's metadata, with the example's values on its
+        # tasks, money in its currency, and its layouts naming them.
         manifest = next(
             m
             for m in load_builtin_manifests()
             if m["public_id"] == "core.sales-pipeline"
         )
-        await catalog_service.upsert_listing(session, manifest, source="builtin")
-        await session.commit()
-        actor = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
         response = await client.post(
             actor.g(f"/marketplace/listings/by-uid/{manifest['uid']}/install"),
             json={"initiative_id": actor.initiative.id, "start_from": "example"},
@@ -432,153 +417,140 @@ class TestShippedManifests:
         assert f"property:{value.id}" in table["columns"]
 
 
-class TestWithdrawingWhatIsNoLongerShipped:
-    """The catalog follows the files, in both directions."""
+def _seed_dir(directory: pathlib.Path, manifests: list[dict]) -> pathlib.Path:
+    import json
 
-    async def _seed_dir(self, tmp_path, manifests: list[dict]) -> None:
-        import json
-
-        for manifest in manifests:
-            (tmp_path / f"{manifest['public_id']}.json").write_text(
-                json.dumps(manifest), encoding="utf-8"
-            )
-
-    def _manifest(self, *, uid: str, public_id: str) -> dict:
-        return {
-            "uid": uid,
-            "public_id": public_id,
-            "kind": "plugin",
-            "name": public_id,
-            "publisher": "Tests",
-            "description": "A shipped listing.",
-            "version": "1.0.0",
-            "definition": {"plugin_kind": "tool_instance", "tool": "calendar"},
-        }
-
-    async def test_a_listing_dropped_from_the_build_leaves_the_shelf(
-        self, session, tmp_path
-    ):
-        keep = self._manifest(uid="KEEP0000000001", public_id="core.keep")
-        drop = self._manifest(uid="DRPX0000000001", public_id="core.drop")
-        await self._seed_dir(tmp_path, [keep, drop])
-        await seed_builtin_listings(session, tmp_path)
-        assert (await _seeded(session))["core.drop"].available is True
-
-        # The next build ships only one of them.
-        (tmp_path / "core.drop.json").unlink()
-        await seed_builtin_listings(session, tmp_path)
-
-        listings = await _seeded(session)
-        assert listings["core.keep"].available is True
-        # Withdrawn, not deleted: an install that pinned it still resolves.
-        assert listings["core.drop"].available is False
-
-    async def test_a_listing_that_fails_to_validate_is_not_withdrawn(
-        self, session, tmp_path
-    ):
-        """A packaging bug must not become data loss. The file still ships, so
-        the listing it replaces stays on the shelf while someone fixes it."""
-        good = self._manifest(uid="KEEP0000000002", public_id="core.keep2")
-        await self._seed_dir(tmp_path, [good])
-        await seed_builtin_listings(session, tmp_path)
-
-        broken = {**good, "definition": {"plugin_kind": "nonsense"}}
-        await self._seed_dir(tmp_path, [broken])
-        await seed_builtin_listings(session, tmp_path)
-
-        assert (await _seeded(session))["core.keep2"].available is True
-
-    async def test_an_unreadable_file_withdraws_nothing_at_all(self, session, tmp_path):
-        """One corrupt file leaves no uid behind, so sweeping on what was read
-        would withdraw listings this build does ship. The pass is skipped."""
-        first = self._manifest(uid="KEEP0000000003", public_id="core.keep3")
-        second = self._manifest(uid="KEEP0000000004", public_id="core.keep4")
-        await self._seed_dir(tmp_path, [first, second])
-        await seed_builtin_listings(session, tmp_path)
-
-        (tmp_path / "core.keep4.json").write_text("{ not json", encoding="utf-8")
-        await seed_builtin_listings(session, tmp_path)
-
-        listings = await _seeded(session)
-        assert listings["core.keep3"].available is True
-        assert listings["core.keep4"].available is True
-
-    def _bundling_manifest(self, *, uid: str, public_id: str, dash_uid: str) -> dict:
-        """A service plug-in that ships a dashboard arranged from its own widgets."""
-        endpoint = f"plugin.{public_id}.open-items"
-        return {
-            "uid": uid,
-            "public_id": public_id,
-            "kind": "plugin",
-            "name": public_id,
-            "publisher": "Tests",
-            "description": "A shipped plug-in with a dashboard.",
-            "version": "1.0.0",
-            "definition": {
-                "plugin_kind": "service",
-                "service": {"public_id": public_id, "protocol": 1},
-                "features": ["endpoints", "widgets", "dashboards"],
-                "endpoints": [{"id": endpoint, "direction": "read"}],
-                "widgets": [
-                    {
-                        "id": "open-items",
-                        "meta": {"name": {"en": "Open items"}},
-                        "module_source": "export default () => ({});",
-                        "endpoints": [endpoint],
-                    }
-                ],
-                "dashboards": [
-                    {
-                        "uid": dash_uid,
-                        "public_id": f"{public_id}-overview",
-                        "name": "Overview",
-                        "widgets": [
-                            {
-                                "type": "open-items",
-                                "binding": {"endpoint_id": endpoint},
-                            }
-                        ],
-                    }
-                ],
-            },
-        }
-
-    async def test_a_bundled_dashboard_is_claimed_by_the_pass_that_publishes_it(
-        self, session, tmp_path
-    ):
-        """Its uid lives inside its plug-in's manifest, so the sweep has to read the
-        manifest to know the build still ships it."""
-        await self._seed_dir(
-            tmp_path,
-            [
-                self._bundling_manifest(
-                    uid="BNDAPP00000001",
-                    public_id="core.bundler",
-                    dash_uid="DASHB0ARD00002",
-                )
-            ],
+    directory.mkdir(exist_ok=True)
+    for manifest in manifests:
+        (directory / f"{manifest['public_id']}.json").write_text(
+            json.dumps(manifest), encoding="utf-8"
         )
-        await seed_builtin_listings(session, tmp_path)
+    return directory
 
-        listings = await _seeded(session)
-        assert listings["core.bundler"].available is True
-        assert listings["core.bundler-overview"].available is True
 
-        # Dropping the bundling plug-in withdraws its dashboard with it.
-        (tmp_path / "core.bundler.json").unlink()
-        await seed_builtin_listings(session, tmp_path)
+def _manifest(*, uid: str, public_id: str) -> dict:
+    return {
+        "uid": uid,
+        "public_id": public_id,
+        "kind": "plugin",
+        "name": public_id,
+        "publisher": "Tests",
+        "description": "A shipped listing.",
+        "version": "1.0.0",
+        "definition": {"plugin_kind": "tool_instance", "tool": "calendar"},
+    }
 
-        listings = await _seeded(session)
-        assert listings["core.bundler"].available is False
-        assert listings["core.bundler-overview"].available is False
 
-    async def test_an_operator_listing_is_not_this_build_to_withdraw(
-        self, session, tmp_path
-    ):
-        """Only shipped listings follow the files. What an operator added is
-        theirs, and a build that ships nothing must not clear their catalog."""
-        theirs = self._manifest(uid="ACME0000000001", public_id="acme.theirs")
-        await catalog_service.upsert_listing(session, theirs, source="operator")
-        await seed_builtin_listings(session, tmp_path)
+def _bundling_manifest(*, uid: str, public_id: str, dash_uid: str) -> dict:
+    """A service plug-in that ships a dashboard arranged from its own widgets."""
+    endpoint = f"plugin.{public_id}.open-items"
+    return {
+        "uid": uid,
+        "public_id": public_id,
+        "kind": "plugin",
+        "name": public_id,
+        "publisher": "Tests",
+        "description": "A shipped plug-in with a dashboard.",
+        "version": "1.0.0",
+        "definition": {
+            "plugin_kind": "service",
+            "service": {"public_id": public_id, "protocol": 1},
+            "features": ["endpoints", "widgets", "dashboards"],
+            "endpoints": [{"id": endpoint, "direction": "read"}],
+            "widgets": [
+                {
+                    "id": "open-items",
+                    "meta": {"name": {"en": "Open items"}},
+                    "module_source": "export default () => ({});",
+                    "endpoints": [endpoint],
+                }
+            ],
+            "dashboards": [
+                {
+                    "uid": dash_uid,
+                    "public_id": f"{public_id}-overview",
+                    "name": "Overview",
+                    "widgets": [
+                        {
+                            "type": "open-items",
+                            "binding": {"endpoint_id": endpoint},
+                        }
+                    ],
+                }
+            ],
+        },
+    }
 
-        assert (await _seeded(session))["acme.theirs"].available is True
+
+async def test_the_catalog_follows_the_files_in_both_directions(session, tmp_path):
+    """Each build below is its own directory: a pass withdraws what the
+    directory it reads does not ship."""
+    # A listing dropped from the build leaves the shelf.
+    keep = _manifest(uid="KEEP0000000001", public_id="core.keep")
+    drop = _manifest(uid="DRPX0000000001", public_id="core.drop")
+    build = _seed_dir(tmp_path / "dropped", [keep, drop])
+    await seed_builtin_listings(session, build)
+    assert (await _seeded(session))["core.drop"].available is True
+
+    # The next build ships only one of them.
+    (build / "core.drop.json").unlink()
+    await seed_builtin_listings(session, build)
+
+    listings = await _seeded(session)
+    assert listings["core.keep"].available is True
+    # Withdrawn, not deleted: an install that pinned it still resolves.
+    assert listings["core.drop"].available is False
+
+    # A listing that fails to validate is not withdrawn: a packaging bug must
+    # not become data loss. The file still ships, so the listing it replaces
+    # stays on the shelf while someone fixes it.
+    good = _manifest(uid="KEEP0000000002", public_id="core.keep2")
+    build = _seed_dir(tmp_path / "invalid", [good])
+    await seed_builtin_listings(session, build)
+    broken = {**good, "definition": {"plugin_kind": "nonsense"}}
+    _seed_dir(build, [broken])
+    await seed_builtin_listings(session, build)
+    assert (await _seeded(session))["core.keep2"].available is True
+
+    # One corrupt file leaves no uid behind, so sweeping on what was read would
+    # withdraw listings this build does ship. The pass is skipped.
+    first = _manifest(uid="KEEP0000000003", public_id="core.keep3")
+    second = _manifest(uid="KEEP0000000004", public_id="core.keep4")
+    build = _seed_dir(tmp_path / "unreadable", [first, second])
+    await seed_builtin_listings(session, build)
+    (build / "core.keep4.json").write_text("{ not json", encoding="utf-8")
+    await seed_builtin_listings(session, build)
+    listings = await _seeded(session)
+    assert listings["core.keep3"].available is True
+    assert listings["core.keep4"].available is True
+
+    # A bundled dashboard's uid lives inside its plug-in's manifest, so the
+    # sweep has to read the manifest to know the build still ships it.
+    build = _seed_dir(
+        tmp_path / "bundling",
+        [
+            _bundling_manifest(
+                uid="BNDAPP00000001",
+                public_id="core.bundler",
+                dash_uid="DASHB0ARD00002",
+            )
+        ],
+    )
+    await seed_builtin_listings(session, build)
+    listings = await _seeded(session)
+    assert listings["core.bundler"].available is True
+    assert listings["core.bundler-overview"].available is True
+
+    # Dropping the bundling plug-in withdraws its dashboard with it.
+    (build / "core.bundler.json").unlink()
+    await seed_builtin_listings(session, build)
+    listings = await _seeded(session)
+    assert listings["core.bundler"].available is False
+    assert listings["core.bundler-overview"].available is False
+
+    # Only shipped listings follow the files. What an operator added is
+    # theirs, and a build that ships nothing must not clear their catalog.
+    theirs = _manifest(uid="ACME0000000001", public_id="acme.theirs")
+    await catalog_service.upsert_listing(session, theirs, source="operator")
+    await seed_builtin_listings(session, _seed_dir(tmp_path / "empty", []))
+    assert (await _seeded(session))["acme.theirs"].available is True

@@ -243,7 +243,21 @@ class TestWritingArmsTheTimer:
         assert (row.outcome, row.attempts) == ("delivered", 1)
 
     async def test_a_rollback_writes_and_arms_nothing(self, session):
-        _user, guild, _install = await _setup(session)
+        _user, guild, install = await _setup(session)
+
+        # Only a community hook is written, or an answered one sent.
+        with pytest.raises(community_hooks.UnknownCommunityHookError):
+            await _deliver(guild.id, hook="after_connect")
+        assert await _hooks(session, guild.id) == []
+        with pytest.raises(community_hooks.UnknownCommunityHookError):
+            await community_hooks.call_now(
+                "erase",
+                public_id=PUBLIC_ID,
+                base_url="https://hooked.example.test",
+                guild_id=guild.id,
+                install_id=install.id,
+                body={},
+            )
 
         async with cohorts.system_session(guild.id) as routed:
             await set_rls_context(routed, SystemGuild(guild.id))
@@ -262,24 +276,6 @@ class TestWritingArmsTheTimer:
             await routed.commit()
         assert [row.hook for row in await _hooks(session, guild.id)] == ["erase"]
         assert await _timers(session, guild.id) == 1
-
-    async def test_only_a_community_hook_is_written_or_an_answered_one_sent(
-        self, session
-    ):
-        _user, guild, install = await _setup(session)
-
-        with pytest.raises(community_hooks.UnknownCommunityHookError):
-            await _deliver(guild.id, hook="after_connect")
-        assert await _hooks(session, guild.id) == []
-        with pytest.raises(community_hooks.UnknownCommunityHookError):
-            await community_hooks.call_now(
-                "erase",
-                public_id=PUBLIC_ID,
-                base_url="https://hooked.example.test",
-                guild_id=guild.id,
-                install_id=install.id,
-                body={},
-            )
 
     async def test_an_erase_reaches_names_whose_registration_is_gone(
         self, session, monkeypatch

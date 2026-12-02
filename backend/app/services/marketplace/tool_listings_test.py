@@ -38,112 +38,105 @@ def _wiki(count: int = 1, **extra) -> dict:
     }
 
 
-class TestTheEnvelopeIsStoredAsTheImporterReadsIt:
-    @pytest.mark.parametrize("tool", list(Tool))
-    def test_a_listing_is_refused_unless_it_is_that_tools_envelope(self, tool):
-        with pytest.raises(ListingDefinitionError):
+def test_the_envelope_is_stored_as_the_importer_reads_it():
+    # A listing is refused unless it is that tool's envelope.
+    accepted = []
+    for tool in Tool:
+        try:
             normalize_tool_listing(tool, {"type": "initiative-something-else"})
+        except ListingDefinitionError:
+            continue
+        accepted.append(tool)
+    assert not accepted, accepted
 
-    def test_unknown_keys_and_where_it_was_exported_from_are_dropped(self):
-        stored = normalize_tool_listing(
-            Tool.wiki,
-            _wiki(
-                stray="not part of the envelope",
-                source_instance_url="https://elsewhere",
-                source_guild_id=4,
-            ),
-        )
-        assert not {"stray", "source_instance_url", "source_guild_id"} & set(stored)
-        assert stored["pages"][0]["title"] == "Page 0"
-
-    @pytest.mark.parametrize(
-        ("tool", "body"),
-        [
-            (Tool.wiki, _wiki()),
-            (
-                Tool.dashboard,
-                {"type": "initiative-dashboard", "name": "Board", "definition": CANVAS},
-            ),
-            (Tool.dashboard, CANVAS),
-        ],
+    # Unknown keys, and where it was exported from, are dropped.
+    stored = normalize_tool_listing(
+        Tool.wiki,
+        _wiki(
+            stray="not part of the envelope",
+            source_instance_url="https://elsewhere",
+            source_guild_id=4,
+        ),
     )
-    def test_normalizing_twice_changes_nothing(self, tool, body):
-        # A re-published version is compared against what is stored, so the
-        # stored form has to be a fixed point or every re-seed is refused.
-        once = normalize_tool_listing(tool, body)
-        assert normalize_tool_listing(tool, once) == once
+    assert not {"stray", "source_instance_url", "source_guild_id"} & set(stored)
+    assert stored["pages"][0]["title"] == "Page 0"
 
-    def test_a_listing_is_bounded_by_the_inline_import_ceiling(self):
-        too_many = _wiki(count=import_limits.IMPORT_INLINE_MAX_ROWS + 1)
-        with pytest.raises(ListingDefinitionError, match="rows"):
-            normalize_tool_listing(Tool.wiki, too_many)
-
-
-class TestADashboardListing:
-    def test_a_bare_canvas_is_wrapped_in_the_envelope(self):
-        # The exact shape migration 20260923_0370 writes for a stored one, so
-        # a listing re-published at the same version still matches.
-        assert normalize_listing_definition("dashboard", CANVAS) == {
-            "schema_version": 1,
-            "type": "initiative-dashboard",
-            "name": "",
-            "description": None,
-            "definition": normalize_dashboard_definition(CANVAS),
-            "config": {},
-            "tags": [],
-            "properties": [],
-        }
-
-    def test_its_configuration_is_the_installers(self):
-        stored = normalize_tool_listing(
+    # A re-published version is compared against what is stored, so the
+    # stored form has to be a fixed point or every re-seed is refused.
+    for tool, body in [
+        (Tool.wiki, _wiki()),
+        (
             Tool.dashboard,
-            {
-                "type": "initiative-dashboard",
-                "name": "Board",
-                "definition": CANVAS,
-                "config": {"widgets": {"w1": {"project_id": 12}}},
-            },
+            {"type": "initiative-dashboard", "name": "Board", "definition": CANVAS},
+        ),
+        (Tool.dashboard, CANVAS),
+    ]:
+        once = normalize_tool_listing(tool, body)
+        assert normalize_tool_listing(tool, once) == once, tool
+
+    # A listing is bounded by the inline import ceiling.
+    too_many = _wiki(count=import_limits.IMPORT_INLINE_MAX_ROWS + 1)
+    with pytest.raises(ListingDefinitionError, match="rows"):
+        normalize_tool_listing(Tool.wiki, too_many)
+
+
+def test_a_dashboard_listing_is_a_canvas_this_build_draws():
+    # A bare canvas is wrapped in the envelope: the exact shape migration
+    # 20260923_0370 writes for a stored one, so a listing re-published at the
+    # same version still matches.
+    assert normalize_listing_definition("dashboard", CANVAS) == {
+        "schema_version": 1,
+        "type": "initiative-dashboard",
+        "name": "",
+        "description": None,
+        "definition": normalize_dashboard_definition(CANVAS),
+        "config": {},
+        "tags": [],
+        "properties": [],
+    }
+
+    # Its configuration is the installer's.
+    stored = normalize_tool_listing(
+        Tool.dashboard,
+        {
+            "type": "initiative-dashboard",
+            "name": "Board",
+            "definition": CANVAS,
+            "config": {"widgets": {"w1": {"project_id": 12}}},
+        },
+    )
+    assert stored["config"] == {}
+
+    with pytest.raises(ListingDefinitionError, match="dashboard"):
+        normalize_tool_listing(
+            Tool.dashboard,
+            {"widgets": [{"id": "w1", "type": "hologram", "binding": {}}]},
         )
-        assert stored["config"] == {}
-
-    def test_a_canvas_this_build_cannot_draw_is_refused(self):
-        with pytest.raises(ListingDefinitionError, match="dashboard"):
-            normalize_tool_listing(
-                Tool.dashboard,
-                {"widgets": [{"id": "w1", "type": "hologram", "binding": {}}]},
-            )
 
 
-class TestExamples:
-    def test_a_content_tool_takes_its_publishers_example(self):
-        assert not example_is_generated(Tool.wiki)
-        example = normalize_listing_example("wiki", _wiki(count=3), _wiki())
-        assert example is not None
-        assert len(example["pages"]) == 3
+def test_a_listings_example_is_held_to_its_tools_rules():
+    # A content tool takes its publisher's example.
+    assert not example_is_generated(Tool.wiki)
+    example = normalize_listing_example("wiki", _wiki(count=3), _wiki())
+    assert example is not None
+    assert len(example["pages"]) == 3
+    with pytest.raises(ListingDefinitionError):
+        normalize_listing_example("wiki", {"type": "initiative-post"}, _wiki())
+    assert normalize_listing_example("wiki", None, _wiki()) is None
 
-    def test_the_example_is_held_to_the_same_rules(self):
-        with pytest.raises(ListingDefinitionError):
-            normalize_listing_example("wiki", {"type": "initiative-post"}, _wiki())
+    # A dashboard's example is its sample answers, by widget, never another
+    # dashboard to install.
+    assert example_is_generated(Tool.dashboard)
+    definition = normalize_listing_definition("dashboard", CANVAS)
+    with pytest.raises(ListingDefinitionError, match="no widget"):
+        normalize_listing_example("dashboard", CANVAS, definition)
 
-    def test_none_is_no_example(self):
-        assert normalize_listing_example("wiki", None, _wiki()) is None
+    # A kind that is no tool carries none.
+    with pytest.raises(ListingDefinitionError):
+        normalize_listing_example("profile_pack", _wiki(), {})
 
-    def test_a_dashboards_example_is_sample_data_not_a_canvas(self):
-        # A dashboard's example is its sample answers, by widget, never another
-        # dashboard to install.
-        assert example_is_generated(Tool.dashboard)
-        definition = normalize_listing_definition("dashboard", CANVAS)
-        with pytest.raises(ListingDefinitionError, match="no widget"):
-            normalize_listing_example("dashboard", CANVAS, definition)
+    # Every tool whose example is generated can draw one.
+    from app.services.marketplace.tool_listings import _sample_makers
 
-    def test_a_kind_that_is_no_tool_carries_none(self):
-        with pytest.raises(ListingDefinitionError):
-            normalize_listing_example("profile_pack", _wiki(), {})
-
-
-class TestGeneratedExamples:
-    def test_every_tool_whose_example_is_generated_can_draw_one(self):
-        from app.services.marketplace.tool_listings import _sample_makers
-
-        generated = {tool for tool in Tool if example_is_generated(tool)}
-        assert generated <= set(_sample_makers())
+    generated = {tool for tool in Tool if example_is_generated(tool)}
+    assert generated <= set(_sample_makers())
