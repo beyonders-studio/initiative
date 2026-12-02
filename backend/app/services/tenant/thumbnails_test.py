@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-from datetime import UTC
+from datetime import UTC, datetime
 
 import pytest
 from PIL import Image
@@ -39,22 +39,26 @@ def stored(tmp_path, monkeypatch):
     thumbnails.shutdown()
 
 
-async def _picture(session, data: bytes):
-    """A community holding one uploaded picture, stored and pending."""
+async def _pictures(session, *pictures: bytes):
+    """A community holding these uploaded pictures, stored and pending."""
     user = await create_user(session)
     guild = await create_guild(session, creator=user)
     initiative = await create_initiative(session, guild, user)
-    key = attachments.new_upload_filename(".png")
-    get_guild_storage(guild.id).write(key, data, content_type="image/png")
-    file = await create_file(
-        session,
-        initiative,
-        user,
-        file_url=f"/uploads/{guild.id}/{key}",
-        file_content_type="image/png",
-    )
+    files = []
+    for data in pictures:
+        key = attachments.new_upload_filename(".png")
+        get_guild_storage(guild.id).write(key, data, content_type="image/png")
+        files.append(
+            await create_file(
+                session,
+                initiative,
+                user,
+                file_url=f"/uploads/{guild.id}/{key}",
+                file_content_type="image/png",
+            )
+        )
     await route_session_to_guild(session, guild.id)
-    return guild, file
+    return guild, files
 
 
 async def _version(session, file) -> FileVersion:
@@ -71,9 +75,23 @@ async def _changes(session) -> int:
     return (await session.exec(select(func.count()).select_from(EventOutbox))).one()
 
 
-async def test_a_large_picture_gets_a_thumbnail_no_limit_counts(session, stored):
-    guild, file = await _picture(session, _png((1600, 1200)))
+async def test_each_pending_picture_is_drawn_once_and_counts_toward_no_limit(
+    session, stored
+):
+    """A large picture gets a thumbnail, an archived one too (a thumbnail of
+    what is already there is not a write), a small one is its own thumbnail, one
+    that cannot be drawn fails, and a purged file takes its thumbnail."""
+    large = _png((1600, 1200))
+    guild, (file, archived, small, broken) = await _pictures(
+        session, large, large, _png((200, 120)), b"\x89PNG\r\n\x1a\n" + b"broken" * 20
+    )
+    row = (await session.exec(select(File).where(File.id == archived.id))).one()
+    row.archived_at = datetime.now(UTC)
+    session.add(row)
+    await session.commit()
+    await route_session_to_guild(session, guild.id)
     assert (await _version(session, file)).thumbnail_state == "pending"
+    assert await session.scalar(thumbnails.next_due(None)) is not None
     usage = await attachments.get_guild_storage_usage(guild.id)
     changes = await _changes(session)
 
@@ -94,57 +112,20 @@ async def test_a_large_picture_gets_a_thumbnail_no_limit_counts(session, stored)
     assert await _changes(session) == changes
     assert await session.scalar(thumbnails.next_due(None)) is None
 
+    assert (await _version(session, archived)).thumbnail_state == "ready"
 
-async def test_an_archived_picture_gets_its_thumbnail_too(session, stored):
-    """Archived content takes no writes, but a thumbnail of what is already
-    there is not one."""
-    from datetime import datetime
+    own = await _version(session, small)
+    assert (own.thumbnail_state, own.thumbnail_url) == ("ready", own.file_url)
+    assert (own.width, own.height) == (200, 120)
 
-    guild, file = await _picture(session, _png((1600, 1200)))
-    archived = (await session.exec(select(File).where(File.id == file.id))).one()
-    archived.archived_at = datetime.now(UTC)
-    session.add(archived)
-    await session.commit()
+    failed = await _version(session, broken)
+    assert (failed.thumbnail_state, failed.thumbnail_url) == ("failed", None)
 
-    await thumbnails.draw_pending(session, guild.id)
-
-    assert (await _version(session, file)).thumbnail_state == "ready"
-
-
-async def test_a_small_picture_is_its_own_thumbnail(session, stored):
-    guild, file = await _picture(session, _png((200, 120)))
-
-    await thumbnails.draw_pending(session, guild.id)
-
-    version = await _version(session, file)
-    assert (version.thumbnail_state, version.thumbnail_url) == (
-        "ready",
-        version.file_url,
-    )
-    assert (version.width, version.height) == (200, 120)
-
-
-async def test_a_picture_that_cannot_be_drawn_fails(session, stored):
-    guild, file = await _picture(session, b"\x89PNG\r\n\x1a\n" + b"broken" * 20)
-    assert await session.scalar(thumbnails.next_due(None)) is not None
-
-    await thumbnails.draw_pending(session, guild.id)
-
-    version = await _version(session, file)
-    assert (version.thumbnail_state, version.thumbnail_url) == ("failed", None)
-
-
-async def test_a_purged_file_takes_its_thumbnail(session, stored):
-    guild, file = await _picture(session, _png((1600, 1200)))
-    await thumbnails.draw_pending(session, guild.id)
-    version = await _version(session, file)
     thumbnail = attachments.upload_names([version.thumbnail_url])
-
     doomed = (
         await session.exec(
             select(File).where(File.id == file.id).options(undefer(File.content))
         )
     ).one()
     released = await attachments.purge_file_uploads(session, [doomed])
-
     assert thumbnail <= released

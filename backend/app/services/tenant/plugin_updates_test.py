@@ -126,19 +126,29 @@ async def _schedules(session: AsyncSession, guild_id: int) -> dict[str, datetime
 
 
 class TestTheSweep:
-    async def test_a_tracking_install_moves_to_the_published_version(
+    async def test_only_a_tracking_install_moves_to_the_published_version(
         self, session: AsyncSession
     ):
+        """Turning a plug-in off is not the same answer as taking it off the
+        track: a disabled install still moves, while one the guild opted out of
+        updates stays where it is until somebody here asks for it."""
         uid = marketplace_uid("autotracks")
         await _publish(session, uid, "1.0.0")
         guild, plugin = await _installed(session, uid)
+        manual_guild, manual = await _installed(session, uid, auto_update=False)
+        off_guild, off = await _installed(session, uid, enabled=False)
+
+        # A pass with nothing published changes nothing.
+        await route_session_to_guild(session, guild.id)
+        assert await _update_guild(session, guild.id) == 0
+        await session.commit()
+        assert (await _reread(session, guild.id, plugin.id)).listing_version == "1.0.0"
 
         await _publish(session, uid, "1.1.0", definition=_definition("Cal v2"))
 
         await route_session_to_guild(session, guild.id)
         assert await _update_guild(session, guild.id) == 1
         await session.commit()
-
         updated = await _reread(session, guild.id, plugin.id)
         assert updated.listing_version == "1.1.0"
         assert updated.definition["default_name"] == "Cal v2"
@@ -146,22 +156,19 @@ class TestTheSweep:
         # answer to the current question.
         assert updated.config_state == "unverified"
 
-    async def test_an_install_that_opted_out_is_left_where_it_is(
-        self, session: AsyncSession
-    ):
-        """The whole of what turning it off buys: the guild's own copy stops
-        moving until somebody here asks for it."""
-        uid = marketplace_uid("automanual")
-        await _publish(session, uid, "1.0.0")
-        guild, plugin = await _installed(session, uid, auto_update=False)
-
-        await _publish(session, uid, "1.1.0", definition=_definition("Cal v2"))
-
-        await route_session_to_guild(session, guild.id)
-        assert await _update_guild(session, guild.id) == 0
+        await route_session_to_guild(session, manual_guild.id)
+        assert await _update_guild(session, manual_guild.id) == 0
         await session.commit()
+        assert (
+            await _reread(session, manual_guild.id, manual.id)
+        ).listing_version == "1.0.0"
 
-        assert (await _reread(session, guild.id, plugin.id)).listing_version == "1.0.0"
+        await route_session_to_guild(session, off_guild.id)
+        assert await _update_guild(session, off_guild.id) == 1
+        await session.commit()
+        switched_off = await _reread(session, off_guild.id, off.id)
+        assert switched_off.listing_version == "1.1.0"
+        assert switched_off.enabled is False
 
     async def test_a_credential_saved_during_the_pass_is_not_overwritten(
         self, session: AsyncSession, engine, monkeypatch
@@ -281,41 +288,11 @@ class TestTheSweep:
         assert set(after) == {"kept", "added"}
         assert after["kept"] == before["kept"]
 
-    async def test_a_disabled_install_still_tracks(self, session: AsyncSession):
-        """Turning a plug-in off is not the same answer as taking it off the
-        track: one switched back on months later should not come back on a
-        version its publisher replaced long ago."""
-        uid = marketplace_uid("autooffbut")
-        await _publish(session, uid, "1.0.0")
-        guild, plugin = await _installed(session, uid, enabled=False)
-
-        await _publish(session, uid, "1.1.0", definition=_definition("Cal v2"))
-
-        await route_session_to_guild(session, guild.id)
-        assert await _update_guild(session, guild.id) == 1
-        await session.commit()
-
-        updated = await _reread(session, guild.id, plugin.id)
-        assert updated.listing_version == "1.1.0"
-        assert updated.enabled is False
-
-    async def test_a_pass_with_nothing_published_changes_nothing(
+    async def test_a_version_it_cannot_run_or_a_withdrawn_listing_moves_nobody(
         self, session: AsyncSession
     ):
-        uid = marketplace_uid("autosteady")
-        await _publish(session, uid, "1.0.0")
-        guild, plugin = await _installed(session, uid)
-
-        await route_session_to_guild(session, guild.id)
-        assert await _update_guild(session, guild.id) == 0
-        await session.commit()
-
-        assert (await _reread(session, guild.id, plugin.id)).listing_version == "1.0.0"
-
-    async def test_a_version_needing_a_newer_build_is_not_applied(
-        self, session: AsyncSession
-    ):
-        """Better a working old version than one this deployment cannot run.
+        """Better a working old version than one this deployment cannot run, and
+        a publisher pulling a listing does not un-install it.
 
         The install is not silently moved to some older compatible version
         either: it stays exactly where the guild had it until this deployment
@@ -324,7 +301,6 @@ class TestTheSweep:
         uid = marketplace_uid("autofuture")
         await _publish(session, uid, "1.0.0")
         guild, plugin = await _installed(session, uid)
-
         await _publish(
             session,
             uid,
@@ -333,31 +309,21 @@ class TestTheSweep:
             min_app_version="999.0.0",
         )
 
-        await route_session_to_guild(session, guild.id)
-        assert await _update_guild(session, guild.id) == 0
-        await session.commit()
-
-        assert (await _reread(session, guild.id, plugin.id)).listing_version == "1.0.0"
-
-    async def test_a_withdrawn_listing_leaves_its_installs_alone(
-        self, session: AsyncSession
-    ):
-        """A publisher pulling a listing does not un-install it: the guild keeps
-        what it has, on the version it pinned."""
-        uid = marketplace_uid("autogone")
-        listing = await _publish(session, uid, "1.0.0")
-        guild, plugin = await _installed(session, uid)
-
-        await _publish(session, uid, "1.1.0", definition=_definition("Cal v2"))
+        gone_uid = marketplace_uid("autogone")
+        listing = await _publish(session, gone_uid, "1.0.0")
+        gone_guild, gone = await _installed(session, gone_uid)
+        await _publish(session, gone_uid, "1.1.0", definition=_definition("Cal v2"))
         listing.available = False
         session.add(listing)
         await session.commit()
 
-        await route_session_to_guild(session, guild.id)
-        assert await _update_guild(session, guild.id) == 0
-        await session.commit()
-
-        assert (await _reread(session, guild.id, plugin.id)).listing_version == "1.0.0"
+        for guild_id, plugin_id in ((guild.id, plugin.id), (gone_guild.id, gone.id)):
+            await route_session_to_guild(session, guild_id)
+            assert await _update_guild(session, guild_id) == 0
+            await session.commit()
+            assert (
+                await _reread(session, guild_id, plugin_id)
+            ).listing_version == "1.0.0"
 
 
 # --- versions that ask for more ----------------------------------------------
@@ -441,11 +407,22 @@ async def _sweep(session: AsyncSession, guild_id: int) -> tuple[int, list[AskedU
 
 
 class TestVersionsThatAskForMore:
-    async def test_a_version_asking_nothing_new_applies(self, session: AsyncSession):
-        uid = marketplace_uid("asksnothing")
-        _, guild, plugin = await _asking_install(session, uid)
+    async def test_a_version_asking_nothing_unanswered_applies(
+        self, session: AsyncSession
+    ):
+        """The pinned version requested ``comments:read`` and the seat did not
+        grant it: a version requesting it again has answered nothing new."""
+        uid = marketplace_uid("asksanswered")
+        _, guild, plugin = await _asking_install(
+            session, uid, scopes=("projects:read", "comments:read")
+        )
         await _publish(
-            session, uid, "1.1.0", definition=_asking_definition(name="Asks v2")
+            session,
+            uid,
+            "1.1.0",
+            definition=_asking_definition(
+                scopes=("projects:read", "comments:read"), name="Asks v2"
+            ),
         )
 
         moved, asked = await _sweep(session, guild.id)
@@ -455,35 +432,16 @@ class TestVersionsThatAskForMore:
         assert updated.listing_version == "1.1.0"
         assert updated.pending_version is None
 
-    async def test_a_scope_the_seat_left_out_is_not_asked_again(
+    async def test_a_new_scope_waits_while_the_seat_can_take_it_until_declined(
         self, session: AsyncSession
     ):
-        """The pinned version requested ``comments:read`` and the seat did not
-        grant it: a version requesting it again has answered nothing new."""
-        uid = marketplace_uid("asksanswered")
-        _, guild, _plugin = await _asking_install(
-            session, uid, scopes=("projects:read", "comments:read")
-        )
-        await _publish(
-            session,
-            uid,
-            "1.1.0",
-            definition=_asking_definition(scopes=("projects:read", "comments:read")),
-        )
-
-        moved, asked = await _sweep(session, guild.id)
-
-        assert (moved, asked) == (1, [])
-
-    async def test_a_new_scope_waits_and_the_seat_is_told(self, session: AsyncSession):
+        """The seat is told; the version waits only while the deployment does not
+        manage the community's plug-ins, until the seat declines it, and until
+        the catalog moves on to a version this server cannot run."""
         uid = marketplace_uid("asksscope")
         seat, guild, plugin = await _asking_install(session, uid)
-        await _publish(
-            session,
-            uid,
-            "1.1.0",
-            definition=_asking_definition(scopes=("projects:read", "projects:write")),
-        )
+        wider = _asking_definition(scopes=("projects:read", "projects:write"))
+        await _publish(session, uid, "1.1.0", definition=wider)
 
         moved, asked = await _sweep(session, guild.id)
 
@@ -518,11 +476,52 @@ class TestVersionsThatAskForMore:
         moved, asked = await _sweep(session, guild.id)
         assert (moved, asked) == (0, [])
 
+        # Not while the deployment manages the community's plug-ins.
+        await rules.put(
+            session, SURFACE_PLUGINS, False, guild_id=guild.id, set_by=SetBy.deployment
+        )
+        await session.commit()
+        assert await _sweep(session, guild.id) == (0, [])
+        assert (await _reread(session, guild.id, plugin.id)).pending_version is None
+
+        # Handed back to the seat, it is asked again.
+        await rules.put(
+            session, SURFACE_PLUGINS, True, guild_id=guild.id, set_by=SetBy.deployment
+        )
+        await session.commit()
+        _, asked = await _sweep(session, guild.id)
+        assert [one.version for one in asked] == ["1.1.0"]
+
+        # Declined, it is not asked again until a newer one.
+        waiting = await _reread(session, guild.id, plugin.id)
+        decline_version(waiting, "1.1.0")
+        session.add(waiting)
+        await session.commit()
+
+        moved, asked = await _sweep(session, guild.id)
+        assert (moved, asked) == (0, [])
+        declined = await _reread(session, guild.id, plugin.id)
+        assert declined.declined_version == "1.1.0"
+        assert declined.pending_version is None
+        assert declined.listing_version == "1.0.0"
+
+        await _publish(session, uid, "1.2.0", definition=wider)
+        moved, asked = await _sweep(session, guild.id)
+        assert moved == 0
+        assert [one.version for one in asked] == ["1.2.0"]
+        assert (await _reread(session, guild.id, plugin.id)).pending_version == "1.2.0"
+
+        # Not once the catalog has moved on to a version this server cannot run.
+        await _publish(session, uid, "1.3.0", definition=wider, min_plugin_api="99.0")
+        assert await _sweep(session, guild.id) == (0, [])
+        assert (await _reread(session, guild.id, plugin.id)).pending_version is None
+
     async def test_a_required_plugin_applies_and_takes_its_new_scopes(
         self, session: AsyncSession
     ):
         """The registration granted what a required plug-in requests at install,
-        with no seat asked, so a newer version is applied the same way."""
+        with no seat asked, so a newer version is applied the same way, as is
+        one already waiting."""
         uid = marketplace_uid("asksrequired")
         _, guild, plugin = await _asking_install(
             session, uid, mandatory=True, scopes=()
@@ -545,20 +544,17 @@ class TestVersionsThatAskForMore:
         # What the version asks for within the ceiling; tags:read is above it.
         assert sorted(updated.granted_scopes) == ["projects:read", "projects:write"]
 
-    async def test_a_required_plugin_already_waiting_is_applied(
-        self, session: AsyncSession
-    ):
-        uid = marketplace_uid("askswaiting")
-        _, guild, plugin = await _asking_install(session, uid, mandatory=True)
         await _publish(
             session,
             uid,
-            "1.1.0",
-            definition=_asking_definition(scopes=("projects:read", "projects:write")),
+            "1.2.0",
+            definition=_asking_definition(
+                scopes=("projects:read", "projects:write", "comments:read")
+            ),
         )
         await route_session_to_guild(session, guild.id)
         row = await _reread(session, guild.id, plugin.id)
-        row.pending_version = "1.1.0"
+        row.pending_version = "1.2.0"
         session.add(row)
         await session.commit()
 
@@ -566,8 +562,8 @@ class TestVersionsThatAskForMore:
 
         assert moved == 1
         updated = await _reread(session, guild.id, plugin.id)
-        assert (updated.listing_version, updated.pending_version) == ("1.1.0", None)
-        assert "projects:write" in updated.granted_scopes
+        assert (updated.listing_version, updated.pending_version) == ("1.2.0", None)
+        assert "comments:read" in updated.granted_scopes
 
     async def test_a_new_initiative_surface_waits(self, session: AsyncSession):
         uid = marketplace_uid("askssurface")
@@ -587,64 +583,6 @@ class TestVersionsThatAskForMore:
         assert isinstance(offer, UpdateOffer)
         assert offer.asks.added_scopes == ()
         assert [surface["id"] for surface in offer.asks.added_surfaces] == ["planner"]
-
-    async def test_a_declined_version_is_not_asked_again_until_a_newer_one(
-        self, session: AsyncSession
-    ):
-        uid = marketplace_uid("asksdecline")
-        _, guild, plugin = await _asking_install(session, uid)
-        wider = _asking_definition(scopes=("projects:read", "projects:write"))
-        await _publish(session, uid, "1.1.0", definition=wider)
-        await _sweep(session, guild.id)
-
-        waiting = await _reread(session, guild.id, plugin.id)
-        decline_version(waiting, "1.1.0")
-        session.add(waiting)
-        await session.commit()
-
-        moved, asked = await _sweep(session, guild.id)
-        assert (moved, asked) == (0, [])
-        declined = await _reread(session, guild.id, plugin.id)
-        assert declined.declined_version == "1.1.0"
-        assert declined.pending_version is None
-        assert declined.listing_version == "1.0.0"
-
-        await _publish(session, uid, "1.2.0", definition=wider)
-        moved, asked = await _sweep(session, guild.id)
-        assert moved == 0
-        assert [one.version for one in asked] == ["1.2.0"]
-        assert (await _reread(session, guild.id, plugin.id)).pending_version == "1.2.0"
-
-    async def test_a_version_waits_only_while_the_seat_can_take_it(
-        self, session: AsyncSession
-    ):
-        """Not while the deployment manages the community's plug-ins, and not
-        once the catalog has moved on to a version this server cannot run."""
-        uid = marketplace_uid("asksstale")
-        _, guild, plugin = await _asking_install(session, uid)
-        wider = _asking_definition(scopes=("projects:read", "projects:write"))
-        await _publish(session, uid, "1.1.0", definition=wider)
-        await _sweep(session, guild.id)
-        assert (await _reread(session, guild.id, plugin.id)).pending_version == "1.1.0"
-
-        await rules.put(
-            session, SURFACE_PLUGINS, False, guild_id=guild.id, set_by=SetBy.deployment
-        )
-        await session.commit()
-        assert await _sweep(session, guild.id) == (0, [])
-        assert (await _reread(session, guild.id, plugin.id)).pending_version is None
-
-        # Handed back to the seat, it is asked again.
-        await rules.put(
-            session, SURFACE_PLUGINS, True, guild_id=guild.id, set_by=SetBy.deployment
-        )
-        await session.commit()
-        _, asked = await _sweep(session, guild.id)
-        assert [one.version for one in asked] == ["1.1.0"]
-
-        await _publish(session, uid, "1.2.0", definition=wider, min_plugin_api="99.0")
-        assert await _sweep(session, guild.id) == (0, [])
-        assert (await _reread(session, guild.id, plugin.id)).pending_version is None
 
 
 def _asking(*scopes: str) -> dict:

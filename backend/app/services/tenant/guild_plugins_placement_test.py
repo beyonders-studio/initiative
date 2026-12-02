@@ -69,99 +69,81 @@ async def _guild_with_two_initiatives(session: AsyncSession):
     return user, guild, first, second
 
 
-class TestSetPlacedInitiatives:
-    async def test_it_places_exactly_these_and_answers_the_new_ones(
-        self, session: AsyncSession
-    ):
-        user, guild, first, second = await _guild_with_two_initiatives(session)
-        plugin = await create_guild_plugin(session, guild, user, definition=DEFINITION)
-
-        await route_session_to_guild(session, guild.id)
-        assert await set_placed_initiatives(session, plugin, {first.id}) == [first.id]
-        await session.commit()
-        assert await _rows(session, guild.id, plugin.id) == {first.id}
-
-        await route_session_to_guild(session, guild.id)
-        assert await set_placed_initiatives(session, plugin, {first.id, second.id}) == [
-            second.id
-        ]
-        await session.commit()
-
-        await route_session_to_guild(session, guild.id)
-        await set_placed_initiatives(session, plugin, {second.id})
-        await session.commit()
-        assert await _rows(session, guild.id, plugin.id) == {second.id}
-
-        await route_session_to_guild(session, guild.id)
-        await set_placed_initiatives(session, plugin, set())
-        await session.commit()
-        assert await _rows(session, guild.id, plugin.id) == set()
-
-        # None is every initiative there is: what installing a mandatory
-        # plug-in does.
-        await route_session_to_guild(session, guild.id)
-        await set_placed_initiatives(session, plugin, None)
-        await session.commit()
-        assert await _rows(session, guild.id, plugin.id) == {first.id, second.id}
-
-
-class TestToolPlugins:
-    def test_a_tool_plugin_has_its_tool_to_place(self):
-        assert has_initiative_surfaces(
-            normalize_tool_plugin_definition(counters_tool_manifest())
+async def test_placing_sets_exactly_these_and_the_export_carries_them(
+    session: AsyncSession,
+):
+    """Placing answers the new ones; the install record carries placements and
+    who holds what."""
+    await create_marketplace_listing(
+        session,
+        uid=PLACED_UID,
+        public_id=PLACED_ID,
+        kind="plugin",
+        name="Placed plug-in",
+        definition=DEFINITION,
+    )
+    user, guild, first, second = await _guild_with_two_initiatives(session)
+    plugin = await create_guild_plugin(
+        session, guild, user, definition=DEFINITION, listing_uid=PLACED_UID
+    )
+    await route_session_to_guild(session, guild.id)
+    assert await set_placed_initiatives(session, plugin, {first.id}) == [first.id]
+    member = await get_member_role(session, initiative_id=first.id)
+    assert member is not None
+    session.add(
+        InitiativeRule(
+            initiative_id=first.id,
+            initiative_role_id=member.id,
+            install_id=plugin.id,
+            key="use",
+            enabled=True,
         )
+    )
+    session.add(InitiativeRule(install_id=plugin.id, key="use", enabled=False))
+    await session.commit()
+    assert await _rows(session, guild.id, plugin.id) == {first.id}
 
+    await route_session_to_guild(session, guild.id)
+    entry = (await install_records(session, [plugin]))[plugin.id]
+    assert entry["type"] == "plugin-install"
+    assert entry["placed_initiative_ids"] == [first.id]
+    assert entry["permissions"] == [
+        {
+            "initiative_id": first.id,
+            "role": "member",
+            "permission": "use",
+            "enabled": True,
+        },
+        {
+            "initiative_id": None,
+            "role": None,
+            "permission": "use",
+            "enabled": False,
+        },
+    ]
 
-class TestExport:
-    async def test_the_install_record_carries_placements_and_who_holds_what(
-        self, session: AsyncSession
-    ):
-        await create_marketplace_listing(
-            session,
-            uid=PLACED_UID,
-            public_id=PLACED_ID,
-            kind="plugin",
-            name="Placed plug-in",
-            definition=DEFINITION,
-        )
-        user, guild, first, _ = await _guild_with_two_initiatives(session)
-        plugin = await create_guild_plugin(
-            session, guild, user, definition=DEFINITION, listing_uid=PLACED_UID
-        )
-        await route_session_to_guild(session, guild.id)
-        await set_placed_initiatives(session, plugin, {first.id})
-        member = await get_member_role(session, initiative_id=first.id)
-        assert member is not None
-        session.add(
-            InitiativeRule(
-                initiative_id=first.id,
-                initiative_role_id=member.id,
-                install_id=plugin.id,
-                key="use",
-                enabled=True,
-            )
-        )
-        session.add(InitiativeRule(install_id=plugin.id, key="use", enabled=False))
-        await session.commit()
+    await route_session_to_guild(session, guild.id)
+    assert await set_placed_initiatives(session, plugin, {first.id, second.id}) == [
+        second.id
+    ]
+    await session.commit()
 
-        await route_session_to_guild(session, guild.id)
-        entry = (await install_records(session, [plugin]))[plugin.id]
-        assert entry["type"] == "plugin-install"
-        assert entry["placed_initiative_ids"] == [first.id]
-        assert entry["permissions"] == [
-            {
-                "initiative_id": first.id,
-                "role": "member",
-                "permission": "use",
-                "enabled": True,
-            },
-            {
-                "initiative_id": None,
-                "role": None,
-                "permission": "use",
-                "enabled": False,
-            },
-        ]
+    await route_session_to_guild(session, guild.id)
+    await set_placed_initiatives(session, plugin, {second.id})
+    await session.commit()
+    assert await _rows(session, guild.id, plugin.id) == {second.id}
+
+    await route_session_to_guild(session, guild.id)
+    await set_placed_initiatives(session, plugin, set())
+    await session.commit()
+    assert await _rows(session, guild.id, plugin.id) == set()
+
+    # None is every initiative there is: what installing a mandatory
+    # plug-in does.
+    await route_session_to_guild(session, guild.id)
+    await set_placed_initiatives(session, plugin, None)
+    await session.commit()
+    assert await _rows(session, guild.id, plugin.id) == {first.id, second.id}
 
 
 class TestSurfaceAccess:
@@ -201,7 +183,12 @@ class TestSurfaceAccess:
             placed=placed,
         )
 
-    def test_inside_an_initiative_a_role_holds_it_by_its_rule(self):
+    def test_a_role_holds_it_by_its_rule_or_the_plug_in_s_default(self):
+        # A tool plug-in has its tool to place.
+        assert has_initiative_surfaces(
+            normalize_tool_plugin_definition(counters_tool_manifest())
+        )
+
         assert self._decide(self.PAGE) is SurfaceAccess.refused
         assert self._decide(self.PAGE, plugin_grants=("1:3:use",)) is SurfaceAccess.open
         assert (
@@ -214,7 +201,7 @@ class TestSurfaceAccess:
             is SurfaceAccess.refused
         )
 
-    def test_with_no_rule_a_role_takes_the_plug_in_s_default(self):
+        # With no rule a role takes the plug-in's default.
         opens = {**self.PAGE, "permission": "open"}
         assert self._decide(opens) is SurfaceAccess.open
         assert self._decide(opens, plugin_denies=("1:3:open",)) is SurfaceAccess.refused
@@ -307,7 +294,7 @@ class TestShowingOnSavedDetails:
             {"type": "field", "props": {"field": f"plugin:{plugin.id}:commit"}},
         ]
 
-    async def test_placing_adds_its_task_fields_to_saved_boards_and_tables(
+    async def test_placing_adds_its_fields_to_saved_lists_and_the_event_detail(
         self, session: AsyncSession
     ):
         user, guild, first, _ = await _guild_with_two_initiatives(session)
@@ -334,7 +321,14 @@ class TestShowingOnSavedDetails:
                 ("calendar", {}),
             )
         )
-        session.add_all([board, table, shipped])
+        event = ToolLayout(
+            initiative_id=first.id,
+            tool="calendar",
+            tool_id=None,
+            kind="calendar_event",
+            definition={"header": [], "main": [], "side": []},
+        )
+        session.add_all([board, table, shipped, event])
         await session.commit()
 
         await route_session_to_guild(session, guild.id)
@@ -342,7 +336,7 @@ class TestShowingOnSavedDetails:
         await session.commit()
 
         await route_session_to_guild(session, guild.id)
-        for layout in (board, table, shipped):
+        for layout in (board, table, shipped, event):
             await session.refresh(layout)
         build = f"plugin:{plugin.id}:build"
         assert board.definition["card"]["children"] == [
@@ -352,34 +346,6 @@ class TestShowingOnSavedDetails:
         assert table.definition["columns"] == ["title", build]
         # What a list does not keep of its own it draws as shipped, with them.
         assert shipped.definition == {}
-
-    async def test_placing_adds_its_event_fields_to_the_saved_event_detail(
-        self, session: AsyncSession
-    ):
-        user, guild, first, _ = await _guild_with_two_initiatives(session)
-        plugin = await create_guild_plugin(
-            session,
-            guild,
-            user,
-            definition=_on_items(("build", "task"), ("venue", "calendar_event")),
-        )
-        await route_session_to_guild(session, guild.id)
-        layout = ToolLayout(
-            initiative_id=first.id,
-            tool="calendar",
-            tool_id=None,
-            kind="calendar_event",
-            definition={"header": [], "main": [], "side": []},
-        )
-        session.add(layout)
-        await session.commit()
-
-        await route_session_to_guild(session, guild.id)
-        await set_placed_initiatives(session, plugin, {first.id})
-        await session.commit()
-
-        await route_session_to_guild(session, guild.id)
-        await session.refresh(layout)
-        assert layout.definition["side"] == [
+        assert event.definition["side"] == [
             {"type": "field", "props": {"field": f"plugin:{plugin.id}:venue"}}
         ]
