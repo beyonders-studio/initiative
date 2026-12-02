@@ -3140,15 +3140,19 @@ export interface ColumnLimit {
  * Every comment is said to the people who can read its thread. A comment on
  * an operations case can also be said to the person who filed the case, who
  * is not one of them: that is the conversation with them, and it is the only
- * part of the case they are ever shown. It is kept apart from the thread:
- * the case shows it on its own, and the thread, its counts and its feeds
- * never carry it.
+ * part of the case they are ever shown. A comment on a suggestion in a
+ * document is said to the document's editors, who alone suggest and settle
+ * suggestions: its row policy asks edit access of the subject, and it names
+ * the suggestion it is about (``suggestion_id``). Each is kept apart from
+ * the thread: the case and the suggestion show theirs on their own, and the
+ * thread, its counts and its feeds never carry them.
  */
 export type CommentAudience = (typeof CommentAudience)[keyof typeof CommentAudience];
 
 export const CommentAudience = {
   members: "members",
   filer: "filer",
+  editors: "editors",
 } as const;
 
 /**
@@ -3161,6 +3165,7 @@ export interface CommentCreate {
   subject_id: number;
   parent_comment_id?: number | null;
   audience?: CommentAudience;
+  suggestion_id?: string | null;
 }
 
 /**
@@ -3222,6 +3227,7 @@ export interface CommentRead {
   can_remove: boolean;
   removed: CommentRemoval | null;
   audience: CommentAudience;
+  suggestion_id: string | null;
   system_kind: string | null;
 }
 
@@ -14890,7 +14896,15 @@ export type ListCommentsParams = {
    */
   limit?: number;
   cursor?: string | null;
+  audience?: ListCommentsAudience;
 };
+
+export type ListCommentsAudience = (typeof ListCommentsAudience)[keyof typeof ListCommentsAudience];
+
+export const ListCommentsAudience = {
+  members: "members",
+  editors: "editors",
+} as const;
 
 export type RecentCommentsParams = {
   /**

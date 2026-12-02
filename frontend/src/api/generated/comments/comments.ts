@@ -141,7 +141,9 @@ export const useCreateComment = <TError = ErrorType<HTTPValidationError>, TConte
 /**
  * One page of the thread on one subject: ``limit`` conversations, newest
  * first, each with every reply under it. Follow ``next_cursor`` for older
- * conversations.
+ * conversations. ``audience`` ``editors`` reads the conversations on the
+ * document's suggestions instead, each naming its suggestion: its editors'
+ * alone.
  * @summary List Comments
  */
 export const listComments = (

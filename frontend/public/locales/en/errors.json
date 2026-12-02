@@ -207,6 +207,7 @@
   "COMMENTS_DISABLED": "Comments are turned off for this item",
   "COMMENT_NOT_SAID_TO_A_FILER": "Only a ticket someone filed can take a reply to them",
   "COMMENT_AUDIENCE_MISMATCH": "A reply goes to the same people as the comment it answers",
+  "COMMENT_NOT_ON_A_SUGGESTION": "A comment to a document's editors is about one of its suggestions",
   "SETTINGS_PROVIDE_TEST_EMAIL": "Provide a test email address",
   "SETTINGS_SMTP_INCOMPLETE": "SMTP settings are incomplete",
   "SETTINGS_EMAIL_SEND_FAILED": "Failed to send the test email. Check the server logs for details.",

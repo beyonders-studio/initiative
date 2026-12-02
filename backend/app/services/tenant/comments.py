@@ -60,8 +60,13 @@ from app.models.tenant.project import Project
 from app.models.tenant.task import Task, TaskAssignee
 from app.models.tenant.wiki import Wiki, WikiPage
 from app.services import keyset_cursor, notifications, reachability
+from app.services import permissions as permissions_service
 from app.services.tenant import attachments as attachments_service
-from app.services.tenant import content_references, personal_items
+from app.services.tenant import (
+    collaborative_resources,
+    content_references,
+    personal_items,
+)
 from app.services.tenant.initiative_tools import tool_on_in, tool_on_sql
 from app.services.tenant.mention_parser import (
     extract_mentioned_task_ids,
@@ -503,6 +508,22 @@ async def _ensure_parent_access(
     raise CommentPermissionError(CommentMessages.PERMISSION_DENIED)
 
 
+async def _ensure_editor(
+    session: AsyncSession, *, kind: str, entity_id: int, guild_id: int
+) -> None:
+    """Raise unless the request may edit the document ``kind`` ``entity_id``:
+    the people who suggest in it, and the only ones who talk about its
+    suggestions. Asked as its live room asks who writes in it; the comment's
+    own row policy asks the same of the database."""
+    resolved = await collaborative_resources.resource_for(kind).load(
+        session, entity_id, guild_id
+    )
+    if resolved is None or not permissions_service.allows(
+        resolved.governing, permissions_service.Action.edit
+    ):
+        raise CommentPermissionError(CommentMessages.PERMISSION_DENIED)
+
+
 def serialize_comment(comment: Comment, *, viewer_id: int | None = None):
     """The read shape of one comment.
 
@@ -773,6 +794,7 @@ async def create_comment(
     subject: tuple[str, int],
     parent_comment_id: int | None = None,
     audience: CommentAudience = CommentAudience.members,
+    suggestion_id: str | None = None,
 ) -> Comment:
     """Post one comment on one subject, and tell whoever it concerns.
 
@@ -783,7 +805,9 @@ async def create_comment(
 
     ``audience`` is ``filer`` for a reply to whoever filed an operations case:
     only a person posts one, only on a case task that has a filer, and only
-    where the case's stream holds a conversation.
+    where the case's stream holds a conversation. It is ``editors`` for a word
+    on ``suggestion_id``, a suggestion in a document's text, which takes edit
+    access to the document as suggesting does.
     """
     person = author if isinstance(author, User) else None
     parent_comment = None
@@ -793,6 +817,11 @@ async def create_comment(
             raise CommentNotFoundError(CommentMessages.PARENT_NOT_FOUND)
 
     kind, entity_id = subject
+    said_to_editors = audience is CommentAudience.editors
+    if said_to_editors != (suggestion_id is not None) or (
+        said_to_editors and kind not in collaborative_resources.registered_types()
+    ):
+        raise CommentValidationError(CommentMessages.NOT_ON_A_SUGGESTION)
     ctx = await _resolved_parent(
         session,
         kind=kind,
@@ -803,13 +832,20 @@ async def create_comment(
         # parent is the gate, and its comment switch is the other half.
         access="read",
     )
+    if said_to_editors:
+        await _ensure_editor(
+            session, kind=kind, entity_id=ctx.entity_id, guild_id=guild_id
+        )
     # A locked thread takes nothing new, a moderator's words included:
     # reopening it is how anyone adds to it.
     if await _locked_now(session, ctx):
         raise CommentPermissionError(CommentMessages.LOCKED)
     if parent_comment and subject_of(parent_comment) != (kind, ctx.entity_id):
         raise CommentValidationError(CommentMessages.PARENT_MISMATCH)
-    if parent_comment and parent_comment.audience != audience:
+    if parent_comment and (
+        parent_comment.audience != audience
+        or parent_comment.suggestion_id != suggestion_id
+    ):
         raise CommentValidationError(CommentMessages.AUDIENCE_MISMATCH)
     if audience is CommentAudience.filer:
         await _ensure_said_to_a_filer(
@@ -823,6 +859,7 @@ async def create_comment(
         content=content,
         parent_comment_id=parent_comment_id,
         audience=audience,
+        suggestion_id=suggestion_id,
         subject_type=kind,
         subject_id=ctx.entity_id,
     )
@@ -992,6 +1029,12 @@ async def _process_comment_notifications(
             actor=author,
         )
 
+    if comment.audience is CommentAudience.editors:
+        # A word on a suggestion is for the people talking about it, whom the
+        # replies and mentions above told: following the document is not
+        # following its suggestions.
+        return
+
     # Last, so anybody the comment names or answers already heard of it
     # above: everyone subscribed to the thing, which includes whoever made it
     # and whoever is assigned to it or going to it, each on the one line they
@@ -1039,12 +1082,17 @@ async def list_comments(
     subject: tuple[str, int],
     limit: int,
     cursor: str | None = None,
+    audience: CommentAudience = CommentAudience.members,
 ) -> ThreadPage:
     """One page of a thread, and the cursor for the next, or None at the end.
 
     A page is ``limit`` conversations — top-level comments, newest first —
     with every reply under them, so a conversation is never split across
     pages. The rows come back in the order they were written.
+
+    ``audience`` ``editors`` reads the conversations on the subject's
+    suggestions instead, each naming its suggestion, which its editors alone
+    read.
     """
     kind, entity_id = subject
     ctx = await _resolved_parent(
@@ -1055,6 +1103,13 @@ async def list_comments(
         user=user,
         access="read",
     )
+    if audience is CommentAudience.editors:
+        await _ensure_editor(
+            session, kind=kind, entity_id=ctx.entity_id, guild_id=guild_id
+        )
+        said = Comment.audience == CommentAudience.editors
+    else:
+        said = in_thread()
     # A reply whose parent the reader can't see — held for the platform, say
     # (app.db.holds), or in its author's trash — starts a conversation of its
     # own, under a placeholder. A tombstone its author left is shown only
@@ -1078,7 +1133,7 @@ async def list_comments(
                 child.parent_comment_id == Comment.id, child.deleted_at.is_(None)
             ),
         ),
-        in_thread(),
+        said,
     )
     position = keyset_cursor.decode(cursor)
     if position is not None:
@@ -1107,7 +1162,7 @@ async def list_comments(
     thread = thread.union_all(
         select(reply.id).where(
             reply.parent_comment_id == thread.c.id,
-            reply.audience == CommentAudience.members,
+            reply.audience == audience,
         )
     )
     stmt = (
