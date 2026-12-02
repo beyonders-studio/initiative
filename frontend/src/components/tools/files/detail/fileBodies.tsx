@@ -16,7 +16,7 @@ import {
   stampWhiteboardSceneCache,
   type WhiteboardSceneLoad,
 } from "@/components/tools/files/whiteboardSceneCache";
-import type { BodyKind, CellMarks } from "@/components/tools/history/bodies";
+import type { BodyKind, CellTints } from "@/components/tools/history/bodies";
 import { CellHistoryDialog, type CellRef } from "@/components/tools/history/CellHistory";
 import type { UseCollaborationResult } from "@/hooks/useCollaboration";
 import { useCommunities, useSelfInCommunity } from "@/hooks/useCommunities";
@@ -76,9 +76,9 @@ export interface FileBodyProps {
   /** An uploaded file's version to show, an older one chosen in its
    *  history; its current one when left out. */
   version?: number | null;
-  /** A spreadsheet's cells marked by what changed in them: a version of it,
-   *  as its history shows it. */
-  marks?: CellMarks | null;
+  /** A spreadsheet's cells tinted where they changed, in the colour of
+   *  whoever changed them: a version of it, as its history shows it. */
+  marks?: CellTints | null;
 }
 
 /** One file type's body, and what the page around it does for that type.

@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 import { buildRevision } from "@/__tests__/factories";
 import type { RevisionRead } from "@/api/generated/initiativeAPI.schemas";
 
-import { changesIn, groupVersions, heldAt, isTag, namedVersions, setAt } from "./versions";
+import {
+  changesIn,
+  groupVersions,
+  heldAt,
+  isTag,
+  namedVersions,
+  setAt,
+  stepsBetween,
+} from "./versions";
 
 const TASK = { kind: "task", id: 7 };
 
@@ -74,6 +82,39 @@ describe("groupVersions", () => {
       [2, "Sent to the printer"],
     ]);
     expect(namedVersions(versions).map((version) => version.id)).toEqual([2]);
+  });
+});
+
+describe("stepsBetween", () => {
+  const save = (id: number, minutes: number, editors: number[]) =>
+    buildRevision({
+      id,
+      occurred_at: at(minutes),
+      editors,
+      source: "files",
+      action: "edited",
+      changes: null,
+      source_row: null,
+    });
+
+  it("makes a step of each version's saves between two points, theirs together", () => {
+    const versions = groupVersions(
+      newestFirst(
+        save(1, 0, [5]),
+        save(2, 10, [5]),
+        // A rename is no save of the body.
+        buildRevision({ id: 3, occurred_at: at(15), editors: [9] }),
+        save(4, 50, [6]),
+        save(5, 55, [7]),
+        save(6, 120, [5])
+      )
+    );
+    // From the first save, up to the version an hour in: the rest of the
+    // first version, then the one two people saved.
+    expect(stepsBetween(versions, 1, 5)).toEqual([
+      { revision: 2, who: { editors: [5], installs: [], swept: false } },
+      { revision: 5, who: { editors: [7, 6], installs: [], swept: false } },
+    ]);
   });
 });
 

@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildRevision } from "@/__tests__/factories";
+import { buildRevision, buildUser } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
 import type { RevisionRead } from "@/api/generated/initiativeAPI.schemas";
+import { activityLastVisitKey } from "@/lib/activityLastVisit";
+import { setItem } from "@/lib/storage";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dropdown-menu";
 
 import { textOf } from "./bodies";
@@ -71,6 +73,7 @@ const Page = (props: Omit<VersionHistoryProps, "kind" | "item">) => {
         <DropdownMenuContent>{history.item}</DropdownMenuContent>
       </DropdownMenu>
       {history.sheet}
+      {history.notice}
       <div data-testid="page">{history.view ?? "The live body"}</div>
       <p data-testid="upload">{history.upload ?? "current upload"}</p>
     </>
@@ -104,21 +107,45 @@ const versionsIn = async (sheet: HTMLElement) => {
 };
 
 describe("version history with a body", () => {
-  it("draws a version's body on the page until the current one is chosen", async () => {
+  it("draws the version chosen on the page, the current one too, and the live body once none is", async () => {
     serve();
     const user = userEvent.setup();
     renderWithProviders(<Page save={vi.fn()} body={documentBody()} />);
 
     const sheet = await openHistory(user);
     const [current, second] = await versionsIn(sheet);
+    const page = screen.getByTestId("page");
     await user.click(second);
-    expect(
-      await within(screen.getByTestId("page")).findByText("Drawn: Second draft")
-    ).toBeVisible();
+    expect(await within(page).findByText("Drawn: Second draft")).toBeVisible();
 
     await user.click(second);
+    expect(page).toHaveTextContent("The live body");
+    // The rename after it changed no words.
     await user.click(current);
-    expect(screen.getByTestId("page")).toHaveTextContent("The live body");
+    expect(await within(page).findByText("Drawn: Second draft")).toBeVisible();
+  });
+
+  it("compares with any earlier version, each change in whoever made it's colour", async () => {
+    serve();
+    const user = userEvent.setup();
+    renderWithProviders(<Page save={vi.fn()} body={documentBody()} />);
+
+    const sheet = await openHistory(user);
+    const [current] = await versionsIn(sheet);
+    await user.click(current);
+    const page = screen.getByTestId("page");
+    await user.click(await within(page).findByRole("switch", { name: "Show changes" }));
+    // Against the version before it, the rename: no words changed.
+    expect(
+      await within(page).findByText("Nothing in it changed since the version before.")
+    ).toBeVisible();
+
+    await user.click(within(page).getByRole("combobox", { name: "Since" }));
+    // The oldest is last: the first draft.
+    const options = within(await screen.findByRole("listbox")).getAllByRole("option");
+    await user.click(options[options.length - 1]);
+    expect(await within(page).findByText("Second", { selector: "ins" })).toBeInTheDocument();
+    expect(within(page).getByText("First", { selector: "del" })).toBeInTheDocument();
   });
 
   it("shows what changed since the version before, and nothing to compare for the first", async () => {
@@ -172,6 +199,41 @@ describe("version history with a body", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Make a copy" }));
 
     await waitFor(() => expect(body.copy).toHaveBeenCalledWith(doc("Second draft")));
+  });
+});
+
+describe("changes since the reader last opened it", () => {
+  it("offers what others changed in the body since, and marks their versions new", async () => {
+    serve();
+    const user = userEvent.setup();
+    const reader = buildUser({ id: 42 });
+    // Between the first save and the second.
+    await setItem(
+      activityLastVisitKey(reader.id, 1, `file:${FILE}`),
+      new Date(Date.UTC(2026, 10, 1, 8, 30)).toISOString()
+    );
+    renderWithProviders(<Page save={vi.fn()} body={documentBody()} />, { auth: { user: reader } });
+
+    await user.click(await screen.findByRole("button", { name: "See changes" }));
+    const page = screen.getByTestId("page");
+    expect(await within(page).findByText("Second", { selector: "ins" })).toBeInTheDocument();
+    expect(within(page).getByText("First", { selector: "del" })).toBeInTheDocument();
+    // The rename and the second save came after; the first save did not.
+    const rows = await versionsIn(await screen.findByRole("dialog"));
+    expect(rows.map((row) => within(row).queryByText("New") !== null)).toEqual([true, true, false]);
+  });
+
+  it("offers nothing where only the reader changed it since", async () => {
+    const reader = buildUser({ id: 42 });
+    serve(REVISIONS.map((revision) => ({ ...revision, editors: [reader.id] })));
+    await setItem(
+      activityLastVisitKey(reader.id, 1, `file:${FILE}`),
+      new Date(Date.UTC(2026, 10, 1, 8, 30)).toISOString()
+    );
+    renderWithProviders(<Page save={vi.fn()} body={documentBody()} />, { auth: { user: reader } });
+
+    await screen.findByRole("button", { name: "Item menu" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "See changes" })).toBeNull());
   });
 });
 

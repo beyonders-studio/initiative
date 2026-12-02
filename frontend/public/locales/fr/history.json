@@ -105,11 +105,8 @@
     "unchanged": "Rien n'y a changé depuis la version précédente.",
     "unkept": "Ce qu'il contenait alors a été enregistré avant le début de son historique, il n'a donc pas été gardé.",
     "loadError": "Impossible de charger cette version.",
-    "marks": {
-      "added": "Ajouté",
-      "removed": "Retiré",
-      "changed": "Modifié"
-    }
+    "since": "Depuis",
+    "lastOpen": "Votre dernière ouverture, le {{time}}"
   },
   "copy": {
     "action": "Faire une copie",
@@ -171,6 +168,27 @@
     "config": "Réglages",
     "view_mode": "Vue",
     "cover_file_id": "Couverture",
-    "deleted_at": "Dans la corbeille"
+    "deleted_at": "Dans la corbeille",
+    "assignees": "Assignés",
+    "attendees": "Participants",
+    "properties": "Propriétés",
+    "tags": "Étiquettes",
+    "attachments": "Pièces jointes",
+    "dependencies": "Dépendances",
+    "parts": "Parties",
+    "references": "Mentions",
+    "relationships": "Liens",
+    "files": "Fichiers",
+    "added_to_collection": "Collections",
+    "members": "Membres",
+    "pins": "Épinglés",
+    "roles": "Rôles",
+    "types": "Types",
+    "versions": "Versions"
+  },
+  "new": "Nouveau",
+  "news": {
+    "changed": "<who></who> l'a modifié depuis votre dernière ouverture, le {{time}}.",
+    "see": "Voir les modifications"
   }
 }

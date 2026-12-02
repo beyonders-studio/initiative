@@ -24,11 +24,12 @@ const djb2 = (id: string): number => {
   return hash;
 };
 
-export const getUserColorHsl = (userId: number | string): string => {
-  const hash = Math.abs(djb2(spreadUserId(userId)));
-  const hue = (hash % 37) * 10;
-  return `hsl(${hue}, 100%, 83%)`;
-};
+/** The hue a person is drawn in, 0 to 360: their avatar's, their cursor's. */
+export const getUserHue = (userId: number | string): number =>
+  (Math.abs(djb2(spreadUserId(userId))) % 37) * 10;
+
+export const getUserColorHsl = (userId: number | string): string =>
+  `hsl(${getUserHue(userId)}, 100%, 83%)`;
 
 // Foreground/background pair spreadable into a React ``style`` prop. Every
 // bucket produced by ``getUserColorHsl`` is a bright pastel at lightness
