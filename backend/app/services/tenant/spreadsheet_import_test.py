@@ -110,6 +110,7 @@ def test_a_cells_look_survives_the_round_trip() -> None:
                     "color": "#223344",
                     "align": "center",
                     "valign": "middle",
+                    "fontFamily": "Georgia",
                 }
             }
         },
@@ -124,6 +125,7 @@ def test_a_cells_look_survives_the_round_trip() -> None:
         "color": "#223344",
         "align": "center",
         "valign": "middle",
+        "fontFamily": "Georgia",
     }
 
 
