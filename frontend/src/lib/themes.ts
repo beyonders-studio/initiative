@@ -35,7 +35,7 @@ export interface ThemeColors {
   mutedForeground: string;
   accent: string;
   accentForeground: string;
-  destructive: string;
+  red: string;
   border: string;
   input: string;
   ring: string;
@@ -224,7 +224,7 @@ const MOCHA: CatppuccinFlavor = {
  * those in every flavor and on nothing lighter. Latte's focus ring is Blue,
  * Lavender being too pale to see on Base. The presets are the flavor's own
  * colors by that name or near it: Peach is orange, Mauve purple, Lavender
- * indigo, Sky cyan, Maroon rose and Overlay2 gray.
+ * indigo, Sky cyan and Overlay2 gray.
  */
 const catppuccin = (f: CatppuccinFlavor, mode: "light" | "dark"): ThemeColors => {
   const light = mode === "light";
@@ -241,7 +241,6 @@ const catppuccin = (f: CatppuccinFlavor, mode: "light" | "dark"): ThemeColors =>
     teal: hex(f.teal),
     indigo: hex(f.lavender),
     cyan: hex(f.sky),
-    rose: hex(f.maroon),
   };
   return withPresets(mode, presets, {
     background: hex(f.base),
@@ -256,7 +255,7 @@ const catppuccin = (f: CatppuccinFlavor, mode: "light" | "dark"): ThemeColors =>
     mutedForeground: hex(f.subtext1),
     accent: hex(surface),
     accentForeground: hex(f.text),
-    destructive: hex(f.red),
+    red: hex(f.red),
     border: hex(f.surface1),
     input: hex(f.surface1),
     ring: hex(light ? f.blue : f.lavender),
@@ -415,9 +414,20 @@ const defaultPreset = (
   return c > chroma ? tone(l, chroma, h) : hex(preset[mode]);
 };
 
+/** The palette's own color for a preset, where it declares one: its red, and
+ *  its text color for the black and white preset (`token` in tools.json). */
+const declared = (
+  preset: (typeof PRESETS)[number],
+  colors: Omit<ThemeColors, "presets">
+): string | undefined => {
+  const key = [preset.name, preset.token].find((name) => name && name in colors);
+  return key ? colors[key as ColorToken] : undefined;
+};
+
 /**
- * A palette with its presets. A preset that is one of the palette's own
- * colors (its `token` in tools.json: red is `destructive`) is that color.
+ * A palette with its presets. A preset the palette declares (its red, its text
+ * color) is that color; the app's destructive, warning and success colors are
+ * its red, yellow and green presets.
  * Every other is the palette's own hue for the name where it has one (`own`),
  * else the default theme's, no more saturated than the palette's own hues.
  * Each is set where it shows on the palette's page, cards and menus.
@@ -435,9 +445,8 @@ const withPresets = (
     presets: Object.fromEntries(
       PRESETS.map((preset) => [
         preset.name,
-        preset.token && preset.token in colors
-          ? colors[preset.token as ColorToken]
-          : visibleOn(own[preset.name] ?? defaultPreset(preset, mode, chroma), surfaces),
+        declared(preset, colors) ??
+          visibleOn(own[preset.name] ?? defaultPreset(preset, mode, chroma), surfaces),
       ])
     ),
   };
@@ -468,7 +477,7 @@ const elemental = (
       mutedForeground: tone(0.47, c * 0.3, h),
       accent: tone(0.9, c * 0.3, h),
       accentForeground: tone(0.22, c * 0.25, h),
-      destructive: tone(0.5, 0.2, 27),
+      red: tone(0.5, 0.2, 27),
       border: tone(0.85, c * 0.3, h),
       input: tone(0.87, c * 0.25, h),
       ring: tone(0.55, c, h),
@@ -500,7 +509,7 @@ const elemental = (
     mutedForeground: tone(0.75, c * 0.2, h),
     accent: tone(0.3 - depth, c * 0.25, h),
     accentForeground: tone(0.95, c * 0.12, h),
-    destructive: tone(0.7, 0.18, 25),
+    red: tone(0.7, 0.18, 25),
     border: tone(0.33 - depth, c * 0.3, h),
     input: tone(0.3 - depth, c * 0.25, h),
     ring: tone(0.78, c, h),
@@ -554,7 +563,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.54 0.046 257.417",
       accent: "0.968 0.007 247.896",
       accentForeground: "0.208 0.042 265.755",
-      destructive: "0.577 0.245 27.325",
+      red: "0.577 0.245 27.325",
       border: "0.929 0.013 255.508",
       input: "0.929 0.013 255.508",
       ring: "0.208 0.042 265.755",
@@ -585,7 +594,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.704 0.04 256.788",
       accent: "0.279 0.041 260.031",
       accentForeground: "0.984 0.003 247.858",
-      destructive: "0.704 0.191 22.216",
+      red: "0.704 0.191 22.216",
       border: "1 0 0 / 10%",
       input: "1 0 0 / 15%",
       ring: "0.929 0.013 255.508",
@@ -639,7 +648,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.52 0.04 260", // muted text
       accent: "0.94 0.02 95", // slightly darker
       accentForeground: "0.22 0 0", // #1f1f1f
-      destructive: "0.52 0.19 25", // Red #cb3a2a
+      red: "0.52 0.19 25", // Red #cb3a2a
       border: "0.90 0.02 95", // border
       input: "0.90 0.02 95", // input
       ring: "0.48 0.19 290", // Purple #644ac9
@@ -671,7 +680,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.74 0.07 260", // Comment #6272a4 (lightened for contrast)
       accent: "0.34 0.03 276", // just under Current Line #44475a
       accentForeground: "0.97 0.01 105", // Foreground #f8f8f2
-      destructive: "0.73 0.19 23", // Red #ff5555, lifted for contrast on cards
+      red: "0.73 0.19 23", // Red #ff5555, lifted for contrast on cards
       border: "0.42 0.03 275", // border
       input: "0.42 0.03 275", // input
       ring: "0.72 0.15 300", // Purple #bd93f9
@@ -706,7 +715,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.45 0.18 180", // teal
       accent: "0.97 0.005 0", // white
       accentForeground: "0.52 0.28 25", // red
-      destructive: "0.55 0.28 25", // red
+      red: "0.55 0.28 25", // red
       border: "0.55 0.30 340", // hot pink border
       input: "0.62 0.24 55", // orange input
       ring: "0.50 0.24 145", // green
@@ -737,7 +746,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.78 0.28 55", // neon orange
       accent: "0.16 0.04 300", // dark
       accentForeground: "0.72 0.30 340", // neon hot pink
-      destructive: "0.65 0.30 25", // neon red
+      red: "0.65 0.30 25", // neon red
       border: "0.90 0.22 90", // neon yellow border
       input: "0.60 0.18 180", // neon teal input
       ring: "0.60 0.28 300", // neon violet
@@ -772,7 +781,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.32 0 0", // dark grey muted text
       accent: "0.70 0 0",
       accentForeground: "0.12 0 0",
-      destructive: "0.40 0.20 27", // dark crimson, legible on the grey
+      red: "0.40 0.20 27", // dark crimson, legible on the grey
       border: "0.64 0 0",
       input: "0.72 0 0",
       ring: "0.30 0.15 10", // dark maroon focus ring
@@ -803,7 +812,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.60 0 0",
       accent: "0.18 0 0",
       accentForeground: "0.98 0 0",
-      destructive: "0.68 0.24 25",
+      red: "0.68 0.24 25",
       border: "0.18 0 0",
       input: "0.14 0 0",
       ring: "0.85 0.18 90", // bat-signal yellow focus ring
@@ -838,7 +847,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.45 0.05 135", // medium forest muted
       accent: "0.84 0.04 120",
       accentForeground: "0.18 0.05 135",
-      destructive: "0.52 0.24 27",
+      red: "0.52 0.24 27",
       border: "0.80 0.04 125",
       input: "0.86 0.03 120",
       ring: "0.42 0.20 140", // forest green focus ring
@@ -869,7 +878,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.64 0.05 130", // muted green-grey
       accent: "0.26 0.05 135",
       accentForeground: "0.90 0.05 105",
-      destructive: "0.68 0.24 25",
+      red: "0.68 0.24 25",
       border: "0.26 0.05 135",
       input: "0.22 0.04 135",
       ring: "0.72 0.25 140", // vivid orc-skin green
@@ -904,7 +913,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.47 0.03 95", // olive-grey muted text
       accent: "0.88 0.01 95",
       accentForeground: "0.20 0.02 95",
-      destructive: "0.52 0.28 355", // hot pink-red (Monokai red, darkened)
+      red: "0.52 0.28 355", // hot pink-red (Monokai red, darkened)
       border: "0.84 0.02 95",
       input: "0.91 0.01 95",
       ring: "0.52 0.18 290", // deep purple focus ring
@@ -935,7 +944,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: "0.68 0.03 95", // Monokai comment #75715E, lightened for contrast
       accent: "0.30 0.01 95",
       accentForeground: "0.97 0.01 105",
-      destructive: "0.66 0.25 355", // Monokai red #F92672
+      red: "0.66 0.25 355", // Monokai red #F92672
       border: "0.30 0.02 95",
       input: "0.27 0.01 95",
       ring: "0.70 0.18 290", // Monokai purple #AE81FF
@@ -971,7 +980,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: hex(NORD.nord3),
       accent: hex(NORD.nord4),
       accentForeground: hex(NORD.nord0),
-      destructive: "0.50 0.13 18", // nord11, deepened for contrast on Snow Storm
+      red: "0.50 0.13 18", // nord11, deepened for contrast on Snow Storm
       border: hex(NORD.nord4),
       input: hex(NORD.nord4),
       ring: hex(NORD.nord10),
@@ -1005,7 +1014,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       mutedForeground: hex(NORD.nord4),
       accent: hex(NORD.nord2),
       accentForeground: hex(NORD.nord6),
-      destructive: "0.73 0.14 18", // nord11, lifted for contrast on Polar Night
+      red: "0.73 0.14 18", // nord11, lifted for contrast on Polar Night
       border: hex(NORD.nord3),
       input: hex(NORD.nord2),
       ring: hex(NORD.nord8),

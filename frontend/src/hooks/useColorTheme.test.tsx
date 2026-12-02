@@ -65,8 +65,13 @@ describe("the stylesheet's presets", () => {
     for (const { name, token } of records.preset_colors) {
       const value = declared(rules, `--preset-${name}`);
       // A status color is drawn from its own variable, which the theme's matches.
-      if (token) expect(value).toBe(`var(--${token})`);
-      else expect(numbers(value)).toEqual(numbers(theme[`--preset-${name}`]));
+      // Black and white is the page's own text color, its ink the page.
+      if (token === "foreground") {
+        expect(value).toBe("var(--foreground)");
+        expect(declared(rules, `--preset-${name}-ink`)).toBe("var(--background)");
+        continue;
+      }
+      expect(numbers(value)).toEqual(numbers(theme[`--preset-${name}`]));
       expect(numbers(declared(rules, `--preset-${name}-ink`))).toEqual(
         numbers(theme[`--preset-${name}-ink`])
       );

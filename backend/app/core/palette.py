@@ -65,7 +65,9 @@ class PresetColor:
     (``frontend/src/lib/themes.ts``), so a picked preset suits whatever theme
     its reader has. ``light`` and ``dark`` are the default theme's, as hex:
     ``light`` is what an export, an email or the API turns the name into.
-    ``token`` names the app color the preset is, where it is one.
+    ``token`` names the app color tied to the preset: the text color that
+    ``contrast`` is, black on a light page and white on a dark one, and the
+    destructive, warning and success colors that red, yellow and green are.
     """
 
     name: str
@@ -77,6 +79,7 @@ class PresetColor:
 #: The presets, most wanted first: a community's brand colors take the
 #: picker's places from the end of this list.
 PRESET_COLORS: tuple[PresetColor, ...] = (
+    PresetColor("contrast", "#000000", "#ffffff", "foreground"),
     PresetColor("red", "#e7000b", "#ff6467", "destructive"),
     PresetColor("orange", "#f54900", "#ff8904", None),
     PresetColor("yellow", "#c57c00", "#f4bd3b", "warning"),
@@ -91,15 +94,14 @@ PRESET_COLORS: tuple[PresetColor, ...] = (
     PresetColor("amber", "#e17100", "#ffb900", None),
     PresetColor("lime", "#5ea500", "#9ae600", None),
     PresetColor("cyan", "#0092b8", "#00d3f2", None),
-    PresetColor("rose", "#ec003f", "#ff637e", None),
 )
 
 #: The order a picker shows the presets in.
 PRESET_RAINBOW: tuple[str, ...] = (
+    "contrast",
     "gray",
     "brown",
     "red",
-    "rose",
     "orange",
     "amber",
     "yellow",

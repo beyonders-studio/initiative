@@ -35,8 +35,8 @@ const TEXT_PAIRS: [ColorToken, ColorToken][] = [
   ["sidebarAccentForeground", "sidebarAccent"],
   ["sidebarPrimaryForeground", "sidebarPrimary"],
   // Error messages.
-  ["destructive", "background"],
-  ["destructive", "card"],
+  ["red", "background"],
+  ["red", "card"],
 ];
 
 /** Focus rings, held to the 3:1 WCAG asks of a control's outline. */
@@ -84,8 +84,8 @@ describe("theme contrast", () => {
       // The button is solid in light mode and 60% over the page in dark (ui/button.tsx).
       const ratio =
         mode === "light"
-          ? contrastRatio("1 0 0", colors.destructive)
-          : contrastRatio("1 0 0", `${colors.destructive} / 60%`, colors.background);
+          ? contrastRatio("1 0 0", colors.red)
+          : contrastRatio("1 0 0", `${colors.red} / 60%`, colors.background);
       expect(ratio).toBeGreaterThanOrEqual(4.5);
     }
   );
@@ -139,14 +139,21 @@ describe("theme presets", () => {
       const colors = THEMES[DEFAULT_THEME][mode];
       for (const preset of records.preset_colors) {
         expect(colors.presets[preset.name]).toBe(
-          preset.token === "destructive" ? colors.destructive : hex(preset[mode])
+          preset.name === "red"
+            ? colors.red
+            : preset.name === "contrast"
+              ? colors.foreground
+              : hex(preset[mode])
         );
       }
     }
   });
 
-  it("ties red to each palette's destructive color", () => {
-    for (const { colors } of palettes) expect(colors.presets.red).toBe(colors.destructive);
+  it("ties red and black and white to each palette's own colors", () => {
+    for (const { colors } of palettes) {
+      expect(colors.presets.red).toBe(colors.red);
+      expect(colors.presets.contrast).toBe(colors.foreground);
+    }
   });
 });
 

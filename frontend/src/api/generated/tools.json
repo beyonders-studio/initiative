@@ -519,6 +519,12 @@
   ],
   "preset_colors": [
     {
+      "name": "contrast",
+      "light": "#000000",
+      "dark": "#ffffff",
+      "token": "foreground"
+    },
+    {
       "name": "red",
       "light": "#e7000b",
       "dark": "#ff6467",
@@ -601,19 +607,13 @@
       "light": "#0092b8",
       "dark": "#00d3f2",
       "token": null
-    },
-    {
-      "name": "rose",
-      "light": "#ec003f",
-      "dark": "#ff637e",
-      "token": null
     }
   ],
   "preset_rainbow": [
+    "contrast",
     "gray",
     "brown",
     "red",
-    "rose",
     "orange",
     "amber",
     "yellow",

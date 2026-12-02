@@ -186,11 +186,11 @@
   --muted-foreground: oklch(0.554 0.046 257.417);
   --accent: oklch(0.968 0.007 247.896);
   --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  /* Finished, and worth noticing. Stated beside --destructive so the three
-     status colours are chosen together and move together. */
-  --success: oklch(0.596 0.145 163.225);
-  --warning: oklch(0.646 0.163 75.834);
+  --destructive: var(--preset-red);
+  /* Finished, and worth noticing. The three status colours are the red, green
+     and yellow presets, so a theme sets them with the rest of its presets. */
+  --success: var(--preset-green);
+  --warning: var(--preset-yellow);
   --warning-foreground: oklch(0.279 0.077 45.635);
   --border: oklch(0.929 0.013 255.508);
   --input: oklch(0.929 0.013 255.508);
@@ -213,10 +213,10 @@
      contrast). Red, yellow and green are the status colors. A color theme
      sets its own (useColorTheme); these are first paint's, and a page's
      with no theme. */
-  --preset-red: var(--destructive);
+  --preset-red: oklch(0.577 0.245 27.325);
   --preset-orange: oklch(0.647 0.217 36.85);
-  --preset-yellow: var(--warning);
-  --preset-green: var(--success);
+  --preset-yellow: oklch(0.648 0.141 69.09);
+  --preset-green: oklch(0.603 0.134 160.92);
   --preset-blue: oklch(0.547 0.246 262.87);
   --preset-purple: oklch(0.558 0.288 302.3);
   --preset-pink: oklch(0.598 0.242 1.37);
@@ -227,7 +227,7 @@
   --preset-amber: oklch(0.667 0.169 53.38);
   --preset-lime: oklch(0.649 0.184 133.28);
   --preset-cyan: oklch(0.614 0.116 224.64);
-  --preset-rose: oklch(0.597 0.24 19.69);
+  --preset-contrast: var(--foreground);
   --preset-red-ink: oklch(1 0 0);
   --preset-orange-ink: oklch(0 0 0);
   --preset-yellow-ink: oklch(0 0 0);
@@ -242,7 +242,7 @@
   --preset-amber-ink: oklch(0 0 0);
   --preset-lime-ink: oklch(0 0 0);
   --preset-cyan-ink: oklch(0 0 0);
-  --preset-rose-ink: oklch(0 0 0);
+  --preset-contrast-ink: var(--background);
   /* Each preset's pale version, for a highlight: a quarter of it over the
      page, so text on it reads as it does on the page. */
   --preset-red-soft: color-mix(in oklab, var(--preset-red) 25%, var(--background));
@@ -259,7 +259,7 @@
   --preset-amber-soft: color-mix(in oklab, var(--preset-amber) 25%, var(--background));
   --preset-lime-soft: color-mix(in oklab, var(--preset-lime) 25%, var(--background));
   --preset-cyan-soft: color-mix(in oklab, var(--preset-cyan) 25%, var(--background));
-  --preset-rose-soft: color-mix(in oklab, var(--preset-rose) 25%, var(--background));
+  --preset-contrast-soft: color-mix(in oklab, var(--preset-contrast) 25%, var(--background));
 }
 
 .dark {
@@ -277,9 +277,9 @@
   --muted-foreground: oklch(0.704 0.04 256.788);
   --accent: oklch(0.279 0.041 260.031);
   --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --success: oklch(0.765 0.148 163.223);
-  --warning: oklch(0.828 0.152 84.429);
+  --destructive: var(--preset-red);
+  --success: var(--preset-green);
+  --warning: var(--preset-yellow);
   --warning-foreground: oklch(0.279 0.077 45.635);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
@@ -297,10 +297,10 @@
   --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.551 0.027 264.364);
-  --preset-red: var(--destructive);
+  --preset-red: oklch(0.704 0.191 22.216);
   --preset-orange: oklch(0.746 0.18 56.73);
-  --preset-yellow: var(--warning);
-  --preset-green: var(--success);
+  --preset-yellow: oklch(0.827 0.152 84.39);
+  --preset-green: oklch(0.764 0.147 163.5);
   --preset-blue: oklch(0.704 0.158 253.63);
   --preset-purple: oklch(0.71 0.196 307.11);
   --preset-pink: oklch(0.718 0.202 349.7);
@@ -311,7 +311,7 @@
   --preset-amber: oklch(0.829 0.171 81.04);
   --preset-lime: oklch(0.843 0.226 129.65);
   --preset-cyan: oklch(0.797 0.14 213.23);
-  --preset-rose: oklch(0.706 0.19 12.98);
+  --preset-contrast: var(--foreground);
   --preset-red-ink: oklch(0 0 0);
   --preset-orange-ink: oklch(0 0 0);
   --preset-yellow-ink: oklch(0 0 0);
@@ -326,7 +326,7 @@
   --preset-amber-ink: oklch(0 0 0);
   --preset-lime-ink: oklch(0 0 0);
   --preset-cyan-ink: oklch(0 0 0);
-  --preset-rose-ink: oklch(0 0 0);
+  --preset-contrast-ink: var(--background);
 }
 
 @layer base {

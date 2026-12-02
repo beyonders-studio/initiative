@@ -22,7 +22,7 @@ const CSS_VAR_MAP: Record<ColorToken, string> = {
   mutedForeground: "--muted-foreground",
   accent: "--accent",
   accentForeground: "--accent-foreground",
-  destructive: "--destructive",
+  red: "--preset-red",
   border: "--border",
   input: "--input",
   ring: "--ring",
