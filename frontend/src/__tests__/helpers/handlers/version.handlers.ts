@@ -13,5 +13,5 @@ import { HttpResponse, http } from "msw";
  */
 export const versionHandlers = [
   http.get("/api/v1/version/latest", () => HttpResponse.json({ version: null })),
-  http.get("/api/v1/changelog", () => HttpResponse.json({ entries: [] })),
+  http.get("/api/v1/changelog", () => HttpResponse.json({ items: [] })),
 ];

@@ -13,24 +13,25 @@ from app.schemas.base import MAX_PLAIN_TEXT_LENGTH
 
 
 async def test_changelog_returns_typed_entries_verbatim(client: AsyncClient):
-    """The changelog is served as ``{entries: [{version, date, changes}]}`` —
+    """The changelog is served as ``{items: [{version, date, changes}]}`` —
     the typed shape Orval generates from ChangelogResponse. A single version's
     ``changes`` routinely exceeds the plain-text sanitizer's length cap; it is
     ``RawTextStr``, so the section is returned intact rather than rejected.
 
     Read a page at a time, the pages follow on from each other and together
     hold every release."""
-    page_size = version_endpoint.MAX_CHANGELOG_LIMIT
+    page_size = version_endpoint.MAX_CHANGELOG_PAGE_SIZE
     entries: list[dict] = []
+    page = 1
     while True:
         resp = await client.get(
-            "/api/v1/changelog", params={"limit": page_size, "offset": len(entries)}
+            "/api/v1/changelog", params={"page": page, "page_size": page_size}
         )
         assert resp.status_code == 200, resp.text
-        page = resp.json()["entries"]
-        entries += page
-        if len(page) < page_size:
+        entries += resp.json()["items"]
+        if not resp.json()["has_next"]:
             break
+        page += 1
 
     assert entries, "the repo CHANGELOG.md should yield released entries"
     for entry in entries:
@@ -42,13 +43,13 @@ async def test_changelog_returns_typed_entries_verbatim(client: AsyncClient):
 
 
 async def test_changelog_answers_a_page_of_at_most_the_maximum(client: AsyncClient):
-    most = version_endpoint.MAX_CHANGELOG_LIMIT
+    most = version_endpoint.MAX_CHANGELOG_PAGE_SIZE
 
-    within = await client.get("/api/v1/changelog", params={"limit": most})
-    over = await client.get("/api/v1/changelog", params={"limit": most + 1})
+    within = await client.get("/api/v1/changelog", params={"page_size": most})
+    over = await client.get("/api/v1/changelog", params={"page_size": most + 1})
 
     assert within.status_code == 200
-    assert len(within.json()["entries"]) <= most
+    assert len(within.json()["items"]) <= most
     assert over.status_code == 422
 
 
@@ -65,9 +66,13 @@ async def test_changelog_is_read_once_for_every_caller(
         return read_text(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "read_text", counted)
-    for params in ({"limit": 5}, {"limit": 5, "offset": 5}, {"version": "0.6.0"}):
+    for params in (
+        {"page_size": 5},
+        {"page_size": 5, "page": 2},
+        {"version": "0.6.0"},
+    ):
         response = await client.get("/api/v1/changelog", params=params)
-        assert response.json()["entries"]
+        assert response.json()["items"]
 
     assert reads["count"] == 1
 
