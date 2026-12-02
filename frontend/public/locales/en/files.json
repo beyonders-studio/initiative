@@ -166,6 +166,7 @@
     "editLineRemoved": "The row or column you were editing was deleted, so your edit wasn't saved.",
     "maxRowsReached": "Inserting here would push cells past the last row a spreadsheet can have.",
     "maxColumnsReached": "Inserting here would push cells past the last column a spreadsheet can have.",
+    "sortMergedBlocked": "Unmerge the cells that span more than one row before sorting.",
     "formula": {
       "menu": "Functions",
       "menuLabel": "Insert function",

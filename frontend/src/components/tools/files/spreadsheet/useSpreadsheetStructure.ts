@@ -62,6 +62,15 @@ export const useSpreadsheetStructure = ({
   const sortColumn = useCallback(
     (col: number, direction: SortDirection) => {
       if (readOnly || !sheetId) return;
+      // Moving the rows of a merged block one by one would tear it apart.
+      const torn = Object.entries(formatting.merges).some(
+        ([key, span]) =>
+          span.rows > 1 && Number(key.split(":")[0]) + span.rows > formatting.frozen.rows
+      );
+      if (torn) {
+        toast.info(t("spreadsheet.sortMergedBlocked"));
+        return;
+      }
       dropClip();
       const order = sortSheetByColumn(cells, formatting.cellStyles, formatting.rows, {
         column: col,
@@ -70,7 +79,7 @@ export const useSpreadsheetStructure = ({
       });
       if (order) reorderLines(doc, sheetId, "row", order, SPREADSHEET_ORIGINS.SORT);
     },
-    [readOnly, sheetId, cells, formatting, doc, dropClip]
+    [readOnly, sheetId, cells, formatting, doc, dropClip, t]
   );
 
   // Insert ``count`` lines before (left/above, at the band start) or after
