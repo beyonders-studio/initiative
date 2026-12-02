@@ -13,24 +13,18 @@ def _report(formats: dict[str, Any]) -> dict[str, Any]:
     return {"mode": "report", "formats": formats}
 
 
-@pytest.mark.parametrize(
-    "formats",
-    [
+def test_report_formats_are_those_a_section_offers():
+    for formats in (
         {"project": "pdf"},
         {"project": "xlsx"},
         {"calendar": "json"},
         {"contact": "csv"},
         {"form": "xlsx"},
         {"file": {"lexical": "docx", "sheet": "csv"}},
-    ],
-)
-def test_report_formats_a_section_offers_are_accepted(formats):
-    _validate_params(_report(formats), _SECTIONS)
+    ):
+        _validate_params(_report(formats), _SECTIONS)
 
-
-@pytest.mark.parametrize(
-    "formats",
-    [
+    refused = (
         # The envelope is what a report falls back to, not a choice for these.
         {"project": "json"},
         {"dashboard": "json"},
@@ -46,12 +40,11 @@ def test_report_formats_a_section_offers_are_accepted(formats):
         {"not_a_tool": "pdf"},
         # A format that is not a string is refused rather than looked up.
         {"contact": {"md": True}},
-    ],
-)
-def test_report_formats_a_section_does_not_offer_are_refused(formats):
-    with pytest.raises(ExportError) as exc:
-        _validate_params(_report(formats), _SECTIONS)
-    assert exc.value.code == ExportMessages.EXPORT_INVALID_FORMAT
+    )
+    for formats in refused:
+        with pytest.raises(ExportError) as exc:
+            _validate_params(_report(formats), _SECTIONS)
+        assert exc.value.code == ExportMessages.EXPORT_INVALID_FORMAT, formats
 
 
 def test_report_formats_are_formats_the_tools_adapter_renders():
