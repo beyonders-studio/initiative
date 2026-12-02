@@ -67,7 +67,10 @@ async def test_list_rows_carry_parent_and_progress(
     client: AsyncClient, acting_user, session
 ):
     """A part names its parent; a parent counts how many of its live parts are
-    done, leaving out the archived ones. A part of two is under the first."""
+    done, leaving out the archived ones. A part of two is under the first.
+
+    Grouped by parent, each part is listed under its parent, the parent under
+    itself, and a task with neither in the empty group."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -84,6 +87,16 @@ async def test_list_rows_carry_parent_and_progress(
         await _part_of(session, a.guild, part, post)
     await _part_of(session, a.guild, open_, second)
 
+    grouped = await create_project(session, a.initiative, a.user, name="Grouped")
+    lead = await create_task(session, grouped, title="Post", position=1)
+    other = await create_task(session, grouped, title="Another post", position=2)
+    step = await create_task(session, grouped, title="Step")
+    lone = await create_task(session, grouped, title="Lone")
+    archived = await create_task(session, grouped, archived_at=datetime.now(UTC))
+    await _part_of(session, a.guild, step, lead)
+    # Its only part is archived, so it leads nothing.
+    await _part_of(session, a.guild, archived, other)
+
     rows = await _list(client, a)
 
     assert rows[post.id]["subtask_progress"] == {"completed": 1, "total": 2}
@@ -93,10 +106,32 @@ async def test_list_rows_carry_parent_and_progress(
     assert rows[open_.id]["parent"]["id"] == post.id
     assert rows[second.id]["subtask_progress"] == {"completed": 0, "total": 1}
 
+    response = await client.get(
+        a.g("/tasks/groups"),
+        headers=a.headers,
+        params={
+            "group_by": "parent_task_id",
+            "conditions": f'[{{"field":"project_id","op":"eq","value":{grouped.id}}}]',
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [(g["key"], g["label"]) for g in body["groups"]] == [
+        (str(lead.id), "Post"),
+        ("", None),
+    ]
+    assert body["rows"][str(lead.id)] == [str(lead.id)]
+    assert body["rows"][str(step.id)] == [str(lead.id)]
+    assert str(lone.id) not in body["rows"]
+    assert str(other.id) not in body["rows"]
+
 
 async def test_create_with_a_parent_links_it(client: AsyncClient, acting_user, session):
     """A new parent replaces every task the task was part of; null takes it
-    out of them."""
+    out of them. A task is not put under its own part, nor under itself, and
+    a loop is refused however deep the chain: past the ten hops a
+    relationships walk stops at. A parent in another initiative is refused."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -142,15 +177,6 @@ async def test_create_with_a_parent_links_it(client: AsyncClient, acting_user, s
     assert cleared.json()["parent"] is None
     assert await _live_parents(session, a.guild.id, part_id) == []
 
-
-async def test_a_task_is_not_put_under_its_own_part(
-    client: AsyncClient, acting_user, session
-):
-    """Nor under itself, and a loop is refused however deep the chain: past
-    the ten hops a relationships walk stops at."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
     chain = [await create_task(session, a.project) for _ in range(13)]
     for whole, part in itertools.pairwise(chain):
         await _part_of(session, a.guild, part, whole)
@@ -164,71 +190,44 @@ async def test_a_task_is_not_put_under_its_own_part(
         assert response.json()["detail"] == TaskMessages.PARENT_IS_PART
     assert await _live_parents(session, a.guild.id, top.id) == []
 
-
-async def test_a_parent_in_another_initiative_is_refused(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     elsewhere = await create_initiative(session, a.guild, a.user, name="Elsewhere")
     other = await create_task(
         session, await create_project(session, elsewhere, a.user, name="Other")
     )
-    task = await create_task(session, a.project)
 
     response = await client.patch(
-        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"parent_task_id": other.id}
+        a.g(f"/tasks/{post.id}"), headers=a.headers, json={"parent_task_id": other.id}
     )
 
     assert response.status_code == 400
     assert response.json()["detail"] == RelationshipMessages.CROSS_INITIATIVE
 
 
-async def test_grouped_by_parent_a_parent_leads_its_parts(
-    client: AsyncClient, acting_user, session
-):
-    """Each part is listed under its parent, the parent under itself, and a
-    task with neither in the empty group."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    post = await create_task(session, a.project, title="Post", position=1)
-    other = await create_task(session, a.project, title="Another post", position=2)
-    step = await create_task(session, a.project, title="Step")
-    lone = await create_task(session, a.project, title="Lone")
-    shelved = await create_task(session, a.project, archived_at=datetime.now(UTC))
-    await _part_of(session, a.guild, step, post)
-    # Its only part is archived, so it leads nothing.
-    await _part_of(session, a.guild, shelved, other)
-
-    response = await client.get(
-        a.g("/tasks/groups"),
-        headers=a.headers,
-        params={
-            "group_by": "parent_task_id",
-            "conditions": f'[{{"field":"project_id","op":"eq","value":{a.project.id}}}]',
-        },
-    )
-
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert [(g["key"], g["label"]) for g in body["groups"]] == [
-        (str(post.id), "Post"),
-        ("", None),
-    ]
-    assert body["rows"][str(post.id)] == [str(post.id)]
-    assert body["rows"][str(step.id)] == [str(post.id)]
-    assert str(lone.id) not in body["rows"]
-    assert str(other.id) not in body["rows"]
-
-
 async def test_promoting_a_line_makes_a_part(client: AsyncClient, acting_user, session):
     """The line becomes a task of the same project, part of this one, done if
-    it was ticked, and leaves the checklist. A line it does not hold is 404."""
+    it was ticked, and leaves the checklist; a line with mentions keeps its
+    words. A line it does not hold is 404, and promoting needs write on the
+    task. The removal matches the line as the task was made from it, so a
+    tick or a rewording that landed in between is not thrown away."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
     items = [*checklist_items("Concept"), *checklist_items("Script", done=True)]
     post = await create_task(session, a.project, title="Post", checklist=items)
+    reader = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+
+    response = await client.post(
+        reader.g(f"/tasks/{post.id}/checklist/{items[0]['id']}/promote"),
+        headers=reader.headers,
+    )
+    assert response.status_code in (403, 404)
+    after = await client.get(a.g(f"/tasks/{post.id}"), headers=a.headers)
+    assert len(after.json()["checklist"]) == 2
 
     response = await client.post(
         a.g(f"/tasks/{post.id}/checklist/{items[1]['id']}/promote"), headers=a.headers
@@ -251,19 +250,13 @@ async def test_promoting_a_line_makes_a_part(client: AsyncClient, acting_user, s
     assert missing.status_code == 404
     assert missing.json()["detail"] == ChecklistMessages.ITEM_NOT_FOUND
 
-
-async def test_promoting_a_line_with_mentions_keeps_its_words(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
     line = f"Call @[]({a.user.id}) about #billing"
-    items = checklist_items(line)
-    post = await create_task(session, a.project, checklist=items)
+    mentioned = checklist_items(line)
+    call = await create_task(session, a.project, checklist=mentioned)
 
     response = await client.post(
-        a.g(f"/tasks/{post.id}/checklist/{items[0]['id']}/promote"), headers=a.headers
+        a.g(f"/tasks/{call.id}/checklist/{mentioned[0]['id']}/promote"),
+        headers=a.headers,
     )
 
     assert response.status_code == 201, response.text
@@ -271,20 +264,13 @@ async def test_promoting_a_line_with_mentions_keeps_its_words(
     assert response.json()["description"] == line
     assert response.json()["task_status"]["category"] != "done"
 
-
-async def test_a_line_changed_since_it_was_read_is_kept(session, acting_user):
-    """The removal matches the line as the task was made from it, so a tick or
-    a rewording that landed in between is not thrown away."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    items = checklist_items("Concept", "Script")
-    post = await create_task(session, a.project, checklist=items)
-    read = dict(items[1])
+    lines = checklist_items("Concept", "Script")
+    shoot = await create_task(session, a.project, checklist=lines)
+    read = dict(lines[1])
     await session.exec(
         checklist_service.toggle_statement(),
         params=checklist_service.toggle_params(
-            task_id=post.id,
+            task_id=shoot.id,
             item_id=read["id"],
             done=True,
             now=datetime.now(UTC),
@@ -294,7 +280,7 @@ async def test_a_line_changed_since_it_was_read_is_kept(session, acting_user):
     removed = await session.exec(
         checklist_service.remove_statement(),
         params=checklist_service.remove_params(
-            task_id=post.id, item=read, now=datetime.now(UTC)
+            task_id=shoot.id, item=read, now=datetime.now(UTC)
         ),
     )
     assert removed.one_or_none() is None
@@ -303,35 +289,10 @@ async def test_a_line_changed_since_it_was_read_is_kept(session, acting_user):
     removed = await session.exec(
         checklist_service.remove_statement(),
         params=checklist_service.remove_params(
-            task_id=post.id, item=read, now=datetime.now(UTC)
+            task_id=shoot.id, item=read, now=datetime.now(UTC)
         ),
     )
     assert [item["text"] for item in removed.one()[0]] == ["Concept"]
-
-
-async def test_promoting_needs_write_on_the_task(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    items = checklist_items("One")
-    post = await create_task(session, a.project, checklist=items)
-    reader = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-
-    response = await client.post(
-        reader.g(f"/tasks/{post.id}/checklist/{items[0]['id']}/promote"),
-        headers=reader.headers,
-    )
-
-    assert response.status_code in (403, 404)
-    after = await client.get(a.g(f"/tasks/{post.id}"), headers=a.headers)
-    assert len(after.json()["checklist"]) == 1
 
 
 def test_title_from_line():
