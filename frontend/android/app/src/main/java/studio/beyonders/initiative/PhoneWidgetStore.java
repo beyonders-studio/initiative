@@ -3,7 +3,9 @@ package studio.beyonders.initiative;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -30,6 +32,9 @@ final class PhoneWidgetStore {
 
     /** Writes that depend on the key are checked and made together, across every instance. */
     private static final Object LOCK = new Object();
+
+    /** The newest request made for each widget; an older one's reply is not kept. */
+    private static final Map<Integer, Integer> ASKED = new HashMap<>();
 
     /** One of the person's Home widgets, as the app hands it over. */
     static final class Entry {
@@ -148,10 +153,23 @@ final class PhoneWidgetStore {
         }
     }
 
-    /** Keeps a scene fetched with this key, unless the key changed or was forgotten meanwhile. */
-    void putScene(int widgetId, String key, JSONObject scene) {
+    /** Numbers a request for the widget's scene, newest last. */
+    int ask(int widgetId) {
         synchronized (LOCK) {
-            if (key.equals(key())) {
+            Integer last = ASKED.get(widgetId);
+            int asked = last == null ? 1 : last + 1;
+            ASKED.put(widgetId, asked);
+            return asked;
+        }
+    }
+
+    /**
+     * Keeps a scene fetched with this key by the widget's newest request, unless the key changed or
+     * was forgotten meanwhile.
+     */
+    void putScene(int widgetId, String key, int asked, JSONObject scene) {
+        synchronized (LOCK) {
+            if (key.equals(key()) && Integer.valueOf(asked).equals(ASKED.get(widgetId))) {
                 prefs.edit().putString(WIDGET + widgetId + SCENE, scene.toString()).remove(SIGNED_OUT).commit();
             }
         }

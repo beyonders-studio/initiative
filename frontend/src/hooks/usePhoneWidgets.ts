@@ -15,6 +15,7 @@ import {
   PHONE_WIDGETS_KEYED,
   type PhoneWidgetEntry,
   PhoneWidgets,
+  phoneWidgetsInTurn,
 } from "@/lib/phoneWidgets";
 import { getItem, setItem } from "@/lib/storage";
 
@@ -72,19 +73,21 @@ export function usePhoneWidgets(): void {
 
   useEffect(() => {
     if (widgets === null || userId == null) return;
-    void (async () => {
+    void phoneWidgetsInTurn(async (current) => {
       let key: string | null = null;
       const { count } = await PhoneWidgets.placed();
       if (count > 0 && getItem(PHONE_WIDGETS_KEYED) !== String(userId)) {
         try {
           key = (await createMyApiKey({ name: "Phone widgets", device: true })).secret;
-          setItem(PHONE_WIDGETS_KEYED, String(userId));
         } catch {
           // Off on this server: the widgets ask, and are told so.
         }
       }
+      if (!current()) return;
       await PhoneWidgets.sync({ server: API_BASE_URL, key, widgets: JSON.parse(widgets) });
-    })().catch(() => undefined);
+      // Noted once the phone holds it, so a key it never took is made again.
+      if (key !== null && current()) setItem(PHONE_WIDGETS_KEYED, String(userId));
+    });
     // `resumed` asks again each time the app comes to the front.
   }, [widgets, userId, resumed]);
 }

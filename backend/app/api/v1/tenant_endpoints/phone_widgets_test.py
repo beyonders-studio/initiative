@@ -99,3 +99,33 @@ async def test_a_widget_shows_nothing_notifications_keep_off_the_phone(
         "kind": "empty",
         "message": "Phone widgets are off on this server.",
     }
+
+
+async def test_focus_keeps_its_pins_and_counts_each_task_once(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A pin names a task in one community, whatever shares its number in
+    another, and a pinned task the horizons reach too is counted once."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    here = await create_task(
+        session, a.project, title="Pack the tent", assignees=[a.user]
+    )
+    other = await create_guild(session, creator=a.user)
+    await create_guild_membership(
+        session, user=a.user, guild=other, role=CommunityRole.admin
+    )
+    project = await create_project(
+        session, await create_initiative(session, other, a.user), a.user
+    )
+    await create_task(
+        session, project, id=here.id, title="Book the van", assignees=[a.user]
+    )
+    key = await _device_key(client, a.user)
+
+    response = await client.get(
+        f"/api/v1/me/widgets/focus?limit=1&pins={other.id}:{here.id}", headers=key
+    )
+    assert response.status_code == 200, response.text
+    shown = response.json()["scene"]
+    assert [card["title"] for card in shown["items"]] == ["Book the van"]
+    assert shown["total"] == 2

@@ -9,20 +9,13 @@
  */
 
 import { Capacitor } from "@capacitor/core";
-import {
-  ArrowDown,
-  ArrowUp,
-  GripVertical,
-  PictureInPicture2,
-  Settings2,
-  TriangleAlert,
-  X,
-} from "lucide-react";
-import { Component, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, GripVertical, PictureInPicture2, Settings2, X } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Layout } from "react-grid-layout";
 import { useTranslation } from "react-i18next";
 
 import { WidgetCanvas } from "@/components/canvas/WidgetCanvas";
+import { WidgetBoundary } from "@/components/home/WidgetBoundary";
 import { HOME_WIDGETS } from "@/components/home/widgets";
 import type { HomeLayout, HomeWidget, HomeWidgetOptions } from "@/lib/home/layout";
 import { HOME_WIDGET_SIZES } from "@/lib/home/widgetTypes";
@@ -224,31 +217,5 @@ function TileButton({
     >
       {icon}
     </Button>
-  );
-}
-
-/** One widget failing draws its own error, not the page's. */
-class WidgetBoundary extends Component<
-  { title: string; children: ReactNode },
-  { failed: boolean }
-> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  render() {
-    return this.state.failed ? <WidgetFailed title={this.props.title} /> : this.props.children;
-  }
-}
-
-function WidgetFailed({ title }: { title: string }) {
-  const { t } = useTranslation("home");
-  return (
-    <div className="flex h-full min-h-24 flex-col items-center justify-center gap-2 rounded-xl border border-destructive/40 p-4 text-center text-destructive text-sm">
-      <TriangleAlert className="size-5" aria-hidden="true" />
-      {t("widgetError", { title })}
-    </div>
   );
 }

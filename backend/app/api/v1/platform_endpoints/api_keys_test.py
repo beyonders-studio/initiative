@@ -374,3 +374,22 @@ async def test_a_phone_keeps_one_key_for_its_widgets_while_it_is_signed_in(
     assert (
         await client.get("/api/v1/me/widgets/progress", headers=key)
     ).status_code == 401
+
+    # Signing in there again leaves the ended key ended.
+    again = await client.post(
+        "/api/v1/auth/token",
+        data={
+            "username": "phone-widgets@example.com",
+            "password": "testpassword123",
+            "device_name": "phone",
+        },
+        headers=app_headers,
+    )
+    assert again.status_code == 200, again.text
+    assert (
+        await client.get("/api/v1/me/widgets/progress", headers=key)
+    ).status_code == 401
+    rows = (
+        await session.exec(select(UserApiKey).where(UserApiKey.user_id == user.id))
+    ).all()
+    assert rows == []
