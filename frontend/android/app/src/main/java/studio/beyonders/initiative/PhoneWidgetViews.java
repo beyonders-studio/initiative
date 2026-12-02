@@ -62,7 +62,9 @@ final class PhoneWidgetViews {
 
         PhoneWidgetStore.Entry entry = store.entry(widgetId);
         boolean list = false;
-        if (store.signedOut()) {
+        if (store.off()) {
+            state(context, views, R.string.phone_widget_off, launch(context));
+        } else if (store.signedOut()) {
             state(context, views, R.string.phone_widget_sign_in, launch(context));
         } else if (store.key() == null || store.entries().isEmpty()) {
             state(context, views, R.string.phone_widget_set_up, launch(context));

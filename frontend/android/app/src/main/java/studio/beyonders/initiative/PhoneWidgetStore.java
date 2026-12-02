@@ -26,6 +26,8 @@ final class PhoneWidgetStore {
     private static final String ENTRIES = "entries";
     /** Set when the person signed out or the server refused the key; a new key clears it. */
     private static final String SIGNED_OUT = "signed_out";
+    /** Set while the server has phone widgets off. */
+    private static final String OFF = "off";
     private static final String WIDGET = "widget.";
     private static final String VIEW = ".view";
     private static final String ID = ".id";
@@ -79,14 +81,26 @@ final class PhoneWidgetStore {
         return prefs.getBoolean(SIGNED_OUT, false) || (key() == null && server() != null);
     }
 
-    /** Stores what the app hands over. A null key keeps the stored one; another key or server starts the drawn scenes afresh. */
-    void sync(String server, String key, JSONArray entries) {
+    /** A key is stored and the server has not refused it. */
+    boolean keyed() {
+        return key() != null && !prefs.getBoolean(SIGNED_OUT, false);
+    }
+
+    boolean off() {
+        return prefs.getBoolean(OFF, false);
+    }
+
+    /**
+     * Stores what the app hands over. A null key keeps the stored one; another key or server starts
+     * the drawn scenes afresh. off says the server has phone widgets off.
+     */
+    void sync(String server, String key, boolean off, JSONArray entries) {
         synchronized (LOCK) {
             SharedPreferences.Editor editor = prefs.edit();
             if (!Objects.equals(server, server()) || (key != null && !key.equals(key()))) {
                 removeScenes(editor);
             }
-            editor.putString(SERVER, server).putString(ENTRIES, entries.toString());
+            editor.putString(SERVER, server).putString(ENTRIES, entries.toString()).putBoolean(OFF, off);
             if (key != null) {
                 editor.putString(KEY, key).remove(SIGNED_OUT);
             }
@@ -100,7 +114,7 @@ final class PhoneWidgetStore {
      */
     void clear() {
         synchronized (LOCK) {
-            SharedPreferences.Editor editor = prefs.edit().remove(SERVER).remove(KEY).remove(ENTRIES).putBoolean(SIGNED_OUT, true);
+            SharedPreferences.Editor editor = prefs.edit().remove(SERVER).remove(KEY).remove(ENTRIES).remove(OFF).putBoolean(SIGNED_OUT, true);
             removeScenes(editor);
             editor.commit();
         }

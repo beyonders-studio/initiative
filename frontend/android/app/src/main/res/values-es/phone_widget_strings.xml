@@ -3,6 +3,7 @@
     <string name="phone_widget_description">Uno de tus widgets de Inicio</string>
     <string name="phone_widget_sign_in">Abre Initiative para iniciar sesión</string>
     <string name="phone_widget_set_up">Abre Initiative para terminar de configurar los widgets</string>
+    <string name="phone_widget_off">Los widgets del teléfono están desactivados en este servidor</string>
     <string name="phone_widget_removed">Este widget se quitó de Inicio</string>
     <string name="phone_widget_choose">Elige un widget de Inicio</string>
     <string name="phone_widget_open_app">Abrir Initiative</string>
