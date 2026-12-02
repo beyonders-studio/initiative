@@ -552,6 +552,8 @@ export interface ActivityEntry {
   tool_title: string | null;
   latest: string;
   verbs: Verb[];
+  fields: string[];
+  editable: boolean;
   actors: UserPublic[];
   actor_count: number;
 }
