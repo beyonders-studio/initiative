@@ -129,7 +129,12 @@ describe("a cell's history", () => {
     fireEvent.contextMenu(screen.getByText("Test3"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Cell history" }));
 
-    expect(onCellHistory).toHaveBeenCalledWith({ sheet: "s1", cell: "2:0", label: "A3" });
+    expect(onCellHistory).toHaveBeenCalledWith(
+      expect.objectContaining({ sheet: "s1", cell: "2:0", label: "A3" })
+    );
+    // A formula it held reads as the sheet shows formulas.
+    const [{ show }] = onCellHistory.mock.calls[0];
+    expect(show("=SUM(`0.0`:`1.0`)")).toBe("=SUM(A1:A2)");
   });
 
   it("names the cell right-clicked inside a selection, not the selection's focus", async () => {
@@ -142,7 +147,9 @@ describe("a cell's history", () => {
     fireEvent.contextMenu(screen.getByText("Test2"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Cell history" }));
 
-    expect(onCellHistory).toHaveBeenCalledWith({ sheet: "s1", cell: "1:0", label: "A2" });
+    expect(onCellHistory).toHaveBeenCalledWith(
+      expect.objectContaining({ sheet: "s1", cell: "1:0", label: "A2" })
+    );
   });
 
   it("is offered nowhere without a way to read it", async () => {

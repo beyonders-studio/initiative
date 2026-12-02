@@ -63,6 +63,52 @@ async def test_a_spreadsheet_reads_back_and_leaves_a_cell_somebody_else_edited()
     assert cells["0:0"] == "Mortgage" and cells["5:5"] == "theirs"
 
 
+async def test_a_spreadsheet_from_before_ids_is_read_converted_and_settled() -> None:
+    """A state in the positional layout (A1 formulas, a frozen count) reads as
+    it did and holds no body in today's, so the room writes it again; an entry
+    no browser should have written is left out of the content rather than
+    stopping it saving; and once everybody has gone, a cell typed into a row
+    deleted meanwhile is dropped."""
+    old = Doc()
+    sheet = old.get("sheets", type=Map)["s1"] = Map()
+    sheet["meta"] = Map({"name": "Budget", "order": 0, "frozenRows": 1})
+    sheet["cells"] = Map({"0:0": "=SUM(B1:B3)", "2:1": 4, "not a key": "x"})
+    state = bytes(old.get_update())
+
+    assert SPREADSHEET.holds_body(state) is False
+    read = await SPREADSHEET.render(state)
+    assert read is not None
+    assert read["sheets"][0]["cells"] == {"0:0": "=SUM(B1:B3)", "2:1": 4}
+    assert read["sheets"][0]["frozen"] == {"rows": 1, "cols": 0}
+
+    converted = _merged(state, await SPREADSHEET.apply(state, read))
+    assert SPREADSHEET.holds_body(converted) is True
+    assert await SPREADSHEET.render(converted) == read
+    doc = Doc()
+    doc.apply_update(converted)
+    assert "`" in doc.get("sheets", type=Map)["s1"]["cells"]["0:0"]
+
+    # Row 3 (id "2") deleted, and a cell typed into it by someone who had
+    # not seen the delete yet.
+    before = doc.get_state()
+    doc.get("sheets", type=Map)["s1"]["rowOrder"]["2"] = {
+        "key": "10002V",
+        "deleted": True,
+    }
+    doc.get("sheets", type=Map)["s1"]["cells"]["2:0"] = "late"
+    edited = _merged(converted, bytes(doc.get_update(before)))
+    rendered = await SPREADSHEET.render(edited)
+    assert rendered is not None
+    assert rendered["sheets"][0]["cells"] == {"0:0": "=SUM(B1:B2)"}
+
+    settled = await SPREADSHEET.settled(edited)
+    assert settled is not None
+    after = Doc()
+    after.apply_update(_merged(edited, settled))
+    assert "2:0" not in after.get("sheets", type=Map)["s1"]["cells"]
+    assert await SPREADSHEET.render(_merged(edited, settled)) == rendered
+
+
 def _element(element_id: str, version: int = 1, **fields: object) -> dict:
     return {
         "id": element_id,

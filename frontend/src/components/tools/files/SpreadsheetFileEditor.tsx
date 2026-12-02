@@ -6,6 +6,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -48,7 +49,8 @@ import type { CellRef } from "@/components/tools/history/CellHistory";
 import { matchHistoryShortcut } from "@/hooks/useYjsHistory";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
-import { MAX_COLS, MAX_ROWS, sheetGrid } from "@/lib/spreadsheet/bounds";
+import { followLine } from "@/lib/spreadsheet/axis";
+import { type CellPos, MAX_COLS, MAX_ROWS, sheetGrid } from "@/lib/spreadsheet/bounds";
 import {
   parseSpreadsheetContent,
   type SpreadsheetContent,
@@ -63,6 +65,7 @@ import {
   rangeContains,
 } from "@/lib/spreadsheet/coords";
 import { createEvaluator, type EvaluatorSheet, isFormula } from "@/lib/spreadsheet/formula";
+import { showFormula } from "@/lib/spreadsheet/formula-refs";
 import {
   MAX_SHEETS,
   type SheetId,
@@ -77,6 +80,7 @@ import {
   resolveCellStyle,
   styleToCss,
 } from "@/lib/spreadsheet/styles";
+import { workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -204,7 +208,7 @@ export const SpreadsheetFileEditor = ({
     // it earlier would push the stale REST snapshot into the live room.
     seedAllowed: yDoc === null || isSynced,
   });
-  const { sheets, cellsBySheet, version: workbookVersion } = workbook;
+  const { sheets, views, cellsBySheet, version: workbookVersion } = workbook;
 
   // The sheet on screen. Tracked by id and re-resolved against the live
   // list so a peer deleting the active sheet lands us on a real one rather
@@ -221,18 +225,15 @@ export const SpreadsheetFileEditor = ({
       : (visibleSheets(sheets)[0] ?? (sheets[0] as SheetMeta | undefined));
   const activeSheetId = activeSheet?.id ?? null;
 
-  const cells = (activeSheetId ? cellsBySheet.get(activeSheetId) : undefined) ?? EMPTY_CELLS;
+  const activeView = activeSheetId ? views.get(activeSheetId) : undefined;
+  const cells = activeView?.cells ?? EMPTY_CELLS;
 
-  const { dimensions, setCell, setCellOn, setDimensions, bulkUpdate, bulkUpdateOn, replaceAll } =
-    useSpreadsheetCells({
-      yDoc: docForData,
-      sheetId: activeSheetId,
-      version: workbookVersion,
-    });
+  const { dimensions, setCell, setCellOn, setDimensions, bulkUpdate, bulkUpdateOn } =
+    useSpreadsheetCells({ yDoc: docForData, sheetId: activeSheetId, views });
   const formatting = useSpreadsheetFormatting({
     yDoc: docForData,
     sheetId: activeSheetId,
-    version: workbookVersion,
+    view: activeView,
   });
   const history = useSpreadsheetHistory(docForData);
   // Stable callbacks (memoized in the hook, keyed on the doc) — depend
@@ -269,26 +270,18 @@ export const SpreadsheetFileEditor = ({
     rowHeightRef.current = rowHeight;
   }, [colWidth, rowHeight]);
 
-  // Auto-grow dimensions when the cell map writes past the canvas.
-  // Local-only — each peer converges on the same size from the shared
-  // cell map without a Y.Map round-trip per write.
+  // Auto-grow dimensions when the cells reach past the canvas. Local-only —
+  // each peer converges on the same size from the shared cells without a
+  // round-trip per write.
+  const extentRows = activeView?.extent.rows ?? 0;
+  const extentCols = activeView?.extent.cols ?? 0;
   useEffect(() => {
-    let maxRow = -1;
-    let maxCol = -1;
-    for (const key of cells.keys()) {
-      const colon = key.indexOf(":");
-      if (colon < 0) continue;
-      const r = Number(key.slice(0, colon));
-      const c = Number(key.slice(colon + 1));
-      if (r > maxRow) maxRow = r;
-      if (c > maxCol) maxCol = c;
-    }
-    const nextRows = Math.min(Math.max(maxRow + 1, dimensions.rows), MAX_ROWS);
-    const nextCols = Math.min(Math.max(maxCol + 1, dimensions.cols), MAX_COLS);
+    const nextRows = Math.min(Math.max(extentRows, dimensions.rows), MAX_ROWS);
+    const nextCols = Math.min(Math.max(extentCols, dimensions.cols), MAX_COLS);
     if (nextRows !== dimensions.rows || nextCols !== dimensions.cols) {
       setDimensions({ rows: nextRows, cols: nextCols });
     }
-  }, [cells, dimensions, setDimensions]);
+  }, [extentRows, extentCols, dimensions, setDimensions]);
 
   // Formula evaluator bound to the current workbook snapshot. Rebuilt
   // whenever any sheet's cells change (local edit, remote peer write, and
@@ -308,8 +301,8 @@ export const SpreadsheetFileEditor = ({
     });
   }, [sheets, cellsBySheet, activeSheetId]);
 
-  // Emit the JSON snapshot to the parent on every change so the
-  // existing autosave hook can PATCH ``file.content``. Captured in
+  // Emit the JSON snapshot to the parent on every change to a local doc so
+  // the existing autosave hook can PATCH ``file.content``. Captured in
   // a ref so callers can pass an inline arrow without thrashing this
   // effect into a setState loop.
   const onContentChangeRef = useRef(onContentChange);
@@ -338,9 +331,12 @@ export const SpreadsheetFileEditor = ({
       skipFirstEmitRef.current = false;
       return;
     }
+    // A shared document is saved by its room, which renders the content
+    // itself: nobody's browser has to serialise the workbook on each edit.
+    if (yDoc !== null) return;
     if (snapshotTimerRef.current !== null) clearTimeout(snapshotTimerRef.current);
     snapshotTimerRef.current = setTimeout(emitSnapshot, SNAPSHOT_DEBOUNCE_MS);
-  }, [workbookVersion, emitSnapshot]);
+  }, [workbookVersion, emitSnapshot, yDoc]);
   // A snapshot still waiting when the editor goes away would strand the
   // last edit, so it goes out immediately instead.
   useEffect(
@@ -447,9 +443,10 @@ export const SpreadsheetFileEditor = ({
     [formatting.columns]
   );
 
+  const merges = formatting.merges;
   const grid = useMemo(
-    () => sheetGrid({ bounds: dimensions, isRowHidden, isColHidden }),
-    [dimensions, isRowHidden, isColHidden]
+    () => sheetGrid({ bounds: dimensions, isRowHidden, isColHidden, merges }),
+    [dimensions, isRowHidden, isColHidden, merges]
   );
 
   // What actually gets drawn. A hidden line still has a place in the
@@ -554,6 +551,7 @@ export const SpreadsheetFileEditor = ({
     beginEdit,
     commitEdit,
     cancelEdit,
+    follow: editingFollow,
     leaveSheet,
     pointMouseDown,
     pointMouseEnter,
@@ -757,19 +755,52 @@ export const SpreadsheetFileEditor = ({
     useSpreadsheetStructure({
       readOnly,
       doc: docForData,
-      sheets,
-      cellsBySheet,
       activeSheet,
       cells,
-      dimensions,
       formatting,
-      replaceAll,
-      bulkUpdate,
-      bulkUpdateOn,
       grid,
       setSel,
       dropClip,
     });
+
+  // The cursor, an open edit, a pending cut and a fill drag point at cells,
+  // not positions: when lines are added, moved or deleted — here or by a
+  // collaborator — each moves with its cells, before anything is drawn.
+  const followedViewsRef = useRef(views);
+  const followEdit = editingFollow;
+  const followClip = clipboard.follow;
+  const followFill = fill.follow;
+  useLayoutEffect(() => {
+    const before = followedViewsRef.current;
+    followedViewsRef.current = views;
+    const moverFor = (sheetId: SheetId) => {
+      const was = before.get(sheetId);
+      const now = views.get(sheetId);
+      if (!was || !now || (was.rowAxis === now.rowAxis && was.colAxis === now.colAxis)) {
+        return null;
+      }
+      return (pos: CellPos): CellPos => ({
+        row: followLine(was.rowAxis, now.rowAxis, pos.row),
+        col: followLine(was.colAxis, now.colAxis, pos.col),
+      });
+    };
+    const here = activeSheetId ? moverFor(activeSheetId) : null;
+    if (here) {
+      setSel((p) => {
+        const anchor = here(p.anchor);
+        const focus = here(p.focus);
+        const same =
+          anchor.row === p.anchor.row &&
+          anchor.col === p.anchor.col &&
+          focus.row === p.focus.row &&
+          focus.col === p.focus.col;
+        return same ? p : { ...p, anchor, focus };
+      });
+      followFill(here);
+    }
+    followEdit(moverFor);
+    followClip(moverFor);
+  }, [views, activeSheetId, setSel, followEdit, followClip, followFill]);
 
   const totalGridWidth = colVirtualizer.getTotalSize();
   const totalGridHeight = rowVirtualizer.getTotalSize();
@@ -839,6 +870,16 @@ export const SpreadsheetFileEditor = ({
   const fillPreview = fill.preview;
   const renderCell = useCallback(
     (r: number, c: number, left: number, top: number) => {
+      // A merged block is drawn once, from its top-left cell, over the cells
+      // it covers.
+      const block = grid.blockAt(r, c);
+      if (block && (block.r1 !== r || block.c1 !== c)) return null;
+      let width = colWidth(c);
+      let height = rowHeight(r);
+      if (block) {
+        for (let i = block.c1 + 1; i <= block.c2; i++) width += isColHidden(i) ? 0 : colWidth(i);
+        for (let i = block.r1 + 1; i <= block.r2; i++) height += isRowHidden(i) ? 0 : rowHeight(i);
+      }
       const isActive = sel.focus.row === r && sel.focus.col === c;
       const isEditing =
         editing?.sheetId === activeSheetId && editing?.row === r && editing?.col === c;
@@ -848,7 +889,13 @@ export const SpreadsheetFileEditor = ({
       // raw "=..." text is what ``beginEdit`` puts back in the input. The
       // computed result also drives number formatting and the red-negative
       // rule, exactly as a literal value would.
-      const evaluated = isFormula(value) ? evaluator.evaluate(r, c) : null;
+      let evaluated = isFormula(value) ? evaluator.evaluate(r, c) : null;
+      // A function we can't evaluate shows what the app that wrote the
+      // formula last computed, where it left one.
+      const cachedValue = activeView?.cached.get(keyOf(r, c));
+      if (evaluated?.error === "#NAME?" && cachedValue !== undefined) {
+        evaluated = { value: cachedValue, error: null };
+      }
       const error = evaluated?.error ?? null;
       const resolved = evaluated ? evaluated.value : (value ?? null);
       const display = isEditing
@@ -883,8 +930,8 @@ export const SpreadsheetFileEditor = ({
           col={c}
           left={left}
           top={top}
-          width={colWidth(c)}
-          height={rowHeight(r)}
+          width={width}
+          height={height}
           cellCss={cellCss}
           isActive={isActive}
           inSelection={isInSel(r, c)}
@@ -905,6 +952,7 @@ export const SpreadsheetFileEditor = ({
     },
     [
       cells,
+      activeView,
       evaluator,
       formatting,
       sel.focus,
@@ -925,6 +973,9 @@ export const SpreadsheetFileEditor = ({
       rowHeight,
       cellHandlers,
       marks,
+      grid,
+      isColHidden,
+      isRowHidden,
     ]
   );
 
@@ -1162,13 +1213,18 @@ export const SpreadsheetFileEditor = ({
 
       <CellMenu
         onCellHistory={
-          onCellHistory && activeSheetId
+          onCellHistory && activeSheetId && activeView
             ? () => {
                 const { row, col } = menuCell.current ?? sel.focus;
+                // The cell's history is its own, wherever its row and column
+                // have moved; a formula it held reads as the sheet reads now.
+                const formulas = workbookFormulas(docForData)(activeSheetId);
                 onCellHistory({
                   sheet: activeSheetId,
-                  cell: keyOf(row, col),
+                  cell: `${activeView.rowAxis.idAt(row)}:${activeView.colAxis.idAt(col)}`,
                   label: `${colIndexToLetter(col)}${row + 1}`,
+                  show: (value) =>
+                    String(typeof value === "string" ? showFormula(value, formulas) : value),
                 });
               }
             : undefined
@@ -1341,6 +1397,34 @@ export const SpreadsheetFileEditor = ({
                 );
               })
             )}
+            {/* A merged block whose top-left cell is scrolled out of view
+                still shows the part of it that is in view. */}
+            {grid.blocks.map((block) => {
+              const rows = visibleRows;
+              const cols = visibleCols;
+              if (rows.length === 0 || cols.length === 0) return null;
+              const inView = (i: number, lines: typeof rows) =>
+                i >= lines[0].index && i <= lines[lines.length - 1].index;
+              const anchorDrawn =
+                rows.some((row) => row.index === block.r1) &&
+                cols.some((col) => col.index === block.c1);
+              const reaches =
+                block.r2 >= rows[0].index &&
+                inView(Math.max(block.r1, rows[0].index), rows) &&
+                block.c2 >= cols[0].index &&
+                inView(Math.max(block.c1, cols[0].index), cols);
+              if (anchorDrawn || !reaches || block.r1 < frozenRows || block.c1 < frozenCols) {
+                return null;
+              }
+              const top = rowVirtualizer.measurementsCache[block.r1]?.start ?? 0;
+              const left = colVirtualizer.measurementsCache[block.c1]?.start ?? 0;
+              return renderCell(
+                block.r1,
+                block.c1,
+                ROW_HEADER_WIDTH + left,
+                COL_HEADER_HEIGHT + top
+              );
+            })}
           </div>
         </div>
       </CellMenu>

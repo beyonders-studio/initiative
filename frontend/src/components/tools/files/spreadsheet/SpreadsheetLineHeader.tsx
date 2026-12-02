@@ -2,9 +2,9 @@ import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { LineAxis } from "@/lib/spreadsheet/axis";
 import { colIndexToLetter } from "@/lib/spreadsheet/coords";
 import type { SortDirection } from "@/lib/spreadsheet/sort";
-import type { LineAxis } from "@/lib/spreadsheet/transform";
 import {
   ContextMenu,
   ContextMenuContent,

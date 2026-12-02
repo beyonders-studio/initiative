@@ -4,9 +4,9 @@ import * as Y from "yjs";
 
 import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
 import { MAX_SHEETS } from "@/lib/spreadsheet/sheets";
+import { SHEET_CELLS, sheetContainer, sheetPart, sheetsRoot } from "@/lib/spreadsheet/workbookDoc";
 
 import { useSpreadsheetSheets } from "./useSpreadsheetSheets";
-import { SHEET_CELLS, sheetContainer, sheetPart, sheetsRoot } from "./workbookDoc";
 
 const content = (cells: Record<string, unknown>) =>
   parseSpreadsheetContent({ sheets: [{ cells: cells as Record<string, string | number> }] });
@@ -102,6 +102,8 @@ describe("useSpreadsheetSheets — importSheets", () => {
     rows: {},
     cellStyles: {},
     frozen: { rows: 0, cols: 0 },
+    merges: {},
+    cached: {},
   });
 
   it("adds a file's sheets beside what is already open", () => {
@@ -145,11 +147,17 @@ describe("useSpreadsheetSheets — importSheets", () => {
     );
 
     act(() => {
-      result.current.importSheets([incoming("Sheet1", { "0:0": "one" })]);
+      result.current.importSheets([
+        incoming("Sheet1", { "0:0": "one" }),
+        incoming("Totals", { "0:0": "=Sheet1!A1" }),
+      ]);
     });
 
     const names = result.current.sheets.map((s) => s.name);
-    expect(new Set(names).size).toBe(names.length);
+    expect(names).toEqual(["Sheet1", "Sheet1 2", "Totals"]);
+    // The file's formula still reads the file's own sheet, under its new name.
+    const totals = result.current.sheets[2].id;
+    expect(result.current.views.get(totals)?.cells.get("0:0")).toBe("='Sheet1 2'!A1");
   });
 
   it("brings every tab of a multi-sheet file", () => {

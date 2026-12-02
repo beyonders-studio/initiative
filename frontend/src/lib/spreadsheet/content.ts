@@ -11,11 +11,17 @@
  * The shape is ``{schema_version: 3, kind, sheets: [...]}`` — the whole
  * workbook, each sheet carrying its ``id``, ``name``, ``dimensions``,
  * ``cells`` and its formatting (``columns`` / ``rows`` / ``cellStyles`` /
- * ``frozen``).
+ * ``frozen`` / ``merges``), plus ``cached``: what another app last computed
+ * for a formula, shown where our evaluator lacks the function.
+ *
+ * Everything here is by position (``"r:c"``) with A1 formulas. The live
+ * document keys rows and columns by id instead (``workbookDoc.ts``); this is
+ * the form everything outside it reads.
  */
 
 import { DEFAULT_COLS, DEFAULT_ROWS, MAX_COLS, MAX_ROWS } from "@/lib/spreadsheet/bounds";
-import type { CellValue } from "@/lib/spreadsheet/coords";
+import { type CellValue, parseKey } from "@/lib/spreadsheet/coords";
+import { isFormula } from "@/lib/spreadsheet/formula-refs";
 import {
   DEFAULT_SHEET_ID,
   MAX_SHEETS,
@@ -48,7 +54,19 @@ export interface SpreadsheetSheetContent {
   rows: Record<string, RowFmt>;
   cellStyles: Record<string, CellFmt>;
   frozen: { rows: number; cols: number };
+  /** Merged blocks, by their top-left cell. */
+  merges: Record<string, CellSpan>;
+  cached: Record<string, CellValue>;
 }
+
+/** How many rows and columns a merged block covers. */
+export interface CellSpan {
+  rows: number;
+  cols: number;
+}
+
+/** At most this many merged blocks per sheet, as the backend allows. */
+export const MAX_MERGES = 10_000;
 
 export interface SpreadsheetContent {
   schema_version: number;
@@ -77,6 +95,36 @@ const sanitizeCells = (raw: unknown): Record<string, CellValue> => {
     if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean")
       continue;
     out[`${Number(m[1])}:${Number(m[2])}`] = value;
+  }
+  return out;
+};
+
+/** Merged blocks inside the sheet that don't overlap: the first one in
+ *  (row, col) order wins a contested cell. */
+export const sanitizeMerges = (raw: unknown): Record<string, CellSpan> => {
+  const out: Record<string, CellSpan> = {};
+  if (!isRecord(raw)) return out;
+  const blocks: { r: number; c: number; rows: number; cols: number }[] = [];
+  for (const [key, value] of Object.entries(raw)) {
+    const at = parseKey(key);
+    if (!at || !isRecord(value)) continue;
+    const { rows, cols } = value;
+    if (!Number.isInteger(rows) || !Number.isInteger(cols)) continue;
+    const span = { r: at[0], c: at[1], rows: rows as number, cols: cols as number };
+    if (span.rows < 1 || span.cols < 1 || span.rows * span.cols < 2) continue;
+    if (span.r + span.rows > MAX_ROWS || span.c + span.cols > MAX_COLS) continue;
+    blocks.push(span);
+  }
+  blocks.sort((a, b) => a.r - b.r || a.c - b.c);
+  const kept: typeof blocks = [];
+  for (const b of blocks) {
+    if (kept.length >= MAX_MERGES) break;
+    const overlaps = kept.some(
+      (k) => b.r < k.r + k.rows && k.r < b.r + b.rows && b.c < k.c + k.cols && k.c < b.c + b.cols
+    );
+    if (overlaps) continue;
+    kept.push(b);
+    out[`${b.r}:${b.c}`] = { rows: b.rows, cols: b.cols };
   }
   return out;
 };
@@ -116,6 +164,11 @@ const parseSheet = (
     rows: formatting.rows,
     cellStyles: formatting.cellStyles,
     frozen: formatting.frozen,
+    merges: sanitizeMerges(src.merges),
+    // Only a formula has a value someone else computed.
+    cached: Object.fromEntries(
+      Object.entries(sanitizeCells(src.cached)).filter(([key]) => isFormula(cells[key]))
+    ),
   };
 };
 

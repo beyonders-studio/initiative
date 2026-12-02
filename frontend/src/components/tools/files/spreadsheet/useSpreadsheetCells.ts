@@ -1,41 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type * as Y from "yjs";
 
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@/lib/spreadsheet/bounds";
 import { type CellValue, keyOf } from "@/lib/spreadsheet/coords";
+import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId } from "@/lib/spreadsheet/sheets";
-
-import { SPREADSHEET_ORIGINS } from "./origins";
-import {
-  META_COLS,
-  META_ROWS,
-  SHEET_CELLS,
-  SHEET_META,
-  sheetContainer,
-  sheetPart,
-} from "./workbookDoc";
+import { type SheetView, writeCells } from "@/lib/spreadsheet/workbookDoc";
 
 /**
- * Write access to one sheet's cell map, plus its grid dimensions.
+ * Write access to one sheet's cells by position, plus its grid dimensions.
  *
- * Reads come from ``useSpreadsheetSheets``, which mirrors every sheet at
- * once (a formula can reach across sheets, so something has to). This hook
- * owns the *writes* for the sheet on screen — and, because a formula edit
- * or a structural change can land on a sheet the user isn't looking at, the
- * ``…On`` variants that target any sheet by id.
- *
- * Multi-cell operations (paste, fill, bulk clear) wrap their writes in
- * ``yDoc.transact(...)`` so peers receive a single update event instead of
- * one per cell. ``replaceAll`` writes both the cells AND the new dimensions
- * inside the same transaction so a shrinking import doesn't leave peers
- * stuck on the old grid size.
+ * Reads come from ``useSpreadsheetSheets``, which keeps every sheet's view
+ * (a formula can reach across sheets, so something has to). This hook owns
+ * the *writes* for the sheet on screen — and, because a formula edit can land
+ * on a sheet the user isn't looking at, the ``…On`` variants that target any
+ * sheet by id. Each write is one transaction, so peers receive a single
+ * update however many cells it touched, and the document turns positions
+ * into the ids of the lines there now.
  *
  * Dimensions are a hybrid on purpose. The persisted value lives in the
  * sheet's ``meta`` map and only structural operations write it; scroll- and
  * cell-driven *growth* is local, because broadcasting it would mean one
  * peer's scrolling restarted every other peer's autosave debounce, and
  * because every peer's grow rule derives the same answer from the shared
- * cell map anyway.
+ * cells anyway.
  */
 export interface SpreadsheetCellsStore {
   dimensions: { rows: number; cols: number };
@@ -46,90 +34,37 @@ export interface SpreadsheetCellsStore {
   setDimensions: (next: { rows: number; cols: number }) => void;
   bulkUpdate: (mutator: (draft: Map<string, CellValue>) => void) => void;
   bulkUpdateOn: (sheetId: SheetId, mutator: (draft: Map<string, CellValue>) => void) => void;
-  replaceAll: (
-    nextCells: Record<string, CellValue>,
-    nextDimensions: { rows: number; cols: number }
-  ) => void;
 }
 
-const readCellsMap = (yMap: Y.Map<unknown> | null): Map<string, CellValue> => {
-  const out = new Map<string, CellValue>();
-  yMap?.forEach((value, key) => {
-    if (
-      typeof value === "string" ||
-      typeof value === "number" ||
-      typeof value === "boolean" ||
-      value === null
-    ) {
-      out.set(key, value as CellValue);
-    }
-  });
-  return out;
-};
-
-const readDimensions = (yMeta: Y.Map<unknown> | null): { rows: number; cols: number } => {
-  const rows = yMeta?.get(META_ROWS);
-  const cols = yMeta?.get(META_COLS);
-  return {
-    rows: typeof rows === "number" && Number.isFinite(rows) && rows > 0 ? rows : DEFAULT_ROWS,
-    cols: typeof cols === "number" && Number.isFinite(cols) && cols > 0 ? cols : DEFAULT_COLS,
-  };
-};
-
 interface UseSpreadsheetCellsArgs {
-  yDoc: Y.Doc | null;
+  yDoc: Y.Doc;
   /** The sheet on screen, or ``null`` before the workbook is bootstrapped. */
   sheetId: SheetId | null;
-  /** Bumped by the workbook store on any change; re-resolves the Y.Maps
-   *  after a sheet is added, so a freshly created tab isn't inert. */
-  version: number;
+  views: Map<SheetId, SheetView>;
 }
 
 export const useSpreadsheetCells = ({
   yDoc,
   sheetId,
-  version,
+  views,
 }: UseSpreadsheetCellsArgs): SpreadsheetCellsStore => {
-  const partsFor = useCallback(
-    (id: SheetId | null) => {
-      const container = sheetContainer(yDoc, id);
-      return {
-        cells: sheetPart(container, SHEET_CELLS),
-        meta: sheetPart(container, SHEET_META),
-      };
-    },
-    [yDoc]
-  );
-
-  // ``version`` is in the dependency list on purpose: adding a sheet
-  // creates its Y.Maps, and this memo has to re-resolve them.
-  const { cells: yCells, meta: yMeta } = useMemo(
-    () => partsFor(sheetId),
-    [partsFor, sheetId, version]
-  );
-
-  // The persisted canvas size, mirrored so a peer's structural change (a
-  // deleted row band) actually shrinks this client's grid.
-  const [persisted, setPersisted] = useState(() => readDimensions(yMeta));
-  useEffect(() => {
-    setPersisted(readDimensions(yMeta));
-    if (!yMeta) return;
-    const handler = () => setPersisted(readDimensions(yMeta));
-    yMeta.observe(handler);
-    return () => yMeta.unobserve(handler);
-  }, [yMeta]);
+  const persisted = (sheetId ? views.get(sheetId)?.dimensions : undefined) ?? {
+    rows: DEFAULT_ROWS,
+    cols: DEFAULT_COLS,
+  };
 
   // Local-only growth, scoped to the sheet it was measured on so switching
   // tabs doesn't carry one sheet's scroll extent onto another.
   const [grown, setGrown] = useState<{ sheetId: SheetId; rows: number; cols: number } | null>(null);
 
+  const { rows: persistedRows, cols: persistedCols } = persisted;
   const dimensions = useMemo(() => {
-    if (!grown || grown.sheetId !== sheetId) return persisted;
+    if (!grown || grown.sheetId !== sheetId) return { rows: persistedRows, cols: persistedCols };
     return {
-      rows: Math.max(persisted.rows, grown.rows),
-      cols: Math.max(persisted.cols, grown.cols),
+      rows: Math.max(persistedRows, grown.rows),
+      cols: Math.max(persistedCols, grown.cols),
     };
-  }, [persisted, grown, sheetId]);
+  }, [persistedRows, persistedCols, grown, sheetId]);
 
   const setDimensions = useCallback(
     (next: { rows: number; cols: number }) => {
@@ -144,16 +79,9 @@ export const useSpreadsheetCells = ({
   );
 
   const setCellOn = useCallback(
-    (targetSheet: SheetId, row: number, col: number, value: CellValue) => {
-      const { cells } = partsFor(targetSheet);
-      if (!yDoc || !cells) return;
-      const key = keyOf(row, col);
-      yDoc.transact(() => {
-        if (value === null || value === "") cells.delete(key);
-        else cells.set(key, value);
-      }, SPREADSHEET_ORIGINS.EDIT);
-    },
-    [yDoc, partsFor]
+    (targetSheet: SheetId, row: number, col: number, value: CellValue) =>
+      writeCells(yDoc, targetSheet, [[keyOf(row, col), value]], SPREADSHEET_ORIGINS.EDIT),
+    [yDoc]
   );
 
   const setCell = useCallback(
@@ -165,27 +93,19 @@ export const useSpreadsheetCells = ({
 
   const bulkUpdateOn = useCallback(
     (targetSheet: SheetId, mutator: (draft: Map<string, CellValue>) => void) => {
-      const { cells } = partsFor(targetSheet);
-      if (!yDoc || !cells) return;
-      // Compute the next state outside the Y transaction so the mutator's
-      // logic doesn't need to know about Y.Map semantics, then diff-apply
-      // inside one transaction so peers receive a single update.
-      const prev = readCellsMap(cells);
+      const prev = views.get(targetSheet)?.cells;
+      if (!prev) return;
+      // The mutator works on a plain copy; only the cells it actually
+      // changed are written, so peers don't receive N writes for a block
+      // that was mostly unchanged.
       const next = new Map(prev);
       mutator(next);
-      yDoc.transact(() => {
-        // Diff against ``prev`` so we only emit ops for actually-changed
-        // cells — otherwise peers see N writes even when most were
-        // unchanged, which inflates the snapshot history and can flicker.
-        for (const [key, value] of next) {
-          if (prev.get(key) !== value) cells.set(key, value);
-        }
-        for (const key of prev.keys()) {
-          if (!next.has(key)) cells.delete(key);
-        }
-      }, SPREADSHEET_ORIGINS.BULK);
+      const writes: [string, CellValue][] = [];
+      for (const [key, value] of next) if (prev.get(key) !== value) writes.push([key, value]);
+      for (const key of prev.keys()) if (!next.has(key)) writes.push([key, null]);
+      writeCells(yDoc, targetSheet, writes, SPREADSHEET_ORIGINS.BULK);
     },
-    [yDoc, partsFor]
+    [yDoc, views]
   );
 
   const bulkUpdate = useCallback(
@@ -195,31 +115,5 @@ export const useSpreadsheetCells = ({
     [sheetId, bulkUpdateOn]
   );
 
-  const replaceAll = useCallback(
-    (nextCells: Record<string, CellValue>, nextDimensions: { rows: number; cols: number }) => {
-      if (!yDoc || !yCells || !yMeta || !sheetId) return;
-      yDoc.transact(() => {
-        for (const key of Array.from(yCells.keys())) yCells.delete(key);
-        for (const [key, value] of Object.entries(nextCells)) yCells.set(key, value);
-        // Broadcast new dimensions atomically with the cells so peers don't
-        // transiently see (new cells, old dimensions).
-        yMeta.set(META_ROWS, nextDimensions.rows);
-        yMeta.set(META_COLS, nextDimensions.cols);
-      }, SPREADSHEET_ORIGINS.REPLACE_ALL);
-      // A structural change is the authority on canvas size; drop the local
-      // growth so deleting a band actually shrinks the grid.
-      setGrown(null);
-    },
-    [yDoc, yCells, yMeta, sheetId]
-  );
-
-  return {
-    dimensions,
-    setCell,
-    setCellOn,
-    setDimensions,
-    bulkUpdate,
-    bulkUpdateOn,
-    replaceAll,
-  };
+  return { dimensions, setCell, setCellOn, setDimensions, bulkUpdate, bulkUpdateOn };
 };

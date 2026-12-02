@@ -151,6 +151,19 @@ export const useSpreadsheetEditing = ({
     [cells, readOnly, activeSheetId, scrollCellIntoView, onBegin, draft]
   );
 
+  // The cell being edited is a record, not a position: when lines around it
+  // are added, moved or deleted, the edit goes with it.
+  const follow = useCallback(
+    (moverFor: (sheetId: SheetId) => ((pos: CellPos) => CellPos) | null) =>
+      setEditing((e) => {
+        const move = e ? moverFor(e.sheetId) : null;
+        if (!e || !move) return e;
+        const at = move(e);
+        return at.row === e.row && at.col === e.col ? e : { ...e, ...at };
+      }),
+    []
+  );
+
   const endEdit = useCallback(() => {
     setEditing(null);
     draft.set("");
@@ -430,6 +443,7 @@ export const useSpreadsheetEditing = ({
     beginEdit,
     commitEdit,
     cancelEdit: endEdit,
+    follow,
     leaveSheet,
     pointMouseDown,
     pointMouseEnter,

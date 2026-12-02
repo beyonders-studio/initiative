@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type * as Y from "yjs";
 
 import { toast } from "@/lib/mascotToast";
-import { CEILING, clipToCeiling, type SheetGrid } from "@/lib/spreadsheet/bounds";
+import { CEILING, type CellPos, clipToCeiling, type SheetGrid } from "@/lib/spreadsheet/bounds";
 import {
   type Clip,
   type ClipMode,
@@ -21,10 +21,10 @@ import {
 } from "@/lib/spreadsheet/coords";
 import { clipboardToCells, coerceScalar, offsetCells } from "@/lib/spreadsheet/csv";
 import { type Evaluator, isFormula } from "@/lib/spreadsheet/formula";
+import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId, SheetMeta } from "@/lib/spreadsheet/sheets";
 import type { CellFmt } from "@/lib/spreadsheet/styles";
 
-import { SPREADSHEET_ORIGINS } from "./origins";
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
 import type { SpreadsheetSelection } from "./useSpreadsheetSelection";
@@ -222,5 +222,20 @@ export const useSpreadsheetClipboard = ({
     [readOnly, activeSheet, clip, sel.focus, grid, setSel, setCell, writeBlock]
   );
 
-  return { clip, dropClip, dropCut, cut, copy, paste };
+  // A pending cut or copy points at its cells, not their positions: when
+  // lines around them move, the marquee and the cut's source go with them.
+  const follow = useCallback(
+    (moverFor: (sheetId: SheetId) => ((pos: CellPos) => CellPos) | null) =>
+      setClip((c) => {
+        const move = c ? moverFor(c.sheetId) : null;
+        if (!c || !move) return c;
+        const a = move({ row: c.origin.r1, col: c.origin.c1 });
+        const b = move({ row: c.origin.r2, col: c.origin.c2 });
+        if (b.row < a.row || b.col < a.col) return null;
+        return { ...c, origin: { r1: a.row, c1: a.col, r2: b.row, c2: b.col } };
+      }),
+    []
+  );
+
+  return { clip, dropClip, dropCut, cut, copy, paste, follow };
 };

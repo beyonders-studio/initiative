@@ -323,7 +323,9 @@ async def _bootstrapped(
     guild_id: int, resource_type: str, resource_id: int, body: BodyState
 ) -> bytes | None:
     """A body's Yjs state, made from its content by the server when the row
-    has none, or has one that holds no body.
+    has none, or has one that holds no body; or written again from what it
+    holds, when that is in a layout from before (a spreadsheet from before
+    rows and columns had ids, converted once, as its room first loads it).
 
     Taken under the row's lock on a system session, so rooms opening the same
     row together make it once, and a reader opening it can still have it made.
@@ -345,10 +347,15 @@ async def _bootstrapped(
             return None
         state, content = row
         if state is None or not body.holds_body(state):
-            made = await body.bootstrap(content)
-            # A state a browser saved before writing anything into it keeps
-            # what it has, and gains the body beside it.
-            state = made if state is None else _merged(state, made)
+            # A state in a layout from before keeps its body, written again in
+            # today's; one a browser saved before writing anything into it
+            # keeps what it has, and gains the body beside it.
+            held = None if state is None else await body.render(state)
+            if held is not None:
+                state = _merged(state, await body.apply(state, held))
+            else:
+                made = await body.bootstrap(content)
+                state = made if state is None else _merged(state, made)
             await session.exec(
                 sa_update(spec.model)
                 .where(spec.model.id == resource_id)
@@ -692,6 +699,10 @@ class CollaborationManager:
             return
         if room.is_dirty:
             try:
+                if room.body is not None:
+                    settled = await room.body.settled(room.get_state())
+                    if settled is not None:
+                        room.apply_update(settled)
                 await self.save(room)
             except Exception as exc:
                 logger.error(

@@ -22,8 +22,14 @@ import { StatusMessage } from "@/ui/status-message";
 import { Who } from "./VersionChanges";
 
 /** A cell of a spreadsheet: its sheet's id, its key in the sheet's cells
- *  (`row:col`), and how it is named (`B4`). */
-export type CellRef = { sheet: string; cell: string; label: string };
+ *  (`rowId:colId`), how it is named (`B4`), and how a value it held reads
+ *  (a formula as the sheet shows it now). */
+export type CellRef = {
+  sheet: string;
+  cell: string;
+  label: string;
+  show: (value: string | number | boolean) => string;
+};
 
 /** The history of `cell` (none: closed) in the spreadsheet `itemId`. */
 export const CellHistoryDialog = ({
@@ -69,7 +75,7 @@ export const CellHistoryDialog = ({
               {change.value === null || change.value === "" ? (
                 <span className="text-muted-foreground">{t("cell.blank")}</span>
               ) : (
-                String(change.value)
+                cell?.show(change.value)
               )}
             </p>
           </li>

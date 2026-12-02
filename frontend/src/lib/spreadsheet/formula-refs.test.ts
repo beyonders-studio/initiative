@@ -1,24 +1,30 @@
 import { describe, expect, it } from "vitest";
 
+import { Axis, defaultKey, type LineEntry } from "./axis";
 import {
   extractReferences,
+  type FormulaSheets,
   isFormula,
-  otherSheetFilter,
+  qualifyLocalReferences,
   referenceInsertTarget,
-  renameSheetReferences,
-  shiftFormulaReferences,
+  showFormula,
+  storeFormula,
   translateFormula,
 } from "./formula-refs";
 
-// The same old-index -> new-index mappers transformSheet builds.
-const insertMap =
-  (at: number, count: number) =>
-  (i: number): number | null =>
-    i < at ? i : i + count;
-const deleteMap = (at: number, count: number) => {
-  const end = at + count;
-  return (i: number): number | null => (i < at ? i : i >= end ? i - count : null);
-};
+/** A workbook of two sheets, ``Data`` (``s1``) and ``Q1 Actuals`` (``s2``),
+ *  whose lines carry the entries given. */
+const sheets = (
+  rows: Record<string, LineEntry> = {},
+  names: Record<string, string> = { s1: "Data", s2: "Q1 Actuals" }
+): FormulaSheets => ({
+  own: "s1",
+  idOf: (name) => Object.keys(names).find((id) => names[id].toLowerCase() === name.toLowerCase()),
+  sheet: (id) =>
+    id in names
+      ? { name: names[id], rows: new Axis(Object.entries(rows)), cols: new Axis() }
+      : undefined,
+});
 
 describe("isFormula", () => {
   it("is true only for strings beginning with =", () => {
@@ -30,35 +36,6 @@ describe("isFormula", () => {
     expect(isFormula(true)).toBe(false);
     expect(isFormula(null)).toBe(false);
     expect(isFormula(undefined)).toBe(false);
-  });
-});
-
-describe("shiftFormulaReferences", () => {
-  it.each([
-    // Insert 1 row at row 0: A5 (index 4) shows as A6.
-    ["=A5+1", "row", insertMap(0, 1), "=A6+1"],
-    // A5 is above an insert at row 5, so it stays.
-    ["=A5+1", "row", insertMap(5, 1), "=A5+1"],
-    ["=$A$5", "row", insertMap(0, 1), "=$A$6"],
-    ["=A$5", "row", insertMap(0, 1), "=A$6"],
-    // The col axis moves letters and never the row digits, and vice versa.
-    ["=B5", "col", insertMap(0, 1), "=C5"],
-    ["=B5", "row", insertMap(0, 1), "=B6"],
-    ["=SUM(A1:A10)", "row", insertMap(0, 2), "=SUM(A3:A12)"],
-    // An interior delete shrinks a range.
-    ["=SUM(A1:A10)", "row", deleteMap(4, 1), "=SUM(A1:A9)"],
-    ["=A5", "row", deleteMap(4, 1), "=#REF!"],
-    // A deleted endpoint collapses the whole range, never =SUM(#REF!:A10).
-    ["=SUM(A2:A11)", "row", deleteMap(1, 1), "=SUM(#REF!)"],
-    ["=SUM(A2:A11)", "row", deleteMap(10, 1), "=SUM(#REF!)"],
-    ["=A10", "row", deleteMap(4, 2), "=A8"],
-    // String literals, function names and plain text are left alone.
-    ['="A5 total"&A5', "row", insertMap(0, 1), '="A5 total"&A6'],
-    ["=LOG10(A5)", "row", insertMap(0, 1), "=LOG10(A6)"],
-    ["A5 plain text", "row", insertMap(0, 1), "A5 plain text"],
-    ["=A5+B5*C1", "row", insertMap(0, 1), "=A6+B6*C2"],
-  ] as const)("shifts %j on the %s axis", (formula, axis, map, expected) => {
-    expect(shiftFormulaReferences(formula, axis, map)).toBe(expected);
   });
 });
 
@@ -155,7 +132,6 @@ describe("sheet-qualified references", () => {
     // "Sheet2" alone matches the A1 pattern (letters then digits); the
     // trailing "!" is what tells the two apart.
     expect(extractReferences("=Sheet2!A1").map((t) => t.text)).toEqual(["Sheet2!A1"]);
-    expect(shiftFormulaReferences("=Sheet2!A1", "row", insertMap(0, 1))).toBe("=Sheet2!A1");
   });
 
   it("records the sheet a token names", () => {
@@ -180,20 +156,6 @@ describe("sheet-qualified references", () => {
     });
   });
 
-  it("leaves other sheets' references alone by default", () => {
-    // Inserting a row here must not move a reference into a sheet that
-    // didn't change.
-    expect(shiftFormulaReferences("=A5+Data!A5", "row", insertMap(0, 1))).toBe("=A6+Data!A5");
-  });
-
-  it("collapses a deleted qualified reference to a bare #REF!", () => {
-    // "Data!#REF!" is not valid input to the evaluator's grammar, and the
-    // token is already unambiguous on its own.
-    expect(
-      shiftFormulaReferences("=Data!A5", "row", deleteMap(4, 1), otherSheetFilter("Data"))
-    ).toBe("=#REF!");
-  });
-
   it("translates a qualified reference's coordinates but keeps its sheet", () => {
     // Copying "=Data!A1" one row down gives "=Data!A2" (Excel).
     expect(translateFormula("=Data!A1", 1, 0)).toBe("=Data!A2");
@@ -210,20 +172,44 @@ describe("sheet-qualified references", () => {
   });
 });
 
-describe("renameSheetReferences", () => {
-  it.each([
-    // Only the renamed sheet, matched case-insensitively, in both endpoints.
-    ["=Data!A1+Other!B2+A3", "Data", "Numbers", "=Numbers!A1+Other!B2+A3"],
-    ["=dAtA!A1", "Data", "Numbers", "=Numbers!A1"],
-    ["=SUM(Data!A1:B3)", "Data", "Numbers", "=SUM(Numbers!A1:B3)"],
-    // Re-quoted when the new name needs it, unquoted when it doesn't; "Q1"
-    // reads as a cell reference, so it stays quoted.
-    ["=Data!A1", "Data", "Q1 Actuals", "='Q1 Actuals'!A1"],
-    ["='Q1 Actuals'!A1", "Q1 Actuals", "Actuals", "=Actuals!A1"],
-    ["=Data!A1", "Data", "Q1", "='Q1'!A1"],
-    ["=A1+B2", "Data", "Numbers", "=A1+B2"],
-    ['="Data!A1"', "Data", "Numbers", '="Data!A1"'],
-  ])("re-spells %j from %s to %s", (formula, from, to, expected) => {
-    expect(renameSheetReferences(formula, from, to)).toBe(expected);
+describe("stored formulas", () => {
+  it("keep their references by id and show them in A1", () => {
+    const formula = "=SUM(A1:B3)+$C$4+'Q1 Actuals'!D2+Data!A:A+\"B2 stays\"";
+    const stored = storeFormula(formula, sheets());
+    expect(stored).not.toContain("B3");
+    expect(stored).toContain('"B2 stays"');
+    expect(showFormula(stored, sheets())).toBe(formula);
+  });
+
+  it("follow the lines they point at, wherever those move", () => {
+    const stored = storeFormula("=A2*B2+SUM(A1:A5)", sheets());
+    const [key] = new Axis().keysAt(0, 1);
+    // A row inserted at the top pushes everything down a row.
+    expect(showFormula(stored, sheets({ nNew: { key } }))).toBe("=A3*B3+SUM(A2:A6)");
+    // Deleting the row a lone reference points at leaves #REF!, while a
+    // range with an end gone shrinks to what is left.
+    const gone = { "1": { key: defaultKey(1), deleted: true as const } };
+    expect(showFormula(stored, sheets(gone))).toBe("=#REF!*#REF!+SUM(A1:A4)");
+    const end = { "4": { key: defaultKey(4), deleted: true as const } };
+    expect(showFormula(stored, sheets(end))).toBe("=A2*B2+SUM(A1:A4)");
+  });
+
+  it("read a renamed sheet's new name, and #REF! once a sheet is gone", () => {
+    const stored = storeFormula("='Q1 Actuals'!A1+A1", sheets());
+    expect(showFormula(stored, sheets({}, { s1: "Data", s2: "Actuals" }))).toBe("=Actuals!A1+A1");
+    expect(showFormula(stored, sheets({}, { s1: "Data" }))).toBe("=#REF!+A1");
+    // A name no sheet has is kept as written.
+    expect(storeFormula("=Nope!A1", sheets())).toBe("=Nope!A1");
+  });
+});
+
+describe("whole columns and rows", () => {
+  it("are references like any other", () => {
+    expect(extractReferences("=SUM(B:C)")[0]).toMatchObject({ text: "B:C", c1: 1, c2: 2, r1: 0 });
+    expect(extractReferences("=SUM(2:3)")[0]).toMatchObject({ text: "2:3", r1: 1, r2: 2, c1: 0 });
+    expect(translateFormula("=SUM(B:$C)+SUM(2:2)", 1, 1)).toBe("=SUM(C:$C)+SUM(3:3)");
+    expect(qualifyLocalReferences("=SUM(B:C)", "Data")).toBe("=SUM(Data!B:C)");
+    // Still not mistaken for names or numbers.
+    expect(extractReferences("=LOG10(2)+ROUND(1.5,0)")).toEqual([]);
   });
 });
