@@ -260,6 +260,7 @@ async def summarize_changes(
     target_type: str,
     target_id: int,
     initiative_id: int | None,
+    fresh: bool = False,
 ) -> AsyncIterator[str]:
     """A summary of what changed in a document from ``before`` to ``after``,
     two of its versions, as JSON lines (as :func:`summarize`'s). Only their
@@ -299,6 +300,7 @@ async def summarize_changes(
         _CHANGES_JOB,
         prompt,
         head,
+        fresh=fresh,
         target_type=target_type,
         target_id=target_id,
         initiative_id=initiative_id,

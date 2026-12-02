@@ -33,7 +33,7 @@ Nothing is added until you select it. AI reads the task the same way as for a de
 2. Select **Summary**, the sparkle button at the top.
 3. Select **Generate Summary**.
 
-The summary writes itself in as you watch, from the page as it reads right now, including whatever a colleague typed ten seconds ago. **Copy summary** copies it, and **Regenerate summary** writes a fresh one. A very long page may not all fit; the summary then says how much of it was read. The bylaws' appendices will survive being left out.
+The summary writes itself in as you watch, from the page as it reads right now, including whatever a colleague typed ten seconds ago. **Copy summary** copies it, and **Regenerate summary** writes a fresh one. Ask again before anything on the page changes and you may get the same summary back straight away, without asking AI again. A very long page may not all fit; the summary then says how much of it was read. The bylaws' appendices will survive being left out.
 
 Summaries work on documents written in Initiative. An uploaded file such as a PDF can't be summarized.
 

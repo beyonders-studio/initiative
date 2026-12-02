@@ -136,6 +136,7 @@ async def summarize_changes(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
+    fresh: ai_generation.FreshDep,
 ) -> ai_generation.AIStreamResponse:
     """A summary of what changed in a document's body from its revision
     ``since`` to ``until``, or to now, streamed as it is written. For whoever
@@ -179,6 +180,7 @@ async def summarize_changes(
             target_type=kind,
             target_id=item_id,
             initiative_id=found.initiative_id,
+            fresh=fresh,
         )
     )
 
