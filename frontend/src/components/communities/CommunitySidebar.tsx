@@ -1018,7 +1018,7 @@ export const CommunitySidebar = ({ isHomeMode = false }: { isHomeMode?: boolean 
           {/* Desktop click-away. On mobile the panel covers the whole drawer. */}
           <button
             type="button"
-            className="fixed inset-0 z-30 hidden cursor-default md:block"
+            className="fixed inset-x-0 top-app bottom-0 z-30 hidden cursor-default md:block"
             onClick={collapse}
             aria-label={t("communities:collapseCommunities")}
             tabIndex={-1}

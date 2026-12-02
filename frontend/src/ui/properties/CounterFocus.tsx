@@ -121,7 +121,7 @@ export const CounterFocus = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col"
+      className="fixed inset-x-0 top-app bottom-0 z-50 flex flex-col"
       style={{ background: color ?? "var(--background)", color: fg }}
     >
       <header className="flex items-center justify-between gap-2 px-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2">
@@ -231,7 +231,10 @@ export const CounterFocusDialog = ({
 }) => (
   <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Content className="fixed inset-0 z-50" aria-describedby={undefined}>
+      <DialogPrimitive.Content
+        className="fixed inset-x-0 top-app bottom-0 z-50"
+        aria-describedby={undefined}
+      >
         <CounterFocus {...focus} Title={DialogPrimitive.Title} onExit={() => onOpenChange(false)} />
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>

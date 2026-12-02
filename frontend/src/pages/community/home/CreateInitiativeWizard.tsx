@@ -228,7 +228,7 @@ export const CreateInitiativeWizard = ({
     <WizardDialog
       open={open}
       onOpenChange={onOpenChange}
-      className="max-h-screen overflow-y-auto bg-card sm:max-w-2xl"
+      className="max-h-full overflow-y-auto bg-card sm:max-w-2xl"
       title={t("createWizard.title")}
       description={stepTitle}
       progress={{ current: STEP_ORDER.indexOf(step) + 1, total: STEP_ORDER.length }}
