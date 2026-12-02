@@ -33,7 +33,6 @@ export interface SpreadsheetCellsStore {
   setCellOn: (sheetId: SheetId, row: number, col: number, value: CellValue) => void;
   setDimensions: (next: { rows: number; cols: number }) => void;
   bulkUpdate: (mutator: (draft: Map<string, CellValue>) => void) => void;
-  bulkUpdateOn: (sheetId: SheetId, mutator: (draft: Map<string, CellValue>) => void) => void;
 }
 
 interface UseSpreadsheetCellsArgs {
@@ -91,10 +90,10 @@ export const useSpreadsheetCells = ({
     [sheetId, setCellOn]
   );
 
-  const bulkUpdateOn = useCallback(
-    (targetSheet: SheetId, mutator: (draft: Map<string, CellValue>) => void) => {
-      const prev = views.get(targetSheet)?.cells;
-      if (!prev) return;
+  const bulkUpdate = useCallback(
+    (mutator: (draft: Map<string, CellValue>) => void) => {
+      const prev = sheetId ? views.get(sheetId)?.cells : undefined;
+      if (!sheetId || !prev) return;
       // The mutator works on a plain copy; only the cells it actually
       // changed are written, so peers don't receive N writes for a block
       // that was mostly unchanged.
@@ -103,17 +102,10 @@ export const useSpreadsheetCells = ({
       const writes: [string, CellValue][] = [];
       for (const [key, value] of next) if (prev.get(key) !== value) writes.push([key, value]);
       for (const key of prev.keys()) if (!next.has(key)) writes.push([key, null]);
-      writeCells(yDoc, targetSheet, writes, SPREADSHEET_ORIGINS.BULK);
+      writeCells(yDoc, sheetId, writes, SPREADSHEET_ORIGINS.BULK);
     },
-    [yDoc, views]
+    [yDoc, sheetId, views]
   );
 
-  const bulkUpdate = useCallback(
-    (mutator: (draft: Map<string, CellValue>) => void) => {
-      if (sheetId) bulkUpdateOn(sheetId, mutator);
-    },
-    [sheetId, bulkUpdateOn]
-  );
-
-  return { dimensions, setCell, setCellOn, setDimensions, bulkUpdate, bulkUpdateOn };
+  return { dimensions, setCell, setCellOn, setDimensions, bulkUpdate };
 };

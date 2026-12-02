@@ -49,8 +49,8 @@ import type { CellRef } from "@/components/tools/history/CellHistory";
 import { matchHistoryShortcut } from "@/hooks/useYjsHistory";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
-import { followLine } from "@/lib/spreadsheet/axis";
-import { type CellPos, MAX_COLS, MAX_ROWS, sheetGrid } from "@/lib/spreadsheet/bounds";
+import { followLine, type LineMover } from "@/lib/spreadsheet/axis";
+import { MAX_COLS, MAX_ROWS, sheetGrid } from "@/lib/spreadsheet/bounds";
 import {
   parseSpreadsheetContent,
   type SpreadsheetContent,
@@ -228,8 +228,11 @@ export const SpreadsheetFileEditor = ({
   const activeView = activeSheetId ? views.get(activeSheetId) : undefined;
   const cells = activeView?.cells ?? EMPTY_CELLS;
 
-  const { dimensions, setCell, setCellOn, setDimensions, bulkUpdate, bulkUpdateOn } =
-    useSpreadsheetCells({ yDoc: docForData, sheetId: activeSheetId, views });
+  const { dimensions, setCell, setCellOn, setDimensions, bulkUpdate } = useSpreadsheetCells({
+    yDoc: docForData,
+    sheetId: activeSheetId,
+    views,
+  });
   const formatting = useSpreadsheetFormatting({
     yDoc: docForData,
     sheetId: activeSheetId,
@@ -540,8 +543,6 @@ export const SpreadsheetFileEditor = ({
     setSel,
     grid,
     setCell,
-    bulkUpdate,
-    bulkUpdateOn,
   });
   const { clip, dropClip, dropCut } = clipboard;
 
@@ -773,22 +774,29 @@ export const SpreadsheetFileEditor = ({
   useLayoutEffect(() => {
     const before = followedViewsRef.current;
     followedViewsRef.current = views;
-    const moverFor = (sheetId: SheetId) => {
+    const moverFor = (sheetId: SheetId): LineMover | null => {
       const was = before.get(sheetId);
       const now = views.get(sheetId);
       if (!was || !now || (was.rowAxis === now.rowAxis && was.colAxis === now.colAxis)) {
         return null;
       }
-      return (pos: CellPos): CellPos => ({
-        row: followLine(was.rowAxis, now.rowAxis, pos.row),
-        col: followLine(was.colAxis, now.colAxis, pos.col),
-      });
+      return {
+        to: (pos) => ({
+          row: followLine(was.rowAxis, now.rowAxis, pos.row),
+          col: followLine(was.colAxis, now.colAxis, pos.col),
+        }),
+        exactly: (pos) => {
+          const row = now.rowAxis.positionOf(was.rowAxis.idAt(pos.row));
+          const col = now.colAxis.positionOf(was.colAxis.idAt(pos.col));
+          return row === null || col === null ? null : { row, col };
+        },
+      };
     };
     const here = activeSheetId ? moverFor(activeSheetId) : null;
     if (here) {
       setSel((p) => {
-        const anchor = here(p.anchor);
-        const focus = here(p.focus);
+        const anchor = here.to(p.anchor);
+        const focus = here.to(p.focus);
         const same =
           anchor.row === p.anchor.row &&
           anchor.col === p.anchor.col &&
@@ -796,7 +804,7 @@ export const SpreadsheetFileEditor = ({
           focus.col === p.focus.col;
         return same ? p : { ...p, anchor, focus };
       });
-      followFill(here);
+      followFill(here.to);
     }
     followEdit(moverFor);
     followClip(moverFor);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Axis, defaultKey, type LineEntry } from "./axis";
+import { Axis, defaultKey, type LineEntry, reorderEntries } from "./axis";
 import {
   extractReferences,
   type FormulaSheets,
@@ -192,6 +192,23 @@ describe("stored formulas", () => {
     expect(showFormula(stored, sheets(gone))).toBe("=#REF!*#REF!+SUM(A1:A4)");
     const end = { "4": { key: defaultKey(4), deleted: true as const } };
     expect(showFormula(stored, sheets(end))).toBe("=A2*B2+SUM(A1:A4)");
+  });
+
+  it("keep a range whole when a sort swaps its ends", () => {
+    const stored = storeFormula("=SUM(A1:A3)+A2", sheets());
+    // Sorted descending: row 3 on top, row 1 at the bottom.
+    const entries = [...reorderEntries(new Axis(), [2, 1, 0])].filter(
+      (entry): entry is [string, LineEntry] => entry[1] !== null
+    );
+    expect(showFormula(stored, sheets(Object.fromEntries(entries)))).toBe("=SUM(A1:A3)+A2");
+  });
+
+  it("read a sheet whose quoted name holds a double quote", () => {
+    const names = { s1: "Data", s2: 'Q1 "Actuals"' };
+    const formula = `='Q1 "Actuals"'!B2&" and "&A1`;
+    const stored = storeFormula(formula, sheets({}, names));
+    expect(stored).not.toContain("B2");
+    expect(showFormula(stored, sheets({}, names))).toBe(formula);
   });
 
   it("read a renamed sheet's new name, and #REF! once a sheet is gone", () => {

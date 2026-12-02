@@ -150,28 +150,56 @@ const asWritten = (match: RefMatch, prefix?: string): string => {
   return match.end ? `${start}:${endpointText(match.end, match.end.row, match.end.col)}` : start;
 };
 
-/** Every reference in a formula outside its string literals (``""``
- * escaping), with where it starts in the formula. Only probes at identifier
- * boundaries, so a function name (``LOG10``) or a name like ``FOO_A1`` is
- * never taken for one. */
+/** A formula's body (after ``=``) in runs: code, where references are, and
+ *  string literals (``""`` escaping), where they aren't. A quoted sheet name
+ *  (``'Q1 "Actuals"'!``, ``''`` escaping) is code, quotes and all. */
+const formulaRuns = (formula: string): { code: boolean; text: string; at: number }[] => {
+  const runs: { code: boolean; text: string; at: number }[] = [];
+  let start = 1;
+  const cut = (end: number, code: boolean) => {
+    if (end > start) runs.push({ code, text: formula.slice(start, end), at: start });
+    start = end;
+  };
+  for (let i = 1; i < formula.length; ) {
+    const quote = formula[i];
+    if (quote !== '"' && quote !== "'") {
+      i++;
+      continue;
+    }
+    if (quote === '"') cut(i, true);
+    // To the closing quote; a doubled one is the quote itself.
+    for (i++; i < formula.length; i++) {
+      if (formula[i] !== quote) continue;
+      if (formula[i + 1] !== quote) break;
+      i++;
+    }
+    i++;
+    if (quote === '"') cut(i, false);
+  }
+  cut(formula.length, true);
+  return runs;
+};
+
+/** Every reference in a formula outside its string literals, with where it
+ *  starts in the formula. Only probes at identifier boundaries, so a function
+ *  name (``LOG10``) or a name like ``FOO_A1`` is never taken for one. */
 const referencesIn = (formula: string): { match: RefMatch; at: number }[] => {
   const out: { match: RefMatch; at: number }[] = [];
-  let offset = 1;
-  // Even parts sit outside quotes; a doubled quote splits into an empty part
-  // between two odd ones, which keeps the parity right.
-  formula
-    .slice(1)
-    .split('"')
-    .forEach((part, n) => {
-      for (let i = 0; n % 2 === 0 && i < part.length; ) {
-        const match = matchReferenceAt(part, i);
-        if (match) out.push({ match, at: offset + i });
-        i += match ? match.length : 1;
-      }
-      offset += part.length + 1;
-    });
+  for (const run of formulaRuns(formula)) {
+    for (let i = 0; run.code && i < run.text.length; ) {
+      const match = matchReferenceAt(run.text, i);
+      if (match) out.push({ match, at: run.at + i });
+      i += match ? match.length : 1;
+    }
+  }
   return out;
 };
+
+/** A formula with each code run rewritten by ``rewrite``. */
+const rewriteCode = (formula: string, rewrite: (code: string) => string): string =>
+  `=${formulaRuns(formula)
+    .map((run) => (run.code ? rewrite(run.text) : run.text))
+    .join("")}`;
 
 /**
  * Rewrite every reference in a formula through ``map``, which returns its
@@ -281,13 +309,16 @@ export const storeFormula = (formula: string, sheets: FormulaSheets): string =>
  */
 export const showFormula = (stored: string, sheets: FormulaSheets): string => {
   if (!isFormula(stored)) return stored;
-  // A lone reference needs its own line; a range end that is gone moves in to
-  // the nearest line still inside the range.
-  const at = (axis: Axis, lineId: string, edge: "start" | "end" | null): number | null => {
-    if (edge === null) return axis.positionOf(lineId);
-    const slot = axis.slotOf(lineId);
-    if (slot === null) return null;
-    return edge === "end" && axis.positionOf(lineId) === null ? slot - 1 : slot;
+  // A lone reference needs its own line; a range spans what lies between its
+  // ends now, in either order (a sort can swap them), narrowed where an end
+  // is gone. An endpoint without the part (a whole column's row) spans all.
+  const lines = (axis: Axis, start: string, end: string | undefined): [number, number] | null => {
+    if (!start) return [0, 0];
+    if (end === undefined) {
+      const pos = axis.positionOf(start);
+      return pos === null ? null : [pos, pos];
+    }
+    return axis.span(start, end);
   };
   const show = (text: string): string => {
     let out = "";
@@ -303,38 +334,25 @@ export const showFormula = (stored: string, sheets: FormulaSheets): string => {
       const second = text[i] === ":" ? STORED_REF.exec(text.slice(i + 1)) : null;
       if (second) i += 1 + second[0].length;
       const target = sheets.sheet(first[1] ?? sheets.own);
-      const ends = second ? [first, second] : [first];
-      const lines = ends.map((m, n) => {
-        const edge = second ? (n === 0 ? "start" : "end") : null;
-        return {
-          row: m[3] && target ? at(target.rows, m[3], edge) : -1,
-          col: m[5] && target ? at(target.cols, m[5], edge) : -1,
-        };
-      });
-      const [a, b = a] = lines;
-      if (
-        !target ||
-        lines.some((line) => line.row === null || line.col === null) ||
-        (a.row as number) > (b.row as number) ||
-        (a.col as number) > (b.col as number)
-      ) {
+      const rows = target ? lines(target.rows, first[3], second?.[3]) : null;
+      const cols = target ? lines(target.cols, first[5], second?.[5]) : null;
+      if (!target || !rows || !cols) {
         out += "#REF!";
         continue;
       }
       const prefix = first[1] ? formatSheetPrefix(target.name) : "";
-      out += ends
-        .map((m, n) => {
-          const { row, col } = lines[n] as { row: number; col: number };
-          return `${n === 0 ? prefix : ""}${m[5] ? `${m[4]}${colIndexToLetter(col)}` : ""}${
-            m[3] ? `${m[2]}${row + 1}` : ""
-          }`;
-        })
+      out += (second ? [first, second] : [first])
+        .map(
+          (m, n) =>
+            `${n === 0 ? prefix : ""}${m[5] ? `${m[4]}${colIndexToLetter(cols[n])}` : ""}${
+              m[3] ? `${m[2]}${rows[n] + 1}` : ""
+            }`
+        )
         .join(":");
     }
     return out;
   };
-  const parts = stored.slice(1).split('"');
-  return `=${parts.map((part, n) => (n % 2 === 0 ? show(part) : part)).join('"')}`;
+  return rewriteCode(stored, show);
 };
 
 /** Where a moved cell went: its sheet, row id and column id. */
@@ -358,23 +376,18 @@ export const moveStoredReferences = (
 ): string => {
   if (!isFormula(stored)) return stored;
   const ref = new RegExp(`${STORED_REF.source.slice(1)}(?::${STORED_REF.source.slice(1)})?`, "g");
-  const parts = stored.slice(1).split('"');
-  return `=${parts
-    .map((part, n) =>
-      n % 2 === 1
-        ? part
-        : part.replace(ref, (whole, sheet, rAbs, row, cAbs, col, _s2, r2Abs, row2, c2Abs, col2) => {
-            const from = sheet ?? own;
-            if (!row || !col || (row2 !== undefined && (!row2 || !col2))) return whole;
-            const a = moved(from, row, col);
-            const b = row2 === undefined ? a : moved(from, row2, col2);
-            if (!a || !b || a.sheet !== b.sheet) return whole;
-            const qualifier = sheet || a.sheet !== own ? `${a.sheet}!` : "";
-            const first = `\`${qualifier}${rAbs}${a.row}.${cAbs}${a.col}\``;
-            return row2 === undefined ? first : `${first}:\`${r2Abs}${b.row}.${c2Abs}${b.col}\``;
-          })
-    )
-    .join('"')}`;
+  return rewriteCode(stored, (code) =>
+    code.replace(ref, (whole, sheet, rAbs, row, cAbs, col, _s2, r2Abs, row2, c2Abs, col2) => {
+      const from = sheet ?? own;
+      if (!row || !col || (row2 !== undefined && (!row2 || !col2))) return whole;
+      const a = moved(from, row, col);
+      const b = row2 === undefined ? a : moved(from, row2, col2);
+      if (!a || !b || a.sheet !== b.sheet) return whole;
+      const qualifier = sheet || a.sheet !== own ? `${a.sheet}!` : "";
+      const first = `\`${qualifier}${rAbs}${a.row}.${cAbs}${a.col}\``;
+      return row2 === undefined ? first : `${first}:\`${r2Abs}${b.row}.${c2Abs}${b.col}\``;
+    })
+  );
 };
 
 // ---------------------------------------------------------------------------
