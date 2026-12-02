@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A document being suggested in: a sentence added and a word taken away, each in its suggester's color, with a card for each in the margin](docs/images/releases/suggestions.webp)
 
-- **Pick a font.** Documents, wiki pages and spreadsheets have a font menu beside the size: Arial, Courier New, Georgia, Times New Roman, Trebuchet MS and Verdana. On a device without Arial, Courier New, Georgia or Times New Roman, Initiative draws it in an open look-alike of the same width, so lines break in the same place everywhere. A spreadsheet keeps its fonts when you export it to Excel and import it back.
+- **Pick a font.** Documents, wiki pages and spreadsheets have a font menu beside the size: Arial, Courier New, Georgia, Times New Roman, Trebuchet MS and Verdana. On a device without Arial, Courier New, Georgia or Times New Roman, Initiative draws it in an open look-alike of the same width, so lines break in the same place everywhere. A document exported to Word keeps its fonts, and so does a spreadsheet exported to Excel and imported back.
 
   ![The font menu open over a document whose first paragraph is set in Georgia, each font in the list drawn in itself](docs/images/releases/font-menu.webp)
 

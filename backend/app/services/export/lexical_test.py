@@ -422,6 +422,24 @@ def test_merged_cells_are_merged_in_word():
     assert table.cell(2, 1).text == "c"
 
 
+def test_a_chosen_font_reaches_word():
+    import docx
+
+    serif = {**_text("Serif"), "style": 'font-family: "Times New Roman", Tinos, serif;'}
+    state = _state([{"type": "paragraph", "children": [serif, _text(" plain")]}])
+    out = render_docx(
+        {"title": "", "blocks": blocks_from_editor_state(state, guild_id=GUILD)[0]},
+        lambda key: b"",
+    )
+    runs = {
+        run.text: run.font.name
+        for paragraph in docx.Document(io.BytesIO(out)).paragraphs
+        for run in paragraph.runs
+    }
+    assert runs["Serif"] == "Times New Roman"
+    assert runs[" plain"] is None
+
+
 CALLOUT = _state(
     [
         {
