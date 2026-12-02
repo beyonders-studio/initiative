@@ -44,14 +44,20 @@ async def _enable_events(session: AsyncSession, initiative, creator):
     return await create_calendar(session, initiative, creator)
 
 
-# ---------------------------------------------------------------------------
-# Guild endpoint
-# ---------------------------------------------------------------------------
-
-
-async def test_guild_entries_unions_events_and_task_markers(
-    client: AsyncClient, session: AsyncSession, acting_user
+async def test_guild_entries_union_events_and_task_markers_under_the_gates(
+    client: AsyncClient, session: AsyncSession, acting_user, monkeypatch
 ):
+    """One initiative's read is its events and task markers, and no other
+    initiative's. The window bounds the task leg even with no matching date
+    filter, is required, may not run backwards, and is bounded. The include
+    flags skip legs; projects and polls are asked for by name. ``scope=community``
+    asks by kind for every guild calendar's events and no task. A guild member
+    who is not in an initiative sees neither its events nor its tasks, and a
+    guild admin's spanning read follows what has been shared with them, both
+    legs alike. A weekly event that began before the window is there once a
+    week, and one that ended before it is not; a repeating task's next
+    occurrences come with it, up to its end; and a window whose repeats hold
+    more occurrences than a read expands is refused."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     calendar = await _enable_events(session, a.initiative, a.user)
 
@@ -69,249 +75,21 @@ async def test_guild_entries_unions_events_and_task_markers(
         due_date=NOW,
         assignees=[a.user],
     )
-
+    window = {
+        "initiative_id": a.initiative.id,
+        "start_after": WINDOW_START,
+        "start_before": WINDOW_END,
+    }
     response = await client.get(
-        a.g("/calendar-entries/"),
-        headers=a.headers,
-        params={
-            "initiative_id": a.initiative.id,
-            "start_after": WINDOW_START,
-            "start_before": WINDOW_END,
-        },
+        a.g("/calendar-entries/"), headers=a.headers, params=window
     )
     assert response.status_code == 200, response.text
     body = response.json()
     assert {e["id"] for e in body["events"]} == {event.id}
     assert {t["id"] for t in body["tasks"]} == {task.id}
 
-
-async def test_guild_entries_give_each_occurrence_of_a_repeat(
-    client: AsyncClient, session: AsyncSession, acting_user, monkeypatch
-):
-    """A weekly event that began before the window is there once a week, and
-    one that ended before it is not. A repeating task stays where it is, and its
-    next occurrences in the window come with it, up to its end. A window whose
-    repeats hold more occurrences than a read expands is refused."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    calendar = await _enable_events(session, a.initiative, a.user)
-    weekly = await create_calendar_event(
-        session,
-        calendar,
-        a.user,
-        start_at=NOW - timedelta(days=60),
-        end_at=NOW - timedelta(days=60, minutes=-30),
-        recurrence="RRULE:FREQ=WEEKLY",
-    )
-    await create_calendar_event(
-        session,
-        calendar,
-        a.user,
-        start_at=NOW - timedelta(days=60),
-        recurrence="RRULE:FREQ=WEEKLY;COUNT=3",
-    )
-    task = await create_task(
-        session,
-        a.project,
-        due_date=NOW - timedelta(days=45),
-        recurrence="RRULE:FREQ=WEEKLY;COUNT=5",
-        assignees=[a.user],
-    )
-
-    response = await client.get(
-        a.g("/calendar-entries/"),
-        headers=a.headers,
-        params={
-            "initiative_id": a.initiative.id,
-            "start_after": WINDOW_START,
-            "start_before": WINDOW_END,
-        },
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    starts = [NOW + timedelta(days=days) for days in (-25, -18, -11, -4, 3, 10, 17, 24)]
-    assert [
-        (
-            e["id"],
-            datetime.fromisoformat(e["start_at"]),
-            datetime.fromisoformat(e["end_at"]) - datetime.fromisoformat(e["start_at"]),
-            datetime.fromisoformat(e["original_start"]),
-        )
-        for e in body["events"]
-    ] == [(weekly.id, start, timedelta(minutes=30), start) for start in starts]
-    assert body["tasks"] == []
-    assert [
-        (t["id"], datetime.fromisoformat(t["due_date"]))
-        for t in body["task_occurrences"]
-    ] == [
-        (task.id, NOW - timedelta(days=24)),
-        (task.id, NOW - timedelta(days=17)),
-    ]
-
-    params = {
-        "initiative_id": a.initiative.id,
-        "start_after": WINDOW_START,
-        "start_before": WINDOW_END,
-    }
-    # Exactly eight events or two tasks fit; one fewer must refuse the window.
-    for leg, key, budget in (
-        ({}, "events", 8),
-        ({"include_events": False}, "task_occurrences", 2),
-    ):
-        monkeypatch.setattr(recurrence, "MAX_EXPANDED", budget)
-        accepted = await client.get(
-            a.g("/calendar-entries/"), headers=a.headers, params={**params, **leg}
-        )
-        assert accepted.status_code == 200, accepted.text
-        assert len(accepted.json()[key]) == budget
-
-        monkeypatch.setattr(recurrence, "MAX_EXPANDED", budget - 1)
-        refused = await client.get(
-            a.g("/calendar-entries/"), headers=a.headers, params={**params, **leg}
-        )
-        assert refused.status_code == 422, refused.text
-        assert refused.json()["detail"] == CalendarEventMessages.WINDOW_TOO_FULL
-
-
-async def test_guild_entries_include_flags_skip_legs(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    calendar = await _enable_events(session, a.initiative, a.user)
-    await create_calendar_event(session, calendar, a.user, start_at=NOW)
-    await create_task(session, a.project, due_date=NOW, assignees=[a.user])
-
-    only_tasks = await client.get(
-        a.g("/calendar-entries/"),
-        headers=a.headers,
-        params={
-            "initiative_id": a.initiative.id,
-            "start_after": WINDOW_START,
-            "start_before": WINDOW_END,
-            "include_events": "false",
-        },
-    )
-    assert only_tasks.status_code == 200
-    assert only_tasks.json()["events"] == []
-    assert len(only_tasks.json()["tasks"]) == 1
-
-    only_events = await client.get(
-        a.g("/calendar-entries/"),
-        headers=a.headers,
-        params={
-            "initiative_id": a.initiative.id,
-            "start_after": WINDOW_START,
-            "start_before": WINDOW_END,
-            "include_tasks": "false",
-        },
-    )
-    assert only_events.status_code == 200
-    assert len(only_events.json()["events"]) == 1
-    assert only_events.json()["tasks"] == []
-    # Projects and polls are asked for by name.
-    assert only_events.json()["projects"] == []
-    assert only_events.json()["polls"] == []
-
-    await switch_tools(session, a.initiative, {Tool.post: True})
-    ending = await create_project(session, a.initiative, a.user, end_date=NOW.date())
-    await create_project(
-        session, a.initiative, a.user, start_date=(NOW + timedelta(days=60)).date()
-    )
-    closing = await create_post(session, a.initiative, a.user)
-    await create_post_poll(session, closing, closes_at=NOW + timedelta(days=1))
-    later = await create_post(session, a.initiative, a.user)
-    await create_post_poll(session, later, closes_at=NOW + timedelta(days=60))
-    # A draft's poll is not coming up for anybody yet.
-    draft = await create_post(
-        session, a.initiative, a.user, published_at=None, scheduled_for=NOW
-    )
-    await create_post_poll(session, draft, closes_at=NOW + timedelta(days=1))
-
-    dated = await client.get(
-        a.g("/calendar-entries/"),
-        headers=a.headers,
-        params={
-            "initiative_id": a.initiative.id,
-            "start_after": WINDOW_START,
-            "start_before": WINDOW_END,
-            "include_projects": "true",
-            "include_polls": "true",
-        },
-    )
-    assert dated.status_code == 200, dated.text
-    assert [p["id"] for p in dated.json()["projects"]] == [ending.id]
-    assert dated.json()["projects"][0]["end_date"] == NOW.date().isoformat()
-    assert [p["id"] for p in dated.json()["polls"]] == [closing.id]
-    assert dated.json()["polls"][0]["poll"]["closes_at"] is not None
-
-
-async def test_guild_entries_hidden_from_non_member(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A guild member who is not in the initiative sees neither its events
-    (DAC: no grant) nor its tasks (initiative-member RLS) — the aggregate must
-    not widen visibility beyond the per-resource list endpoints."""
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    calendar = await _enable_events(session, owner.initiative, owner.user)
-    event = await create_calendar_event(session, calendar, owner.user, start_at=NOW)
-    task = await create_task(
-        session, owner.project, due_date=NOW, assignees=[owner.user]
-    )
-
-    # Second guild member, deliberately NOT added to the initiative.
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=owner.guild)
-
-    response = await client.get(
-        outsider.g("/calendar-entries/"),
-        headers=outsider.headers,
-        params={"start_after": WINDOW_START, "start_before": WINDOW_END},
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert event.id not in {e["id"] for e in body["events"]}
-    assert task.id not in {t["id"] for t in body["tasks"]}
-
-
-async def test_guild_entries_leave_out_an_initiative_the_reader_is_not_in(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Both legs of the aggregate answer the same question.
-
-    Events and task markers sit side by side on one calendar, and it spans
-    initiatives — so both follow what has been shared with the reader, a guild
-    admin included. A response where one leg reached further than the other
-    would be a calendar of markers for work whose events are absent.
-    """
-    member = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    calendar = await _enable_events(session, member.initiative, member.user)
-    event = await create_calendar_event(session, calendar, member.user, start_at=NOW)
-    task = await create_task(
-        session, member.project, due_date=NOW, assignees=[member.user]
-    )
-
-    admin = await acting_user(guild_role=CommunityRole.admin, guild=member.guild)
-
-    response = await client.get(
-        admin.g("/calendar-entries/"),
-        headers=admin.headers,
-        params={"start_after": WINDOW_START, "start_before": WINDOW_END},
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert event.id not in {e["id"] for e in body["events"]}
-    assert task.id not in {t["id"] for t in body["tasks"]}
-
-
-async def test_guild_entries_windows_tasks_by_params(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """start_after/start_before bound the task leg even when the caller sends no
-    matching date filter in `conditions` — the window is a first-class param, so
-    an out-of-window task is excluded and the query never runs unbounded."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    # start_after/start_before bound the task leg even when the caller sends
+    # no matching date filter in `conditions`.
     in_window = await create_task(
         session, a.project, title="In window", due_date=NOW, assignees=[a.user]
     )
@@ -322,23 +100,15 @@ async def test_guild_entries_windows_tasks_by_params(
         due_date=NOW + timedelta(days=400),
         assignees=[a.user],
     )
-
     response = await client.get(
         a.g("/calendar-entries/"),
         headers=a.headers,
-        params={
-            "initiative_id": a.initiative.id,
-            "start_after": WINDOW_START,
-            "start_before": WINDOW_END,
-            "include_events": "false",
-        },
+        params={**window, "include_events": "false"},
     )
     assert response.status_code == 200, response.text
     task_ids = {t["id"] for t in response.json()["tasks"]}
     assert in_window.id in task_ids
     assert out_window.id not in task_ids
-
-    # The window is required, may not run backwards, and is bounded.
     missing = await client.get(
         a.g("/calendar-entries/"),
         headers=a.headers,
@@ -357,6 +127,180 @@ async def test_guild_entries_windows_tasks_by_params(
         assert refused.status_code == 422
         assert refused.json()["detail"] == CalendarEventMessages.WINDOW_INVALID
 
+    flags = await create_initiative(session, a.guild, a.user, name="Flags")
+    flags_calendar = await _enable_events(session, flags, a.user)
+    flags_project = await create_project(session, flags, a.user)
+    await create_calendar_event(session, flags_calendar, a.user, start_at=NOW)
+    await create_task(session, flags_project, due_date=NOW, assignees=[a.user])
+    flags_window = {**window, "initiative_id": flags.id}
+    only_tasks = await client.get(
+        a.g("/calendar-entries/"),
+        headers=a.headers,
+        params={**flags_window, "include_events": "false"},
+    )
+    assert only_tasks.status_code == 200
+    assert only_tasks.json()["events"] == []
+    assert len(only_tasks.json()["tasks"]) == 1
+    only_events = await client.get(
+        a.g("/calendar-entries/"),
+        headers=a.headers,
+        params={**flags_window, "include_tasks": "false"},
+    )
+    assert only_events.status_code == 200
+    assert len(only_events.json()["events"]) == 1
+    assert only_events.json()["tasks"] == []
+    # Projects and polls are asked for by name.
+    assert only_events.json()["projects"] == []
+    assert only_events.json()["polls"] == []
+
+    await switch_tools(session, flags, {Tool.post: True})
+    ending = await create_project(session, flags, a.user, end_date=NOW.date())
+    await create_project(
+        session, flags, a.user, start_date=(NOW + timedelta(days=60)).date()
+    )
+    closing = await create_post(session, flags, a.user)
+    await create_post_poll(session, closing, closes_at=NOW + timedelta(days=1))
+    later = await create_post(session, flags, a.user)
+    await create_post_poll(session, later, closes_at=NOW + timedelta(days=60))
+    # A draft's poll is not coming up for anybody yet.
+    draft = await create_post(
+        session, flags, a.user, published_at=None, scheduled_for=NOW
+    )
+    await create_post_poll(session, draft, closes_at=NOW + timedelta(days=1))
+    dated = await client.get(
+        a.g("/calendar-entries/"),
+        headers=a.headers,
+        params={**flags_window, "include_projects": "true", "include_polls": "true"},
+    )
+    assert dated.status_code == 200, dated.text
+    assert [p["id"] for p in dated.json()["projects"]] == [ending.id]
+    assert dated.json()["projects"][0]["end_date"] == NOW.date().isoformat()
+    assert [p["id"] for p in dated.json()["polls"]] == [closing.id]
+    assert dated.json()["polls"][0]["poll"]["closes_at"] is not None
+
+    # Every task is in an initiative's project, so none is the community's;
+    # asked by kind, the answer does not depend on the caller first
+    # assembling a list of calendar ids.
+    titles = []
+    for index in range(3):
+        guild_calendar = await create_guild_calendar(
+            session, a.guild, a.user, name=f"Guild {index}"
+        )
+        title = f"Guild event {index}"
+        titles.append(title)
+        await create_calendar_event(
+            session, guild_calendar, a.user, title=title, start_at=NOW
+        )
+    response = await client.get(
+        a.g("/calendar-entries/"),
+        headers=a.headers,
+        params={
+            "scope": "community",
+            "start_after": WINDOW_START,
+            "start_before": WINDOW_END,
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert sorted(e["title"] for e in response.json()["events"]) == sorted(titles)
+    assert response.json()["tasks"] == []
+
+    owner = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=True, project=True
+    )
+    owner_calendar = await _enable_events(session, owner.initiative, owner.user)
+    hidden_event = await create_calendar_event(
+        session, owner_calendar, owner.user, start_at=NOW
+    )
+    hidden_task = await create_task(
+        session, owner.project, due_date=NOW, assignees=[owner.user]
+    )
+    # A guild member deliberately NOT in the initiative, and the guild admin
+    # who isn't either.
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    for reader in (outsider, a):
+        response = await client.get(
+            reader.g("/calendar-entries/"),
+            headers=reader.headers,
+            params={"start_after": WINDOW_START, "start_before": WINDOW_END},
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert hidden_event.id not in {e["id"] for e in body["events"]}, reader
+        assert hidden_task.id not in {t["id"] for t in body["tasks"]}, reader
+
+    repeats = await create_initiative(session, a.guild, a.user, name="Repeats")
+    repeats_calendar = await _enable_events(session, repeats, a.user)
+    repeats_project = await create_project(session, repeats, a.user)
+    weekly = await create_calendar_event(
+        session,
+        repeats_calendar,
+        a.user,
+        start_at=NOW - timedelta(days=60),
+        end_at=NOW - timedelta(days=60, minutes=-30),
+        recurrence="RRULE:FREQ=WEEKLY",
+    )
+    await create_calendar_event(
+        session,
+        repeats_calendar,
+        a.user,
+        start_at=NOW - timedelta(days=60),
+        recurrence="RRULE:FREQ=WEEKLY;COUNT=3",
+    )
+    repeating = await create_task(
+        session,
+        repeats_project,
+        due_date=NOW - timedelta(days=45),
+        recurrence="RRULE:FREQ=WEEKLY;COUNT=5",
+        assignees=[a.user],
+    )
+    repeats_window = {**window, "initiative_id": repeats.id}
+    response = await client.get(
+        a.g("/calendar-entries/"), headers=a.headers, params=repeats_window
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    starts = [NOW + timedelta(days=days) for days in (-25, -18, -11, -4, 3, 10, 17, 24)]
+    assert [
+        (
+            e["id"],
+            datetime.fromisoformat(e["start_at"]),
+            datetime.fromisoformat(e["end_at"]) - datetime.fromisoformat(e["start_at"]),
+            datetime.fromisoformat(e["original_start"]),
+        )
+        for e in body["events"]
+    ] == [(weekly.id, start, timedelta(minutes=30), start) for start in starts]
+    assert body["tasks"] == []
+    assert [
+        (t["id"], datetime.fromisoformat(t["due_date"]))
+        for t in body["task_occurrences"]
+    ] == [
+        (repeating.id, NOW - timedelta(days=24)),
+        (repeating.id, NOW - timedelta(days=17)),
+    ]
+
+    # Exactly eight events or two tasks fit; one fewer must refuse the window.
+    for leg, key, budget in (
+        ({}, "events", 8),
+        ({"include_events": False}, "task_occurrences", 2),
+    ):
+        monkeypatch.setattr(recurrence, "MAX_EXPANDED", budget)
+        accepted = await client.get(
+            a.g("/calendar-entries/"),
+            headers=a.headers,
+            params={**repeats_window, **leg},
+        )
+        assert accepted.status_code == 200, accepted.text
+        assert len(accepted.json()[key]) == budget
+
+        monkeypatch.setattr(recurrence, "MAX_EXPANDED", budget - 1)
+        refused = await client.get(
+            a.g("/calendar-entries/"),
+            headers=a.headers,
+            params={**repeats_window, **leg},
+        )
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["detail"] == CalendarEventMessages.WINDOW_TOO_FULL
+
 
 # ---------------------------------------------------------------------------
 # Cross-guild /me endpoint
@@ -372,45 +316,6 @@ async def _guild_with_project(session, user, *, name):
     calendar = await _enable_events(session, initiative, user)
     project = await create_project(session, initiative, user, name=f"{name} Project")
     return guild, initiative, project, calendar
-
-
-async def test_guild_scope_returns_every_guild_calendar_s_events(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """``scope=community`` asks by kind, so the answer does not depend on the caller
-    first assembling a list of calendar ids — a list which would be one page of
-    them, with everything after it silently undrawn."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    initiative_calendar = await _enable_events(session, a.initiative, a.user)
-    await create_calendar_event(
-        session, initiative_calendar, a.user, title="Standup", start_at=NOW
-    )
-    # Every task is in an initiative's project, so none is the community's.
-    await create_task(session, a.project, due_date=NOW, assignees=[a.user])
-
-    titles = []
-    for index in range(3):
-        calendar = await create_guild_calendar(
-            session, a.guild, a.user, name=f"Guild {index}"
-        )
-        title = f"Guild event {index}"
-        titles.append(title)
-        await create_calendar_event(
-            session, calendar, a.user, title=title, start_at=NOW
-        )
-
-    response = await client.get(
-        a.g("/calendar-entries/"),
-        headers=a.headers,
-        params={
-            "scope": "community",
-            "start_after": WINDOW_START,
-            "start_before": WINDOW_END,
-        },
-    )
-    assert response.status_code == 200, response.text
-    assert sorted(e["title"] for e in response.json()["events"]) == sorted(titles)
-    assert response.json()["tasks"] == []
 
 
 async def test_me_entries_aggregate_across_guilds(
