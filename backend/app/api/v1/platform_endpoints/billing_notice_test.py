@@ -11,18 +11,22 @@ in each recipient's own language.
 from __future__ import annotations
 
 import secrets
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx2 import AsyncClient
+from sqlalchemy import text
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.notification_categories import NotificationCategory
 from app.models.platform.billing import BillingEventLog
+from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.guild import CommunityRole, CommunityStatus
 from app.models.platform.identity_ref import IdentityEntity
 from app.models.platform.notification import Notification, NotificationType
-from app.services.platform import email_outbox, identity_refs, notice_outbox
+from app.services import email as email_service
+from app.services.platform import identity_refs, notice_outbox
 from app.testing import (
     billing_boundary,
     billing_guild_ref,
@@ -60,16 +64,17 @@ async def _post(client, _verb: str, payload: dict, **claims) -> _Answer:
 
 
 @pytest.fixture
-def letters(monkeypatch) -> list[dict]:
-    """The letters the notice worker hands the email outbox, by recipient."""
-    sent: list[dict] = []
+def mail_on(monkeypatch) -> None:
+    """A deployment that can send mail, so the notice worker writes its letters
+    down."""
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
 
-    async def _enqueue(_session, recipient, *, category, pieces, **kwargs):
-        sent.append({"user_id": recipient.id, "category": category, "pieces": pieces})
-        return True
 
-    monkeypatch.setattr(email_outbox, "enqueue", _enqueue)
-    return sent
+async def _letters(session: AsyncSession) -> list[EmailOutboxItem]:
+    """The letters the notice worker wrote down, oldest first."""
+    return list(
+        (await session.exec(select(EmailOutboxItem).order_by(EmailOutboxItem.id))).all()
+    )
 
 
 async def _community(session: AsyncSession):
@@ -125,10 +130,14 @@ async def _told(session: AsyncSession, user_id: int) -> list[Notification]:
     )
 
 
-async def test_the_owner_billing_names_is_told(
-    client: AsyncClient, session: AsyncSession, letters
+async def test_the_owner_billing_names_is_told_or_else_the_seats(
+    client: AsyncClient, session: AsyncSession, mail_on
 ):
-    guild_id, owner_id, other_seat_id, admin_id, _ = await _community(session)
+    """The owner billing names is told while they hold the seat. Moved off it,
+    gone from the community, or nobody named, and the plan is not theirs to act
+    on: its superadmins are told instead. Each letter is in its reader's own
+    language, an account letter filed under no community, leading to the plan."""
+    guild_id, owner_id, other_seat_id, admin_id, gone_id = await _community(session)
     owner_ref = await identity_refs.billing_ref(IdentityEntity.user, owner_id)
 
     response = await _post(
@@ -149,189 +158,21 @@ async def test_the_owner_billing_names_is_told(
     }
     assert await _told(session, other_seat_id) == []
     assert await _told(session, admin_id) == []
-    (letter,) = letters
-    assert letter["user_id"] == owner_id
+    (letter,) = await _letters(session)
+    assert (letter.user_id, letter.notification_id) == (owner_id, line.id)
     # An account letter, filed under no community.
-    assert letter["category"] is NotificationCategory.account
-    pieces = letter["pieces"]
-    assert pieces.subject == "Acme's trial ends on 8 October 2026"
+    assert letter.category == NotificationCategory.account.value
+    assert letter.guild_id is None
+    assert letter.subject == "Acme's trial ends on 8 October 2026"
     # Already subscribed through Paddle's trial: the letter leads to the plan
     # they have, and says it carries on.
-    assert pieces.link is not None and pieces.link.endswith(
+    assert letter.link is not None and letter.link.endswith(
         f"/c/{guild_id}/billing?page=manage"
     )
-    assert "billed to the payment method on file" in pieces.body
+    assert "billed to the payment method on file" in letter.body
 
-
-async def test_an_owner_moved_off_the_seat_falls_back_to_the_superadmins(
-    client: AsyncClient, session: AsyncSession, letters
-):
-    """Still a member, no longer the seat: the plan is not theirs to act on."""
-    guild_id, _, other_seat_id, admin_id, _ = await _community(session)
-    admin_ref = await identity_refs.billing_ref(IdentityEntity.user, admin_id)
-
-    response = await _post(
-        client,
-        "community-notice",
-        await _notice(guild_id, recipient_user_ref=admin_ref),
-    )
-
-    assert response.json() == {"delivered": True}
-    assert await _told(session, admin_id) == []
-    assert len(await _told(session, other_seat_id)) == 1
-
-
-async def test_a_notice_that_could_not_be_written_is_not_recorded(
-    client: AsyncClient, session: AsyncSession, letters, monkeypatch
-):
-    """Nothing is claimed until the notice is written down, so billing's retry
-    of the same event delivers it."""
-    guild_id, owner_id, *_ = await _community(session)
-    payload = await _notice(guild_id, key="evt-retry")
-    real_enqueue = notice_outbox.enqueue
-
-    async def _broken(*_args, **_kwargs):
-        raise RuntimeError("outbox unavailable")
-
-    monkeypatch.setattr(notice_outbox, "enqueue", _broken)
-    failed = await _post(client, "community-notice", payload)
-    assert failed.status_code == 200, failed.text
-    assert failed.json() == {"error": "BILLING_NOTICE_NOT_DELIVERED"}
-    assert (
-        await session.exec(
-            select(BillingEventLog.event_id).where(
-                BillingEventLog.event_id == "evt-retry"
-            )
-        )
-    ).all() == []
-    assert await _told(session, owner_id) == []
-
-    monkeypatch.setattr(notice_outbox, "enqueue", real_enqueue)
-    retried = await _post(client, "community-notice", payload)
-    assert retried.json() == {"delivered": True}
-    assert len(await _told(session, owner_id)) == 1
-    again = await _post(client, "community-notice", payload)
-    assert again.json() == {"delivered": False}
-    assert len(await _told(session, owner_id)) == 1
-
-
-async def test_an_owner_who_left_falls_back_to_the_superadmins(
-    client: AsyncClient, session: AsyncSession, letters
-):
-    guild_id, owner_id, other_seat_id, admin_id, gone_id = await _community(session)
-    gone_ref = await identity_refs.billing_ref(IdentityEntity.user, gone_id)
-
-    response = await _post(
-        client,
-        "community-notice",
-        await _notice(guild_id, kind="trial_ended", recipient_user_ref=gone_ref),
-    )
-
-    assert response.json() == {"delivered": True}
-    assert await _told(session, gone_id) == []
-    assert len(await _told(session, owner_id)) == 1
-    assert len(await _told(session, other_seat_id)) == 1
-    assert await _told(session, admin_id) == []
-
-
-@pytest.mark.parametrize(
-    "recipient_user_ref", [None, "not-a-reference", "guild"], ids=str
-)
-async def test_nobody_named_falls_back_to_the_superadmins(
-    client: AsyncClient, session: AsyncSession, letters, recipient_user_ref
-):
-    guild_id, owner_id, other_seat_id, _, _ = await _community(session)
-    if recipient_user_ref == "guild":
-        # A reference billing holds, but for the guild rather than a person.
-        recipient_user_ref = await billing_guild_ref(guild_id)
-
-    response = await _post(
-        client,
-        "community-notice",
-        await _notice(guild_id, recipient_user_ref=recipient_user_ref),
-    )
-
-    assert response.json() == {"delivered": True}
-    assert len(await _told(session, owner_id)) == 1
-    assert len(await _told(session, other_seat_id)) == 1
-
-
-async def test_each_letter_is_in_its_readers_language(
-    client: AsyncClient, session: AsyncSession, letters
-):
-    guild_id, owner_id, other_seat_id, *_ = await _community(session)
-
-    await _post(client, "community-notice", await _notice(guild_id, kind="trial_ended"))
-    await _told(session, owner_id)
-
-    by_recipient = {letter["user_id"]: letter["pieces"] for letter in letters}
-    assert set(by_recipient) == {owner_id, other_seat_id}
-    assert by_recipient[owner_id].subject == "Acme's trial has ended"
-    assert by_recipient[owner_id].link.endswith(f"/c/{guild_id}/billing?page=upgrade")
-    german = by_recipient[other_seat_id]
-    assert german.subject == "Die Testphase von Acme ist beendet"
-    assert "schreibgeschützt" in german.body
-
-
-async def test_a_replayed_event_tells_nobody_twice(
-    client: AsyncClient, session: AsyncSession, letters
-):
-    guild_id, owner_id, *_ = await _community(session)
-    payload = await _notice(guild_id, key="evt-notice-dup")
-
-    first = await _post(client, "community-notice", payload)
-    again = await _post(client, "community-notice", payload)
-
-    assert first.json() == {"delivered": True}
-    assert again.status_code == 200, again.text
-    assert again.json() == {"delivered": False}
-    assert len(await _told(session, owner_id)) == 1
-    assert len(letters) == 2  # one letter for each seat, once
-    rows = (
-        await session.exec(
-            select(BillingEventLog).where(BillingEventLog.event_id == "evt-notice-dup")
-        )
-    ).all()
-    assert [(row.op, row.source) for row in rows] == [("community_notice", "billing")]
-
-
-@pytest.mark.parametrize("status", [CommunityStatus.deleted, CommunityStatus.suspended])
-async def test_a_deleted_or_suspended_community_is_recorded_and_told_nothing(
-    client: AsyncClient, session: AsyncSession, letters, status
-):
-    guild_id, owner_id, *_ = await _community(session)
-    from app.models.platform.guild import Guild
-
-    guild = (await session.exec(select(Guild).where(Guild.id == guild_id))).one()
-    guild.status = status.value
-    session.add(guild)
-    await session.commit()
-
-    response = await _post(
-        client, "community-notice", await _notice(guild_id, key="evt-gone")
-    )
-
-    assert response.status_code == 200, response.text
-    assert response.json() == {"delivered": False}
-    assert await _told(session, owner_id) == []
-    assert letters == []
-    assert (
-        await session.exec(
-            select(BillingEventLog.event_id).where(
-                BillingEventLog.event_id == "evt-gone"
-            )
-        )
-    ).all() == ["evt-gone"]
-
-
-async def test_a_paused_plan_is_told_when_it_goes_on_hold(
-    client: AsyncClient, session: AsyncSession, letters
-):
-    """A pause reminder names the day the community goes on hold, and its
-    button leads to the plan, where it is resumed."""
-    guild_id, owner_id, _, _, _ = await _community(session)
-    owner_ref = await identity_refs.billing_ref(IdentityEntity.user, owner_id)
-
+    # A pause reminder names the day the community goes on hold, and its
+    # button leads to the plan, where it is resumed.
     response = await _post(
         client,
         "community-notice",
@@ -342,67 +183,87 @@ async def test_a_paused_plan_is_told_when_it_goes_on_hold(
             recipient_user_ref=owner_ref,
         ),
     )
-
     assert response.status_code == 200, response.text
-    (line,) = await _told(session, owner_id)
-    assert line.type == NotificationType.community_pause_reminder
+    (line,) = [
+        line
+        for line in await _told(session, owner_id)
+        if line.type == NotificationType.community_pause_reminder
+    ]
     assert line.data["holds_on"] == "2027-04-17"
-    (letter,) = letters
-    pieces = letter["pieces"]
-    assert pieces.subject == "Acme's plan is paused until you resume it"
-    assert "17 April 2027" in pieces.body
-    assert pieces.link.endswith(f"/c/{guild_id}/billing?page=manage")
+    _, letter = await _letters(session)
+    assert (letter.user_id, letter.notification_id) == (owner_id, line.id)
+    assert letter.subject == "Acme's plan is paused until you resume it"
+    assert "17 April 2027" in letter.body
+    assert letter.link is not None
+    assert letter.link.endswith(f"/c/{guild_id}/billing?page=manage")
 
-
-@pytest.mark.parametrize(
-    ("fields", "code"),
-    [
-        ({"kind": "trial_extended"}, "BILLING_INVALID_PAYLOAD"),
-        ({"kind": "trial_ending", "message": "free text"}, None),
-        ({"day": "soon"}, "BILLING_INVALID_PAYLOAD"),
-        ({"key": "x" * 129}, "BILLING_INVALID_PAYLOAD"),
-    ],
-)
-async def test_only_the_fixed_notices_are_taken(
-    client: AsyncClient, session: AsyncSession, letters, fields, code
-):
-    guild_id, owner_id, *_ = await _community(session)
-
-    response = await _post(
-        client,
-        "community-notice",
-        await _notice(guild_id, **{"key": "evt-x", **fields}),
-    )
-
-    if code is None:
-        # An unknown field carries nothing anywhere: the words are ours.
-        assert response.status_code == 200, response.text
-        (line,) = await _told(session, owner_id) or [None]
-        assert line is not None and "message" not in line.data
-        return
-    assert response.status_code == 200, response.text
-    assert response.json() == {"error": code}
-    assert await _told(session, owner_id) == []
-    assert (
-        await session.exec(
-            select(BillingEventLog.event_id).where(BillingEventLog.event_id == "evt-x")
+    told = {owner_id: 2, other_seat_id: 0}
+    admin_ref = await identity_refs.billing_ref(IdentityEntity.user, admin_id)
+    gone_ref = await identity_refs.billing_ref(IdentityEntity.user, gone_id)
+    for kind, recipient_user_ref in (
+        # Still a member, no longer the seat.
+        ("trial_ending", admin_ref),
+        # Somebody who left.
+        ("trial_ended", gone_ref),
+        # Nobody named, or a reference billing holds for the guild rather
+        # than a person.
+        ("trial_ending", None),
+        ("trial_ending", "not-a-reference"),
+        ("trial_ending", await billing_guild_ref(guild_id)),
+    ):
+        response = await _post(
+            client,
+            "community-notice",
+            await _notice(guild_id, kind=kind, recipient_user_ref=recipient_user_ref),
         )
-    ).all() == []
+        assert response.json() == {"delivered": True}, recipient_user_ref
+        told = {user_id: count + 1 for user_id, count in told.items()}
+        for user_id, count in told.items():
+            assert len(await _told(session, user_id)) == count, recipient_user_ref
+        assert await _told(session, admin_id) == []
+        assert await _told(session, gone_id) == []
+        if kind == "trial_ended":
+            by_recipient = {
+                letter.user_id: letter for letter in (await _letters(session))[-2:]
+            }
+            assert set(by_recipient) == {owner_id, other_seat_id}
+            assert by_recipient[owner_id].subject == "Acme's trial has ended"
+            assert str(by_recipient[owner_id].link).endswith(
+                f"/c/{guild_id}/billing?page=upgrade"
+            )
+            german = by_recipient[other_seat_id]
+            assert german.subject == "Die Testphase von Acme ist beendet"
+            assert "schreibgeschützt" in german.body
 
 
-async def test_the_envelope_is_every_verbs(
-    client: AsyncClient, session: AsyncSession, letters
+async def test_a_notice_is_recorded_once_written_and_told_once(
+    client: AsyncClient, session: AsyncSession, mail_on, monkeypatch
 ):
+    """The envelope is every verb's. Only the fixed notices are taken, and an
+    unknown field carries nothing anywhere: the words are ours. Nothing is
+    claimed until the notice is written down, so billing's retry of the same
+    event delivers it, and a replay tells nobody twice. Each notice in a batch
+    is answered on its own, and a deleted or suspended community is recorded
+    and told nothing."""
     guild_id, owner_id, *_ = await _community(session)
     payload = await _notice(guild_id)
+
+    async def logged(event_id: str) -> list[str]:
+        return list(
+            (
+                await session.exec(
+                    select(BillingEventLog.event_id).where(
+                        BillingEventLog.event_id == event_id
+                    )
+                )
+            ).all()
+        )
 
     unsigned = await client.post("/api/v1/billing/notices", json={"notices": [payload]})
     assert unsigned.status_code == 403
     assert unsigned.json()["detail"] == "BILLING_MISSING_SIGNATURE"
-
     wrong_audience = await _post(client, "notices", payload, aud="initiative:other")
     assert wrong_audience.status_code == 403
-
     first = await _post(client, "notices", payload, jti="notice-once")
     assert first.status_code == 200, first.text
     replayed = await _post(
@@ -412,11 +273,56 @@ async def test_the_envelope_is_every_verbs(
     assert replayed.json()["detail"] == "BILLING_REPLAYED_TOKEN"
     assert len(await _told(session, owner_id)) == 1
 
+    for fields in ({"kind": "trial_extended"}, {"day": "soon"}, {"key": "x" * 129}):
+        response = await _post(
+            client,
+            "community-notice",
+            await _notice(guild_id, **{"key": "evt-x", **fields}),
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {"error": "BILLING_INVALID_PAYLOAD"}, fields
+    assert len(await _told(session, owner_id)) == 1
+    assert await logged("evt-x") == []
+    response = await _post(
+        client,
+        "community-notice",
+        await _notice(guild_id, key="evt-x", kind="trial_ending", message="free text"),
+    )
+    assert response.status_code == 200, response.text
+    lines = await _told(session, owner_id)
+    assert len(lines) == 2
+    assert all("message" not in line.data for line in lines)
 
-async def test_each_notice_in_a_batch_is_answered_on_its_own(
-    client: AsyncClient, session: AsyncSession, letters
-):
-    guild_id, owner_id, *_ = await _community(session)
+    retry = await _notice(guild_id, key="evt-retry")
+    real_enqueue = notice_outbox.enqueue
+
+    async def _broken(*_args, **_kwargs):
+        raise RuntimeError("outbox unavailable")
+
+    monkeypatch.setattr(notice_outbox, "enqueue", _broken)
+    failed = await _post(client, "community-notice", retry)
+    assert failed.status_code == 200, failed.text
+    assert failed.json() == {"error": "BILLING_NOTICE_NOT_DELIVERED"}
+    assert await logged("evt-retry") == []
+    assert len(await _told(session, owner_id)) == 2
+
+    monkeypatch.setattr(notice_outbox, "enqueue", real_enqueue)
+    sent = len(await _letters(session))
+    retried = await _post(client, "community-notice", retry)
+    assert retried.json() == {"delivered": True}
+    assert len(await _told(session, owner_id)) == 3
+    again = await _post(client, "community-notice", retry)
+    assert again.status_code == 200, again.text
+    assert again.json() == {"delivered": False}
+    assert len(await _told(session, owner_id)) == 3
+    assert len(await _letters(session)) == sent + 2  # one letter for each seat, once
+    rows = (
+        await session.exec(
+            select(BillingEventLog).where(BillingEventLog.event_id == "evt-retry")
+        )
+    ).all()
+    assert [(row.op, row.source) for row in rows] == [("community_notice", "billing")]
+
     good = await _notice(guild_id, key="good")
     unknown = {
         **(await _notice(guild_id)),
@@ -424,15 +330,33 @@ async def test_each_notice_in_a_batch_is_answered_on_its_own(
         "key": "nobody",
     }
     malformed = {**(await _notice(guild_id)), "kind": "made_up", "key": "bad"}
-
     response = await billing_boundary.post(
         client, "notices", {"notices": [unknown, good, malformed]}
     )
-
     assert response.status_code == 200, response.text
     assert response.json()["results"] == [
         {"key": "nobody", "error": "BILLING_COMMUNITY_NOT_FOUND"},
         {"key": "good", "delivered": True},
         {"key": "bad", "error": "BILLING_INVALID_PAYLOAD"},
     ]
-    assert len(await _told(session, owner_id)) == 1
+    assert len(await _told(session, owner_id)) == 4
+
+    sent = len(await _letters(session))
+    for status in (CommunityStatus.suspended, CommunityStatus.deleted):
+        await session.exec(
+            text("UPDATE public.guilds SET status = :s WHERE id = :g").bindparams(
+                s=status.value, g=guild_id
+            )
+        )
+        await session.commit()
+        key = f"evt-gone-{status.value}"
+
+        response = await _post(
+            client, "community-notice", await _notice(guild_id, key=key)
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {"delivered": False}, status
+        assert len(await _told(session, owner_id)) == 4
+        assert len(await _letters(session)) == sent
+        assert await logged(key) == [key]

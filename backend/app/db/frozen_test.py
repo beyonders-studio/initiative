@@ -123,595 +123,338 @@ async def _trash(session, entity, by: int) -> None:
     await session.commit()
 
 
-class TestResourceFrozen:
-    """The one walk both halves defer to."""
-
-    async def test_live_content_is_not_frozen(self, routed, workspace):
-        _u, _g, initiative, project, task = workspace
-        assert await _frozen(routed, "initiatives", initiative.id) is False
-        assert await _frozen(routed, "projects", project.id) is False
-        assert await _frozen(routed, "tasks", task.id) is False
-
-    async def test_an_archived_project_freezes_its_tasks(
-        self, session, routed, workspace
-    ):
-        _u, _g, _i, project, task = workspace
-        await _archive(session, project)
-        assert await _frozen(routed, "projects", project.id) is True
-        assert await _frozen(routed, "tasks", task.id) is True
-
-    async def test_an_archived_initiative_freezes_everything_under_it(
-        self, session, routed, workspace
-    ):
-        _u, _g, initiative, project, task = workspace
-        await _archive(session, initiative)
-        assert await _frozen(routed, "projects", project.id) is True
-        assert await _frozen(routed, "tasks", task.id) is True
-
-    async def test_a_trashed_parent_ends_the_walk_for_a_delete(
-        self, session, routed, workspace
-    ):
-        """What is under a trashed row is being purged, not edited."""
-        user, _g, _i, project, task = workspace
-        await _trash(session, project, by=user.id)
-        assert await _frozen(routed, "tasks", task.id) is True
-        assert await _frozen(routed, "tasks", task.id, trashed_ok=True) is False
-
-    async def test_an_archived_parent_does_not_end_it(self, session, routed, workspace):
-        """Archived is not on the way anywhere: a delete under it is refused."""
-        _u, _g, _i, project, task = workspace
-        await _archive(session, project)
-        assert await _frozen(routed, "tasks", task.id, trashed_ok=True) is True
-
-    async def test_an_unknown_kind_and_a_null_id_are_not_frozen(self, routed):
-        assert await _frozen(routed, "nothing_like_this", 1) is False
-        assert (
-            await routed.exec(text("SELECT resource_frozen('tasks', NULL::bigint)"))
-        ).scalar() is False
+async def _refused(s: AsyncSession, sql: str, **params) -> DBAPIError:
+    """Run a write the database must refuse, and clear the aborted
+    transaction; the routing replays on the next one."""
+    with pytest.raises(DBAPIError) as excinfo:
+        await s.exec(text(sql).bindparams(**params))
+    await s.rollback()
+    return excinfo.value
 
 
-class TestAncestorFreeze:
-    """A row whose parent is frozen takes no writes."""
+_RESTORE = (
+    "UPDATE {} SET deleted_at = NULL, deleted_by = NULL, purge_at = NULL WHERE id = :id"
+)
 
-    async def test_a_task_in_an_archived_project_cannot_be_updated(
-        self, session, routed, workspace
-    ):
-        _u, _g, _i, project, task = workspace
-        await _archive(session, project)
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text("UPDATE tasks SET title = 'edited' WHERE id = :id").bindparams(
-                    id=task.id
-                )
-            )
-        assert dbapi_sqlstate(excinfo.value) == FROZEN_SQLSTATE
 
-    async def test_a_task_cannot_be_moved_into_an_archived_project(
-        self, session, routed, workspace
-    ):
-        user, _g, initiative, project, _t = workspace
-        elsewhere = await create_project(session, initiative=initiative, owner=user)
-        loose = await create_task(session, project=elsewhere)
-        await _archive(session, project)
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text("UPDATE tasks SET project_id = :dest WHERE id = :id").bindparams(
-                    dest=project.id, id=loose.id
-                )
-            )
-        assert dbapi_sqlstate(excinfo.value) == FROZEN_SQLSTATE
+async def test_resource_frozen_walks_up_from_a_row(session, routed, workspace):
+    """The one walk both halves defer to. Live content is not frozen and
+    takes writes, and a new resource's first grant is written by its create
+    trigger rather than asked of an ancestor. An archived project freezes its
+    tasks and nothing beside it, and an archived parent does not end the walk
+    for a delete; a trashed parent ends the walk for a delete, since what is
+    under it is being purged, not edited."""
+    user, _g, initiative, project, task = workspace
+    beside = await create_project(session, initiative=initiative, owner=user)
+    its_task = await create_task(session, project=beside)
+    trashed = await create_project(session, initiative=initiative, owner=user)
+    under_trash = await create_task(session, project=trashed)
 
-    async def test_a_task_cannot_be_added_to_an_archived_project(
-        self, session, routed, workspace
-    ):
-        _u, _g, _i, project, task = workspace
-        await _archive(session, project)
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text(
-                    "INSERT INTO tasks (project_id, title, task_status_id, position) "
-                    "SELECT :pid, 'new', task_status_id, 1 FROM tasks WHERE id = :id"
-                ).bindparams(pid=project.id, id=task.id)
-            )
-        assert "frozen_ancestor_insert" in str(excinfo.value)
+    assert await _frozen(routed, "initiatives", initiative.id) is False
+    assert await _frozen(routed, "projects", project.id) is False
+    assert await _frozen(routed, "tasks", task.id) is False
+    assert await _frozen(routed, "nothing_like_this", 1) is False
+    assert (
+        await routed.exec(text("SELECT resource_frozen('tasks', NULL::bigint)"))
+    ).scalar() is False
+    await routed.exec(
+        text("UPDATE tasks SET title = 'fine' WHERE id = :id").bindparams(id=task.id)
+    )
+    await routed.commit()
 
-    async def test_an_archived_project_takes_no_new_sharing(
-        self, session, routed, workspace
-    ):
-        """Sharing an archived thing is a change to it. The endpoint refuses
-        this too; the point here is that the table does."""
-        user, _guild, initiative, project, _t = workspace
-        await _archive(session, project)
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text(
-                    "INSERT INTO resource_grants "
-                    "(resource_type, resource_id, user_id, level, "
-                    " initiative_id, created_at) "
-                    "VALUES ('project', :pid, :uid, 'viewer', :iid, now())"
-                ).bindparams(pid=project.id, uid=user.id, iid=initiative.id)
-            )
-        assert "frozen_ancestor_insert" in str(excinfo.value)
-
-    async def test_an_archived_project_can_still_be_unshared(
-        self, session, routed, workspace
-    ):
-        """Taking somebody's access away changes who can reach the project,
-        not the project, so the archive does not hold it."""
-        _user, guild, _i, project, _t = workspace
-        other = await create_user(session)
-        await create_guild_membership(session, user=other, guild=guild)
-        grant = await create_resource_grant(session, project, user=other)
-        await _archive(session, project)
-
+    # A grant is what makes a resource reachable, so the first one is written
+    # while the resource still answers to nobody: asked the way every other
+    # ancestor is asked, no resource could ever be created.
+    routed.add(Project(name="Fresh", initiative_id=initiative.id))
+    await routed.flush()
+    owners = (
         await routed.exec(
-            text("DELETE FROM resource_grants WHERE id = :id").bindparams(id=grant.id)
-        )
-        await routed.commit()
-
-    async def test_the_first_grant_on_a_new_resource_is_not_sharing(
-        self, routed, workspace
-    ):
-        """A grant is what makes a resource reachable, so the first one is
-        written while the resource still answers to nobody: by the table's
-        create trigger, as the row goes in. Asked the way every other ancestor
-        is asked, no resource could ever be created."""
-        user, _g, initiative, _p, _t = workspace
-        routed.add(Project(name="Fresh", initiative_id=initiative.id))
-        await routed.flush()
-
-        owners = (
-            await routed.exec(
-                text(
-                    "SELECT g.user_id FROM resource_grants g "
-                    "JOIN projects p ON p.id = g.resource_id "
-                    "WHERE g.resource_type = 'project' AND g.level = 'owner' "
-                    "AND p.name = 'Fresh'"
-                )
+            text(
+                "SELECT g.user_id FROM resource_grants g "
+                "JOIN projects p ON p.id = g.resource_id "
+                "WHERE g.resource_type = 'project' AND g.level = 'owner' "
+                "AND p.name = 'Fresh'"
             )
-        ).all()
-        assert [row[0] for row in owners] == [user.id]
-
-    async def test_a_trashed_project_takes_no_new_sharing(
-        self, session, role_session, workspace
-    ):
-        """Asked by somebody the trashed row is hidden from.
-
-        Sharing asks only for the initiative, so the lifecycle check is what
-        stands between a member and a grant naming a resource that is on its way
-        out. The resource is out of sight for them, which is not the same as
-        there being nothing to ask about.
-        """
-        owner, guild, initiative, project, _t = workspace
-        await _trash(session, project, by=owner.id)
-
-        bystander = await create_user(session)
-        await create_guild_membership(
-            session, user=bystander, guild=guild, role=CommunityRole.member
         )
-        await create_initiative_member(session, initiative=initiative, user=bystander)
-        await session.commit()
+    ).all()
+    assert [row[0] for row in owners] == [user.id]
+    await routed.rollback()
 
+    await _archive(session, project)
+    assert await _frozen(routed, "projects", project.id) is True
+    assert await _frozen(routed, "tasks", task.id) is True
+    assert await _frozen(routed, "tasks", task.id, trashed_ok=True) is True
+    assert await _frozen(routed, "tasks", its_task.id) is False
+
+    await _trash(session, trashed, by=user.id)
+    assert await _frozen(routed, "tasks", under_trash.id) is True
+    assert await _frozen(routed, "tasks", under_trash.id, trashed_ok=True) is False
+
+
+async def test_an_archived_project_and_what_is_under_it_take_no_writes(
+    session, routed, admin_routed, workspace
+):
+    """A row whose parent is frozen takes no writes, and a frozen row may
+    change only the columns that describe the freeze. Both ancestries of a
+    move are asked about. A refused delete says so rather than removing
+    nothing: DELETE has no WITH CHECK, so that half is a trigger, observable
+    only as the community's administrator, who alone may purge.
+
+    What the archive leaves alone: unsharing changes who can reach the
+    project, not the project; a reader still records where they were; a
+    lifecycle change to a task under it still goes through; and it can be
+    unarchived."""
+    user, guild, initiative, project, task = workspace
+    elsewhere = await create_project(session, initiative=initiative, owner=user)
+    loose = await create_task(session, project=elsewhere)
+    binned = await create_task(session, project=project)
+    other = await create_user(session)
+    await create_guild_membership(session, user=other, guild=guild)
+    grant = await create_resource_grant(session, project, user=other)
+    await _trash(session, binned, by=user.id)
+    await _archive(session, project)
+
+    for s, sql, params in [
+        (routed, "UPDATE tasks SET title = 'edited' WHERE id = :id", {"id": task.id}),
+        (
+            routed,
+            "UPDATE tasks SET project_id = :dest WHERE id = :id",
+            {"dest": project.id, "id": loose.id},
+        ),
+        (
+            routed,
+            "UPDATE tasks SET project_id = :dest WHERE id = :id",
+            {"dest": elsewhere.id, "id": task.id},
+        ),
+        (admin_routed, "DELETE FROM tasks WHERE id = :id", {"id": task.id}),
+        (
+            routed,
+            "UPDATE projects SET name = 'renamed' WHERE id = :id",
+            {"id": project.id},
+        ),
+        # Unarchiving changes only the archive columns.
+        (
+            routed,
+            "UPDATE projects SET archived_at = NULL, name = 'renamed' WHERE id = :id",
+            {"id": project.id},
+        ),
+    ]:
+        error = await _refused(s, sql, **params)
+        assert dbapi_sqlstate(error) == FROZEN_SQLSTATE, (sql, params)
+
+    error = await _refused(
+        routed,
+        "INSERT INTO tasks (project_id, title, task_status_id, position) "
+        "SELECT :pid, 'new', task_status_id, 1 FROM tasks WHERE id = :id",
+        pid=project.id,
+        id=task.id,
+    )
+    assert "frozen_ancestor_insert" in str(error)
+    # Sharing an archived thing is a change to it. The endpoint refuses this
+    # too; the point here is that the table does.
+    error = await _refused(
+        routed,
+        "INSERT INTO resource_grants "
+        "(resource_type, resource_id, user_id, level, initiative_id, created_at) "
+        "VALUES ('project', :pid, :uid, 'viewer', :iid, now())",
+        pid=project.id,
+        uid=user.id,
+        iid=initiative.id,
+    )
+    assert "frozen_ancestor_insert" in str(error)
+
+    await routed.exec(
+        text("DELETE FROM resource_grants WHERE id = :id").bindparams(id=grant.id)
+    )
+    await routed.exec(
+        text(
+            "INSERT INTO personal_items"
+            " (user_id, entity_type, entity_id, viewed_at, view_source)"
+            " VALUES (:uid, 'project', :pid, now(), 'direct')"
+        ).bindparams(uid=user.id, pid=project.id)
+    )
+    await routed.exec(text(_RESTORE.format("tasks")).bindparams(id=binned.id))
+    await routed.commit()
+    await routed.exec(
+        text(
+            "UPDATE projects SET archived_at = NULL, updated_at = now() WHERE id = :id"
+        ).bindparams(id=project.id)
+    )
+    await routed.commit()
+
+
+async def test_a_trashed_project_takes_no_sharing_but_is_purged_and_restored(
+    session, role_session, admin_routed, routed, workspace
+):
+    """Sharing a trashed project is refused, asked by a member it is hidden
+    from: sharing asks only for the initiative, and the lifecycle check
+    refuses the grant. A purge under it still runs, and the project itself
+    can be restored."""
+    owner, guild, initiative, project, task = workspace
+    await _trash(session, project, by=owner.id)
+
+    bystander = await create_user(session)
+    await create_guild_membership(
+        session, user=bystander, guild=guild, role=CommunityRole.member
+    )
+    await create_initiative_member(session, initiative=initiative, user=bystander)
+    await session.commit()
+
+    s = await role_session("app_user")
+    await route_as(s, user_id=bystander.id, guild_id=guild.id)
+    hidden = await s.exec(
+        text("SELECT count(*) FROM projects WHERE id = :id").bindparams(id=project.id)
+    )
+    assert hidden.one()[0] == 0, "the project is hidden from the bystander"
+    error = await _refused(
+        s,
+        "INSERT INTO resource_grants "
+        "(resource_type, resource_id, user_id, level, initiative_id, created_at) "
+        "VALUES ('project', :pid, :uid, 'viewer', :iid, now())",
+        pid=project.id,
+        uid=bystander.id,
+        iid=initiative.id,
+    )
+    assert "frozen_ancestor_insert" in str(error)
+
+    result = await admin_routed.exec(
+        text("DELETE FROM tasks WHERE id = :id").bindparams(id=task.id)
+    )
+    assert result.rowcount == 1
+    await admin_routed.commit()
+
+    await routed.exec(text(_RESTORE.format("projects")).bindparams(id=project.id))
+    await routed.commit()
+
+
+async def test_trashed_rows_are_out_of_sight_but_not_of_the_freeze(
+    session, role_session, workspace
+):
+    """A trashed row is hidden from a member who did not delete it, and
+    visible to whoever did and to the community's admin. The freeze reads it
+    when deciding, whoever asks."""
+    user, guild, initiative, _p, task = workspace
+    task.deleted_at = datetime.now(UTC)
+    task.deleted_by = user.id
+    task.deleted_by_kind = ActorKind.member
+    session.add(task)
+    await session.commit()
+
+    seen = {}
+    for name, role in [
+        ("deleter", None),
+        ("member", CommunityRole.member),
+        ("admin", CommunityRole.admin),
+    ]:
+        reader = user
+        if role is not None:
+            reader = await create_user(session)
+            await create_guild_membership(session, user=reader, guild=guild, role=role)
+            await create_initiative_member(session, initiative=initiative, user=reader)
         s = await role_session("app_user")
-        await route_as(s, user_id=bystander.id, guild_id=guild.id)
-        try:
-            hidden = await s.exec(
-                text("SELECT count(*) FROM projects WHERE id = :id").bindparams(
-                    id=project.id
-                )
-            )
-            assert hidden.one()[0] == 0, "the row has to be out of sight to ask this"
-
-            with pytest.raises(DBAPIError) as excinfo:
-                await s.exec(
-                    text(
-                        "INSERT INTO resource_grants "
-                        "(resource_type, resource_id, user_id, level, "
-                        " initiative_id, created_at) "
-                        "VALUES ('project', :pid, :uid, 'viewer', :iid, now())"
-                    ).bindparams(
-                        pid=project.id,
-                        uid=bystander.id,
-                        iid=initiative.id,
-                    )
-                )
-            assert "frozen_ancestor_insert" in str(excinfo.value)
-        finally:
-            await s.rollback()
-
-    async def test_a_refused_delete_says_so_rather_than_removing_nothing(
-        self, session, admin_routed, workspace
-    ):
-        """DELETE has no WITH CHECK, so this half is a trigger — and the point
-        of the trigger is that the caller hears about it."""
-        _u, _g, _i, project, task = workspace
-        await _archive(session, project)
-        with pytest.raises(DBAPIError) as excinfo:
-            await admin_routed.exec(
-                text("DELETE FROM tasks WHERE id = :id").bindparams(id=task.id)
-            )
-        assert dbapi_sqlstate(excinfo.value) == FROZEN_SQLSTATE
-
-    async def test_a_purge_under_a_trashed_project_still_runs(
-        self, session, admin_routed, workspace
-    ):
-        user, _g, _i, project, task = workspace
-        await _trash(session, project, by=user.id)
-        result = await admin_routed.exec(
-            text("DELETE FROM tasks WHERE id = :id").bindparams(id=task.id)
-        )
-        assert result.rowcount == 1
-        await admin_routed.commit()
-
-    async def test_a_task_cannot_be_moved_out_of_an_archived_project(
-        self, session, routed, workspace
-    ):
-        """Both ancestries are asked about: the one the row has as well as the
-        one it would end up under."""
-        user, _g, initiative, project, task = workspace
-        elsewhere = await create_project(session, initiative=initiative, owner=user)
-        await _archive(session, project)
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text("UPDATE tasks SET project_id = :dest WHERE id = :id").bindparams(
-                    dest=elsewhere.id, id=task.id
-                )
-            )
-        assert dbapi_sqlstate(excinfo.value) == FROZEN_SQLSTATE
-
-    async def test_a_task_under_an_archived_project_can_still_be_restored(
-        self, session, routed, workspace
-    ):
-        """A lifecycle change is the one write a frozen ancestor still admits —
-        restoring a trashed project's tasks would be impossible otherwise."""
-        user, _g, _i, project, task = workspace
-        await _trash(session, task, by=user.id)
-        await _archive(session, project)
-        await routed.exec(
-            text(
-                "UPDATE tasks SET deleted_at = NULL, deleted_by = NULL, "
-                "purge_at = NULL WHERE id = :id"
-            ).bindparams(id=task.id)
-        )
-        await routed.commit()
-
-    async def test_a_comment_under_an_archived_task_comes_back_with_it(
-        self, session, routed, workspace
-    ):
-        """A comment carries no ``archived_at``, so unstamped inside an archived
-        thing is the only state it has — and the state it was in before the
-        trash took the whole tree. Coming out of the trash has to put it back.
-        """
-        user, _g, initiative, project, task = workspace
-        comment = await create_comment(session, user, task=task)
-        await _archive(session, task)
-        await _trash(session, initiative, by=user.id)
-
-        # Shallowest first, the order ``restore_entity`` writes in: each level
-        # is out of the trash before the one under it is written, so what the
-        # walk still sees above the comment is the archive on its task.
-        for table, rid in (
-            ("initiatives", initiative.id),
-            ("projects", project.id),
-            ("tasks", task.id),
-            ("comments", comment.id),
-        ):
-            await routed.exec(
-                text(
-                    f"UPDATE {table} SET deleted_at = NULL, deleted_by = NULL, "
-                    "purge_at = NULL WHERE id = :id"
-                ).bindparams(id=rid)
-            )
-        await routed.commit()
-
-        still_archived = (
-            await routed.exec(
-                text("SELECT archived_at FROM tasks WHERE id = :id").bindparams(
-                    id=task.id
-                )
-            )
-        ).scalar()
-        assert still_archived is not None
-
-    async def test_a_comment_cannot_come_out_from_under_a_trashed_task(
-        self, session, routed, workspace
-    ):
-        """The other half of the same rule, kept: the thing above it is in the
-        trash, so bringing this back alone would leave it live where nobody can
-        reach it — and it would come back a second time with its task."""
-        user, _g, _i, _p, task = workspace
-        comment = await create_comment(session, user, task=task)
-        await _trash(session, task, by=user.id)
-
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text(
-                    "UPDATE comments SET deleted_at = NULL, deleted_by = NULL, "
-                    "purge_at = NULL WHERE id = :id"
-                ).bindparams(id=comment.id)
-            )
-        assert dbapi_sqlstate(excinfo.value) == FROZEN_SQLSTATE
-
-    async def test_a_reply_does_not_freeze_with_the_comment_it_answers(
-        self, session, routed, workspace
-    ):
-        """A reply is its writer's words, not part of the comment it answers:
-        the comment going to its author's trash leaves the reply as it was,
-        writable, and a reply thrown away before it comes back on its own."""
-        user, _g, _i, _p, task = workspace
-        comment = await create_comment(session, user, task=task)
-        reply = await create_comment(
-            session, user, task=task, parent_comment_id=comment.id
-        )
-        await _trash(session, comment, by=user.id)
-
-        await routed.exec(
-            text("UPDATE comments SET content = 'edited' WHERE id = :id").bindparams(
-                id=reply.id
-            )
-        )
-        await routed.commit()
-        await _trash(session, reply, by=user.id)
-        await routed.exec(
-            text(
-                "UPDATE comments SET deleted_at = NULL, deleted_by = NULL, "
-                "purge_at = NULL WHERE id = :id"
-            ).bindparams(id=reply.id)
-        )
-
-    async def test_a_comment_under_an_archived_task_is_still_read_only(
-        self, session, routed, workspace
-    ):
-        """Inheriting the archive is not being exempt from it."""
-        user, _g, _i, _p, task = workspace
-        comment = await create_comment(session, user, task=task)
-        await _archive(session, task)
-
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text(
-                    "UPDATE comments SET content = 'edited' WHERE id = :id"
-                ).bindparams(id=comment.id)
-            )
-        assert dbapi_sqlstate(excinfo.value) == FROZEN_SQLSTATE
-
-    async def test_live_content_is_untouched(self, routed, workspace):
-        _u, _g, _i, _p, task = workspace
-        await routed.exec(
-            text("UPDATE tasks SET title = 'fine' WHERE id = :id").bindparams(
-                id=task.id
-            )
-        )
-        await routed.commit()
-
-    async def test_reading_frozen_content_is_the_point_of_keeping_it(
-        self, session, routed, workspace
-    ):
-        _u, _g, initiative, _project, task = workspace
-        await _archive(session, initiative)
-        rows = (
-            await routed.exec(
-                text("SELECT id FROM tasks WHERE id = :id").bindparams(id=task.id)
-            )
-        ).all()
-        assert len(rows) == 1
-
-
-class TestRowFreeze:
-    """A frozen row may change only the columns that describe the freeze."""
-
-    async def test_an_archived_project_cannot_be_renamed(
-        self, session, routed, workspace
-    ):
-        _u, _g, _i, project, _t = workspace
-        await _archive(session, project)
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text("UPDATE projects SET name = 'renamed' WHERE id = :id").bindparams(
-                    id=project.id
-                )
-            )
-        assert dbapi_sqlstate(excinfo.value) == FROZEN_SQLSTATE
-
-    async def test_an_archived_project_can_be_unarchived(
-        self, session, routed, workspace
-    ):
-        _u, _g, _i, project, _t = workspace
-        await _archive(session, project)
-        await routed.exec(
-            text(
-                "UPDATE projects SET archived_at = NULL, updated_at = now() "
-                "WHERE id = :id"
-            ).bindparams(id=project.id)
-        )
-        await routed.commit()
-
-    async def test_a_trashed_project_can_be_restored(self, session, routed, workspace):
-        user, _g, _i, project, _t = workspace
-        await _trash(session, project, by=user.id)
-        await routed.exec(
-            text(
-                "UPDATE projects SET deleted_at = NULL, deleted_by = NULL, "
-                "purge_at = NULL WHERE id = :id"
-            ).bindparams(id=project.id)
-        )
-        await routed.commit()
-
-    async def test_unarchiving_cannot_smuggle_an_edit_along(
-        self, session, routed, workspace
-    ):
-        _u, _g, _i, project, _t = workspace
-        await _archive(session, project)
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text(
-                    "UPDATE projects SET archived_at = NULL, name = 'renamed' "
-                    "WHERE id = :id"
-                ).bindparams(id=project.id)
-            )
-        assert dbapi_sqlstate(excinfo.value) == FROZEN_SQLSTATE
-
-    async def test_an_archived_task_is_read_only(self, session, routed, workspace):
-        _u, _g, _i, _p, task = workspace
-        await _archive(session, task)
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text("UPDATE tasks SET title = 'edited' WHERE id = :id").bindparams(
-                    id=task.id
-                )
-            )
-        assert dbapi_sqlstate(excinfo.value) == FROZEN_SQLSTATE
-
-    async def test_a_board_restructure_moves_an_archived_task_with_its_column(
-        self, session, routed, workspace
-    ):
-        """The column is what changes; the task keeps its stamp and follows."""
-        _u, _g, _i, project, task = workspace
-        other = await create_task_status(session, project, name="Elsewhere")
-        await _archive(session, task)
-        await raise_flag(routed, gucs.RESTRUCTURING)
-        await routed.exec(
-            text("UPDATE tasks SET task_status_id = :status WHERE id = :id").bindparams(
-                status=other.id, id=task.id
-            )
-        )
-        await routed.commit()
-
-    async def test_a_board_restructure_ends_with_its_transaction(
-        self, session, routed, workspace
-    ):
-        _u, _g, _i, _p, task = workspace
-        await _archive(session, task)
-        await raise_flag(routed, gucs.RESTRUCTURING)
-        await routed.commit()
-        with pytest.raises(DBAPIError) as excinfo:
-            await routed.exec(
-                text("UPDATE tasks SET title = 'edited' WHERE id = :id").bindparams(
-                    id=task.id
-                )
-            )
-        assert dbapi_sqlstate(excinfo.value) == FROZEN_SQLSTATE
-
-
-class TestWhatTheFreezeLeavesAlone:
-    async def test_a_reader_still_records_where_they_were(
-        self, session, routed, workspace
-    ):
-        """Reading frozen content writes rows. If the freeze reached them,
-        opening an archived project would be an error."""
-        user, _g, _i, project, _t = workspace
-        await _archive(session, project)
-        await routed.exec(
-            text(
-                "INSERT INTO personal_items"
-                " (user_id, entity_type, entity_id, viewed_at, view_source)"
-                " VALUES (:uid, 'project', :pid, now(), 'direct')"
-            ).bindparams(uid=user.id, pid=project.id)
-        )
-        await routed.commit()
-
-
-class TestTrashedRowsAreOutOfSight:
-    """Deleting something takes it out of sight, not just out of the way."""
-
-    @pytest.fixture
-    async def other_member(self, session, workspace):
-        """A second member of the same initiative, who deleted nothing."""
-        _u, guild, initiative, _p, _t = workspace
-        user = await create_user(session)
-        await create_guild_membership(
-            session, user=user, guild=guild, role=CommunityRole.member
-        )
-        await create_initiative_member(session, initiative=initiative, user=user)
-        return user
-
-    @pytest.fixture
-    async def other_admin(self, session, workspace):
-        """A second member who administers the community, and deleted nothing."""
-        _u, guild, initiative, _p, _t = workspace
-        user = await create_user(session)
-        await create_guild_membership(
-            session, user=user, guild=guild, role=CommunityRole.admin
-        )
-        await create_initiative_member(session, initiative=initiative, user=user)
-        return user
-
-    async def _routed_as(self, role_session, user, guild):
-        s = await role_session("app_user")
-        await route_as(s, user_id=user.id, guild_id=guild.id)
-        return s
-
-    async def test_a_member_does_not_see_what_somebody_else_deleted(
-        self, session, role_session, workspace, other_member
-    ):
-        user, guild, _i, _p, task = workspace
-        task.deleted_at = datetime.now(UTC)
-        task.deleted_by = user.id
-        task.deleted_by_kind = ActorKind.member
-        session.add(task)
-        await session.commit()
-
-        s = await self._routed_as(role_session, other_member, guild)
+        await route_as(s, user_id=reader.id, guild_id=guild.id)
         rows = (
             await s.exec(
                 text("SELECT id FROM tasks WHERE id = :id").bindparams(id=task.id)
             )
         ).all()
+        seen[name] = len(rows)
+        if name == "member":
+            assert await _frozen(s, "tasks", task.id) is True
         await s.rollback()
-        assert rows == []
+    assert seen == {"deleter": 1, "member": 0, "admin": 1}
 
-    async def test_whoever_deleted_it_still_sees_it(
-        self, session, role_session, workspace
+
+async def test_a_comment_follows_the_task_it_is_on(session, routed, workspace):
+    """A comment under an archived task is still read-only: inheriting the
+    archive is not being exempt from it. It carries no ``archived_at``, so
+    coming out of the trash with its task has to put it back unstamped
+    inside the archive. It cannot come out alone from under a trashed task.
+    A reply is its writer's words: the comment it answers going to the trash
+    leaves the reply writable, and a reply thrown away comes back on its
+    own."""
+    user, _g, initiative, project, task = workspace
+    comment = await create_comment(session, user, task=task)
+    await _archive(session, task)
+    error = await _refused(
+        routed, "UPDATE comments SET content = 'edited' WHERE id = :id", id=comment.id
+    )
+    assert dbapi_sqlstate(error) == FROZEN_SQLSTATE
+
+    second = await create_task(session, project=project)
+    answered = await create_comment(session, user, task=second)
+    reply = await create_comment(
+        session, user, task=second, parent_comment_id=answered.id
+    )
+    await _trash(session, answered, by=user.id)
+    await routed.exec(
+        text("UPDATE comments SET content = 'edited' WHERE id = :id").bindparams(
+            id=reply.id
+        )
+    )
+    await routed.commit()
+    await _trash(session, reply, by=user.id)
+    await routed.exec(text(_RESTORE.format("comments")).bindparams(id=reply.id))
+    await routed.commit()
+
+    stranded = await create_comment(session, user, task=second)
+    await _trash(session, second, by=user.id)
+    error = await _refused(routed, _RESTORE.format("comments"), id=stranded.id)
+    assert dbapi_sqlstate(error) == FROZEN_SQLSTATE
+
+    await _trash(session, initiative, by=user.id)
+    # Shallowest first, the order ``restore_entity`` writes in: each level is
+    # out of the trash before the one under it is written, so what the walk
+    # still sees above the comment is the archive on its task.
+    for table, rid in (
+        ("initiatives", initiative.id),
+        ("projects", project.id),
+        ("tasks", task.id),
+        ("comments", comment.id),
     ):
-        user, guild, _i, _p, task = workspace
-        task.deleted_at = datetime.now(UTC)
-        task.deleted_by = user.id
-        task.deleted_by_kind = ActorKind.member
-        session.add(task)
-        await session.commit()
+        await routed.exec(text(_RESTORE.format(table)).bindparams(id=rid))
+    await routed.commit()
+    still_archived = (
+        await routed.exec(
+            text("SELECT archived_at FROM tasks WHERE id = :id").bindparams(id=task.id)
+        )
+    ).scalar()
+    assert still_archived is not None
 
-        s = await self._routed_as(role_session, user, guild)
-        rows = (
-            await s.exec(
-                text("SELECT id FROM tasks WHERE id = :id").bindparams(id=task.id)
-            )
-        ).all()
-        await s.rollback()
-        assert len(rows) == 1
 
-    async def test_the_guild_admin_sees_everything_in_the_trash(
-        self, session, role_session, workspace, other_admin
-    ):
-        user, guild, _i, _p, task = workspace
-        task.deleted_at = datetime.now(UTC)
-        task.deleted_by = user.id
-        task.deleted_by_kind = ActorKind.member
-        session.add(task)
-        await session.commit()
+async def test_a_board_restructure_moves_an_archived_task_with_its_column(
+    session, routed, workspace
+):
+    """An archived task is read-only. The column is what changes in a
+    restructure; the task keeps its stamp and follows, and the restructure
+    ends with its transaction. An archived initiative then freezes
+    everything under it, which is still read: reading frozen content is the
+    point of keeping it."""
+    _u, _g, initiative, project, task = workspace
+    other = await create_task_status(session, project, name="Elsewhere")
+    live = await create_task(session, project=project)
+    await _archive(session, task)
+    edit = "UPDATE tasks SET title = 'edited' WHERE id = :id"
+    error = await _refused(routed, edit, id=task.id)
+    assert dbapi_sqlstate(error) == FROZEN_SQLSTATE
 
-        s = await self._routed_as(role_session, other_admin, guild)
-        rows = (
-            await s.exec(
-                text("SELECT id FROM tasks WHERE id = :id").bindparams(id=task.id)
-            )
-        ).all()
-        await s.rollback()
-        assert len(rows) == 1
+    await raise_flag(routed, gucs.RESTRUCTURING)
+    await routed.exec(
+        text("UPDATE tasks SET task_status_id = :status WHERE id = :id").bindparams(
+            status=other.id, id=task.id
+        )
+    )
+    await routed.commit()
+    error = await _refused(routed, edit, id=task.id)
+    assert dbapi_sqlstate(error) == FROZEN_SQLSTATE
 
-    async def test_the_freeze_still_sees_it_when_deciding(
-        self, session, role_session, workspace, other_member
-    ):
-        """The guard asks the database about a row the asker cannot read. If
-        hiding it also hid it from the guard, everything hanging off a trashed
-        row would become writable by anyone who did not delete it."""
-        user, guild, _i, _p, task = workspace
-        task.deleted_at = datetime.now(UTC)
-        task.deleted_by = user.id
-        task.deleted_by_kind = ActorKind.member
-        session.add(task)
-        await session.commit()
-
-        s = await self._routed_as(role_session, other_member, guild)
-        frozen = await _frozen(s, "tasks", task.id)
-        await s.rollback()
-        assert frozen is True
+    assert await _frozen(routed, "tasks", live.id) is False
+    await _archive(session, initiative)
+    assert await _frozen(routed, "projects", project.id) is True
+    assert await _frozen(routed, "tasks", live.id) is True
+    rows = (
+        await routed.exec(
+            text("SELECT id FROM tasks WHERE id = :id").bindparams(id=live.id)
+        )
+    ).all()
+    assert len(rows) == 1

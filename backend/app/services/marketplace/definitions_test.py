@@ -15,7 +15,10 @@ implementation could quietly lose:
   automation block) is bounded and stored verbatim, never interpreted.
 """
 
-import pytest
+import copy
+import re
+from collections.abc import Callable, Iterable
+from typing import Any
 
 from app.services.marketplace import service_plugins
 from app.services.marketplace.definitions import (
@@ -80,11 +83,30 @@ def _normalize(**overrides) -> dict:
     return normalize_listing_definition("plugin", _service(**overrides))
 
 
-class TestAttribution:
-    """Every listing states who publishes it, in one required name."""
+def _overrides(overrides: dict) -> dict:
+    return _normalize(**overrides)
 
-    @pytest.mark.parametrize(
-        ("value", "problem"),
+
+def _not_refused(
+    build: Callable[[Any], object], cases: Iterable[tuple[Any, str]]
+) -> list:
+    """Each case ``build`` does not refuse for the problem beside it, and what it did."""
+    missed = []
+    for case, problem in cases:
+        try:
+            build(case)
+        except ListingDefinitionError as error:
+            if re.search(problem, str(error)) is None:
+                missed.append((case, problem, str(error)))
+        else:
+            missed.append((case, problem, "accepted"))
+    return missed
+
+
+def test_a_publisher_is_one_name_kept_as_written():
+    assert normalize_publisher("  Widget Co  ") == "Widget Co"
+    assert not _not_refused(
+        normalize_publisher,
         [
             (None, "publisher is required"),
             ("   ", "publisher"),
@@ -94,56 +116,37 @@ class TestAttribution:
             ("Widget Co\nby someone else", "single line"),
             ("W" * 500, "publisher"),
         ],
-        ids=["no name at all", "a blank name", "a name spanning lines", "overlong"],
     )
-    def test_a_name_that_is_not_one_is_refused(self, value, problem):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            normalize_publisher(value)
-
-    def test_a_name_is_kept_as_written(self):
-        assert normalize_publisher("  Widget Co  ") == "Widget Co"
 
 
-class TestReservedNamespace:
+def test_only_a_built_in_may_use_the_reserved_namespace():
     """``core.*`` names listings shipped in this repository."""
-
-    def test_a_built_in_may_use_it(self):
-        assert reserved_prefix_problem("core.project-health", source="builtin") is None
-
-    @pytest.mark.parametrize("source", sorted(LISTING_SOURCES - {"builtin"}))
-    def test_no_other_source_may_claim_it(self, source):
+    assert reserved_prefix_problem("core.project-health", source="builtin") is None
+    for source in sorted(LISTING_SOURCES - {"builtin"}):
         problem = reserved_prefix_problem("core.impostor", source=source)
-        assert problem is not None
-        assert "reserved" in problem
-
-    def test_other_namespaces_are_open_to_everyone(self):
-        # 'coreutils.x' is somebody else's publisher, not the reserved one.
-        for source in sorted(LISTING_SOURCES):
-            assert reserved_prefix_problem("widgetco.thing", source=source) is None
-            assert reserved_prefix_problem("coreutils.x", source=source) is None
+        assert problem is not None and "reserved" in problem, source
+    # 'coreutils.x' is somebody else's publisher, not the reserved one.
+    for source in sorted(LISTING_SOURCES):
+        assert reserved_prefix_problem("widgetco.thing", source=source) is None
+        assert reserved_prefix_problem("coreutils.x", source=source) is None
 
 
-class TestPublishedByUs:
+def test_who_publishes_it():
     """Built-ins, and the registry's listings under this project's prefix."""
-
-    @pytest.mark.parametrize(
-        ("source", "public_id", "expected"),
-        [
-            ("builtin", "core.project-health", True),
-            ("registry", "beyonders-studio.github", True),
-            ("registry", "acme.github", False),
-            ("registry", "beyonders-studioco.github", False),
-            ("operator", "beyonders-studio.github", False),
-            ("local", "beyonders-studio.github", False),
-        ],
-    )
-    def test_who_publishes_it(self, source, public_id, expected):
-        assert published_by_us(source, public_id) is expected
+    for source, public_id, expected in [
+        ("builtin", "core.project-health", True),
+        ("registry", "beyonders-studio.github", True),
+        ("registry", "acme.github", False),
+        ("registry", "beyonders-studioco.github", False),
+        ("operator", "beyonders-studio.github", False),
+        ("local", "beyonders-studio.github", False),
+    ]:
+        assert published_by_us(source, public_id) is expected, (source, public_id)
 
 
-class TestServiceIdentity:
-    @pytest.mark.parametrize(
-        ("definition", "problem"),
+def test_a_plugin_says_what_it_is():
+    assert not _not_refused(
+        lambda definition: normalize_listing_definition("plugin", definition),
         [
             ({"plugin_kind": "daemon"}, "unknown plug-in kind"),
             (_service(service={}), "service.public_id"),
@@ -153,216 +156,186 @@ class TestServiceIdentity:
                 "protocol",
             ),
         ],
-        ids=["unknown kind", "unnamed", "not publisher-scoped", "unknown protocol"],
     )
-    def test_a_plugin_that_cannot_say_what_it_is_is_refused(self, definition, problem):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            normalize_listing_definition("plugin", definition)
-
-    def test_the_protocol_defaults_to_the_one_this_build_speaks(self):
-        definition = normalize_listing_definition(
-            "plugin",
-            {
-                "plugin_kind": "service",
-                "service": {"public_id": "tests.widget-co"},
-                "features": [],
-            },
-        )
-        assert definition["service"]["protocol"] == 1
-
-
-class TestFeaturesMatchBlocks:
-    """A declaration and a manifest body cannot disagree, in either direction."""
-
-    @pytest.mark.parametrize(
-        ("feature", "problem"),
-        [("widgets", "is declared but"), ("telemetry", "unknown feature")],
-        ids=["a feature with no block behind it", "a feature this build has not got"],
+    # The protocol defaults to the one this build speaks.
+    definition = normalize_listing_definition(
+        "plugin",
+        {
+            "plugin_kind": "service",
+            "service": {"public_id": "tests.widget-co"},
+            "features": [],
+        },
     )
-    def test_a_declared_feature_the_manifest_cannot_back_is_refused(
-        self, feature, problem
-    ):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _normalize(features=[feature])
-
-    def test_shipping_a_block_without_declaring_it_is_refused(self):
-        with pytest.raises(ListingDefinitionError, match="is not declared"):
-            _normalize(
-                endpoints=[
-                    {"id": "plugin.tests.widget-co.thing-happened", "direction": "emit"}
-                ],
-            )
-
-    def test_an_empty_block_is_not_a_block(self):
-        """Empty means absent, the same way for every block.
-
-        A block that is present but empty describes nothing. Storing it would be
-        a second shape meaning "none" — and one the feature cross-check could
-        read differently from the way it was stored, letting a manifest carry a
-        block its own ``features`` never declared.
-        """
-        definition = _normalize(endpoints=[])
-        assert "endpoints" not in definition
-
-        with pytest.raises(ListingDefinitionError, match="is declared but"):
-            _normalize(features=["endpoints"], endpoints=[])
-
-    def test_a_plugin_may_offer_no_local_features(self):
-        definition = _normalize()
-        assert definition["features"] == []
-        assert "widgets" not in definition
-
-    def test_features_are_stored_in_a_stable_order(self):
-        definition = _normalize(
-            features=["endpoints", "pages", "endpoints"],
-            endpoints=[
-                {"id": "plugin.tests.widget-co.thing-happened", "direction": "emit"}
-            ],
-            pages=[{"id": "main", "path": "/page", "name": _label()}],
-        )
-        assert definition["features"] == ["endpoints", "pages"]
+    assert definition["service"]["protocol"] == 1
 
 
-class TestConnections:
-    @pytest.mark.parametrize(
-        ("connection", "problem"),
+def test_a_declaration_and_a_manifest_body_cannot_disagree():
+    """In either direction, and an empty block is not a block.
+
+    A block that is present but empty describes nothing. Storing it would be a
+    second shape meaning "none" — and one the feature cross-check could read
+    differently from the way it was stored.
+    """
+    emission = {"id": "plugin.tests.widget-co.thing-happened", "direction": "emit"}
+    assert not _not_refused(
+        _overrides,
         [
-            ({"scope": "static", "fields": []}, "at least one field"),
-            ({"scope": "global"}, "unknown scope"),
-            ({"scope": "interactive"}, "declares a flow"),
-            # The plug-in no longer runs a flow of its own: a connection naming
-            # only where the plug-in's page was has no flow.
-            ({"scope": "interactive", "connect_path": "/connect"}, "declares a flow"),
-            # A flow's values come from the plug-in's after_connect hook; a
-            # typed field would be one nobody fills in.
-            (
-                {
-                    "scope": "static",
-                    "flow": FLOW,
-                    "fields": [{"key": "token", "type": "secret", "label": _label()}],
-                },
-                "only managed values",
-            ),
-            (
-                {
-                    "scope": "interactive",
-                    "flow": {**FLOW, "after_connect": False},
-                    "fields": [_managed("login")],
-                },
-                "after_connect",
-            ),
-            (
-                {
-                    "scope": "interactive",
-                    "flow": {**FLOW, "install_url": "https://vendor.test/i"},
-                    "fields": [_managed("login")],
-                },
-                "install page",
-            ),
-            (
-                {
-                    "scope": "static",
-                    "fields": [
-                        {"key": "token", "type": "certificate", "label": _label()}
-                    ],
-                },
-                "unknown field type",
-            ),
-            (
-                {
-                    "scope": "static",
-                    "fields": [{"key": "region", "type": "select", "label": _label()}],
-                },
-                "at least one option",
-            ),
-        ],
-        ids=[
-            "a static connection with nothing to supply",
-            "an unknown scope",
-            "an interactive connection with no flow",
-            "the retired connect path",
-            "a flow holding a typed value",
-            "managed values without the hook that returns them",
-            "an install page on a member's connection",
-            "a field type this build has not got",
-            "a menu with nothing on it",
+            ({"features": ["widgets"]}, "is declared but"),
+            ({"features": ["telemetry"]}, "unknown feature"),
+            ({"endpoints": [emission]}, "is not declared"),
+            ({"features": ["endpoints"], "endpoints": []}, "is declared but"),
         ],
     )
-    def test_a_connection_that_cannot_work_is_refused(self, connection, problem):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _normalize(
-                vendor=VENDOR,
-                connections=[{"id": "account", "label": _label(), **connection}],
-            )
+    assert "endpoints" not in _normalize(endpoints=[])
 
-    def test_a_member_flow_is_kept_as_declared(self):
+    # A plug-in may offer no local features.
+    definition = _normalize()
+    assert definition["features"] == []
+    assert "widgets" not in definition
+
+    # Features are stored in a stable order.
+    definition = _normalize(
+        features=["endpoints", "pages", "endpoints"],
+        endpoints=[emission],
+        pages=[{"id": "main", "path": "/page", "name": _label()}],
+    )
+    assert definition["features"] == ["endpoints", "pages"]
+
+
+def test_a_connection_that_cannot_work_is_refused():
+    shop = {
+        "id": "shop",
+        "scope": "static",
+        "label": _label(),
+        "fields": [{"key": "token", "type": "secret", "label": _label()}],
+    }
+    assert not _not_refused(
+        lambda connections: _normalize(vendor=VENDOR, connections=connections),
+        [
+            *(
+                ([{"id": "account", "label": _label(), **connection}], problem)
+                for connection, problem in [
+                    ({"scope": "static", "fields": []}, "at least one field"),
+                    ({"scope": "global"}, "unknown scope"),
+                    ({"scope": "interactive"}, "declares a flow"),
+                    # The plug-in no longer runs a flow of its own: a connection
+                    # naming only where the plug-in's page was has no flow.
+                    (
+                        {"scope": "interactive", "connect_path": "/connect"},
+                        "declares a flow",
+                    ),
+                    # A flow's values come from the plug-in's after_connect
+                    # hook; a typed field would be one nobody fills in.
+                    (
+                        {
+                            "scope": "static",
+                            "flow": FLOW,
+                            "fields": [
+                                {"key": "token", "type": "secret", "label": _label()}
+                            ],
+                        },
+                        "only managed values",
+                    ),
+                    (
+                        {
+                            "scope": "interactive",
+                            "flow": {**FLOW, "after_connect": False},
+                            "fields": [_managed("login")],
+                        },
+                        "after_connect",
+                    ),
+                    # An install page belongs on the guild's connection only.
+                    (
+                        {
+                            "scope": "interactive",
+                            "flow": {**FLOW, "install_url": "https://vendor.test/i"},
+                            "fields": [_managed("login")],
+                        },
+                        "install page",
+                    ),
+                    (
+                        {
+                            "scope": "static",
+                            "fields": [
+                                {
+                                    "key": "token",
+                                    "type": "certificate",
+                                    "label": _label(),
+                                }
+                            ],
+                        },
+                        "unknown field type",
+                    ),
+                    (
+                        {
+                            "scope": "static",
+                            "fields": [
+                                {"key": "region", "type": "select", "label": _label()}
+                            ],
+                        },
+                        "at least one option",
+                    ),
+                    *(
+                        (
+                            {
+                                "scope": "interactive",
+                                "flow": FLOW,
+                                "fields": [_managed(key)],
+                            },
+                            "is reserved for",
+                        )
+                        for key in ("access_token", "removed_at", "account_label")
+                    ),
+                ]
+            ),
+            ([shop, dict(shop)], "share the id"),
+        ],
+    )
+
+
+def test_a_flow_is_kept_as_declared_unless_it_cannot_run():
+    def connect(flow: dict, scope: str = "interactive", field: str = "login") -> dict:
         [connection] = _normalize(
             vendor=VENDOR,
             connections=[
                 {
                     "id": "account",
-                    "scope": "interactive",
+                    "scope": scope,
                     "label": _label(),
-                    "fields": [_managed("login")],
-                    "flow": {**FLOW, "revoke": "hook", "scopes": ["read"]},
+                    "flow": flow,
+                    "fields": [_managed(field)],
                 }
             ],
         )["connections"]
-        assert connection["flow"] == {
-            **FLOW,
-            "revoke": "hook",
-            "scopes": ["read"],
-            "pkce": True,
-            "authorize_params": {},
-        }
-        assert "connect_path" not in connection
+        return connection
 
-    def test_a_guild_credential_may_come_from_a_vendor_flow(self):
-        """An admin runs the vendor's install once, for the whole guild.
+    connection = connect({**FLOW, "revoke": "hook", "scopes": ["read"]})
+    assert connection["flow"] == {
+        **FLOW,
+        "revoke": "hook",
+        "scopes": ["read"],
+        "pkce": True,
+        "authorize_params": {},
+    }
+    assert "connect_path" not in connection
 
-        The alternative this replaces is an admin retyping an organization's
-        name into a text box and hoping it names the same organization somebody
-        installed at the vendor. Nothing about that is per-member, so the scope
-        stays ``static``; the ``flow`` is how the value arrives.
-        """
-        [connection] = _normalize(
-            vendor=VENDOR,
-            connections=[
-                {
-                    "id": "workspace",
-                    "scope": "static",
-                    "label": _label(),
-                    "flow": {
-                        **FLOW,
-                        "install_url": (
-                            "https://vendor.test/apps/{vendor.app_slug}/install"
-                        ),
-                    },
-                    "fields": [_managed()],
-                }
-            ],
-        )["connections"]
-        assert connection["flow"]["install_url"].endswith("/{vendor.app_slug}/install")
-        assert connection["fields"][0]["managed"] is True
+    # An admin runs the vendor's install once, for the whole guild: nothing
+    # about it is per-member, so the scope stays static and the flow is how
+    # the value arrives.
+    connection = connect(
+        {**FLOW, "install_url": "https://vendor.test/apps/{vendor.app_slug}/install"},
+        scope="static",
+        field="owner",
+    )
+    assert connection["flow"]["install_url"].endswith("/{vendor.app_slug}/install")
+    assert connection["fields"][0]["managed"] is True
 
-    def test_a_value_after_the_host_is_filled_in(self):
-        """A value in the query of an address with no path is not in its host."""
-        [connection] = _normalize(
-            vendor=VENDOR,
-            connections=[
-                {
-                    "id": "account",
-                    "scope": "interactive",
-                    "label": _label(),
-                    "flow": {**FLOW, "authorize_url": "https://vendor.test?as={login}"},
-                    "fields": [_managed("login")],
-                }
-            ],
-        )["connections"]
-        assert connection["flow"]["authorize_url"] == "https://vendor.test?as={login}"
+    # A value in the query of an address with no path is not in its host.
+    connection = connect({**FLOW, "authorize_url": "https://vendor.test?as={login}"})
+    assert connection["flow"]["authorize_url"] == "https://vendor.test?as={login}"
 
-    @pytest.mark.parametrize(
-        ("change", "problem"),
+    assert not _not_refused(
+        lambda change: connect({**FLOW, **change}),
         [
             ({"authorize_url": "http://vendor.test/oauth"}, "https address"),
             ({"client_id": "{vendor.nope}"}, "vendor block does not declare"),
@@ -380,46 +353,24 @@ class TestConnections:
             ({"revoke": "telegram"}, "unknown revoke"),
             ({"type": "saml"}, "unknown type"),
         ],
-        ids=[
-            "plain http",
-            "an undeclared vendor value",
-            "an undeclared field",
-            "a field filled into the host",
-            "a vendor value filled into the host",
-            "rfc7009 with nowhere to post",
-            "github_grant with nowhere to send",
-            "an unknown revocation",
-            "an unknown flow",
-        ],
     )
-    def test_a_flow_that_cannot_run_is_refused(self, change, problem):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _normalize(
-                vendor=VENDOR,
-                connections=[
-                    {
-                        "id": "account",
-                        "scope": "interactive",
-                        "label": _label(),
-                        "flow": {**FLOW, **change},
-                        "fields": [_managed("login")],
-                    }
-                ],
-            )
 
-    def test_a_minted_token_belongs_to_a_guild_connection(self):
+
+def test_a_minted_token_belongs_to_a_guild_connection():
+    def mint(scope: str = "static", **change) -> dict:
         token = {
             "type": "jwt_bearer",
             "exchange_url": "https://vendor.test/{owner}/token",
             "iss": "{vendor.client_id}",
             "key": "{vendor.client_secret}",
+            **change,
         }
         [connection] = _normalize(
             vendor=VENDOR,
             connections=[
                 {
                     "id": "workspace",
-                    "scope": "static",
+                    "scope": scope,
                     "label": _label(),
                     "flow": FLOW,
                     "fields": [_managed()],
@@ -427,286 +378,235 @@ class TestConnections:
                 }
             ],
         )["connections"]
-        assert connection["token"] == {**token, "alg": "RS256", "lifetime": 540}
+        return connection["token"]
 
-        with pytest.raises(ListingDefinitionError, match="static connection"):
-            _normalize(
-                vendor=VENDOR,
-                connections=[
-                    {
-                        "id": "account",
-                        "scope": "interactive",
-                        "label": _label(),
-                        "flow": FLOW,
-                        "fields": [_managed()],
-                        "token": token,
-                    }
-                ],
-            )
+    assert mint() == {
+        "type": "jwt_bearer",
+        "exchange_url": "https://vendor.test/{owner}/token",
+        "iss": "{vendor.client_id}",
+        "key": "{vendor.client_secret}",
+        "alg": "RS256",
+        "lifetime": 540,
+    }
 
-    @pytest.mark.parametrize(
-        ("body", "problem"),
-        [
-            ({"permissions": {"issues": "write"}, "repositories": ["{owner}"]}, None),
-            ('{"permissions": connection.owner = "acme" ? {"members": "read"}}', None),
-            ({"repositories": ["{repo}"]}, "not a field of this connection"),
-            ({"app": "{vendor.nope}"}, "vendor block does not declare"),
-            ('{"permissions": {"issues": "write"}', "does not parse"),
-            (["{owner}"], "must be an object"),
-        ],
-        ids=[
-            "an object",
-            "an expression",
-            "an undeclared field",
-            "an undeclared vendor value",
-            "an expression that does not parse",
-            "a list",
-        ],
-    )
-    def test_a_token_s_exchange_body_is_an_object_or_an_expression(self, body, problem):
-        token = {
-            "type": "jwt_bearer",
-            "exchange_url": "https://vendor.test/{owner}/token",
-            "exchange_body": body,
-            "iss": "{vendor.client_id}",
-            "key": "{vendor.client_secret}",
-        }
-        connections = [
-            {
-                "id": "workspace",
-                "scope": "static",
-                "label": _label(),
-                "flow": FLOW,
-                "fields": [_managed()],
-                "token": token,
-            }
-        ]
-        if problem is not None:
-            with pytest.raises(ListingDefinitionError, match=problem):
-                _normalize(vendor=VENDOR, connections=connections)
-            return
-        [connection] = _normalize(vendor=VENDOR, connections=connections)["connections"]
-        assert connection["token"]["exchange_body"] == body
-
-    @pytest.mark.parametrize(
-        ("verify", "route", "problem"),
-        [
-            ({"secret": "{vendor.nope}"}, {}, "verify.secret"),
-            ({"secret": "x{vendor.client_secret}"}, {}, "verify.secret"),
-            ({}, {"connection": "account"}, "not a static connection"),
-            ({}, {"field": "login"}, "not a field of the connection"),
-            ({"header": "X-Sig nature"}, {}, "not allowed"),
-        ],
-        ids=[
-            "an undeclared vendor value",
-            "more than one vendor value",
-            "a member's connection",
-            "an undeclared field",
-            "a header name with a space",
-        ],
-    )
-    def test_webhooks_route_by_a_static_field_under_a_vendor_secret(
-        self, verify, route, problem
+    # Its exchange body is an object or an expression.
+    for body in (
+        {"permissions": {"issues": "write"}, "repositories": ["{owner}"]},
+        '{"permissions": connection.owner = "acme" ? {"members": "read"}}',
     ):
-        webhooks = {
-            "verify": {
-                "scheme": "hmac_sha256",
-                "header": "X-Hub-Signature-256",
-                "prefix": "sha256=",
-                "encoding": "hex",
-                "secret": "{vendor.client_secret}",
-            },
-            "dedup": "X-GitHub-Delivery",
-            "route": {
-                "path": "installation.id",
-                "connection": "workspace",
-                "field": "owner",
-            },
-        }
-        connections = [
-            {
-                "id": "workspace",
-                "scope": "static",
-                "label": _label(),
-                "flow": FLOW,
-                "fields": [_managed()],
-            },
-            {
-                "id": "account",
-                "scope": "interactive",
-                "label": _label(),
-                "flow": FLOW,
-                "fields": [_managed("login")],
-            },
-        ]
-        kept = _normalize(vendor=VENDOR, connections=connections, webhooks=webhooks)
-        assert kept["webhooks"] == webhooks
-
-        webhooks["verify"].update(verify)
-        webhooks["route"].update(route)
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _normalize(vendor=VENDOR, connections=connections, webhooks=webhooks)
-
-    @staticmethod
-    def _shop() -> tuple[list[dict], dict]:
-        """A shop an admin types in, which the plug-in checks, signing its
-        webhooks with a secret of its own."""
-        connections = [
-            {
-                "id": "shop",
-                "scope": "static",
-                "label": _label(),
-                "fields": [
-                    {"key": "url", "type": "url", "label": _label(), "required": True},
-                    {"key": "key", "type": "secret", "label": _label()},
-                    _managed("store_id"),
-                    {**_managed("hook_secret"), "type": "secret"},
-                ],
-                "after_connect": True,
-            },
-            {
-                "id": "workspace",
-                "scope": "static",
-                "label": _label(),
-                "flow": FLOW,
-                "fields": [_managed()],
-            },
-        ]
-        webhooks = {
-            "verify": {
-                "scheme": "hmac_sha256",
-                "header": "X-Shop-Signature",
-                "encoding": "base64",
-                "secret": "{hook_secret}",
-            },
-            "dedup": "X-Shop-Delivery",
-            "route": {
-                "header": "x-shop-store",
-                "connection": "shop",
-                "field": "store_id",
-            },
-        }
-        return connections, webhooks
-
-    def test_a_typed_connection_the_plugin_checks_signs_its_own_webhooks(self):
-        connections, webhooks = self._shop()
-        kept = _normalize(vendor=VENDOR, connections=connections, webhooks=webhooks)
-        assert kept["connections"][0]["after_connect"] is True
-        assert "after_connect" not in kept["connections"][1]
-        assert kept["webhooks"]["verify"]["secret"] == "{hook_secret}"
-
-    @pytest.mark.parametrize(
-        ("change", "problem"),
+        assert mint(exchange_body=body)["exchange_body"] == body
+    assert not _not_refused(
+        lambda change: mint(**change),
         [
+            ({"scope": "interactive"}, "static connection"),
+            (
+                {"exchange_body": {"repositories": ["{repo}"]}},
+                "not a field of this connection",
+            ),
+            (
+                {"exchange_body": {"app": "{vendor.nope}"}},
+                "vendor block does not declare",
+            ),
+            (
+                {"exchange_body": '{"permissions": {"issues": "write"}'},
+                "does not parse",
+            ),
+            ({"exchange_body": ["{owner}"]}, "must be an object"),
+        ],
+    )
+
+
+def _shop() -> tuple[list[dict], dict]:
+    """A shop an admin types in, which the plug-in checks, signing its webhooks
+    with a secret of its own."""
+    connections = [
+        {
+            "id": "shop",
+            "scope": "static",
+            "label": _label(),
+            "fields": [
+                {"key": "url", "type": "url", "label": _label(), "required": True},
+                {"key": "key", "type": "secret", "label": _label()},
+                _managed("store_id"),
+                {**_managed("hook_secret"), "type": "secret"},
+            ],
+            "after_connect": True,
+        },
+        {
+            "id": "workspace",
+            "scope": "static",
+            "label": _label(),
+            "flow": FLOW,
+            "fields": [_managed()],
+        },
+    ]
+    webhooks = {
+        "verify": {
+            "scheme": "hmac_sha256",
+            "header": "X-Shop-Signature",
+            "encoding": "base64",
+            "secret": "{hook_secret}",
+        },
+        "dedup": "X-Shop-Delivery",
+        "route": {
+            "header": "x-shop-store",
+            "connection": "shop",
+            "field": "store_id",
+        },
+    }
+    return connections, webhooks
+
+
+def test_webhooks_route_by_a_static_field_under_a_secret_it_can_hold():
+    webhooks = {
+        "verify": {
+            "scheme": "hmac_sha256",
+            "header": "X-Hub-Signature-256",
+            "prefix": "sha256=",
+            "encoding": "hex",
+            "secret": "{vendor.client_secret}",
+        },
+        "dedup": "X-GitHub-Delivery",
+        "route": {
+            "path": "installation.id",
+            "connection": "workspace",
+            "field": "owner",
+        },
+    }
+    connections = [
+        {
+            "id": "workspace",
+            "scope": "static",
+            "label": _label(),
+            "flow": FLOW,
+            "fields": [_managed()],
+        },
+        {
+            "id": "account",
+            "scope": "interactive",
+            "label": _label(),
+            "flow": FLOW,
+            "fields": [_managed("login")],
+        },
+    ]
+    kept = _normalize(vendor=VENDOR, connections=connections, webhooks=webhooks)
+    assert kept["webhooks"] == webhooks
+
+    def changed(change: tuple[dict, dict]) -> dict:
+        verify, route = change
+        hooks = copy.deepcopy(webhooks)
+        hooks["verify"].update(verify)
+        hooks["route"].update(route)
+        return _normalize(vendor=VENDOR, connections=connections, webhooks=hooks)
+
+    assert not _not_refused(
+        changed,
+        [
+            (({"secret": "{vendor.nope}"}, {}), "verify.secret"),
+            (({"secret": "x{vendor.client_secret}"}, {}), "verify.secret"),
+            (({}, {"connection": "account"}), "not a static connection"),
+            (({}, {"field": "login"}), "not a field of the connection"),
+            (({"header": "X-Sig nature"}, {}), "not allowed"),
+        ],
+    )
+
+    # A typed connection the plug-in checks signs its own webhooks, with a
+    # secret its after_connect returns.
+    connections, webhooks = _shop()
+    kept = _normalize(vendor=VENDOR, connections=connections, webhooks=webhooks)
+    assert kept["connections"][0]["after_connect"] is True
+    assert "after_connect" not in kept["connections"][1]
+    assert kept["webhooks"]["verify"]["secret"] == "{hook_secret}"
+
+    def shop(change: Callable[[list, dict], object]) -> dict:
+        connections, webhooks = _shop()
+        change(connections, webhooks)
+        return _normalize(vendor=VENDOR, connections=connections, webhooks=webhooks)
+
+    assert not _not_refused(
+        shop,
+        [
+            # A typed secret.
             (lambda c, w: w["verify"].update(secret="{key}"), "verify.secret"),
+            # A managed value that is not a secret.
             (lambda c, w: w["verify"].update(secret="{store_id}"), "verify.secret"),
+            # Another connection's field.
             (lambda c, w: w["verify"].update(secret="{owner}"), "verify.secret"),
             (lambda c, w: c[0].pop("after_connect"), "which it does not call"),
             (lambda c, w: c[1].update(after_connect=True), "a flow names its own"),
             (lambda c, w: c[0].update(after_connect="yes"), "true or false"),
         ],
-        ids=[
-            "a typed secret",
-            "a managed value that is not a secret",
-            "another connection's field",
-            "managed fields nothing fills",
-            "beside a flow",
-            "not a boolean",
+    )
+
+
+def test_a_connection_and_its_vendor_are_stored_canonically():
+    definition = _normalize(vendor=VENDOR)
+    assert definition["vendor"] == {
+        "fields": [
+            {**field, "required": field.get("required") is True}
+            for field in VENDOR["fields"]
+        ],
+        "label": VENDOR["label"],
+    }
+    assert not _not_refused(
+        lambda vendor: _normalize(vendor=vendor),
+        [
+            (
+                {"fields": [{"key": "n", "type": "int", "label": _label()}]},
+                "vendor field",
+            )
         ],
     )
-    def test_a_connection_secret_comes_from_its_after_connect(self, change, problem):
-        connections, webhooks = self._shop()
-        change(connections, webhooks)
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _normalize(vendor=VENDOR, connections=connections, webhooks=webhooks)
 
-    @pytest.mark.parametrize("key", ["access_token", "removed_at", "account_label"])
-    def test_a_field_may_not_take_a_reserved_key(self, key: str):
-        with pytest.raises(ListingDefinitionError, match="is reserved for"):
-            _normalize(
-                vendor=VENDOR,
-                connections=[
-                    {
-                        "id": "account",
-                        "scope": "interactive",
-                        "label": _label(),
-                        "flow": FLOW,
-                        "fields": [_managed(key)],
-                    }
-                ],
-            )
-
-    def test_a_vendor_block_declares_its_fields(self):
-        definition = _normalize(vendor=VENDOR)
-        assert definition["vendor"] == {
-            "fields": [
-                {**field, "required": field.get("required") is True}
-                for field in VENDOR["fields"]
-            ],
-            "label": VENDOR["label"],
-        }
-        with pytest.raises(ListingDefinitionError, match="vendor field"):
-            _normalize(
-                vendor={
-                    "fields": [{"key": "n", "type": "int", "label": _label()}],
-                }
-            )
-
-    def test_two_connections_cannot_share_an_id(self):
-        connection = {
-            "id": "shop",
-            "scope": "static",
-            "label": _label(),
-            "fields": [{"key": "token", "type": "secret", "label": _label()}],
-        }
-        with pytest.raises(ListingDefinitionError, match="share the id"):
-            _normalize(connections=[connection, dict(connection)])
-
-    def test_a_connection_is_stored_canonically(self):
-        definition = _normalize(
-            connections=[
-                {
-                    "id": "shop",
-                    "scope": "static",
-                    "label": _label("Storefront"),
-                    "access_hint": {"api": "Storefront API", "scopes": ["read_items"]},
-                    "fields": [
-                        {
-                            "key": "token",
-                            "type": "secret",
-                            "required": True,
-                            "managed": True,
-                            "label": _label("Token"),
-                        }
-                    ],
-                    "after_connect": True,
-                    "unexpected": "dropped",
-                }
-            ]
-        )
-        assert definition["connections"] == [
+    definition = _normalize(
+        connections=[
             {
                 "id": "shop",
                 "scope": "static",
-                "label": {"en": "Storefront"},
+                "label": _label("Storefront"),
+                "access_hint": {"api": "Storefront API", "scopes": ["read_items"]},
                 "fields": [
                     {
                         "key": "token",
                         "type": "secret",
                         "required": True,
-                        "label": {"en": "Token"},
                         "managed": True,
+                        "label": _label("Token"),
+                        # An admin types a credential once; there is no list.
+                        "list": True,
                     }
                 ],
                 "after_connect": True,
-                "access_hint": {"api": "Storefront API", "scopes": ["read_items"]},
+                "unexpected": "dropped",
             }
         ]
+    )
+    assert definition["connections"] == [
+        {
+            "id": "shop",
+            "scope": "static",
+            "label": {"en": "Storefront"},
+            "fields": [
+                {
+                    "key": "token",
+                    "type": "secret",
+                    "required": True,
+                    "label": {"en": "Token"},
+                    "managed": True,
+                }
+            ],
+            "after_connect": True,
+            "access_hint": {"api": "Storefront API", "scopes": ["read_items"]},
+        }
+    ]
 
 
 #: The id the fixtures below read, spelled once. Namespaced under the fixture
 #: plug-in's own service id, which is what every endpoint id has to be.
 READ_ID = "plugin.tests.widget-co.orders"
+
+#: An emission's id.
+EMIT_ID = "plugin.tests.widget-co.order-created"
 
 
 def _with_source(**endpoint_overrides) -> dict:
@@ -731,61 +631,37 @@ def _with_source(**endpoint_overrides) -> dict:
     )
 
 
-class TestSchedules:
-    def test_intervals_from_five_minutes_to_a_day_are_kept(self):
-        schedules = [
-            {"id": "fast", "every": "5m"},
-            {"id": "daily", "every": "24h"},
-            {"id": "minutes", "every": "1440m"},
-        ]
-        assert _normalize(schedules=schedules)["schedules"] == schedules
-
-    @pytest.mark.parametrize(
-        ("every", "problem"),
+def test_a_schedule_runs_every_five_minutes_to_a_day():
+    schedules = [
+        {"id": "fast", "every": "5m"},
+        {"id": "daily", "every": "24h"},
+        {"id": "minutes", "every": "1440m"},
+    ]
+    assert _normalize(schedules=schedules)["schedules"] == schedules
+    assert not _not_refused(
+        lambda schedules: _normalize(schedules=schedules),
         [
-            ("4m", "at least 5m"),
-            ("25h", "at most 24h"),
-            ("15", "whole number"),
-            ("1.5h", "whole number"),
-            ("١٥m", "whole number"),
+            *(
+                ([{"id": "sync", "every": every}], problem)
+                for every, problem in [
+                    ("4m", "at least 5m"),
+                    ("25h", "at most 24h"),
+                    ("15", "whole number"),
+                    ("1.5h", "whole number"),
+                    ("١٥m", "whole number"),
+                ]
+            ),
+            (
+                [{"id": "sync", "every": "5m"}, {"id": "sync", "every": "1h"}],
+                "share the id",
+            ),
         ],
     )
-    def test_an_interval_out_of_bounds_or_shape_is_refused(self, every, problem):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _normalize(schedules=[{"id": "sync", "every": every}])
-
-    def test_two_schedules_may_not_share_an_id(self):
-        with pytest.raises(ListingDefinitionError, match="share the id"):
-            _normalize(
-                schedules=[{"id": "sync", "every": "5m"}, {"id": "sync", "every": "1h"}]
-            )
 
 
-class TestRequires:
-    @pytest.mark.parametrize(
-        ("requires", "problem"),
-        [
-            ({"all_of": ["nope"]}, "unknown connection"),
-            ({"all_of": ["shop"], "any_of": ["shop"]}, "exactly one"),
-            ({"any_of": []}, "names no connection"),
-        ],
-    )
-    def test_a_requirement_that_names_nothing_real_is_refused(self, requires, problem):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _with_source(requires=requires)
-
-    def test_omitting_it_means_always_available(self):
-        definition = _with_source(requires=None)
-        assert "requires" not in definition["endpoints"][0]
-
-    def test_a_repeated_term_is_stored_once(self):
-        definition = _with_source(requires={"any_of": ["shop", "shop"]})
-        assert definition["endpoints"][0]["requires"] == {"any_of": ["shop"]}
-
-
-class TestEndpoints:
-    @pytest.mark.parametrize(
-        ("change", "problem"),
+def test_an_endpoint_nobody_could_call_is_refused():
+    assert not _not_refused(
+        lambda change: _with_source(**change),
         [
             # An id is namespaced under the plug-in: two plug-ins offering
             # `create-issue` would be two different things under one name.
@@ -817,41 +693,133 @@ class TestEndpoints:
                 "share the key",
             ),
             ({"returns": [{"key": "Not An Id", "type": "int"}]}, "key"),
+            ({"requires": {"all_of": ["nope"]}}, "unknown connection"),
+            ({"requires": {"all_of": ["shop"], "any_of": ["shop"]}}, "exactly one"),
+            ({"requires": {"any_of": []}}, "names no connection"),
         ],
     )
-    def test_an_endpoint_nobody_could_call_is_refused(self, change, problem):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _with_source(**change)
+    assert not _not_refused(
+        lambda endpoints: _normalize(features=["endpoints"], endpoints=endpoints),
+        [
+            # An emission still has no caller side, labelled or not.
+            (
+                [
+                    {
+                        "id": EMIT_ID,
+                        "direction": "emit",
+                        "label": _label("An order is placed"),
+                        "params": [{"key": "x", "type": "string", "label": _label()}],
+                    }
+                ],
+                "no params",
+            ),
+            # One id, two answers, and which one a caller reaches would depend
+            # on iteration order.
+            (
+                [
+                    {"id": EMIT_ID, "direction": "emit"},
+                    {"id": EMIT_ID, "direction": "read"},
+                ],
+                "share the id",
+            ),
+        ],
+    )
 
-    def test_a_read_endpoint_stores_no_audience(self):
-        endpoint = _with_source()["endpoints"][0]
-        assert "visibility" not in endpoint
-        assert "permission" not in endpoint
 
-    def test_a_cache_window_is_clamped_rather_than_refused(self):
-        definition = _with_source(cache_ttl_seconds=10_000_000)
-        ttl = definition["endpoints"][0]["cache_ttl_seconds"]
-        assert ttl == service_plugins.MAX_CACHE_TTL_SECONDS
+def test_an_endpoint_is_stored_canonically():
+    """What a consumer reads before it ever makes a call: bounded and stored,
+    never interpreted by this build."""
+    endpoint = _with_source()["endpoints"][0]
+    # A read stores no audience, and an absent label is absent, not empty.
+    for key in (
+        "visibility",
+        "permission",
+        "label",
+        "description",
+        "returns",
+        "group",
+        "needs_subject",
+    ):
+        assert key not in endpoint, key
 
-    def test_a_repeated_actor_is_stored_once(self):
-        assert _with_source(actors=["member", "member"])["endpoints"][0]["actors"] == [
-            "member"
+    # Omitting a requirement means always available.
+    assert "requires" not in _with_source(requires=None)["endpoints"][0]
+    [endpoint] = _with_source(requires={"any_of": ["shop", "shop"]})["endpoints"]
+    assert endpoint["requires"] == {"any_of": ["shop"]}
+    # A cache window is clamped rather than refused.
+    [endpoint] = _with_source(cache_ttl_seconds=10_000_000)["endpoints"]
+    assert endpoint["cache_ttl_seconds"] == service_plugins.MAX_CACHE_TTL_SECONDS
+    [endpoint] = _with_source(actors=["member", "member"])["endpoints"]
+    assert endpoint["actors"] == ["member"]
+
+    [endpoint] = _with_source(
+        label=_label("Open issues"), description=_label("Everything still open")
+    )["endpoints"]
+    assert endpoint["label"] == _label("Open issues")
+    assert endpoint["description"] == _label("Everything still open")
+
+    # A return carries a key, a type and optionally a label; several values
+    # are flagged rather than typed apart.
+    returns = [
+        {"key": "count", "type": "int", "label": _label("How many")},
+        {"key": "url", "type": "url"},
+        {"key": "labels", "type": "string", "list": True},
+    ]
+    assert _with_source(returns=returns)["endpoints"][0]["returns"] == returns
+
+    # A parameter says whether to send one value or an array; one is the
+    # default.
+    [endpoint] = _with_source(
+        params=[
+            {"key": "ids", "type": "int", "label": _label(), "list": True},
+            {"key": "id", "type": "int", "label": _label()},
         ]
+    )["endpoints"]
+    assert endpoint["params"][0]["list"] is True
+    assert "list" not in endpoint["params"][1]
+
+    # An emission is kept as declared, and may be labelled: it is the one
+    # endpoint chosen from a list without ever being called.
+    emission = {"id": EMIT_ID, "direction": "emit"}
+    assert _normalize(features=["endpoints"], endpoints=[emission])["endpoints"] == [
+        emission
+    ]
+    [endpoint] = _normalize(
+        features=["endpoints"],
+        endpoints=[
+            {
+                **emission,
+                "label": _label("An order is placed"),
+                "returns": [{"key": "order_id", "type": "int"}],
+                "group": "orders",
+            }
+        ],
+    )["endpoints"]
+    assert endpoint["label"] == _label("An order is placed")
+    assert endpoint["returns"] == [{"key": "order_id", "type": "int"}]
+    assert endpoint["group"] == "orders"
 
 
-def _with_widget(**widget_overrides) -> dict:
-    widget = {
-        "id": "summary",
-        "meta": {"name": {"en": "Sales summary"}},
-        "module_source": "export const render = () => ({});",
+#: A widget with nothing bound.
+WIDGET = {
+    "id": "summary",
+    "meta": {"name": {"en": "Sales summary"}},
+    "module_source": "export const render = () => ({});",
+}
+
+
+def _bound(direction: str = "read", **change) -> dict:
+    """The manifest of a widget bound to one endpoint."""
+    return {
+        "features": ["endpoints", "widgets"],
+        "endpoints": [{"id": READ_ID, "direction": direction}],
+        "widgets": [{**WIDGET, "endpoints": [READ_ID], **change}],
     }
-    widget.update(widget_overrides)
-    return _normalize(features=["widgets"], widgets=[widget])
 
 
-class TestWidgets:
-    @pytest.mark.parametrize(
-        ("change", "problem"),
+def test_a_widget_that_cannot_render_is_refused():
+    assert not _not_refused(
+        lambda change: _normalize(features=["widgets"], widgets=[{**WIDGET, **change}]),
         [
             ({"meta": {"description": {"en": "no name"}}}, "meta must name"),
             ({"module_source": ""}, "module_source is required"),
@@ -862,134 +830,76 @@ class TestWidgets:
             ({"endpoints": [READ_ID]}, "not a declared read endpoint"),
         ],
     )
-    def test_a_widget_that_cannot_render_is_refused(self, change, problem):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _with_widget(**change)
-
-    def test_a_module_is_stored_exactly_as_published(self):
-        """Byte-for-byte: this build measures the module and stores it. What it
-        contains is the browser sandbox's business, not this validator's."""
-        source = "const render = (d) => ({ kind: 'metric', value: d.length });\n"
-        definition = _with_widget(module_source=source)
-        assert definition["widgets"][0]["module_source"] == source
-
-    def test_a_widget_may_only_bind_one_that_answers(self):
-        # A write and an emission are both real endpoints and neither fills a
-        # tile: one changes something and returns, the other is posted
-        # somewhere else entirely.
-        for direction in ("write", "emit"):
-            with pytest.raises(
-                ListingDefinitionError, match="not a declared read endpoint"
-            ):
-                _normalize(
-                    features=["endpoints", "widgets"],
-                    endpoints=[{"id": READ_ID, "direction": direction}],
-                    widgets=[
-                        {
-                            "id": "summary",
-                            "meta": {"name": {"en": "Sales summary"}},
-                            "module_source": "export const render = () => ({});",
-                            "endpoints": [READ_ID],
-                        }
-                    ],
-                )
-
-    def test_sample_rows_are_kept_only_for_declared_endpoints(self):
-        definition = _normalize(
-            features=["endpoints", "widgets"],
-            endpoints=[{"id": READ_ID, "direction": "read"}],
-            widgets=[
-                {
-                    "id": "summary",
-                    "meta": {"name": {"en": "Sales summary"}},
-                    "module_source": "export const render = () => ({});",
-                    "endpoints": [READ_ID],
-                    "sample_data": {
-                        READ_ID: {"n": [1]},
-                        "elsewhere": {"n": [2]},
-                    },
-                }
-            ],
-        )
-        assert definition["widgets"][0]["sample_data"] == {READ_ID: {"n": [1]}}
-
-    def test_a_sample_is_what_the_endpoint_would_answer(self):
-        """An endpoint answers with its declared returns, so a sample is written
-        in them too — the preview reads it the way the proxy reads a live one."""
-        with pytest.raises(ListingDefinitionError, match="sample_data for"):
-            _normalize(
-                features=["endpoints", "widgets"],
-                endpoints=[{"id": READ_ID, "direction": "read"}],
-                widgets=[
-                    {
-                        "id": "summary",
-                        "meta": {"name": {"en": "Sales summary"}},
-                        "module_source": "export const render = () => ({});",
-                        "endpoints": [READ_ID],
-                        "sample_data": {READ_ID: [{"n": 1}]},
+    assert not _not_refused(
+        _overrides,
+        [
+            # A write and an emission are both real endpoints and neither fills
+            # a tile: one changes something and returns, the other is posted
+            # somewhere else entirely.
+            (_bound("write"), "not a declared read endpoint"),
+            (_bound("emit"), "not a declared read endpoint"),
+            # An endpoint answers with its declared returns, so a sample is
+            # written in them too.
+            (_bound(sample_data={READ_ID: [{"n": 1}]}), "sample_data for"),
+            (
+                _bound(
+                    sample_data={
+                        READ_ID: {"blob": "x" * service_plugins.MAX_SAMPLE_DATA_BYTES}
                     }
-                ],
-            )
-
-    def test_sample_rows_are_size_capped(self):
-        with pytest.raises(ListingDefinitionError, match="sample_data"):
-            _normalize(
-                features=["endpoints", "widgets"],
-                endpoints=[{"id": READ_ID, "direction": "read"}],
-                widgets=[
-                    {
-                        "id": "summary",
-                        "meta": {"name": {"en": "Sales summary"}},
-                        "module_source": "export const render = () => ({});",
-                        "endpoints": [READ_ID],
-                        "sample_data": {
-                            READ_ID: {
-                                "blob": "x" * service_plugins.MAX_SAMPLE_DATA_BYTES
-                            }
-                        },
-                    }
-                ],
-            )
-
-    def test_two_widgets_cannot_share_an_id(self):
-        widget = {
-            "id": "summary",
-            "meta": {"name": {"en": "Sales summary"}},
-            "module_source": "export const render = () => ({});",
-        }
-        with pytest.raises(ListingDefinitionError, match="share the id"):
-            _normalize(features=["widgets"], widgets=[widget, dict(widget)])
+                ),
+                "sample_data",
+            ),
+            (
+                {"features": ["widgets"], "widgets": [WIDGET, dict(WIDGET)]},
+                "share the id",
+            ),
+        ],
+    )
 
 
-class TestWidgetTypeNamespacing:
-    def test_a_plugin_widget_carries_its_listing(self):
-        assert plugin_widget_type("K7M2QX8N4TVB9C", "summary") == (
-            "plugin:K7M2QX8N4TVB9C:summary"
-        )
+def test_a_widget_is_stored_as_published():
+    """Byte-for-byte: this build measures the module and stores it. What it
+    contains is the browser sandbox's business, not this validator's."""
+    source = "const render = (d) => ({ kind: 'metric', value: d.length });\n"
+    definition = _normalize(
+        features=["widgets"], widgets=[{**WIDGET, "module_source": source}]
+    )
+    assert definition["widgets"][0]["module_source"] == source
 
-    def test_it_cannot_collide_with_a_built_in_type(self):
-        from app.services.tenant.dashboard_definition import WIDGET_TYPES
+    # Sample rows are kept only for declared endpoints.
+    definition = _overrides(
+        _bound(sample_data={READ_ID: {"n": [1]}, "elsewhere": {"n": [2]}})
+    )
+    assert definition["widgets"][0]["sample_data"] == {READ_ID: {"n": [1]}}
 
-        assert plugin_widget_type("K7M2QX8N4TVB9C", "stat") not in WIDGET_TYPES
+    # Its type carries its listing, cannot collide with a built-in one, and
+    # its id is checked before it is composed.
+    from app.services.tenant.dashboard_definition import WIDGET_TYPES
 
-    def test_a_widget_id_is_checked_before_it_is_composed(self):
-        with pytest.raises(ListingDefinitionError, match="widget id"):
-            plugin_widget_type("K7M2QX8N4TVB9C", "sum:mary")
+    assert plugin_widget_type("K7M2QX8N4TVB9C", "summary") == (
+        "plugin:K7M2QX8N4TVB9C:summary"
+    )
+    assert plugin_widget_type("K7M2QX8N4TVB9C", "stat") not in WIDGET_TYPES
+    assert not _not_refused(
+        lambda widget_id: plugin_widget_type("K7M2QX8N4TVB9C", widget_id),
+        [("sum:mary", "widget id")],
+    )
 
 
-class TestPages:
-    def _page(self, **overrides) -> dict:
-        page = {
-            "id": "orders",
-            "path": "/page/orders",
-            "permission": "use",
-            "name": _label("Orders"),
-        }
-        page.update(overrides)
-        return _normalize(features=["pages"], pages=[page])
+def _page(**overrides) -> dict:
+    page = {
+        "id": "orders",
+        "path": "/page/orders",
+        "permission": "use",
+        "name": _label("Orders"),
+    }
+    page.update(overrides)
+    return _normalize(features=["pages"], pages=[page])
 
-    @pytest.mark.parametrize(
-        ("change", "problem"),
+
+def test_a_page_that_cannot_be_drawn_is_refused():
+    assert not _not_refused(
+        lambda change: _page(**change),
         [
             ({"name": None}, "label"),
             ({"path": "https://widget.test/page/orders"}, "path"),
@@ -997,11 +907,10 @@ class TestPages:
             # The platform takes payment on its own screens.
             ({"capabilities": ["payment"]}, "not a capability"),
             # Typed before it is looked up: membership needs a hashable value.
-            ({"capabilities": [{"camera": True}]}, "not a capability"),
-            ({"capabilities": [["camera"]]}, "not a capability"),
-            ({"capabilities": [7]}, "not a capability"),
-            ({"capabilities": [None]}, "not a capability"),
-            ({"capabilities": [True]}, "not a capability"),
+            *(
+                ({"capabilities": [value]}, "not a capability")
+                for value in ({"camera": True}, ["camera"], 7, None, True)
+            ),
             ({"scopes": ["project"]}, "unknown scope"),
             ({"scopes": []}, "nowhere to render"),
             *(
@@ -1010,77 +919,40 @@ class TestPages:
             ),
         ],
     )
-    def test_a_page_that_cannot_be_drawn_is_refused(self, change, problem):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            self._page(**change)
-
-    def test_a_page_is_stored_canonically(self):
-        definition = self._page()
-        assert definition["pages"] == [
-            {
-                "id": "orders",
-                "path": "/page/orders",
-                "scopes": ["community"],
-                "name": {"en": "Orders"},
-                "permission": "use",
-            }
-        ]
-
-    @pytest.mark.parametrize(
-        ("change", "key", "stored"),
-        [
-            ({}, "capabilities", None),
-            (
-                {"capabilities": ["clipboard-write"]},
-                "capabilities",
-                ["clipboard-write"],
-            ),
-            # Sorted and de-duplicated, so re-publishing produces the same document.
-            (
-                {"capabilities": ["fullscreen", "clipboard-write", "fullscreen"]},
-                "capabilities",
-                ["clipboard-write", "fullscreen"],
-            ),
-            # ``scopes`` is a list: the guild-wide entry, one in each initiative,
-            # or both — one page reached from two places.
-            ({}, "scopes", ["community"]),
-            (
-                {"scopes": ["initiative", "community"]},
-                "scopes",
-                ["community", "initiative"],
-            ),
-            ({"scopes": ["initiative"]}, "scopes", ["initiative"]),
-            ({"scopes": ["community", "community"]}, "scopes", ["community"]),
-        ],
-    )
-    def test_what_a_page_asks_for_is_stored_canonically(self, change, key, stored):
-        page = self._page(**change)["pages"][0]
-        assert page.get(key) == stored
 
 
-class TestEmissions:
-    def _emit(self, **overrides) -> dict:
-        endpoint = {"id": "plugin.tests.widget-co.order-created", "direction": "emit"}
-        endpoint.update(overrides)
-        return _normalize(features=["endpoints"], endpoints=[endpoint])
-
-    def test_a_declared_one_is_kept(self):
-        definition = self._emit()
-        assert definition["endpoints"] == [
-            {"id": "plugin.tests.widget-co.order-created", "direction": "emit"}
-        ]
-
-    def test_two_of_the_same_id_are_refused(self):
-        # One id, two answers, and which one a caller reaches would depend on
-        # iteration order.
-        with pytest.raises(ListingDefinitionError, match="share the id"):
-            _normalize(
-                features=["endpoints"],
-                endpoints=[
-                    {"id": "plugin.tests.widget-co.order-created", "direction": "emit"},
-                    {"id": "plugin.tests.widget-co.order-created", "direction": "read"},
-                ],
-            )
+def test_a_page_is_stored_canonically():
+    assert _page()["pages"] == [
+        {
+            "id": "orders",
+            "path": "/page/orders",
+            "scopes": ["community"],
+            "name": {"en": "Orders"},
+            "permission": "use",
+        }
+    ]
+    for change, key, stored in [
+        ({}, "capabilities", None),
+        ({"capabilities": ["clipboard-write"]}, "capabilities", ["clipboard-write"]),
+        # Sorted and de-duplicated, so re-publishing produces the same document.
+        (
+            {"capabilities": ["fullscreen", "clipboard-write", "fullscreen"]},
+            "capabilities",
+            ["clipboard-write", "fullscreen"],
+        ),
+        # ``scopes`` is a list: the guild-wide entry, one in each initiative,
+        # or both — one page reached from two places.
+        ({}, "scopes", ["community"]),
+        (
+            {"scopes": ["initiative", "community"]},
+            "scopes",
+            ["community", "initiative"],
+        ),
+        ({"scopes": ["initiative"]}, "scopes", ["initiative"]),
+        ({"scopes": ["community", "community"]}, "scopes", ["community"]),
+    ]:
+        got = _page(**change)["pages"][0].get(key)
+        assert got == stored, (change, got)
 
 
 #: The write an action runs, spelled once.
@@ -1139,101 +1011,98 @@ def _items(change=None) -> dict:
     return normalize_listing_definition("plugin", body)
 
 
-class TestFieldsPartsAndActions:
-    """What a plug-in adds to items, re-checked as the SDK's validator checks
-    it: each declared once, every part a tree Initiative can draw on every kind
-    it is offered on, and every action a write."""
-
-    def test_they_are_stored_canonically(self):
-        definition = _items(
-            lambda b: b["fields"][0].update(
-                on=["task", "post"],
-                list=True,
-                states={
-                    "status": {
-                        **FACET,
-                        "values": {
-                            "open": {"label": _label("Open"), "tone": "positive"},
-                            "shut": {"label": _label("Shut"), "colour": "red"},
-                        },
-                    }
-                },
-            )
+def test_fields_parts_and_actions_are_stored_canonically():
+    """What a plug-in adds to items: each declared once, every part a tree
+    Initiative can draw on every kind it is offered on, every action a write."""
+    definition = _items(
+        lambda b: b["fields"][0].update(
+            on=["task", "post"],
+            list=True,
+            states={
+                "status": {
+                    **FACET,
+                    "values": {
+                        "open": {"label": _label("Open"), "tone": "positive"},
+                        "shut": {"label": _label("Shut"), "colour": "red"},
+                    },
+                }
+            },
         )
-        assert definition["fields"] == [
-            {
-                "key": "demo.link",
-                "name": {"en": "Demo"},
-                "kind": "link",
-                "on": ["post", "task"],
-                "list": True,
-                "states": {
-                    "status": {
-                        "name": {"en": "Status"},
-                        "values": {
-                            "open": {"label": {"en": "Open"}, "tone": "positive"},
-                            "shut": {"label": {"en": "Shut"}},
-                        },
-                    }
-                },
-            }
-        ]
-        # Stored only when it is a list.
-        assert (
-            "list"
-            not in _items(lambda b: b["fields"][0].update(list=False))["fields"][0]
-        )
-        assert definition["actions"] == [
-            {
-                "id": "new-link",
-                "name": {"en": "New link"},
-                "endpoint": WRITE_ID,
-                "on": ["task"],
-                "menu": False,
-            }
-        ]
-        assert definition["parts"] == [
-            {
-                "id": "demo",
-                "name": {"en": "Demo"},
-                "on": ["task"],
-                "tree": {
-                    "type": "section",
-                    "children": [
-                        {"type": "field", "props": {"field": "demo.link"}},
-                        {"type": "button", "props": {"action": "new-link"}},
-                    ],
-                },
-            }
-        ]
-
-    def test_an_action_asks_the_reader_for_what_its_endpoint_requires(self):
-        """A parameter the endpoint requires is sent once the action asks the
-        reader for it."""
-
-        def asking(body: dict) -> None:
-            body["endpoints"][0]["params"] = [
-                {"key": "x", "type": "string", "label": _label(), "required": True},
-                {"key": "y", "type": "int", "label": _label()},
-            ]
-            body["actions"][0]["params"] = ["y", "x"]
-
-        assert _items(asking)["actions"][0]["params"] == ["y", "x"]
-
-    def test_a_tree_at_its_bounds_is_kept(self):
-        widest = {
-            "type": "section",
-            "children": [
-                {"type": "value", "props": {"field": "demo.link"}}
-                for _ in range(service_plugins.MAX_PART_NODES - 1)
-            ],
+    )
+    assert definition["fields"] == [
+        {
+            "key": "demo.link",
+            "name": {"en": "Demo"},
+            "kind": "link",
+            "on": ["post", "task"],
+            "list": True,
+            "states": {
+                "status": {
+                    "name": {"en": "Status"},
+                    "values": {
+                        "open": {"label": {"en": "Open"}, "tone": "positive"},
+                        "shut": {"label": {"en": "Shut"}},
+                    },
+                }
+            },
         }
-        for tree in (widest, _nested(service_plugins.MAX_PART_DEPTH)):
-            items = _items(lambda b, tree=tree: b["parts"][0].update(tree=tree))
-            assert items["parts"][0]["tree"] == tree
+    ]
+    # Stored only when it is a list.
+    assert (
+        "list" not in _items(lambda b: b["fields"][0].update(list=False))["fields"][0]
+    )
+    assert definition["actions"] == [
+        {
+            "id": "new-link",
+            "name": {"en": "New link"},
+            "endpoint": WRITE_ID,
+            "on": ["task"],
+            "menu": False,
+        }
+    ]
+    assert definition["parts"] == [
+        {
+            "id": "demo",
+            "name": {"en": "Demo"},
+            "on": ["task"],
+            "tree": {
+                "type": "section",
+                "children": [
+                    {"type": "field", "props": {"field": "demo.link"}},
+                    {"type": "button", "props": {"action": "new-link"}},
+                ],
+            },
+        }
+    ]
 
-    @pytest.mark.parametrize(
-        ("change", "problem"),
+    # A parameter the endpoint requires is sent once the action asks the
+    # reader for it.
+    def asking(body: dict) -> None:
+        body["endpoints"][0]["params"] = [
+            {"key": "x", "type": "string", "label": _label(), "required": True},
+            {"key": "y", "type": "int", "label": _label()},
+        ]
+        body["actions"][0]["params"] = ["y", "x"]
+
+    assert _items(asking)["actions"][0]["params"] == ["y", "x"]
+
+    # A tree at its bounds is kept.
+    widest = {
+        "type": "section",
+        "children": [
+            {"type": "value", "props": {"field": "demo.link"}}
+            for _ in range(service_plugins.MAX_PART_NODES - 1)
+        ],
+    }
+    for tree in (widest, _nested(service_plugins.MAX_PART_DEPTH)):
+        items = _items(lambda b, tree=tree: b["parts"][0].update(tree=tree))
+        assert items["parts"][0]["tree"] == tree
+
+
+def test_what_the_sdk_refuses_is_refused_here():
+    """Fields, parts and actions, re-checked as the SDK's validator checks them."""
+    assert not _not_refused(
+        _items,
         [
             (lambda b: b["fields"].append(b["fields"][0]), "two fields share the key"),
             (lambda b: b["parts"].append(b["parts"][0]), "two parts share the id"),
@@ -1413,244 +1282,77 @@ class TestFieldsPartsAndActions:
                 "parts is present",
             ),
         ],
-        ids=[
-            "field-twice",
-            "part-twice",
-            "action-twice",
-            "key-not-lowercase",
-            "key-not-letter-first",
-            "unknown-field-kind",
-            "unknown-item-kind",
-            "offered-nowhere",
-            "list-not-a-boolean",
-            "too-many-facets",
-            "too-many-state-keys",
-            "state-key-without-a-label",
-            "unknown-state-tone",
-            "item-kind-twice",
-            "action-runs-a-read",
-            "action-runs-a-write-needing-params",
-            "action-runs-nothing-declared",
-            "menu-not-a-boolean",
-            "action-asks-for-what-its-endpoint-does-not-take",
-            "assigned-setting-not-unique",
-            "help-too-long",
-            "unknown-component",
-            "unknown-node-term",
-            "unknown-prop",
-            "unknown-direction",
-            "unknown-tone",
-            "node-names-no-field",
-            "node-names-no-action",
-            "field-not-where-the-part-is",
-            "action-not-where-the-part-is",
-            "too-deep",
-            "too-many-nodes",
-            "too-many-fields",
-            "block-without-its-feature",
+    )
+
+
+def test_a_definition_keeps_only_its_terms_and_holds_no_address():
+    """A plug-in says which route, and the deployment's registration says where.
+    The one kind of address it may hold is its vendor's, in a flow Initiative
+    runs."""
+    definition = _normalize(
+        default_name="Widget Co",
+        surprise="dropped",
+        base_url="https://widget.test",
+    )
+    assert set(definition) == {"plugin_kind", "service", "features", "default_name"}
+
+    definition = _normalize(
+        features=["endpoints", "pages"],
+        service={
+            "public_id": "tests.widget-co",
+            "protocol": 1,
+            "default_url": "http://widget.test:8100",
+        },
+        connections=[
+            {
+                "id": "shop",
+                "scope": "interactive",
+                "label": _label(),
+                "flow": {**FLOW, "after_connect": False},
+            }
+        ],
+        vendor=VENDOR,
+        endpoints=[{"id": READ_ID, "direction": "read"}],
+        pages=[
+            {
+                "id": "orders",
+                "path": "/page/orders",
+                "name": _label(),
+                "url": "https://widget.test/page/orders",
+            }
         ],
     )
-    def test_what_the_sdk_refuses_is_refused_here(self, change, problem):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _items(change)
+    rendered = repr(definition)
+    assert "http://" not in rendered
+    assert "widget.test" not in rendered
+    assert "default_url" not in definition["service"]
 
 
-class TestCanonicalShape:
-    def test_unknown_keys_are_dropped(self):
-        definition = _normalize(
-            default_name="Widget Co",
-            surprise="dropped",
-            base_url="https://widget.test",
-        )
-        assert set(definition) == {
-            "plugin_kind",
-            "service",
-            "features",
-            "default_name",
+def test_a_definition_over_its_caps_is_refused_not_truncated():
+    # Each widget is under the per-module cap; together they are not.
+    module = "x" * (service_plugins.MAX_MODULE_SOURCE_BYTES - 1)
+    widgets = [
+        {
+            "id": f"w{index}",
+            "meta": {"name": {"en": f"Widget {index}"}},
+            "module_source": module,
         }
-
-    def test_a_definition_holds_no_address_of_the_plugin(self):
-        """The governing rule, asserted on a manifest that tries: a plug-in says
-        which route, and the deployment's registration says where. The one kind
-        of address it may hold is its vendor's, in a flow Initiative runs."""
-        definition = _normalize(
-            features=["endpoints", "pages"],
-            service={
-                "public_id": "tests.widget-co",
-                "protocol": 1,
-                "default_url": "http://widget.test:8100",
-            },
-            connections=[
-                {
-                    "id": "shop",
-                    "scope": "interactive",
-                    "label": _label(),
-                    "flow": {**FLOW, "after_connect": False},
-                }
-            ],
-            vendor=VENDOR,
-            endpoints=[{"id": READ_ID, "direction": "read"}],
-            pages=[
-                {
-                    "id": "orders",
-                    "path": "/page/orders",
-                    "name": _label(),
-                    "url": "https://widget.test/page/orders",
-                }
-            ],
-        )
-        rendered = repr(definition)
-        assert "http://" not in rendered
-        assert "widget.test" not in rendered
-        assert "default_url" not in definition["service"]
-
-    def test_the_whole_document_is_size_capped(self):
-        # Each widget is under the per-module cap; together they are not.
-        module = "x" * (service_plugins.MAX_MODULE_SOURCE_BYTES - 1)
-        widgets = [
-            {
-                "id": f"w{index}",
-                "meta": {"name": {"en": f"Widget {index}"}},
-                "module_source": module,
-            }
-            for index in range(service_plugins.MAX_WIDGETS)
-        ]
-        with pytest.raises(ListingDefinitionError, match="service plug-in definition"):
-            _normalize(features=["widgets"], widgets=widgets)
-
-    def test_a_block_longer_than_its_cap_is_refused_not_truncated(self):
-        with pytest.raises(ListingDefinitionError, match="more than"):
-            _normalize(
-                features=["pages"],
-                pages=[
-                    {"id": f"e{index}", "path": f"/page/{index}", "name": _label()}
-                    for index in range(service_plugins.MAX_PAGES + 1)
-                ],
-            )
-
-
-class TestWhatAnEndpointSaysItIs:
-    """The half a consumer reads before it ever makes a call.
-
-    A widget binds a column and an automation offers a value for a later step,
-    and both have to be arrangeable — and refusable — before the endpoint has
-    run once. None of it means anything to THIS build, which is the point:
-    these are bounded and stored, never interpreted.
-    """
-
-    def test_a_label_and_description_are_kept(self):
-        cleaned = _with_source(
-            label=_label("Open issues"), description=_label("Everything still open")
-        )
-        endpoint = cleaned["endpoints"][0]
-        assert endpoint["label"] == _label("Open issues")
-        assert endpoint["description"] == _label("Everything still open")
-
-    def test_an_emission_may_be_labelled_too(self):
-        """The one endpoint chosen from a list without ever being called, so it
-        needs a name more than the others do — and the branch that strips
-        everything else from an emission must let it through."""
-        cleaned = _normalize(
-            features=["endpoints"],
-            endpoints=[
-                {
-                    "id": "plugin.tests.widget-co.order-created",
-                    "direction": "emit",
-                    "label": _label("An order is placed"),
-                    "returns": [{"key": "order_id", "type": "int"}],
-                    "group": "orders",
-                }
-            ],
-        )
-        endpoint = cleaned["endpoints"][0]
-        assert endpoint["label"] == _label("An order is placed")
-        assert endpoint["returns"] == [{"key": "order_id", "type": "int"}]
-        assert endpoint["group"] == "orders"
-
-    def test_an_emission_still_has_no_caller_side(self):
-        with pytest.raises(ListingDefinitionError, match="no params"):
-            _normalize(
-                features=["endpoints"],
-                endpoints=[
-                    {
-                        "id": "plugin.tests.widget-co.order-created",
-                        "direction": "emit",
-                        "label": _label("An order is placed"),
-                        "params": [{"key": "x", "type": "string", "label": _label()}],
-                    }
-                ],
-            )
-
-    def test_saying_nothing_stores_nothing(self):
-        """An absent label is absent, not an empty one — the same rule every
-        other optional block here follows."""
-        endpoint = _with_source()["endpoints"][0]
-        for key in ("label", "description", "returns", "group", "needs_subject"):
-            assert key not in endpoint
-
-
-class TestReturns:
-    def test_a_return_carries_a_key_a_type_and_optionally_a_label(self):
-        cleaned = _with_source(
-            returns=[
-                {"key": "count", "type": "int", "label": _label("How many")},
-                {"key": "url", "type": "url"},
-            ]
-        )
-        assert cleaned["endpoints"][0]["returns"] == [
-            {"key": "count", "type": "int", "label": _label("How many")},
-            {"key": "url", "type": "url"},
-        ]
-
-    def test_several_values_are_flagged_rather_than_typed_apart(self):
-        cleaned = _with_source(
-            returns=[{"key": "labels", "type": "string", "list": True}]
-        )
-        assert cleaned["endpoints"][0]["returns"][0]["list"] is True
-
-
-class TestWhatAParameterTakes:
-    """A manifest describes the API, not the control a consumer draws for it.
-
-    ``picker`` named one of an automation editor's own controls inside a third
-    party's manifest, so a plug-in could only ask for something that editor had
-    already thought of — and a consumer that writes its own step needs no term
-    here at all. What survives is what a caller cannot infer: whether to send
-    one value or an array.
-    """
-
-    def test_a_param_may_take_several_values(self):
-        cleaned = _with_source(
-            params=[{"key": "ids", "type": "int", "label": _label(), "list": True}]
-        )
-        assert cleaned["endpoints"][0]["params"][0]["list"] is True
-
-    def test_one_value_is_the_default(self):
-        cleaned = _with_source(params=[{"key": "id", "type": "int", "label": _label()}])
-        assert "list" not in cleaned["endpoints"][0]["params"][0]
-
-    def test_a_connection_field_takes_one_credential(self):
-        """An admin types a credential once; there is no list of them."""
-        cleaned = _normalize(
-            features=["endpoints"],
-            connections=[
-                {
-                    "id": "shop",
-                    "scope": "static",
-                    "label": _label(),
-                    "fields": [
-                        {
-                            "key": "token",
-                            "type": "secret",
-                            "label": _label(),
-                            "list": True,
-                        }
-                    ],
-                }
-            ],
-            endpoints=[{"id": READ_ID, "direction": "read"}],
-        )
-        assert "list" not in cleaned["connections"][0]["fields"][0]
+        for index in range(service_plugins.MAX_WIDGETS)
+    ]
+    pages = [
+        {"id": f"e{index}", "path": f"/page/{index}", "name": _label()}
+        for index in range(service_plugins.MAX_PAGES + 1)
+    ]
+    assert not _not_refused(
+        _overrides,
+        [
+            (
+                {"features": ["widgets"], "widgets": widgets},
+                "service plug-in definition",
+            ),
+            ({"features": ["pages"], "pages": pages}, "more than"),
+        ],
+    )
 
 
 LOOKUP_ID = "plugin.tests.widget-co.boards"
@@ -1688,84 +1390,60 @@ def _with_option_source(source: dict, *, siblings: list | None = None) -> dict:
     )
 
 
-class TestWhereAParametersValuesComeFrom:
-    """Values a manifest cannot list because only the plug-in can enumerate them.
+def test_a_parameter_draws_its_values_from_a_read_that_resolves():
+    """A repository, a channel, a board: the set differs per install, so a
+    parameter names the read that answers. A source that resolves to nothing
+    would fail silently at the far end, in a form that draws an empty menu."""
+    org = [{"key": "org", "type": "string", "label": _label()}]
+    source = {
+        "endpoint": LOOKUP_ID,
+        "key": "ids",
+        "label_key": "names",
+        "needs": {"owner": "org"},
+    }
+    cleaned = _with_option_source(source, siblings=org)
+    assert cleaned["endpoints"][1]["params"][1]["options_from"] == source
 
-    A repository, a channel, a board: the set differs per install and changes
-    after it, so a parameter names the read that answers instead of carrying the
-    answers. Every part of that reference is checked here, where every endpoint
-    is known — a source that resolves to nothing fails silently at the far end,
-    in a form that draws an empty menu.
-    """
+    # It may name a source it sends nothing to.
+    cleaned = _with_option_source({"endpoint": LOOKUP_ID, "key": "ids"})
+    assert "needs" not in cleaned["endpoints"][1]["params"][0]["options_from"]
 
-    def test_a_source_survives_a_publish_whole(self):
-        cleaned = _with_option_source(
-            {
-                "endpoint": LOOKUP_ID,
-                "key": "ids",
-                "label_key": "names",
-                "needs": {"owner": "org"},
-            },
-            siblings=[{"key": "org", "type": "string", "label": _label()}],
-        )
-        board = cleaned["endpoints"][1]["params"][1]
-        assert board["options_from"] == {
-            "endpoint": LOOKUP_ID,
-            "key": "ids",
-            "label_key": "names",
-            "needs": {"owner": "org"},
-        }
-
-    def test_it_may_name_a_source_it_sends_nothing_to(self):
-        cleaned = _with_option_source({"endpoint": LOOKUP_ID, "key": "ids"})
-        assert "needs" not in cleaned["endpoints"][1]["params"][0]["options_from"]
-
-    @pytest.mark.parametrize(
-        ("source", "siblings", "problem"),
+    assert not _not_refused(
+        lambda case: _with_option_source(case[0], siblings=case[1]),
         [
             (
-                {"endpoint": "plugin.other.co.boards", "key": "ids"},
-                None,
+                ({"endpoint": "plugin.other.co.boards", "key": "ids"}, None),
                 "not declared",
             ),
-            ({"endpoint": LOOKUP_ID, "key": "nope"}, None, "is not returned by"),
-            ({"endpoint": LOOKUP_ID, "key": "total"}, None, "is a single value"),
+            (({"endpoint": LOOKUP_ID, "key": "nope"}, None), "is not returned by"),
+            (({"endpoint": LOOKUP_ID, "key": "total"}, None), "is a single value"),
             (
-                {"endpoint": LOOKUP_ID, "key": "ids", "needs": {"nope": "org"}},
-                [{"key": "org", "type": "string", "label": _label()}],
+                ({"endpoint": LOOKUP_ID, "key": "ids", "needs": {"nope": "org"}}, org),
                 "does not take",
             ),
             (
-                {"endpoint": LOOKUP_ID, "key": "ids", "needs": {"owner": "board"}},
-                None,
+                (
+                    {"endpoint": LOOKUP_ID, "key": "ids", "needs": {"owner": "board"}},
+                    None,
+                ),
                 "being filled in",
             ),
             (
-                {"endpoint": LOOKUP_ID, "key": "ids", "needs": {"owner": "org"}},
-                None,
+                (
+                    {"endpoint": LOOKUP_ID, "key": "ids", "needs": {"owner": "org"}},
+                    None,
+                ),
                 "does not declare",
             ),
         ],
-        ids=[
-            "another plug-in's endpoint",
-            "a key the source does not return",
-            "a key that is one value",
-            "a parameter the source does not take",
-            "the answer being filled in",
-            "a sibling this endpoint does not declare",
-        ],
     )
-    def test_a_source_that_resolves_to_nothing_is_refused(
-        self, source, siblings, problem
-    ):
-        with pytest.raises(ListingDefinitionError, match=problem):
-            _with_option_source(source, siblings=siblings)
 
-    def test_a_write_cannot_fill_in_a_form(self):
-        with pytest.raises(ListingDefinitionError, match="does not read"):
-            _normalize(
-                features=["endpoints"],
-                endpoints=[
+    # A write cannot fill in a form.
+    assert not _not_refused(
+        lambda endpoints: _normalize(features=["endpoints"], endpoints=endpoints),
+        [
+            (
+                [
                     {"id": LOOKUP_ID, "direction": "write"},
                     {
                         "id": READ_ID,
@@ -1780,43 +1458,39 @@ class TestWhereAParametersValuesComeFrom:
                         ],
                     },
                 ],
+                "does not read",
             )
+        ],
+    )
 
 
-class TestAPacksOwnArt:
-    DIGEST = "b" * 64
+def test_a_pack_names_its_art_in_the_marketplace():
+    from app.services.marketplace.media import media_path
 
-    def _pack(self, **decoration) -> dict:
-        return {
-            "schema_version": 1,
-            "kind": "profile_pack",
-            "decorations": [
-                {"id": "acme.star", "slot": "banner", "name": "Star", **decoration}
-            ],
-        }
-
-    def test_a_decoration_may_name_its_picture_in_the_marketplace(self):
-        from app.services.marketplace.media import media_path
-
-        stored = normalize_listing_definition(
-            "profile_pack", self._pack(image=media_path(self.DIGEST))
+    def pack(**decoration) -> dict:
+        return normalize_listing_definition(
+            "profile_pack",
+            {
+                "schema_version": 1,
+                "kind": "profile_pack",
+                "decorations": [
+                    {"id": "acme.star", "slot": "banner", "name": "Star", **decoration}
+                ],
+            },
         )
-        assert stored["decorations"][0]["image"] == media_path(self.DIGEST)
 
-    def test_a_picture_from_anywhere_else_is_refused(self):
-        with pytest.raises(ListingDefinitionError, match="image"):
-            normalize_listing_definition(
-                "profile_pack", self._pack(image="https://example.invalid/star.png")
-            )
-
-    def test_a_pack_without_art_keeps_the_shape_it_was_published_in(self):
-        stored = normalize_listing_definition("profile_pack", self._pack())
-        assert "image" not in stored["decorations"][0]
+    image = media_path("b" * 64)
+    assert pack(image=image)["decorations"][0]["image"] == image
+    # A pack without art keeps the shape it was published in.
+    assert "image" not in pack()["decorations"][0]
+    assert not _not_refused(
+        lambda image: pack(image=image),
+        [("https://example.invalid/star.png", "image")],
+    )
 
 
-@pytest.mark.parametrize(
-    ("definition", "tag"),
-    [
+def test_plugin_tag_is_what_a_reader_meets_first():
+    for definition, tag in [
         ({"plugin_kind": "tool"}, PluginTag.tool),
         (
             {"plugin_kind": "tool_instance", "tool": "calendar"},
@@ -1832,7 +1506,5 @@ class TestAPacksOwnArt:
         ),
         ({"plugin_kind": "service", "fields": [{}]}, PluginTag.add_on),
         ({"plugin_kind": "service"}, PluginTag.add_on),
-    ],
-)
-def test_plugin_tag_is_what_a_reader_meets_first(definition, tag):
-    assert plugin_tag(definition) is tag
+    ]:
+        assert plugin_tag(definition) is tag, definition

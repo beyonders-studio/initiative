@@ -23,15 +23,17 @@ import time
 
 import pytest
 from httpx2 import AsyncClient
+from sqlalchemy import text
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import config as config_module
 from app.core.login_methods import LoginMethod
 from app.models.platform.billing import BillingJti
-from app.models.platform.guild import CommunityRole, CommunityStatus
+from app.models.platform.guild import CommunityRole, CommunityStatus, Guild
 from app.models.platform.guild_administration import GuildAdministration
 from app.models.platform.plugin_install import PluginInstall
+from app.models.platform.user import User
 from app.services.marketplace import plugin_entitlements
 from app.services.platform import rules
 from app.services.tenant.attachments import (
@@ -104,15 +106,18 @@ async def _administration(session: AsyncSession, guild_id: int) -> GuildAdminist
 # --- the envelope --------------------------------------------------------------
 
 
-async def test_an_unsigned_request_is_refused(client: AsyncClient):
-    response = await client.post("/api/v1/billing/changes", json={})
-    assert response.status_code == 403
-    assert response.json()["detail"] == "BILLING_MISSING_SIGNATURE"
+async def test_the_envelope_holds_every_claim_and_both_keys(
+    client: AsyncClient, session: AsyncSession, monkeypatch
+):
+    """Every claim is checked, a ``jti`` is used once, the batch is read only
+    after verification, both keys verify while billing rotates, and an
+    unreadable key answers 503, not 403."""
+    unsigned = await client.post("/api/v1/billing/changes", json={})
+    assert unsigned.status_code == 403
+    assert unsigned.json()["detail"] == "BILLING_MISSING_SIGNATURE"
 
-
-@pytest.mark.parametrize(
-    ("claims", "detail"),
-    [
+    now = int(time.time())
+    for claims, detail in (
         (
             {"private_pem": billing_boundary.OTHER_PRIVATE_PEM},
             "BILLING_BOUNDARY_INVALID",
@@ -123,22 +128,15 @@ async def test_an_unsigned_request_is_refused(client: AsyncClient):
         ({"htp": "/api/v1/billing/communities/read"}, "BILLING_BOUNDARY_WRONG_REQUEST"),
         ({"htm": "GET"}, "BILLING_BOUNDARY_WRONG_REQUEST"),
         ({"bsh": "not-the-body"}, "BILLING_BOUNDARY_WRONG_BODY"),
-        ({"exp": int(time.time()) + 3600}, "BILLING_BOUNDARY_LIFETIME"),
-        (
-            {"iat": int(time.time()) - 600, "exp": int(time.time()) - 540},
-            "BILLING_BOUNDARY_EXPIRED",
-        ),
+        ({"exp": now + 3600}, "BILLING_BOUNDARY_LIFETIME"),
+        ({"iat": now - 600, "exp": now - 540}, "BILLING_BOUNDARY_EXPIRED"),
         ({"jti": None}, "BILLING_BOUNDARY_INVALID"),
         ({"jti": "j" * 65}, "BILLING_BOUNDARY_INVALID"),
-    ],
-)
-async def test_every_claim_is_held(client: AsyncClient, claims, detail):
-    response = await billing_boundary.post(client, "changes", {}, **claims)
-    assert response.status_code == 403, response.text
-    assert response.json()["detail"] == detail
+    ):
+        response = await billing_boundary.post(client, "changes", {}, **claims)
+        assert response.status_code == 403, (claims, response.text)
+        assert response.json()["detail"] == detail, claims
 
-
-async def test_a_jti_is_used_once(client: AsyncClient, session: AsyncSession):
     first = await billing_boundary.post(client, "changes", {}, jti="once")
     again = await billing_boundary.post(client, "changes", {}, jti="once")
     assert first.status_code == 200, first.text
@@ -148,8 +146,12 @@ async def test_a_jti_is_used_once(client: AsyncClient, session: AsyncSession):
         await session.exec(select(BillingJti.jti).where(BillingJti.jti == "once"))
     ).all() == ["once"]
 
+    malformed = await billing_boundary.post(
+        client, "communities/sync", {"communities": []}
+    )
+    assert malformed.status_code == 422
+    assert malformed.json()["detail"] == "BILLING_INVALID_PAYLOAD"
 
-async def test_both_keys_verify_while_billing_rotates(client: AsyncClient, monkeypatch):
     monkeypatch.setattr(
         config_module.settings,
         "BILLING_PUBLIC_KEY_PEM",
@@ -159,35 +161,32 @@ async def test_both_keys_verify_while_billing_rotates(client: AsyncClient, monke
         response = await billing_boundary.post(client, "changes", {}, private_pem=pem)
         assert response.status_code == 200, response.text
 
-
-async def test_an_unreadable_key_answers_503_not_403(client: AsyncClient, monkeypatch):
     monkeypatch.setattr(config_module.settings, "BILLING_PUBLIC_KEY_PEM", "garbage")
     response = await billing_boundary.post(client, "changes", {})
     assert response.status_code == 503
     assert response.json()["detail"] == "BILLING_NOT_CONFIGURED"
 
 
-async def test_a_malformed_batch_is_refused_after_verification(client: AsyncClient):
-    response = await billing_boundary.post(
-        client, "communities/sync", {"communities": []}
-    )
-    assert response.status_code == 422
-    assert response.json()["detail"] == "BILLING_INVALID_PAYLOAD"
+# --- communities/sync and communities/read -------------------------------------
 
 
-# --- communities/sync ----------------------------------------------------------
-
-
-async def test_a_newer_version_lands_and_an_older_one_changes_nothing(
+async def test_a_community_takes_billings_newer_state_whole_and_billing_reads_it(
     client: AsyncClient, session: AsyncSession, account_socket
 ):
-    guild = await create_guild(session)
+    """A newer version lands and an older one changes nothing; the credits
+    land beside the plan and stay when left out; a capability package replaces
+    rather than merges, and a name this build can't enforce is ignored; each
+    item in a batch stands alone. Billing reads back status, usage, members,
+    guests, name, the version held and each statement's version, and nothing
+    for a community that isn't there."""
+    guild = await create_guild(session, name="Acme")
     guild_id = guild.id
     member = await create_user(session)
+    member_id = member.id
     await create_guild_membership(session, user=member, guild=guild)
     await session.commit()
     ref = await billing_guild_ref(guild_id)
-    tab = account_socket(member.id)
+    tab = account_socket(member_id)
 
     first = await _sync(client, (guild_id, 5, _fields(tier_name="Gold")))
     assert first.status_code == 200, first.text
@@ -216,41 +215,40 @@ async def test_a_newer_version_lands_and_an_older_one_changes_nothing(
     assert administration.tier_name == "Silver"
     assert (await community_plan(session, guild_id))["max_users"] is None
 
-
-async def test_the_credits_land_beside_the_plan(
-    client: AsyncClient, session: AsyncSession
-):
-    guild = await create_guild(session)
-    guild_id = guild.id
-
-    async def held() -> tuple:
+    async def credits() -> tuple:
         administration = await _administration(session, guild_id)
         return (administration.credit_allowance, administration.extra_credits)
 
     totals = {"monthly_allowance": 120, "extra_credits": 7}
-    await _sync(client, (guild_id, 1, _fields(credits=totals)))
-    assert await held() == (120, 7)
+    await _sync(client, (guild_id, 10, _fields(credits=totals)))
+    assert await credits() == (120, 7)
     # A sender that leaves them out leaves them as they are.
-    await _sync(client, (guild_id, 2, _fields()))
-    assert await held() == (120, 7)
+    await _sync(client, (guild_id, 11, _fields()))
+    assert await credits() == (120, 7)
     unlimited = {"monthly_allowance": None, "extra_credits": 0}
-    await _sync(client, (guild_id, 3, _fields(credits=unlimited)))
-    assert await held() == (None, 0)
-
-    for credits in (
+    await _sync(client, (guild_id, 12, _fields(credits=unlimited)))
+    assert await credits() == (None, 0)
+    for bad in (
         {"monthly_allowance": -1, "extra_credits": 0},
         {"monthly_allowance": 1, "extra_credits": "2"},
         {"monthly_allowance": 1},
         {"monthly_allowance": 1, "extra_credits": 0, "other": 1},
     ):
-        refused = await _sync(client, (guild_id, 4, _fields(credits=credits)))
+        refused = await _sync(client, (guild_id, 13, _fields(credits=bad)))
         assert refused.json()["results"][0]["error"] == "BILLING_INVALID_PAYLOAD"
-    assert await held() == (None, 0)
+    assert await credits() == (None, 0)
 
+    every = ["banner_image", "help_requests", "community_sign_in", "security_standards"]
+    await _sync(client, (guild_id, 13, _fields(feature_keys=every)))
+    plan = await community_plan(session, guild_id)
+    assert all(plan[key] is True for key in every)
+    await _sync(
+        client, (guild_id, 14, _fields(feature_keys=["banner_image", "teleportation"]))
+    )
+    plan = await community_plan(session, guild_id)
+    assert plan["banner_image"] is True
+    assert not any(plan[key] for key in every if key != "banner_image")
 
-async def test_each_item_stands_alone(client: AsyncClient, session: AsyncSession):
-    guild = await create_guild(session)
-    ref = await billing_guild_ref(guild.id)
     response = await billing_boundary.post(
         client,
         "communities/sync",
@@ -260,11 +258,11 @@ async def test_each_item_stands_alone(client: AsyncClient, session: AsyncSession
                 {"community_ref": "gbil_nobody", "version": 1, "fields": _fields()},
                 {
                     "community_ref": ref,
-                    "version": 1,
+                    "version": 15,
                     "fields": _fields(status="suspended"),
                 },
-                {"community_ref": ref, "version": 1, "fields": {"tier_name": "x"}},
-                {"community_ref": ref, "version": 2, "fields": _fields()},
+                {"community_ref": ref, "version": 15, "fields": {"tier_name": "x"}},
+                {"community_ref": ref, "version": 16, "fields": _fields()},
             ]
         },
     )
@@ -274,30 +272,159 @@ async def test_each_item_stands_alone(client: AsyncClient, session: AsyncSession
         {"community_ref": "gbil_nobody", "error": "BILLING_COMMUNITY_NOT_FOUND"},
         {"community_ref": ref, "error": "BILLING_INVALID_PAYLOAD"},
         {"community_ref": ref, "error": "BILLING_INVALID_PAYLOAD"},
-        {"community_ref": ref, "version": 2},
+        {"community_ref": ref, "version": 16},
     ]
 
+    guild = await session.get(Guild, guild_id, populate_existing=True)
+    member = await session.get(User, member_id, populate_existing=True)
+    assert guild is not None and member is not None
+    await create_guest(session, guild=guild)
+    await route_session_to_guild(session, guild_id)
+    await create_upload(session, guild, member, size_bytes=1234)
+    await plugin_entitlements.store_statement(
+        guild_id, LISTING, statement="x.y.z", version=3, values={"active": True}
+    )
 
-async def test_a_capability_package_replaces_rather_than_merges(
+    response = await billing_boundary.post(
+        client, "communities/read", {"community_refs": [ref, "gbil_nobody", ref]}
+    )
+
+    assert response.status_code == 200, response.text
+    (read,) = response.json()["communities"]
+    assert read == {
+        "community_ref": ref,
+        "status": "active",
+        "usage_bytes": 1234,
+        "members": read["members"],
+        "guests": 1,
+        "name": "Acme",
+        "version": 16,
+        "statements": {LISTING: 3},
+    }
+    assert read["members"] >= 1
+
+
+async def _hold_notices(session: AsyncSession, user_id: int) -> int:
+    from app.models.platform.notification import Notification, NotificationType
+
+    session.expire_all()
+    await drain_notices()
+    rows = await session.exec(
+        select(Notification).where(
+            Notification.user_id == user_id,
+            Notification.type == NotificationType.community_on_hold,
+        )
+    )
+    return len(rows.all())
+
+
+async def test_billings_status_reaches_the_seat_the_plugins_and_the_uploads(
     client: AsyncClient, session: AsyncSession
 ):
-    """A downgrade is one write: a capability missing from the package is
-    withdrawn by the same write that renamed the tier. A name this build
-    can't enforce is ignored, not a reason to drop the caps beside it."""
-    guild = await create_guild(session)
-    guild_id = guild.id
-
-    every = ["banner_image", "help_requests", "community_sign_in", "security_standards"]
-    await _sync(client, (guild_id, 1, _fields(feature_keys=every)))
-    plan = await community_plan(session, guild_id)
-    assert all(plan[key] is True for key in every)
-
-    await _sync(
-        client, (guild_id, 2, _fields(feature_keys=["banner_image", "teleportation"]))
+    """A hold tells the seat once. The plug-ins' list is the community's whole
+    state: one left out is active, one not installed is ignored, and a
+    suspension is never billing's to set or lift; left out altogether, every
+    status stays as it is. A status write never lifts the operator's time out,
+    while the caps still land and the status is recorded for when it lifts.
+    The pushed storage cap is the one uploads are held to."""
+    seat = await create_user(session)
+    admin = await create_user(session)
+    guild = await create_guild(session, creator=seat)
+    await create_guild_membership(
+        session, user=admin, guild=guild, role=CommunityRole.admin
     )
-    plan = await community_plan(session, guild_id)
-    assert plan["banner_image"] is True
-    assert not any(plan[key] for key in every if key != "banner_image")
+    guild_id, seat_id, admin_id = guild.id, seat.id, admin.id
+    held_id, kept_id = [
+        (
+            await create_guild_plugin(
+                session,
+                guild,
+                seat,
+                definition={"plugin_kind": "service", "service": {"public_id": n}},
+                listing_uid=uid,
+            )
+        ).id
+        for n, uid in (("t.held", "HELDAPP0000001"), ("t.kept", "KEPTAPP0000001"))
+    ]
+    await set_install_state(
+        session, guild_id, kept_id, status="read_only", suspended=True
+    )
+    await route_session_to_guild(session, guild_id)
+    await create_upload(session, guild, seat, size_bytes=900)
+
+    async def statuses() -> dict[int, tuple[str, bool]]:
+        session.expire_all()
+        rows = await session.exec(
+            select(PluginInstall).where(PluginInstall.guild_id == guild_id)
+        )
+        return {r.install_id: (r.status, r.suspended_at is not None) for r in rows}
+
+    synced = await _sync(
+        client,
+        (
+            guild_id,
+            1,
+            _fields(
+                status="on_hold",
+                plugins=[
+                    {"listing_uid": "HELDAPP0000001", "status": "on_hold"},
+                    {"listing_uid": "NOTINSTALLED01", "status": "deleted"},
+                ],
+            ),
+        ),
+    )
+    assert synced.json()["results"] == [
+        {"community_ref": await billing_guild_ref(guild_id), "version": 1}
+    ]
+    assert await _hold_notices(session, seat_id) == 1
+    assert await _hold_notices(session, admin_id) == 0
+    expected = {held_id: ("on_hold", False), kept_id: ("active", True)}
+    assert await statuses() == expected
+
+    await _sync(client, (guild_id, 2, _fields(status="on_hold", max_users=60)))
+    assert await _hold_notices(session, seat_id) == 1
+    assert await statuses() == expected
+
+    refused = await _sync(
+        client,
+        (
+            guild_id,
+            3,
+            _fields(plugins=[{"listing_uid": "HELDAPP0000001", "status": "suspended"}]),
+        ),
+    )
+    assert "error" in refused.json()["results"][0]
+    assert await statuses() == expected
+
+    await session.exec(
+        text("UPDATE public.guilds SET status = :s WHERE id = :g").bindparams(
+            s=CommunityStatus.suspended.value, g=guild_id
+        )
+    )
+    await session.commit()
+    response = await _sync(
+        client, (guild_id, 4, _fields(status="on_hold", max_storage_bytes=2048))
+    )
+    assert response.status_code == 200, response.text
+    administration = await _administration(session, guild_id)
+    assert administration.billing_status == "on_hold"
+    assert (await community_plan(session, guild_id))["max_storage_bytes"] == 2048
+    read = await billing_boundary.post(
+        client,
+        "communities/read",
+        {"community_refs": [await billing_guild_ref(guild_id)]},
+    )
+    assert read.json()["communities"][0]["status"] == "suspended"
+
+    # Cleared: no ceiling to hit.
+    await _sync(client, (guild_id, 5, _fields(max_storage_bytes=None)))
+    await route_session_to_guild(session, guild_id)
+    await enforce_storage_quota(session, guild_id=guild_id, incoming_bytes=200)
+
+    await _sync(client, (guild_id, 6, _fields(max_storage_bytes=1000)))
+    await route_session_to_guild(session, guild_id)
+    with pytest.raises(StorageQuotaExceededError):
+        await enforce_storage_quota(session, guild_id=guild_id, incoming_bytes=200)
 
 
 async def test_the_deployments_rules_stand_over_the_seat_until_withdrawn(
@@ -306,7 +433,8 @@ async def test_the_deployments_rules_stand_over_the_seat_until_withdrawn(
     """A rule the sync sets wins over the community's own, is shown to its
     seat and refused from it; a sync without it gives the community back its
     own answer. A key this build doesn't know is ignored; one the plan's
-    fields carry, or a value its rule doesn't take, refuses the item."""
+    fields carry, a value its rule doesn't take, or a rule the deployment
+    offers nothing to meet refuses the item."""
     seat = await acting_user(guild_role=CommunityRole.superadmin)
     guild_id = seat.guild.id
     settings_url = f"/api/v1/communities/{guild_id}/auth-settings"
@@ -350,6 +478,13 @@ async def test_the_deployments_rules_stand_over_the_seat_until_withdrawn(
     ):
         refused_item = await _sync(client, (guild_id, 4, {**restricted, "rules": bad}))
         assert refused_item.json()["results"][0]["error"] == "BILLING_INVALID_PAYLOAD"
+
+    # A rule the deployment offers nothing to meet refuses the item.
+    await rules.put(session, "login_methods", frozenset({LoginMethod.password}))
+    await session.commit()
+    factor = [{"key": "require_second_factor", "value": True}]
+    response = await _sync(client, (guild_id, 5, _fields(rules=factor)))
+    assert response.json()["results"][0]["error"] == "BILLING_RULE_NOT_OFFERED"
 
 
 async def test_the_deployments_custom_roles_are_set_by_its_sync(
@@ -431,198 +566,3 @@ async def test_the_deployments_custom_roles_are_set_by_its_sync(
     ):
         refused_item = await _sync(client, (gid, 5, _fields(custom_roles=bad)))
         assert refused_item.json()["results"][0]["error"] == "BILLING_INVALID_PAYLOAD"
-
-
-async def test_a_rule_the_deployment_offers_nothing_to_meet_refuses_the_item(
-    client: AsyncClient, session: AsyncSession
-):
-    guild = await create_guild(session)
-    await rules.put(session, "login_methods", frozenset({LoginMethod.password}))
-    await session.commit()
-    factor = [{"key": "require_second_factor", "value": True}]
-    response = await _sync(client, (guild.id, 1, _fields(rules=factor)))
-    assert response.json()["results"][0]["error"] == "BILLING_RULE_NOT_OFFERED"
-
-
-async def test_the_pushed_ceiling_is_the_one_uploads_are_held_to(
-    client: AsyncClient, session: AsyncSession
-):
-    guild = await create_guild(session)
-    guild_id = guild.id
-    uploader = await create_user(session, email="ceiling@example.com")
-    await route_session_to_guild(session, guild_id)
-    await create_upload(session, guild, uploader, size_bytes=900)
-
-    # Cleared: no ceiling to hit.
-    await _sync(client, (guild_id, 1, _fields(max_storage_bytes=None)))
-    await route_session_to_guild(session, guild_id)
-    await enforce_storage_quota(session, guild_id=guild_id, incoming_bytes=200)
-
-    await _sync(client, (guild_id, 2, _fields(max_storage_bytes=1000)))
-    await route_session_to_guild(session, guild_id)
-    with pytest.raises(StorageQuotaExceededError):
-        await enforce_storage_quota(session, guild_id=guild_id, incoming_bytes=200)
-
-
-async def test_a_suspended_community_stays_suspended(
-    client: AsyncClient, session: AsyncSession
-):
-    """A status write never lifts the operator's time out; the caps still
-    land, and the status is recorded for when the suspension lifts."""
-    guild = await create_guild(session)
-    guild.status = CommunityStatus.suspended.value
-    session.add(guild)
-    await session.commit()
-    guild_id = guild.id
-
-    response = await _sync(
-        client, (guild_id, 1, _fields(status="on_hold", max_storage_bytes=2048))
-    )
-    assert response.status_code == 200, response.text
-    administration = await _administration(session, guild_id)
-    assert administration.billing_status == "on_hold"
-    assert (await community_plan(session, guild_id))["max_storage_bytes"] == 2048
-    read = await billing_boundary.post(
-        client,
-        "communities/read",
-        {"community_refs": [await billing_guild_ref(guild_id)]},
-    )
-    assert read.json()["communities"][0]["status"] == "suspended"
-
-
-async def test_billing_sets_each_plugins_status_whole(
-    client: AsyncClient, session: AsyncSession
-):
-    """A list is the community's whole state: a plug-in left out is active,
-    one not installed is ignored, and a suspension is never billing's to set
-    or lift. Left out altogether, every status stays as it is."""
-    user = await create_user(session)
-    guild = await create_guild(session, creator=user)
-    guild_id = guild.id
-    held_id, kept_id = [
-        (
-            await create_guild_plugin(
-                session,
-                guild,
-                user,
-                definition={"plugin_kind": "service", "service": {"public_id": n}},
-                listing_uid=uid,
-            )
-        ).id
-        for n, uid in (("t.held", "HELDAPP0000001"), ("t.kept", "KEPTAPP0000001"))
-    ]
-    await set_install_state(
-        session, guild_id, kept_id, status="read_only", suspended=True
-    )
-
-    async def statuses() -> dict[int, tuple[str, bool]]:
-        session.expire_all()
-        rows = await session.exec(
-            select(PluginInstall).where(PluginInstall.guild_id == guild_id)
-        )
-        return {r.install_id: (r.status, r.suspended_at is not None) for r in rows}
-
-    synced = await _sync(
-        client,
-        (
-            guild_id,
-            1,
-            _fields(
-                plugins=[
-                    {"listing_uid": "HELDAPP0000001", "status": "on_hold"},
-                    {"listing_uid": "NOTINSTALLED01", "status": "deleted"},
-                ]
-            ),
-        ),
-    )
-    assert synced.json()["results"] == [
-        {"community_ref": await billing_guild_ref(guild_id), "version": 1}
-    ]
-    assert await statuses() == {held_id: ("on_hold", False), kept_id: ("active", True)}
-
-    await _sync(client, (guild_id, 2, _fields()))
-    assert await statuses() == {held_id: ("on_hold", False), kept_id: ("active", True)}
-
-    refused = await _sync(
-        client,
-        (
-            guild_id,
-            3,
-            _fields(plugins=[{"listing_uid": "HELDAPP0000001", "status": "suspended"}]),
-        ),
-    )
-    assert "error" in refused.json()["results"][0]
-    assert await statuses() == {held_id: ("on_hold", False), kept_id: ("active", True)}
-
-
-async def _hold_notices(session: AsyncSession, user_id: int) -> int:
-    from app.models.platform.notification import Notification, NotificationType
-
-    session.expire_all()
-    await drain_notices()
-    rows = await session.exec(
-        select(Notification).where(
-            Notification.user_id == user_id,
-            Notification.type == NotificationType.community_on_hold,
-        )
-    )
-    return len(rows.all())
-
-
-async def test_a_hold_tells_the_seat_once(client: AsyncClient, session: AsyncSession):
-    guild = await create_guild(session)
-    seat = await create_user(session)
-    admin = await create_user(session)
-    await create_guild_membership(
-        session, user=seat, guild=guild, role=CommunityRole.superadmin
-    )
-    await create_guild_membership(
-        session, user=admin, guild=guild, role=CommunityRole.admin
-    )
-    guild_id, seat_id, admin_id = guild.id, seat.id, admin.id
-
-    first = await _sync(client, (guild_id, 1, _fields(status="on_hold")))
-    assert first.status_code == 200, first.text
-    assert await _hold_notices(session, seat_id) == 1
-    assert await _hold_notices(session, admin_id) == 0
-
-    await _sync(client, (guild_id, 2, _fields(status="on_hold", max_users=60)))
-    assert await _hold_notices(session, seat_id) == 1
-
-
-# --- communities/read ----------------------------------------------------------
-
-
-async def test_billing_reads_what_a_community_holds(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
-    guild = await create_guild(session, name="Acme")
-    member = await create_user(session)
-    await create_guild_membership(session, user=member, guild=guild)
-    await create_guest(session, guild=guild)
-    await route_session_to_guild(session, guild.id)
-    await create_upload(session, guild, member, size_bytes=1234)
-    guild_id = guild.id
-    ref = await billing_guild_ref(guild_id)
-    await _sync(client, (guild_id, 7, _fields()))
-    await plugin_entitlements.store_statement(
-        guild_id, LISTING, statement="x.y.z", version=3, values={"active": True}
-    )
-
-    response = await billing_boundary.post(
-        client, "communities/read", {"community_refs": [ref, "gbil_nobody", ref]}
-    )
-
-    assert response.status_code == 200, response.text
-    (read,) = response.json()["communities"]
-    assert read == {
-        "community_ref": ref,
-        "status": "active",
-        "usage_bytes": 1234,
-        "members": read["members"],
-        "guests": 1,
-        "name": "Acme",
-        "version": 7,
-        "statements": {LISTING: 3},
-    }
-    assert read["members"] >= 1

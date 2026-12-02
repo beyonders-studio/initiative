@@ -6,7 +6,7 @@ import pytest
 from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.models.platform.guild import CommunityRole, Guild
+from app.models.platform.guild import Guild
 from app.models.platform.user import User, UserStatus
 from app.models.platform.user_dm_settings import DmPolicy
 from app.testing.factories import (
@@ -67,229 +67,107 @@ async def _rail(session: AsyncSession, user: User, *guilds: Guild) -> None:
         )
 
 
-# --- sections ---------------------------------------------------------------
-
-
-async def test_sections_follow_rail_order(
+async def test_sections_follow_the_rail_and_name_what_each_person_shares(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Sections come back in ``GuildMembership.position``, not guild id."""
+    """Sections come back in ``GuildMembership.position``, not guild id, and
+    only for a community the caller shares with somebody: somebody else's is
+    not the caller's to read, and being alone somewhere is no roster rather
+    than an empty one. The caller is not on their own roster, and a row draws
+    somebody the way every other surface does. The shared-guild set is what
+    the two of them share, so it is the same on each appearance and names
+    nowhere else the subject is. ``community_ids`` narrows to one section, and
+    a suspended account leaves the roster, count and all."""
     a = await acting_user()
     first = await create_guild(session)
     second = await create_guild(session)
     third = await create_guild(session)
+    alone = await create_guild(session)
+    elsewhere = await create_guild(session)
     # Deliberately not id order: the rail is what decides.
-    await _rail(session, a.user, second, third, first)
-    # Somebody else in each, or there would be no section to order.
-    for guild in (first, second, third):
-        await _join(session, guild)
+    await _rail(session, a.user, second, third, first, alone)
+    other = await create_user(
+        session, profile_decorations={"frame": "core.gold", "trophies": []}
+    )
+    for guild in (first, second, third, elsewhere):
+        await _join(session, guild, other)
+    rail = [second.id, third.id, first.id]
 
     response = await client.get(SECTIONS, headers=a.headers)
     assert response.status_code == 200
-    assert [s["community_id"] for s in response.json()["sections"]] == [
-        second.id,
-        third.id,
-        first.id,
-    ]
+    payload = response.json()
+    assert [s["community_id"] for s in payload["sections"]] == rail
+    for guild_id in rail:
+        (item,) = _section(payload, guild_id)["items"]
+        assert item["id"] == other.id
+        assert item["profile_decorations"]["frame"] == "core.gold"
+        # Every appearance names the full set, in rail order; the chip is what
+        # drops the section's own guild.
+        assert item["shared_community_ids"] == rail
 
-
-async def test_only_a_community_the_caller_shares_gets_a_section(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Three communities, one section: somebody else's is not the caller's to
-    read, and being alone somewhere is not an empty roster, it is no roster —
-    a section there would say nobody is accepting messages, which is a remark
-    about people who are not there.
-    """
-    a = await acting_user()
-    shared = await create_guild(session)
-    alone = await create_guild(session)
-    theirs = await create_guild(session)
-    await _rail(session, a.user, shared, alone)
-    await _join(session, shared)
-    await _join(session, theirs)
-
-    response = await client.get(SECTIONS, headers=a.headers)
-    ids = [s["community_id"] for s in response.json()["sections"]]
-    assert ids == [shared.id]
-    assert alone.id not in ids
-    assert theirs.id not in ids
-
-
-async def test_a_section_names_the_other_people_who_are_still_here(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The caller is not on their own roster, a row draws somebody the way
-    every other surface does, and a suspended account leaves the roster —
-    count and all."""
-    a = await acting_user(guild_role=CommunityRole.member)
-    other = await _join(
-        session, a.guild, profile_decorations={"frame": "core.gold", "trophies": []}
+    narrowed = await client.get(
+        f"{SECTIONS}?community_ids={third.id}", headers=a.headers
     )
-
-    response = await client.get(SECTIONS, headers=a.headers)
-    section = _section(response.json(), a.guild.id)
-    assert [item["id"] for item in section["items"]] == [other.id]
-    assert section["items"][0]["profile_decorations"]["frame"] == "core.gold"
+    assert [s["community_id"] for s in narrowed.json()["sections"]] == [third.id]
 
     other.status = UserStatus.suspended
     session.add(other)
     await session.commit()
 
     response = await client.get(SECTIONS, headers=a.headers)
-    section = _section(response.json(), a.guild.id)
+    section = _section(response.json(), first.id)
     assert section["items"] == []
     assert section["total_count"] == 0
 
 
-async def test_sections_page_within_each_guild(
+async def test_each_section_pages_names_and_searches_on_its_own(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Paging is per section — a flat offset across a merged list would not
-    mean anything for a grouped response."""
-    a = await acting_user(guild_role=CommunityRole.member)
-    for index in range(5):
-        await _join(session, a.guild, username=f"member{index}")
-
-    first = await client.get(f"{SECTIONS}?page=1&page_size=2", headers=a.headers)
-    section = _section(first.json(), a.guild.id)
-    assert len(section["items"]) == 2
-    assert section["total_count"] == 5
-    assert section["has_next"] is True
-
-    last = await client.get(f"{SECTIONS}?page=3&page_size=2", headers=a.headers)
-    section = _section(last.json(), a.guild.id)
-    assert len(section["items"]) == 1
-    assert section["has_next"] is False
-
-
-async def test_guild_ids_narrows_to_one_section(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user()
-    first = await create_guild(session)
-    second = await create_guild(session)
-    await _rail(session, a.user, first, second)
-    for guild in (first, second):
-        await _join(session, guild)
-
-    response = await client.get(
-        f"{SECTIONS}?community_ids={second.id}", headers=a.headers
-    )
-    assert [s["community_id"] for s in response.json()["sections"]] == [second.id]
-
-
-# --- names, per guild -------------------------------------------------------
-
-
-async def test_each_guild_names_someone_by_what_they_set_there(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """One response, two guilds, one person — named in each by the display name
-    set there, and searchable by it only there."""
-    a = await acting_user()
-    named = await create_guild(session)
-    unnamed = await create_guild(session)
-    await _rail(session, a.user, named, unnamed)
-    other = await create_user(session, username="qqqhandle")
-    await _join(session, named, other)
-    await _join(session, unnamed, other)
-    await create_guild_membership(
-        session, user=other, guild=named, display_name="Ada Lovelace"
-    )
-
-    payload = (await client.get(SECTIONS, headers=a.headers)).json()
-    assert _section(payload, named.id)["items"][0]["display_name"] == "Ada Lovelace"
-    assert _section(payload, unnamed.id)["items"][0]["display_name"] is None
-
-    searched = await client.get(f"{SECTIONS}?search=Lovelace", headers=a.headers)
-    assert [s["community_id"] for s in searched.json()["sections"]] == [named.id]
-
-
-# --- the shared-guild chip --------------------------------------------------
-
-
-async def test_shared_guilds_named_on_every_appearance(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The set is what the two of them share, so it is the same on each
-    appearance and says nothing about where else the subject is."""
-    a = await acting_user()
-    guilds = [await create_guild(session) for _ in range(3)]
-    await _rail(session, a.user, *guilds)
-
-    other = await create_user(session)
-    for guild in guilds:
-        await _join(session, guild, other)
-    # A guild the subject is in and the caller is not.
-    elsewhere = await create_guild(session)
-    await _join(session, elsewhere, other)
-
-    payload = (await client.get(SECTIONS, headers=a.headers)).json()
-    expected = [guild.id for guild in guilds]
-    for guild in guilds:
-        section = _section(payload, guild.id)
-        assert [item["id"] for item in section["items"]] == [other.id]
-        # Every appearance names the full set, in rail order; the chip is what
-        # drops the section's own guild.
-        assert section["items"][0]["shared_community_ids"] == expected
-        assert elsewhere.id not in section["items"][0]["shared_community_ids"]
-
-
-async def test_shared_guilds_stable_across_pages(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The map is read from memberships, not from the rows on the page.
-
-    ``other`` is last alphabetically in the big guild, so it only appears on a
-    later page there — and its chip must be the same on both.
-    """
+    mean anything for a grouped response — and the shared-guild set is read
+    from memberships, not from the rows on the page, so it is the same on
+    every page. Each guild names someone by the display name set there, and
+    is searched by it only there. Search is server-side, so it reaches a
+    person past the first page."""
     a = await acting_user()
     big = await create_guild(session)
     small = await create_guild(session)
     await _rail(session, a.user, big, small)
-
     for index in range(4):
         await _join(session, big, username=f"aaa{index}")
-
-    other = await create_user(session, username="zzztail")
+    # Last alphabetically in the big guild, so only on a later page there.
+    other = await create_user(session, username="zzzneedle")
     await _join(session, big, other)
-    await _join(session, small, other)
+    await create_guild_membership(
+        session, user=other, guild=small, display_name="Ada Lovelace"
+    )
+    shared = [big.id, small.id]
 
-    expected = [big.id, small.id]
+    page_one = (
+        await client.get(f"{SECTIONS}?page=1&page_size=2", headers=a.headers)
+    ).json()
+    section = _section(page_one, big.id)
+    assert len(section["items"]) == 2
+    assert section["total_count"] == 5
+    assert section["has_next"] is True
+    assert other.id not in [i["id"] for i in section["items"]]
+    (named,) = _section(page_one, small.id)["items"]
+    assert named["shared_community_ids"] == shared
+    assert named["display_name"] == "Ada Lovelace"
 
-    page_one = await client.get(f"{SECTIONS}?page=1&page_size=2", headers=a.headers)
-    small_section = _section(page_one.json(), small.id)
-    assert small_section["items"][0]["shared_community_ids"] == expected
-    # ...and ``other`` is not even on the big guild's first page.
-    assert other.id not in [i["id"] for i in _section(page_one.json(), big.id)["items"]]
-
-    page_three = await client.get(f"{SECTIONS}?page=3&page_size=2", headers=a.headers)
-    big_section = _section(page_three.json(), big.id)
-    assert [i["id"] for i in big_section["items"]] == [other.id]
-    assert big_section["items"][0]["shared_community_ids"] == expected
-
-
-# --- search -----------------------------------------------------------------
-
-
-async def test_search_finds_someone_past_the_first_page(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The reason search is server-side: a client filter over the loaded page
-    could not reach this person."""
-    a = await acting_user(guild_role=CommunityRole.member)
-    for index in range(6):
-        await _join(session, a.guild, username=f"aaa{index}")
-    target = await _join(session, a.guild, username="zzzneedle")
-
-    unsearched = await client.get(f"{SECTIONS}?page=1&page_size=3", headers=a.headers)
-    assert target.id not in [
-        i["id"] for i in _section(unsearched.json(), a.guild.id)["items"]
-    ]
+    page_three = (
+        await client.get(f"{SECTIONS}?page=3&page_size=2", headers=a.headers)
+    ).json()
+    section = _section(page_three, big.id)
+    assert [i["id"] for i in section["items"]] == [other.id]
+    assert section["has_next"] is False
+    assert section["items"][0]["shared_community_ids"] == shared
+    assert section["items"][0]["display_name"] is None
 
     searched = await client.get(
-        f"{SECTIONS}?search=zzzneedle&page=1&page_size=3", headers=a.headers
+        f"{SECTIONS}?search=zzzneedle&page=1&page_size=2", headers=a.headers
     )
-    section = _section(searched.json(), a.guild.id)
-    assert [i["id"] for i in section["items"]] == [target.id]
+    assert [i["id"] for i in _section(searched.json(), big.id)["items"]] == [other.id]
+
+    by_name = await client.get(f"{SECTIONS}?search=Lovelace", headers=a.headers)
+    assert [s["community_id"] for s in by_name.json()["sections"]] == [small.id]

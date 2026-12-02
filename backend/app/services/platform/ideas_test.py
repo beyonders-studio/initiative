@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 from app.blueprints.intake import BLUEPRINT_DIR, CATEGORY_FIELD
 from app.services.platform.ideas import category_named
 
@@ -19,9 +17,8 @@ LABELS = next(
 )
 
 
-@pytest.mark.parametrize(
-    ("title", "description", "named"),
-    [
+def test_an_idea_is_filed_under_the_category_its_words_name() -> None:
+    for title, description, named in (
         # The label, either case, or its singular.
         ("Archive a project", None, "Projects"),
         ("PROJECTS that repeat", None, "Projects"),
@@ -44,15 +41,11 @@ LABELS = next(
         ("Post a file", None, "Posts"),
         ("Nothing named", "Nor here.", None),
         ("", None, None),
-    ],
-)
-def test_an_idea_is_filed_under_the_category_its_words_name(
-    title: str, description: str | None, named: str | None
-) -> None:
-    assert category_named(title, description, LABELS) == named
+    ):
+        got = category_named(title, description, LABELS)
+        assert got == named, (title, description, got)
 
-
-def test_a_label_of_several_words_is_named_by_them_all() -> None:
+    # A label of several words is named by them all.
     labels = ["Mobile app", "Apps"]
     assert category_named("The mobile apps crash", None, labels) == "Mobile app"
     assert category_named("An app for my phone", None, labels) == "Apps"

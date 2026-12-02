@@ -1,7 +1,5 @@
 """Jira fields → properties (§6.5): only what somebody filled, typed by schema."""
 
-import pytest
-
 from app.services.import_engine import jira_fields as jf
 
 
@@ -26,7 +24,7 @@ def _values(mapped, key):
     return {v["property_name"]: v for v in mapped.values_by_issue[key]}
 
 
-def test_a_field_nobody_filled_creates_nothing():
+def test_only_a_field_somebody_filled_becomes_a_property():
     """The first rule: a definition exists only where some issue carries a
     value. An empty field on every issue is a column nobody ever used."""
     catalog = [
@@ -45,15 +43,13 @@ def test_a_field_nobody_filled_creates_nothing():
     assert "Never used" not in names
     assert mapped.issue_counts["Story points"] == 1
 
-
-def test_every_task_carries_its_jira_key():
+    # Every task carries its Jira key.
     mapped = jf.map_fields([], [_issue("ACME-7")])
     assert _by_name(mapped)["Jira key"]["type"] == "text"
     assert _values(mapped, "ACME-7")["Jira key"]["value_text"] == "ACME-7"
 
-
-def test_select_options_are_the_values_seen_not_the_allowed_set():
-    """Options come from what issues used, in the order first seen."""
+    # Select options are the values seen, in the order first seen, not the
+    # allowed set.
     catalog = [_custom("customfield_3", "Team", "option")]
     mapped = jf.map_fields(
         catalog,
@@ -68,11 +64,32 @@ def test_select_options_are_the_values_seen_not_the_allowed_set():
     assert [o["value"] for o in team["options"]] == ["Blue", "Red"]
     assert _values(mapped, "ACME-2")["Team"]["value_text"] == "Red"
 
+    # Two fields sharing a name stay two properties.
+    catalog = [
+        _custom("c1", "Estimate", "number"),
+        _custom("c2", "estimate", "string"),
+    ]
+    mapped = jf.map_fields(catalog, [_issue("ACME-1", c1=2, c2="two")])
+    assert {"Estimate", "estimate (2)"} <= set(_by_name(mapped))
 
-@pytest.mark.parametrize(
-    "entry,value,expected_type,column,expected",
-    [
+
+def test_the_schema_decides_the_type():
+    rich_text = {
+        "type": "doc",
+        "version": 1,
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [
+                    {"type": "text", "text": "Bold", "marks": [{"type": "strong"}]}
+                ],
+            }
+        ],
+    }
+    for entry, value, expected_type, column, expected in (
         (_custom("c", "Notes", "string"), " hello ", "text", "value_text", "hello"),
+        # A rich-text field arrives as markdown.
+        (_custom("c", "Notes", "string"), rich_text, "text", "value_text", "**Bold**"),
         (
             _custom(
                 "c",
@@ -128,30 +145,11 @@ def test_select_options_are_the_values_seen_not_the_allowed_set():
             "value_handle",
             "Robin",
         ),
-    ],
-)
-def test_the_schema_decides_the_type(entry, value, expected_type, column, expected):
-    mapped = jf.map_fields([entry], [_issue("ACME-1", c=value)])
-    definition = _by_name(mapped)[entry["name"]]
-    assert definition["type"] == expected_type
-    assert _values(mapped, "ACME-1")[entry["name"]][column] == expected
-
-
-def test_a_rich_text_field_arrives_as_markdown():
-    doc = {
-        "type": "doc",
-        "version": 1,
-        "content": [
-            {
-                "type": "paragraph",
-                "content": [
-                    {"type": "text", "text": "Bold", "marks": [{"type": "strong"}]}
-                ],
-            }
-        ],
-    }
-    mapped = jf.map_fields([_custom("c", "Notes", "string")], [_issue("ACME-1", c=doc)])
-    assert _values(mapped, "ACME-1")["Notes"]["value_text"] == "**Bold**"
+    ):
+        mapped = jf.map_fields([entry], [_issue("ACME-1", c=value)])
+        definition = _by_name(mapped)[entry["name"]]
+        got = (definition["type"], _values(mapped, "ACME-1")[entry["name"]][column])
+        assert got == (expected_type, expected), entry["name"]
 
 
 def test_the_built_ins_map_by_their_own_ids_without_a_catalog():
@@ -181,7 +179,7 @@ def test_the_built_ins_map_by_their_own_ids_without_a_catalog():
     assert values["Resolved"]["value_text"].startswith("2024-05-01T12:00:00")
 
 
-def test_what_has_no_home_is_dropped_and_named_only_if_filled():
+def test_what_has_no_home_here_or_a_home_elsewhere_is_no_property():
     """Several people in one field, a service desk's records, a type nobody
     knows: named in the plan so nobody is surprised — but only when an issue
     actually used it."""
@@ -211,10 +209,8 @@ def test_what_has_no_home_is_dropped_and_named_only_if_filled():
     assert mapped.dropped_fields == ["Mystery", "SLA", "Watchers too"]
     assert set(_by_name(mapped)) == {"Jira key"}
 
-
-def test_fields_with_a_home_elsewhere_are_not_properties():
-    """Rank is the order, Sprint is the sprints item, the Epic fields are the
-    parent link: none of them is a column."""
+    # Rank is the order, Sprint is the sprints item, the Epic fields are the
+    # parent link: none of them is a column, and none is dropped either.
     catalog = [
         _custom("r", "Rank", "any", custom="com.pyxis.greenhopper.jira:gh-lexo-rank"),
         _custom(
@@ -229,22 +225,12 @@ def test_fields_with_a_home_elsewhere_are_not_properties():
     assert set(_by_name(mapped)) == {"Jira key"}
     assert mapped.dropped_fields == []
 
-
-def test_a_start_date_field_fills_the_task_not_a_property():
+    # A start date field fills the task, not a property.
     mapped = jf.map_fields(
         [_custom("c", "Start date", "date")], [_issue("ACME-1", c="2026-02-01")]
     )
     assert mapped.start_dates == {"ACME-1": "2026-02-01"}
     assert "Start date" not in _by_name(mapped)
-
-
-def test_two_fields_sharing_a_name_stay_two_properties():
-    catalog = [
-        _custom("c1", "Estimate", "number"),
-        _custom("c2", "estimate", "string"),
-    ]
-    mapped = jf.map_fields(catalog, [_issue("ACME-1", c1=2, c2="two")])
-    assert {"Estimate", "estimate (2)"} <= set(_by_name(mapped))
 
 
 def test_the_mapping_produces_values_the_envelope_accepts():

@@ -1,7 +1,5 @@
 """What a user agent is shown as in the account's own session list."""
 
-import pytest
-
 from app.core.user_agents import ClientKind, describe, kind_of
 
 CHROME_MAC = (
@@ -19,44 +17,35 @@ EDGE_WINDOWS = (
 FIREFOX_LINUX = "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0"
 
 
-@pytest.mark.parametrize(
-    ("agent", "expected"),
-    [
+def test_a_browser_reads_as_itself_and_its_platform():
+    """And which picture to draw for it. An unfamiliar agent is cut to a length
+    so one long header cannot stretch the row it is drawn in."""
+    android = "Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/140.0"
+    for agent, expected in (
         (CHROME_MAC, "Chrome on macOS"),
         (SAFARI_IPHONE, "Safari on iPhone"),
         (FIREFOX_LINUX, "Firefox on Linux"),
         # Derivatives carry ``Chrome`` too; the marker order keeps them apart.
         (EDGE_WINDOWS, "Edge on Windows"),
         # Android says ``Linux`` too.
-        ("Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/140.0", "Chrome on Android"),
+        (android, "Chrome on Android"),
         # Nothing to read is nothing rather than a guess.
         (None, None),
         ("", None),
         ("   ", None),
         # An unfamiliar agent keeps itself.
         ("curl/8.7.1", "curl/8.7.1"),
-    ],
-)
-def test_a_browser_reads_as_itself_and_its_platform(agent, expected):
-    assert describe(agent) == expected
+    ):
+        assert describe(agent) == expected, agent
+    assert len(describe("x" * 500) or "") == 60
 
-
-@pytest.mark.parametrize(
-    ("agent", "expected"),
-    [
+    for agent, kind in (
         (CHROME_MAC, ClientKind.desktop),
         (EDGE_WINDOWS, ClientKind.desktop),
         (FIREFOX_LINUX, ClientKind.desktop),
         (SAFARI_IPHONE, ClientKind.mobile),
-        ("Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/140.0", ClientKind.mobile),
+        (android, ClientKind.mobile),
         (None, ClientKind.unknown),
         ("curl/8.7.1", ClientKind.unknown),
-    ],
-)
-def test_which_picture_to_draw(agent, expected):
-    assert kind_of(agent) is expected
-
-
-def test_an_unfamiliar_agent_is_cut_to_a_length():
-    """Cut so one long header cannot stretch the row it is drawn in."""
-    assert len(describe("x" * 500) or "") == 60
+    ):
+        assert kind_of(agent) is kind, agent

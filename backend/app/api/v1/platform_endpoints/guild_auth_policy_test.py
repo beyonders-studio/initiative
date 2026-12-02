@@ -19,7 +19,7 @@ from app.api.deps import (
     establish_guild_access,
 )
 from app.core import auth_context
-from app.core.login_methods import LoginMethod
+from app.core.login_methods import LoginMethod, SecondFactorRequirement
 from app.core.rules import SetBy, SignInRequirement
 from app.db.request_context import SystemGuild
 from app.db.schema_provisioning import GuildRoleKind, guild_role_name
@@ -36,7 +36,6 @@ from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules
 from app.services.platform.ws_auth import authenticate_ws_token
 from app.testing import route_as
-from app.testing.actor import Actor
 from app.testing.factories import (
     create_access_grant,
     create_auth_provider,
@@ -95,13 +94,63 @@ async def _members_rule(session: AsyncSession, guild_id: int) -> SignInRequireme
 async def test_the_seat_sets_reads_and_clears_the_policy(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """The seat can only require a provider its own session has satisfied —
-    proving it works and keeping it from locking out its guild."""
+    """The seat reads how many each rule would ask, counted per part of the
+    community from the accounts' own credentials and links, so a dialog can say
+    what a rule asks before it is written. It can only require a provider its
+    own session has satisfied, proving it works and keeping it from locking out
+    its guild. An ordinary member manages none of it."""
     seat = await acting_user(guild_role=CommunityRole.superadmin)
+    guild_id = seat.guild.id
     provider = await create_auth_provider(session, slug="corp")
     await create_guild_provider_connection(session, guild=seat.guild, provider=provider)
+    linked = await create_user(session)
+    await create_guild_membership(session, user=linked, guild=seat.guild)
+    session.add(UserTotp(user_id=linked.id, confirmed_at=datetime.now(UTC)))
+    await create_federated_identity(session, linked, provider=provider)
+    keyed = await create_user(session)
+    await create_guild_membership(session, user=keyed, guild=seat.guild)
+    session.add(
+        UserPasskey(
+            user_id=keyed.id,
+            credential_id=b"figures-key",
+            public_key=b"public-key-bytes",
+            rp_id="localhost",
+            sign_count=0,
+            transports=["internal"],
+            name="Laptop",
+        )
+    )
+    # Not counted: an account that cannot sign in.
+    away = await create_user(session, status=UserStatus.suspended)
+    await create_guild_membership(session, user=away, guild=seat.guild)
+    await create_guest(session, seat.guild)
+    # Nor a guest whose time has ended.
+    await create_guest(session, seat.guild, ends_in=timedelta(hours=-1))
+    await session.commit()
     headers = _sat_headers(seat.user, [provider.id])
-    guild_id = seat.guild.id
+
+    body = (
+        await client.get(
+            _settings(guild_id), headers=_bearer(get_auth_token(seat.user))
+        )
+    ).json()
+    assert body["member_figures"] == {
+        "total": 3,
+        "without_factor": 1,
+        "without_passkey": 2,
+        "never_through_any": 2,
+        "never_through": [{"provider_id": provider.id, "count": 2}],
+    }
+    assert body["guest_figures"] == {
+        "total": 1,
+        "without_factor": 1,
+        "without_passkey": 1,
+        "never_through_any": 1,
+        "never_through": [{"provider_id": provider.id, "count": 1}],
+    }
+    provider_id = provider.id
+    member = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
+    member_headers = _sat_headers(member.user, [provider_id])
 
     unsatisfied = await client.patch(
         _settings(guild_id),
@@ -141,60 +190,67 @@ async def test_the_seat_sets_reads_and_clears_the_policy(
     session.expire_all()
     assert await _both_open(session, guild_id)
 
+    response = await client.patch(
+        _settings(guild_id),
+        headers=member_headers,
+        json={"auth_policy": {"policy": "required", "provider_id": provider_id}},
+    )
+    assert response.status_code == 403
 
-async def test_the_seat_reads_how_many_each_rule_would_ask(
+
+async def test_a_requirement_names_a_working_provider_of_this_communitys(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Counted per part of the community, from the accounts' own credentials
-    and links, so a dialog can say what a rule asks before it is written."""
+    """A connection is what makes a provider this community's, and the
+    provider has to be one the deployment still offers. A requirement naming
+    anything else is refused, and so is one that names nothing at all —
+    ``required`` has to require something. Nobody meets a guests' rule before
+    it is written, so asking guests for the community's own single sign-on
+    needs a connection that can answer."""
     seat = await acting_user(guild_role=CommunityRole.superadmin)
     guild_id = seat.guild.id
-    provider = await create_auth_provider(session, slug="corp")
-    await create_guild_provider_connection(session, guild=seat.guild, provider=provider)
-    linked = await create_user(session)
-    await create_guild_membership(session, user=linked, guild=seat.guild)
-    session.add(UserTotp(user_id=linked.id, confirmed_at=datetime.now(UTC)))
-    await create_federated_identity(session, linked, provider=provider)
-    keyed = await create_user(session)
-    await create_guild_membership(session, user=keyed, guild=seat.guild)
-    session.add(
-        UserPasskey(
-            user_id=keyed.id,
-            credential_id=b"figures-key",
-            public_key=b"public-key-bytes",
-            rp_id="localhost",
-            sign_count=0,
-            transports=["internal"],
-            name="Laptop",
-        )
-    )
-    # Not counted: an account that cannot sign in.
-    away = await create_user(session, status=UserStatus.suspended)
-    await create_guild_membership(session, user=away, guild=seat.guild)
-    await create_guest(session, seat.guild)
-    # Nor a guest whose time has ended.
-    await create_guest(session, seat.guild, ends_in=timedelta(hours=-1))
-    await session.commit()
+    guests_sso = {
+        "guest_auth_policy": {"policy": "required", "require_methods": ["sso"]}
+    }
+    corp = await create_auth_provider(session, slug="corp")
+    corp_id = corp.id
 
-    body = (
-        await client.get(
-            _settings(guild_id), headers=_bearer(get_auth_token(seat.user))
+    unanswerable = await client.patch(
+        _settings(guild_id), headers=seat.headers, json=guests_sso
+    )
+    assert unanswerable.status_code == 409, unanswerable.text
+    assert unanswerable.json()["detail"] == "AUTH_RULE_NOT_OFFERED"
+
+    switched_off = await create_auth_provider(session, slug="off", enabled=False)
+    await create_guild_provider_connection(
+        session, guild=seat.guild, provider=switched_off
+    )
+    another = await create_auth_provider(session, slug="other-corp")
+    await create_guild_provider_connection(
+        session, guild=await create_guild(session), provider=another
+    )
+    for case, provider_id in (
+        ("switched off", switched_off.id),
+        ("nobody connects to it", corp_id),
+        ("another community's", another.id),
+        ("none, and no method either", None),
+    ):
+        body: dict[str, object] = {"policy": "required"}
+        if provider_id is not None:
+            body["provider_id"] = provider_id
+        response = await client.patch(
+            _settings(guild_id),
+            headers=_sat_headers(seat.user, [provider_id] if provider_id else []),
+            json={"auth_policy": body},
         )
-    ).json()
-    assert body["member_figures"] == {
-        "total": 3,
-        "without_factor": 1,
-        "without_passkey": 2,
-        "never_through_any": 2,
-        "never_through": [{"provider_id": provider.id, "count": 2}],
-    }
-    assert body["guest_figures"] == {
-        "total": 1,
-        "without_factor": 1,
-        "without_passkey": 1,
-        "never_through_any": 1,
-        "never_through": [{"provider_id": provider.id, "count": 1}],
-    }
+        got = (response.status_code, response.json()["detail"])
+        assert got == (400, "COMMUNITY_AUTH_POLICY_INVALID_PROVIDER"), (case, got)
+
+    await create_guild_provider_connection(session, guild=seat.guild, provider=corp)
+    answered = await client.patch(
+        _settings(guild_id), headers=seat.headers, json=guests_sso
+    )
+    assert answered.status_code == 200, answered.text
 
 
 async def test_a_guest_is_asked_the_guests_rule_and_a_member_the_members(
@@ -251,102 +307,6 @@ async def test_a_guest_is_asked_the_guests_rule_and_a_member_the_members(
     )
     session.expire_all()
     assert await _both_open(session, guild_id)
-
-
-@pytest.mark.parametrize("connected", [True, False])
-async def test_a_guests_sso_rule_needs_a_connection_to_answer_it(
-    client: AsyncClient, session: AsyncSession, acting_user, connected: bool
-):
-    """Nobody meets a guests' rule before it is written, so asking guests for
-    the community's own single sign-on needs a connection that can answer."""
-    seat = await acting_user(guild_role=CommunityRole.superadmin)
-    if connected:
-        provider = await create_auth_provider(session, slug="corp")
-        await create_guild_provider_connection(
-            session, guild=seat.guild, provider=provider
-        )
-
-    response = await client.patch(
-        _settings(seat.guild.id),
-        headers=seat.headers,
-        json={"guest_auth_policy": {"policy": "required", "require_methods": ["sso"]}},
-    )
-
-    if connected:
-        assert response.status_code == 200, response.text
-    else:
-        assert response.status_code == 409, response.text
-        assert response.json()["detail"] == "AUTH_RULE_NOT_OFFERED"
-
-
-async def test_non_admin_cannot_manage_policy(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    member = await acting_user(guild_role=CommunityRole.member)
-    provider = await create_auth_provider(session, slug="corp")
-
-    response = await client.patch(
-        _settings(member.guild.id),
-        headers=_sat_headers(member.user, [provider.id]),
-        json={"auth_policy": {"policy": "required", "provider_id": provider.id}},
-    )
-    assert response.status_code == 403
-
-
-async def _one_the_deployment_switched_off(
-    session: AsyncSession, guild: Guild
-) -> int | None:
-    """Connected, and no longer login-ready."""
-    provider = await create_auth_provider(session, slug="off", enabled=False)
-    await create_guild_provider_connection(session, guild=guild, provider=provider)
-    return provider.id
-
-
-async def _one_nobody_connects_to(session: AsyncSession, guild: Guild) -> int | None:
-    return (await create_auth_provider(session, slug="corp")).id
-
-
-async def _another_communitys(session: AsyncSession, guild: Guild) -> int | None:
-    provider = await create_auth_provider(session, slug="other-corp")
-    await create_guild_provider_connection(
-        session, guild=await create_guild(session), provider=provider
-    )
-    return provider.id
-
-
-async def _no_provider_and_no_method(session: AsyncSession, guild: Guild) -> None:
-    return None
-
-
-@pytest.mark.parametrize(
-    "name_a_provider",
-    [
-        pytest.param(_one_the_deployment_switched_off, id="switched off"),
-        pytest.param(_one_nobody_connects_to, id="nobody connects to it"),
-        pytest.param(_another_communitys, id="another community's"),
-        pytest.param(_no_provider_and_no_method, id="none, and no method either"),
-    ],
-)
-async def test_a_requirement_names_a_working_provider_of_this_communitys(
-    client: AsyncClient, session: AsyncSession, acting_user, name_a_provider
-):
-    """A connection is what makes a provider this community's, and the
-    provider has to be one the deployment still offers. A requirement naming
-    anything else is refused, and so is one that names nothing at all —
-    ``required`` has to require something."""
-    seat = await acting_user(guild_role=CommunityRole.superadmin)
-    provider_id = await name_a_provider(session, seat.guild)
-    body: dict[str, object] = {"policy": "required"}
-    if provider_id is not None:
-        body["provider_id"] = provider_id
-
-    response = await client.patch(
-        _settings(seat.guild.id),
-        headers=_sat_headers(seat.user, [provider_id] if provider_id else []),
-        json={"auth_policy": body},
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "COMMUNITY_AUTH_POLICY_INVALID_PROVIDER"
 
 
 async def test_without_the_entitlement_a_requirement_is_read_and_lifted_only(
@@ -407,11 +367,29 @@ async def test_a_required_provider_steps_up_every_session_that_lacks_it(
     """The answer a standing requirement gives, and how long it gives it for:
     turning the operator toggle OFF closes the config surface and leaves
     enforcement where it was (parity with the posture gate — management is
-    gated, enforcement is not)."""
+    gated, enforcement is not).
+
+    An API key is derived from a sign-in that already happened and records
+    nothing about it, so it carries no providers: whichever shape the
+    requirement takes — one named provider, or any of this community's — it
+    gets the answer every unsatisfied session gets, and the challenge names
+    what would serve it. And an ordinary 401 does not carry the step-up's
+    ``error`` parameter: one is renewed by refreshing, the other by presenting
+    a factor."""
     member = await acting_user(guild_role=CommunityRole.member)
     provider = await create_auth_provider(session, slug="corp")
     await create_guild_auth_policy(session, member.guild, provider)
     satisfied = _sat_headers(member.user, [provider.id])
+    secret, _row = await api_keys_service.create_api_key(
+        session, user=member.user, name="ci"
+    )
+    await session.commit()
+    api_key = _bearer(secret)
+
+    no_credential = await client.get(member.g("/initiatives/"))
+    assert no_credential.status_code == 401
+    assert no_credential.headers["WWW-Authenticate"] == "Bearer"
+    assert "error=" not in no_credential.headers["WWW-Authenticate"]
 
     # Unsatisfied (legacy) session: 401 naming the provider to step up with.
     blocked = await client.get(member.g("/initiatives/"), headers=member.headers)
@@ -429,8 +407,19 @@ async def test_a_required_provider_steps_up_every_session_that_lacks_it(
     allowed = await client.get(member.g("/initiatives/"), headers=satisfied)
     assert allowed.status_code == 200
 
+    for shape, named, methods, step_up_slug in (
+        ("one named provider", provider, [], "corp"),
+        ("any of ours", None, [LoginMethod.sso], ""),
+    ):
+        await create_guild_auth_policy(session, member.guild, named, methods=methods)
+        keyed = await client.get(member.g("/initiatives/"), headers=api_key)
+        assert keyed.status_code == 401, (shape, keyed.text)
+        assert keyed.json()["detail"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED", shape
+        assert keyed.headers["X-Auth-Step-Up"] == step_up_slug, shape
+
     # Operator turns per-guild sign-in off after the requirement was set: both
     # answers stay as they were.
+    await create_guild_auth_policy(session, member.guild, provider)
     await guild_administration(session, member.guild, auth_options=[])
 
     still_blocked = await client.get(member.g("/initiatives/"), headers=member.headers)
@@ -442,96 +431,30 @@ async def test_a_required_provider_steps_up_every_session_that_lacks_it(
     assert still_allowed.status_code == 200
 
 
-async def test_the_step_up_challenge_is_not_what_an_ordinary_401_says(
-    client: AsyncClient, session: AsyncSession
-):
-    """Both answers are 401 and both name Bearer, and a client has to tell them
-    apart: one is renewed by refreshing, the other by presenting a factor. The
-    ``error`` parameter is the difference, so an ordinary 401 must not carry
-    it."""
-    guild = await create_guild(session)
-
-    no_credential = await client.get(f"/api/v1/c/{guild.id}/initiatives/")
-
-    assert no_credential.status_code == 401
-    assert no_credential.headers["WWW-Authenticate"] == "Bearer"
-    assert "error=" not in no_credential.headers["WWW-Authenticate"]
-
-
-# --- Credentials that record no sign-in --------------------------------------
-
-
-async def _an_api_key(
-    client: AsyncClient, session: AsyncSession, user: User
-) -> dict[str, str]:
-    secret, _row = await api_keys_service.create_api_key(session, user=user, name="ci")
-    await session.commit()
-    return _bearer(secret)
-
-
-async def _require_one_named_provider(session: AsyncSession, guild: Guild) -> None:
-    provider = await create_auth_provider(session, slug="corp")
-    await create_guild_auth_policy(session, guild, provider)
-
-
-async def _require_any_of_ours(session: AsyncSession, guild: Guild) -> None:
-    provider = await create_auth_provider(session, slug="corp")
-    await create_guild_provider_connection(session, guild=guild, provider=provider)
-    await create_guild_auth_policy(session, guild, methods=[LoginMethod.sso])
-
-
-@pytest.mark.parametrize(
-    "require_a_sign_in,step_up_slug",
-    [
-        pytest.param(_require_one_named_provider, "corp", id="one named provider"),
-        pytest.param(_require_any_of_ours, "", id="any of ours"),
-    ],
-)
-async def test_a_credential_that_records_no_sign_in_satisfies_no_requirement(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    require_a_sign_in,
-    step_up_slug: str,
-):
-    """An API key is derived from a sign-in that already happened and records
-    nothing about it, so it carries no providers. Whichever shape the
-    requirement takes — one named provider, or any of this community's — it
-    gets the answer every unsatisfied session gets, and the challenge names
-    what would serve it."""
-    member = await acting_user(guild_role=CommunityRole.member)
-    await require_a_sign_in(session, member.guild)
-    headers = await _an_api_key(client, session, member.user)
-
-    blocked = await client.get(member.g("/initiatives/"), headers=headers)
-    assert blocked.status_code == 401, blocked.text
-    assert blocked.json()["detail"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
-    assert blocked.headers["X-Auth-Step-Up"] == step_up_slug
-
-
 # --- The seat itself: who holds it, and what holds it in place ---------------
 
 
-async def _a_seat_and_a_requirement(session: AsyncSession, acting_user) -> Actor:
-    """A community with a standing requirement, one superadmin holding it, and
-    an ordinary admin beside them. Returns the keyholder."""
-    keyholder = await acting_user(guild_role=CommunityRole.superadmin)
-    await acting_user(guild_role=CommunityRole.admin, guild=keyholder.guild)
-    provider = await create_auth_provider(session, slug="corp")
-    await create_guild_auth_policy(session, keyholder.guild, provider)
-    return keyholder
-
-
-async def test_an_ordinary_admin_reads_the_connections_and_writes_neither(
+async def test_an_ordinary_admin_reads_the_connections_and_the_last_seat_stays(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """The split in one test, across both surfaces the seat holds: reading the
-    connections is an admin's, so they can see which providers the community
-    signs in through. Deciding who may enter, and through which providers, is
-    not, and neither is reading the sign-in rules."""
-    keyholder = await _a_seat_and_a_requirement(session, acting_user)
+    """The split across both surfaces the seat holds: reading the connections
+    is an admin's, so they can see which providers the community signs in
+    through. Deciding who may enter, and through which providers, is not, and
+    neither is reading the sign-in rules.
+
+    The last holder of the seat cannot leave, with a requirement standing or
+    without one: the seat holds billing as well as sign-in, and a guild that
+    has emptied it has nobody inside who can seat another. A second holder is
+    what frees the first. A provider a community requires cannot be deleted."""
+    keyholder = await acting_user(guild_role=CommunityRole.superadmin)
     admin = await acting_user(guild_role=CommunityRole.admin, guild=keyholder.guild)
-    guild_id = keyholder.guild.id
+    provider = await create_auth_provider(session, slug="corp")
+    await create_guild_auth_policy(session, keyholder.guild, provider)
+    guild_id, provider_id, keyholder_id = (
+        keyholder.guild.id,
+        provider.id,
+        keyholder.user.id,
+    )
     connections = f"/api/v1/communities/{guild_id}/auth/connections"
 
     read = await client.get(_settings(guild_id), headers=admin.headers)
@@ -569,15 +492,12 @@ async def test_an_ordinary_admin_reads_the_connections_and_writes_neither(
     session.expire_all()
     assert (await _members_rule(session, guild_id)).policy == "required"
 
-
-async def test_the_last_seat_cannot_be_vacated_while_a_requirement_stands(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The requirement is lifted from the surface the seat holds, so the last
-    holder stays for as long as the requirement does — asked for by their own
-    hand on the way out."""
-    keyholder = await _a_seat_and_a_requirement(session, acting_user)
-    guild_id = keyholder.guild.id
+    owner = await acting_user("owner")
+    in_use = await client.delete(
+        f"/api/v1/settings/auth/providers/{provider_id}", headers=owner.headers
+    )
+    assert in_use.status_code == 409
+    assert in_use.json()["detail"] == "AUTH_PROVIDER_IN_USE"
 
     left = await client.delete(
         f"/api/v1/communities/{guild_id}/leave", headers=keyholder.headers
@@ -585,65 +505,39 @@ async def test_the_last_seat_cannot_be_vacated_while_a_requirement_stands(
     assert left.status_code == 400, left.text
     assert left.json()["detail"] == "CANNOT_VACATE_LAST_SUPERADMIN"
 
-
-async def test_the_last_seat_stays_even_with_no_requirement(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Lifting the sign-in requirement does not free the seat.
-
-    It did once, while the seat was about sign-in alone. It now holds billing
-    too, and a guild that has emptied it has nobody inside who can seat
-    another — so a guild keeps one whatever its sign-in rule says.
-    """
-    keyholder = await _a_seat_and_a_requirement(session, acting_user)
-    await rules.put(
-        session, "auth_policy", SignInRequirement(), guild_id=keyholder.guild.id
-    )
+    await rules.put(session, "auth_policy", SignInRequirement(), guild_id=guild_id)
     await session.commit()
-
     refused = await client.delete(
-        f"/api/v1/communities/{keyholder.guild.id}/leave", headers=keyholder.headers
+        f"/api/v1/communities/{guild_id}/leave", headers=keyholder.headers
     )
     assert refused.status_code == 400, refused.text
     assert refused.json()["detail"] == "CANNOT_VACATE_LAST_SUPERADMIN"
 
-    # A second holder is what frees the first.
     second = await acting_user(
-        guild_role=CommunityRole.superadmin, guild=keyholder.guild
+        guild_role=CommunityRole.superadmin, guild=await session.get(Guild, guild_id)
     )
     allowed = await client.patch(
-        f"/api/v1/communities/{keyholder.guild.id}/members/{keyholder.user.id}",
+        f"/api/v1/communities/{guild_id}/members/{keyholder_id}",
         headers=second.headers,
         json={"role": "member"},
     )
     assert allowed.status_code == 204, allowed.text
 
 
-async def test_provider_delete_refused_while_required(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    owner = await acting_user("owner")
-    guild = await create_guild(session)
-    provider = await create_auth_provider(session, slug="corp")
-    await create_guild_auth_policy(session, guild, provider)
-
-    response = await client.delete(
-        f"/api/v1/settings/auth/providers/{provider.id}", headers=owner.headers
-    )
-    assert response.status_code == 409
-    assert response.json()["detail"] == "AUTH_PROVIDER_IN_USE"
-
-
 # --- The gate on paths that are not a REST read of the guild's own content ---
 
 
-async def test_me_aggregate_includes_policy_guild_only_when_satisfied(
+async def test_me_views_and_sockets_answer_the_rule_a_page_does(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Cross-guild /me/* views carry the session's real ``sat``: a policy-gated
     guild's content appears exactly when the session satisfies its provider —
     and its RLS keeps an unsatisfied session's aggregate empty for that guild
-    without failing the whole request."""
+    without failing the whole request.
+
+    The WebSocket join path: ``authenticate_ws_token`` records the token's
+    ``sat``, and the ``establish_guild_access`` that follows applies the guild
+    auth-policy gate to the socket exactly as REST would."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     await create_file(session, a.initiative, a.user, name="open doc")
 
@@ -654,7 +548,7 @@ async def test_me_aggregate_includes_policy_guild_only_when_satisfied(
     await create_file(session, gated_initiative, a.user, name="gated doc")
     provider = await create_auth_provider(session, slug="corp")
     await create_guild_auth_policy(session, gated_guild, provider)
-    provider_id = provider.id
+    provider_id, gated_id = provider.id, gated_guild.id
 
     # Legacy/unsatisfied session: only the open guild's file.
     unsatisfied = await client.get("/api/v1/me/files", headers=a.headers)
@@ -668,27 +562,17 @@ async def test_me_aggregate_includes_policy_guild_only_when_satisfied(
     names = {d["name"] for d in satisfied.json()["items"]}
     assert names == {"open doc", "gated doc"}
 
-
-async def test_ws_token_sat_gates_policy_guild(session: AsyncSession, acting_user):
-    """The WebSocket join path: ``authenticate_ws_token`` records the token's
-    ``sat``, and the ``establish_guild_access`` that follows applies the guild
-    auth-policy gate to the socket exactly as REST would."""
-    member = await acting_user(guild_role=CommunityRole.member)
-    provider = await create_auth_provider(session, slug="corp")
-    await create_guild_auth_policy(session, member.guild, provider)
-    guild_id, provider_id = member.guild.id, provider.id
-
     # A session that satisfied nothing: authenticates, gate refuses.
-    plain_user = await authenticate_ws_token(get_auth_token(member.user), session)
+    plain_user = await authenticate_ws_token(get_auth_token(a.user), session)
     assert plain_user is not None
     assert auth_context.current().satisfied_providers == frozenset()
     with pytest.raises(GuildAccessError):
-        await establish_guild_access(session, plain_user, guild_id)
+        await establish_guild_access(session, plain_user, gated_id)
 
     # A satisfied session token joins.
     sat_user = await authenticate_ws_token(
         get_auth_token(
-            member.user,
+            a.user,
             satisfied_providers=[provider_id],
             asserted_claims=satisfied_claims_for(provider_id),
         ),
@@ -696,8 +580,8 @@ async def test_ws_token_sat_gates_policy_guild(session: AsyncSession, acting_use
     )
     assert sat_user is not None
     assert auth_context.current().satisfied_providers == frozenset({provider_id})
-    ctx = await establish_guild_access(session, sat_user, guild_id)
-    assert ctx.guild_id == guild_id
+    ctx = await establish_guild_access(session, sat_user, gated_id)
+    assert ctx.guild_id == gated_id
 
 
 async def test_ws_token_carries_the_passkey_to_the_gate(
@@ -726,26 +610,21 @@ async def test_ws_token_carries_the_passkey_to_the_gate(
     assert ctx.guild_id == guild_id
 
 
-@pytest.mark.parametrize(
-    "methods",
-    [
-        # A requirement names a provider or a method; one naming neither would
-        # ask nothing and refuse nobody.
-        pytest.param([], id="names-nothing"),
-        # Whether passwords exist at all is the deployment's question, held as
-        # a constraint so it holds for every writer rather than only the
-        # endpoint.
-        pytest.param(["password"], id="password"),
-    ],
-)
 async def test_the_database_refuses_a_rule_that_asks_nothing_of_its_own(
-    session: AsyncSession, methods: list[str]
+    session: AsyncSession,
 ):
-    guild = await create_guild(session)
-    session.add(CommunityRule(guild_id=guild.id, key="auth_policy", methods=methods))
-    with pytest.raises(IntegrityError):
-        await session.commit()
-    await session.rollback()
+    """A requirement names a provider or a method; one naming neither would ask
+    nothing and refuse nobody. Whether passwords exist at all is the
+    deployment's question, held as a constraint so it holds for every writer
+    rather than only the endpoint."""
+    guild_id = (await create_guild(session)).id
+    for methods in ([], ["password"]):
+        session.add(
+            CommunityRule(guild_id=guild_id, key="auth_policy", methods=methods)
+        )
+        with pytest.raises(IntegrityError):
+            await session.commit()
+        await session.rollback()
 
 
 async def test_db_layer_blocks_unsatisfied_session(
@@ -755,11 +634,17 @@ async def test_db_layer_blocks_unsatisfied_session(
     carries is what the content policies read, and a session whose standing
     does not answer the policy sees ZERO content rows. Satisfied sessions, the
     user-attributed system sentinel, and pure system routings (no user) all see
-    the rows."""
+    the rows.
+
+    A content grant reaches the community's work, and the community's sign-in
+    rule governs that work whoever reaches it: the database answers for the
+    grantee's routing as it does for a member's."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     provider = await create_auth_provider(session, slug="corp")
     await create_guild_auth_policy(session, a.guild, provider)
-    user_id, guild_id = a.user.id, a.guild.id
+    operator = await create_user(session, role=UserRole.operator)
+    await create_access_grant(session, user=operator, guild=a.guild)
+    user_id, guild_id, operator_id = a.user.id, a.guild.id, operator.id
 
     app_session = await role_session("app_user")
 
@@ -790,24 +675,10 @@ async def test_db_layer_blocks_unsatisfied_session(
     # connection's own login, which this is not, so it reads nothing.
     await set_rls_context(app_session, SystemGuild(guild_id))
     assert await _visible_projects() == 0
-
-
-async def test_a_grantee_answers_the_rule_a_member_does(
-    session: AsyncSession, role_session, acting_user
-):
-    """A content grant reaches the community's work, and the community's
-    sign-in rule governs that work whoever reaches it. The database answers
-    for the grantee's routing as it does for a member's."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    provider = await create_auth_provider(session, slug="corp")
-    await create_guild_auth_policy(session, a.guild, provider)
-    operator = await create_user(session, role=UserRole.operator)
-    await create_access_grant(session, user=operator, guild=a.guild)
-
-    app_session = await role_session("app_user")
+    await app_session.rollback()
 
     with pytest.raises(GuildAccessError) as refused:
-        await route_as(app_session, user_id=operator.id, guild_id=a.guild.id)
+        await route_as(app_session, user_id=operator_id, guild_id=guild_id)
     assert refused.value.detail == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
     assert refused.value.step_up_provider_slug == "corp"
     await app_session.rollback()
@@ -815,8 +686,8 @@ async def test_a_grantee_answers_the_rule_a_member_does(
     # Routed on the grant, with nothing on the session that answers the rule.
     await route_as(
         app_session,
-        user_id=operator.id,
-        guild_id=a.guild.id,
+        user_id=operator_id,
+        guild_id=guild_id,
         on_behalf=True,
     )
     verdict = (
@@ -902,37 +773,8 @@ async def _app_admits(
     return True
 
 
-async def test_the_deployments_factor_rule_stands_over_the_communitys(
-    session: AsyncSession, acting_user
-):
-    """Where the deployment sets the community's second-factor rule, the
-    database gate reads its row rather than the community's own beneath it."""
-    member = await acting_user(guild_role=CommunityRole.member)
-    guild_id = member.guild.id
-    await guild_administration(session, member.guild, auth_options=["restrictions"])
-    await rules.put(session, "require_second_factor", True, guild_id=guild_id)
-    await session.commit()
-
-    async def admits() -> bool:
-        return await _database_admits(
-            session, guild_id=guild_id, user_id=member.user.id, satisfied=[]
-        )
-
-    assert not await admits()
-    await rules.put(
-        session,
-        "require_second_factor",
-        False,
-        guild_id=guild_id,
-        set_by=SetBy.deployment,
-    )
-    await session.commit()
-    assert await admits()
-
-
-@pytest.mark.parametrize("guest", [False, True], ids=["members", "guests"])
 async def test_the_gate_and_the_database_agree_on_every_rule(
-    session: AsyncSession, acting_user, guest: bool
+    session: AsyncSession, acting_user
 ):
     """A rule is enforced in two places — Python before the request is routed,
     SQL inside the community's own row-level rules — and a disagreement between
@@ -941,6 +783,8 @@ async def test_the_gate_and_the_database_agree_on_every_rule(
     Every shape a rule can take, against every standing a session can have:
     the members' half, and the guests' half asked from the community's guest
     role while the members' half asks for something no standing here has.
+    Where the deployment sets the community's second-factor rule, the database
+    gate reads its row rather than the community's own beneath it.
     """
     member = await acting_user(guild_role=CommunityRole.member)
     provider = await create_auth_provider(session, slug="corp")
@@ -1014,11 +858,13 @@ async def test_the_gate_and_the_database_agree_on_every_rule(
         for suffix, markers in proofs
     ]
 
-    role = guild_role_name(guild_id, GuildRoleKind.guest) if guest else None
     # A provider no standing below came through, for the members' half the
     # guests are never asked.
     elsewhere_id = int((await create_auth_provider(session, slug="elsewhere")).id)
-    for rule_name, requirement in shapes:
+    for guest, rule_name, requirement in (
+        (guest, name, rule) for guest in (True, False) for name, rule in shapes
+    ):
+        role = guild_role_name(guild_id, GuildRoleKind.guest) if guest else None
         # The guests' rule is asked while the members' one asks for something
         # no standing below has.
         members = asks(provider=elsewhere_id) if guest else requirement
@@ -1045,11 +891,10 @@ async def test_the_gate_and_the_database_agree_on_every_rule(
                 role=role,
             )
             assert in_app == in_db, (
-                f"rule {rule_name!r} against a session showing {standing!r}: "
+                f"{'guests' if guest else 'members'} rule {rule_name!r} against "
+                f"a session showing {standing!r}: "
                 f"the gate says {in_app}, the database says {in_db}"
             )
-    if guest:
-        return
 
     # The matrix says the two layers agree; it does not say what they agree
     # on. Name one answer outright: a community asking for a passkey takes the
@@ -1072,6 +917,22 @@ async def test_the_gate_and_the_database_agree_on_every_rule(
     await rules.put(session, "auth_policy", asks(LoginMethod.sso), guild_id=guild_id)
     await session.commit()
     assert not await db_admits()
+
+    # The community's own second-factor rule, then the deployment's over it.
+    await rules.put(session, "auth_policy", SignInRequirement(), guild_id=guild_id)
+    await guild_administration(session, member.guild, auth_options=["restrictions"])
+    await rules.put(session, "require_second_factor", True, guild_id=guild_id)
+    await session.commit()
+    assert not await db_admits()
+    await rules.put(
+        session,
+        "require_second_factor",
+        False,
+        guild_id=guild_id,
+        set_by=SetBy.deployment,
+    )
+    await session.commit()
+    assert await db_admits()
 
 
 # --- The three things a rule can ask for -------------------------------------
@@ -1166,91 +1027,61 @@ A_PASSKEY = Ask(
 ASKS = [ANY_OF_OURS, A_SECOND_FACTOR, A_PASSKEY]
 
 
-def _asks(*, the_deployment_can_withhold: bool = False) -> list:
-    rows = [
-        ask
-        for ask in ASKS
-        if not the_deployment_can_withhold or ask.withheld_by_the_deployment
-    ]
-    return [pytest.param(ask, id=ask.id) for ask in rows]
-
-
-async def _a_community_asking_for(
-    session: AsyncSession, acting_user, ask: Ask
-) -> Actor:
-    """A member of a community whose rule names ``ask``."""
-    member = await acting_user(guild_role=CommunityRole.member)
-    await create_guild_auth_policy(
-        session, member.guild, methods=[LoginMethod(ask.method)]
-    )
-    return member
-
-
-@pytest.mark.parametrize("ask", _asks())
 async def test_a_session_that_has_met_the_ask_is_admitted_and_one_that_has_not_asked(
-    client: AsyncClient, session: AsyncSession, acting_user, ask: Ask
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Each ask has its own answer, and a member holding it is let in. The
     refusal says which ask is unmet, so a page knows what to put in front of
     the member: this community's login page for its own providers, a code or a
-    ceremony against the session already open for the other two."""
-    member = await _a_community_asking_for(session, acting_user, ask)
+    ceremony against the session already open for the other two.
+
+    The other answers to an ask are admitted too: a key a password manager
+    syncs as well as one the device holds, and a recovery code, which records
+    ``mfa`` without ``otp``. Single sign-on somewhere else — the deployment's
+    own providers included — is not this community's single sign-on."""
+    member = await acting_user(guild_role=CommunityRole.member)
     guild_id = member.guild.id
-    headers = await ask.met_by(session, member.guild, member.user)
 
-    allowed = await client.get(member.g("/initiatives/"), headers=headers)
-    assert allowed.status_code == 200, allowed.text
+    for ask in ASKS:
+        await create_guild_auth_policy(
+            session, member.guild, methods=[LoginMethod(ask.method)]
+        )
+        headers = await ask.met_by(session, member.guild, member.user)
 
-    refused = await client.get(
-        member.g("/initiatives/"),
-        headers=_bearer(get_auth_token(member.user, amr=ask.unmet_amr)),
-    )
-    assert refused.status_code == 401
-    assert refused.json()["detail"] == ask.refusal
-    assert refused.headers["X-Auth-Step-Up-Community"] == str(guild_id)
-    # And the standard form beside it (RFC 9470), for a client that knows
-    # OAuth and nothing about this app.
-    assert "insufficient_user_authentication" in refused.headers["WWW-Authenticate"]
-    for header, value in ask.challenge.items():
-        assert refused.headers[header] == value
+        allowed = await client.get(member.g("/initiatives/"), headers=headers)
+        assert allowed.status_code == 200, (ask.id, allowed.text)
 
+        refused = await client.get(
+            member.g("/initiatives/"),
+            headers=_bearer(get_auth_token(member.user, amr=ask.unmet_amr)),
+        )
+        assert refused.status_code == 401, ask.id
+        assert refused.json()["detail"] == ask.refusal, ask.id
+        assert refused.headers["X-Auth-Step-Up-Community"] == str(guild_id), ask.id
+        # And the standard form beside it (RFC 9470), for a client that knows
+        # OAuth and nothing about this app.
+        assert (
+            "insufficient_user_authentication" in refused.headers["WWW-Authenticate"]
+        ), ask.id
+        for header, value in ask.challenge.items():
+            assert refused.headers[header] == value, ask.id
 
-@pytest.mark.parametrize(
-    ("ask", "amr"),
-    [
-        # ``hwk`` is a key the device holds and ``swk`` one a password manager
-        # syncs between devices; a community asking for a passkey takes either.
-        pytest.param(A_PASSKEY, ["pwd", "swk", "mfa"], id="synced-key"),
-        # The set exists to be used. A recovery code records ``mfa`` without
-        # ``otp``, and the rule asks for the factor rather than for a live one.
-        pytest.param(A_SECOND_FACTOR, ["pwd", "mfa"], id="recovery-code"),
-    ],
-)
-async def test_the_other_answers_to_an_ask_are_admitted_too(
-    client: AsyncClient, session: AsyncSession, acting_user, ask: Ask, amr: list[str]
-):
-    member = await _a_community_asking_for(session, acting_user, ask)
+    for ask, amr in (
+        (A_PASSKEY, ["pwd", "swk", "mfa"]),
+        (A_SECOND_FACTOR, ["pwd", "mfa"]),
+    ):
+        await create_guild_auth_policy(
+            session, member.guild, methods=[LoginMethod(ask.method)]
+        )
+        other = await client.get(
+            member.g("/initiatives/"),
+            headers=_bearer(get_auth_token(member.user, amr=amr)),
+        )
+        assert other.status_code == 200, (ask.id, amr, other.text)
 
-    allowed = await client.get(
-        member.g("/initiatives/"),
-        headers=_bearer(get_auth_token(member.user, amr=amr)),
-    )
-    assert allowed.status_code == 200, allowed.text
-
-
-async def test_another_communitys_sign_in_does_not_satisfy_any_of_ours(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Single sign-on somewhere else — the deployment's own providers included
-    — is not this community's single sign-on."""
-    member = await _a_community_asking_for(session, acting_user, ANY_OF_OURS)
-    await create_guild_provider_connection(
-        session,
-        guild=member.guild,
-        provider=await create_auth_provider(session, slug="corp"),
-    )
+    # ``corp`` is connected by the first ask above; this provider is not.
     elsewhere = await create_auth_provider(session, slug="somewhere-else")
-
+    await create_guild_auth_policy(session, member.guild, methods=[LoginMethod.sso])
     blocked = await client.get(
         member.g("/initiatives/"),
         headers=_bearer(
@@ -1263,80 +1094,70 @@ async def test_another_communitys_sign_in_does_not_satisfy_any_of_ours(
     assert blocked.json()["detail"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
 
 
-@pytest.mark.parametrize("ask", _asks())
 async def test_the_ask_is_written_only_by_a_session_that_has_met_it(
-    client: AsyncClient, session: AsyncSession, acting_user, ask: Ask
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
     """The rule the provider check makes, for every other ask too: prove it
     before it binds anybody, so an ask is only ever written by somebody it
     already applies to. One code for four different asks, so the header is
-    what tells the page which line of the form the refusal is about."""
+    what tells the page which line of the form the refusal is about.
+
+    A community's rule reaches only as far as the deployment's own list of
+    login methods, and the header names the one that is not on it. Where the
+    deployment asks everybody for a factor, the community's own box has nothing
+    left to add, so the page reads this and stops offering one; asking only
+    the platform rungs leaves a community's members untouched."""
     seat = await acting_user(guild_role=CommunityRole.superadmin)
-    # Whatever the ask needs of the community is in place, so the seat's own
-    # session is the only thing standing between the form and the row.
-    met = await ask.met_by(session, seat.guild, seat.user)
-    body = {"policy": "required", "require_methods": [ask.method]}
+    guild_id = seat.guild.id
+    url = _settings(guild_id)
+    met: dict[str, dict[str, str]] = {}
 
-    refused = await client.patch(
-        _settings(seat.guild.id),
-        headers=_bearer(get_auth_token(seat.user, amr=ask.unmet_amr)),
-        json={"auth_policy": body},
-    )
-    assert refused.status_code == 400
-    assert refused.json()["detail"] == "AUTH_RULE_SELF_UNSATISFIED"
-    assert refused.headers["X-Auth-Policy-Unmet"] == ask.method
+    for ask in ASKS:
+        # Whatever the ask needs of the community is in place, so the seat's
+        # own session is the only thing standing between the form and the row.
+        met[ask.id] = await ask.met_by(session, seat.guild, seat.user)
+        body = {"policy": "required", "require_methods": [ask.method]}
 
-    saved = await client.patch(
-        _settings(seat.guild.id), headers=met, json={"auth_policy": body}
-    )
-    assert saved.status_code == 200, saved.text
-    assert saved.json()["auth_policy"]["require_methods"] == [ask.method]
+        refused = await client.patch(
+            url,
+            headers=_bearer(get_auth_token(seat.user, amr=ask.unmet_amr)),
+            json={"auth_policy": body},
+        )
+        assert refused.status_code == 400, ask.id
+        assert refused.json()["detail"] == "AUTH_RULE_SELF_UNSATISFIED", ask.id
+        assert refused.headers["X-Auth-Policy-Unmet"] == ask.method, ask.id
 
+        saved = await client.patch(url, headers=met[ask.id], json={"auth_policy": body})
+        assert saved.status_code == 200, (ask.id, saved.text)
+        assert saved.json()["auth_policy"]["require_methods"] == [ask.method], ask.id
 
-@pytest.mark.parametrize("ask", _asks(the_deployment_can_withhold=True))
-async def test_a_community_cannot_ask_for_what_the_deployment_withholds(
-    client: AsyncClient, session: AsyncSession, acting_user, ask: Ask
-):
-    """A community's rule reaches only as far as the deployment's own list of
-    login methods, and the header names the one that is not on it."""
-    seat = await acting_user(guild_role=CommunityRole.superadmin)
-    headers = await ask.met_by(session, seat.guild, seat.user)
-    assert ask.withheld_by_the_deployment is not None
-    await rules.put(
-        session,
-        "login_methods",
-        frozenset(LoginMethod(m) for m in ask.withheld_by_the_deployment),
-    )
+    await rules.put(session, "auth_policy", SignInRequirement(), guild_id=guild_id)
     await session.commit()
+    for ask in ASKS:
+        if ask.withheld_by_the_deployment is None:
+            continue
+        await rules.put(
+            session,
+            "login_methods",
+            frozenset(LoginMethod(m) for m in ask.withheld_by_the_deployment),
+        )
+        await session.commit()
 
-    refused = await client.patch(
-        _settings(seat.guild.id),
-        headers=headers,
-        json={"auth_policy": {"policy": "required", "require_methods": [ask.method]}},
-    )
-    assert refused.status_code == 409
-    assert refused.json()["detail"] == "AUTH_RULE_NOT_OFFERED"
-    assert refused.headers["X-Auth-Policy-Unmet"] == ask.method
+        withheld = await client.patch(
+            url,
+            headers=met[ask.id],
+            json={
+                "auth_policy": {"policy": "required", "require_methods": [ask.method]}
+            },
+        )
+        assert withheld.status_code == 409, ask.id
+        assert withheld.json()["detail"] == "AUTH_RULE_NOT_OFFERED", ask.id
+        assert withheld.headers["X-Auth-Policy-Unmet"] == ask.method, ask.id
 
-
-async def test_a_community_is_told_when_the_deployment_asks_everybody(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Its own box for a second factor has nothing left to add, so the page
-    reads this and stops offering one. Asking only the platform rungs leaves a
-    community's members untouched, so that box stays."""
-    from datetime import datetime
-
-    from app.core.login_methods import SecondFactorRequirement
-    from app.models.platform.user_totp import UserTotp
-
-    seat = await acting_user(guild_role=CommunityRole.superadmin)
-    # Under ``everyone`` this admin is asked for a factor like anybody else,
-    # so they hold one — which is the state the page is read in.
+    # Under ``everyone`` this seat is asked for a factor like anybody else, so
+    # they hold one — which is the state the page is read in.
     session.add(UserTotp(user_id=seat.user.id, confirmed_at=datetime.now(UTC)))
     await session.commit()
-    url = _settings(seat.guild.id)
-
     for level, told in (
         (SecondFactorRequirement.platform_roles, False),
         (SecondFactorRequirement.everyone, True),
@@ -1360,23 +1181,31 @@ async def test_a_community_asks_for_a_factor_without_asking_about_arrival(
     which is what lets a community that lets people arrive however they like
     ask them to hold a factor.
 
+    One change across the seat's rules: switching push off beside a factor the
+    seat has not presented is refused as a whole, and a mixed change the seat
+    meets is written as a whole.
+
     A factor applies while the community holds the option it needs: the
     community's own while it holds ``restrictions``, a sign-in rule's while it
     holds ``providers``. Withdrawn, the rule stays set and stops applying;
     granted back, it applies again."""
     seat = await acting_user(guild_role=CommunityRole.superadmin)
     await guild_administration(session, seat.guild, auth_options=["restrictions"])
+    url = _settings(seat.guild.id)
+    body = {"allow_push_notifications": False, "require_second_factor": True}
+
+    refused = await client.patch(url, json=body, headers=seat.headers)
+    assert refused.status_code == 400, refused.text
+    read = await client.get(url, headers=seat.headers)
+    assert read.json()["allow_push_notifications"] is True
+    assert read.json()["require_second_factor"] is False
+
     # A session that has presented one; the seat has to answer its own ask.
-    headers = _bearer(get_auth_token(seat.user, amr=[SECOND_FACTOR_AMR]))
-
-    response = await client.patch(
-        _settings(seat.guild.id),
-        json={"require_second_factor": True},
-        headers=headers,
-    )
-
-    assert response.status_code == 200, response.text
-    assert response.json()["require_second_factor"] is True
+    met = _bearer(get_auth_token(seat.user, amr=[SECOND_FACTOR_AMR]))
+    written = await client.patch(url, json=body, headers=met)
+    assert written.status_code == 200, written.text
+    assert written.json()["allow_push_notifications"] is False
+    assert written.json()["require_second_factor"] is True
     assert await rules.community_value(
         session, seat.guild.id, "require_second_factor", applied=False
     )
@@ -1404,28 +1233,3 @@ async def test_a_community_asks_for_a_factor_without_asking_about_arrival(
     assert await asked()
     await guild_administration(session, seat.guild, auth_options=["restrictions"])
     assert not await asked()
-
-
-async def test_a_refused_rule_leaves_the_communitys_others_as_they_were(
-    client, session: AsyncSession, acting_user
-):
-    """One change across the seat's rules: switching push off beside a factor
-    the seat has not presented is refused as a whole, and a mixed change the
-    seat meets is written as a whole."""
-    seat = await acting_user(guild_role=CommunityRole.superadmin)
-    await guild_administration(session, seat.guild, auth_options=["restrictions"])
-    body = {"allow_push_notifications": False, "require_second_factor": True}
-
-    refused = await client.patch(
-        _settings(seat.guild.id), json=body, headers=seat.headers
-    )
-    assert refused.status_code == 400, refused.text
-    read = await client.get(_settings(seat.guild.id), headers=seat.headers)
-    assert read.json()["allow_push_notifications"] is True
-    assert read.json()["require_second_factor"] is False
-
-    met = _bearer(get_auth_token(seat.user, amr=[SECOND_FACTOR_AMR]))
-    written = await client.patch(_settings(seat.guild.id), json=body, headers=met)
-    assert written.status_code == 200, written.text
-    assert written.json()["allow_push_notifications"] is False
-    assert written.json()["require_second_factor"] is True

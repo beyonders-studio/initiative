@@ -69,36 +69,15 @@ async def _create(client: AsyncClient, actor) -> dict:
     return response.json()
 
 
-async def test_registering_records_the_host_and_never_the_rest_of_the_url(
-    client: AsyncClient, acting_user, capfd
-):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    capfd.readouterr()
-    created = await _create(client, a)
-
-    (row,) = emitted(capfd, AuditEventType.WEBHOOK_CREATED)
-    assert row["actor_user_id"] == a.user.id
-    assert row["guild_id"] == a.guild.id
-    assert row["target"] == {
-        "type": "webhook_subscription",
-        "id": created["id"],
-    }
-    assert row["detail"] == {
-        "target_host": _WEBHOOK_HOST,
-        "event_types": ["tasks.created"],
-        "plugin_install_id": None,
-    }
-    # The whole envelope, not just the key somebody remembered to leave out.
-    assert "secret-path" not in json.dumps(row)
-    assert created["hmac_secret"] not in json.dumps(row)
-
-
-async def test_a_refused_registration_records_nothing(
+async def test_registering_rewriting_and_removing_record_the_host_alone(
     client: AsyncClient, acting_user, capfd
 ):
     """An unknown event type is refused rather than registering a subscription
-    that can never fire, and nothing was registered to write down."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    that can never fire, and nothing was registered to write down. Registering
+    records the host and never the rest of the URL or the secret; a rewrite
+    records which fields moved, and one that moves nothing records nothing;
+    removing one records where it had been pointing."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     capfd.readouterr()
 
     with _mock_public_dns():
@@ -109,44 +88,22 @@ async def test_a_refused_registration_records_nothing(
         )
     assert response.status_code == 400
     assert response.json()["detail"] == "WEBHOOK_UNKNOWN_EVENT_TYPE"
-
     assert emitted(capfd, AuditEventType.WEBHOOK_CREATED) == []
 
-
-async def test_a_rewrite_records_which_fields_moved(
-    client: AsyncClient, acting_user, capfd
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     created = await _create(client, a)
-    capfd.readouterr()
-
-    response = await client.patch(
-        _url(a.guild.id, f"/{created['id']}"),
-        json={"active": False},
-        headers=a.headers,
-    )
-    assert response.status_code == 200, response.text
-
-    (row,) = emitted(capfd, AuditEventType.WEBHOOK_UPDATED)
+    target = {"type": "webhook_subscription", "id": created["id"]}
+    (row,) = emitted(capfd, AuditEventType.WEBHOOK_CREATED)
     assert row["actor_user_id"] == a.user.id
     assert row["guild_id"] == a.guild.id
-    assert row["target"] == {
-        "type": "webhook_subscription",
-        "id": created["id"],
-    }
+    assert row["target"] == target
     assert row["detail"] == {
-        "changed": ["active"],
-        "values": {"active": {"from": True, "to": False}},
-        "target_host_changed": False,
+        "target_host": _WEBHOOK_HOST,
+        "event_types": ["tasks.created"],
+        "plugin_install_id": None,
     }
-
-
-async def test_a_rewrite_that_moves_nothing_records_nothing(
-    client: AsyncClient, acting_user, capfd
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    created = await _create(client, a)
-    capfd.readouterr()
+    # The whole envelope, not just the key somebody remembered to leave out.
+    assert "secret-path" not in json.dumps(row)
+    assert created["hmac_secret"] not in json.dumps(row)
 
     response = await client.patch(
         _url(a.guild.id, f"/{created['id']}"),
@@ -154,29 +111,32 @@ async def test_a_rewrite_that_moves_nothing_records_nothing(
         headers=a.headers,
     )
     assert response.status_code == 200, response.text
-
     assert emitted(capfd, AuditEventType.WEBHOOK_UPDATED) == []
 
-
-async def test_removing_one_records_where_it_had_been_pointing(
-    client: AsyncClient, acting_user, capfd
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    created = await _create(client, a)
-    capfd.readouterr()
+    response = await client.patch(
+        _url(a.guild.id, f"/{created['id']}"),
+        json={"active": False},
+        headers=a.headers,
+    )
+    assert response.status_code == 200, response.text
+    (row,) = emitted(capfd, AuditEventType.WEBHOOK_UPDATED)
+    assert row["actor_user_id"] == a.user.id
+    assert row["guild_id"] == a.guild.id
+    assert row["target"] == target
+    assert row["detail"] == {
+        "changed": ["active"],
+        "values": {"active": {"from": True, "to": False}},
+        "target_host_changed": False,
+    }
 
     response = await client.delete(
         _url(a.guild.id, f"/{created['id']}"), headers=a.headers
     )
     assert response.status_code == 204, response.text
-
     (row,) = emitted(capfd, AuditEventType.WEBHOOK_DELETED)
     assert row["actor_user_id"] == a.user.id
     assert row["guild_id"] == a.guild.id
-    assert row["target"] == {
-        "type": "webhook_subscription",
-        "id": created["id"],
-    }
+    assert row["target"] == target
     assert row["detail"] == {
         "target_host": _WEBHOOK_HOST,
         "plugin_install_id": None,

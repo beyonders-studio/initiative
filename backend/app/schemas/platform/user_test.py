@@ -55,20 +55,15 @@ def test_no_guild_content_reads_a_person_from_the_users_table() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("worn", "kept"),
-    [
+def test_a_year_is_kept_only_on_a_decoration_that_carries_one() -> None:
+    """And a year outside the range is refused."""
+    for worn, kept in (
         # The year is the wearer's, not the clock's: stored as given.
         ({"banner": "education.gradbanner"}, 2014),
         ({"trophies": ["education.gradtrophy"]}, 2014),
         # A value nothing would draw is not state worth keeping.
         ({"banner": "core.aurora"}, None),
-    ],
-)
-def test_a_year_is_kept_only_on_a_decoration_that_carries_one(worn, kept) -> None:
-    assert ProfileDecorations(**worn, grad_year=2014).grad_year == kept
-
-
-def test_a_year_outside_the_range_is_refused() -> None:
+    ):
+        assert ProfileDecorations(**worn, grad_year=2014).grad_year == kept, worn
     with pytest.raises(ValidationError):
         ProfileDecorations(trophies=["education.gradtrophy"], grad_year=1492)

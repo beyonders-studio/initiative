@@ -72,7 +72,6 @@ from app.models.platform.guild import (
     CommunityStatus,
 )
 from app.models.platform.identity_ref import (
-    REF_GRACE_PERIOD,
     REF_MAX_LENGTH,
     IdentityEntity,
     IdentityPurpose,
@@ -609,8 +608,6 @@ _IN_INSTALL_SECTOR = (
     f" AND r.sector_guild_id = {gucs.GUILD_ID}"
     f" AND r.sector_plugin = {gucs.TOKEN_CLIENT_ID}"
 )
-#: How long a replaced reference keeps resolving, as an interval.
-_GRACE_INTERVAL = f"interval '{int(REF_GRACE_PERIOD.total_seconds())} seconds'"
 
 
 def _tool_permission_values(tools: ToolSet) -> str:
@@ -827,9 +824,8 @@ _INSTALL_STANDING: dict[gucs.Guc, _Expr] = {
 #: as ``{ref: [entity_type, entity_id, member]}``, where ``member`` says
 #: whether a person is a member of the community — the profiles an install
 #: reads are its members' — which is who a mention the request writes may
-#: name. A replaced reference still
-#: resolves for its grace window, as ``identity_refs.resolve_ref`` has it. The
-#: array chooses which rows are looked up; the sector is the routing's.
+#: name. The array chooses which rows are looked up; the sector is the
+#: routing's.
 def install_standing_sql(tools: ToolSet) -> str:
     """The install statement of a community with ``tools``."""
     return f"""
@@ -990,7 +986,6 @@ SELECT
     WHERE {_IN_INSTALL_SECTOR}
       AND r.entity_type = '{IdentityEntity.guild.value}'
       AND r.entity_id = {gucs.GUILD_ID}
-      AND r.retired_at IS NULL
       AND EXISTS (SELECT 1 FROM install)
   ) AS guild_ref,
   COALESCE((
@@ -1006,7 +1001,6 @@ SELECT
       FROM public.identity_refs r
       WHERE r.ref = ANY(CAST(:named_refs AS text[]))
         AND {_IN_INSTALL_SECTOR}
-        AND (r.retired_at IS NULL OR r.retired_at > now() - {_GRACE_INTERVAL})
         AND EXISTS (SELECT 1 FROM install)
     ), '{{}}'::jsonb) AS named_refs
 """

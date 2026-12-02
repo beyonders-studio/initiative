@@ -117,10 +117,19 @@ async def test_only_cloud_has_an_ideas_board(client, operations):
     assert response.json()["detail"] == IdeaMessages.NOT_FOUND
 
 
-async def test_anybody_reads_the_published_ideas_and_nothing_else(client, board):
+async def test_the_team_publishes_by_type_and_votes_outlast_a_close(
+    client, session, acting_user, board
+):
     """Signed out, the list is the published idea alone: not the team's draft,
-    and not a feedback case moved onto the board, whose words are its
-    sender's."""
+    and not a feedback case moved onto the board, whose words are its sender's
+    and whose panel is the feedback case's, without votes. Giving a task on the
+    board the Idea type publishes it, and any other type takes it back. A vote
+    counts once and can be taken back; it starts at the status it was cast on,
+    so the first pass tells nobody, and a move tells each voter once. A closed
+    idea keeps its votes; unbinding the board publishes nothing; erasing a
+    voter takes their vote, even from an idea the team archived, which freezes
+    what is under it."""
+    published_id = board["published"].id
     listed = await client.get(IDEAS)
     assert listed.status_code == 200, listed.text
     body = listed.json()
@@ -133,60 +142,30 @@ async def test_anybody_reads_the_published_ideas_and_nothing_else(client, board)
     assert [s["category"] for s in body["statuses"]] == ["todo"]
     assert "icon" in body["statuses"][0]
 
-    one = await client.get(f"{IDEAS}/{board['published'].id}")
+    one = await client.get(f"{IDEAS}/{published_id}")
     assert one.json()["description"] == "Pick a holiday calendar for a recurring event."
     for hidden in (board["draft"], board["case"]):
         response = await client.get(f"{IDEAS}/{hidden.id}")
         assert response.status_code == 404, hidden.title
 
     searched = await client.get(IDEAS, params={"search": "HOLIDAY"})
-    assert [i["task_id"] for i in searched.json()["items"]] == [board["published"].id]
+    assert [i["task_id"] for i in searched.json()["items"]] == [published_id]
     assert (await client.get(IDEAS, params={"search": "holidy"})).json()["items"] == []
 
-
-async def test_a_vote_counts_once_and_can_be_taken_back(client, acting_user, board):
-    voter = await acting_user()
-    other = await acting_user()
-    path = f"{IDEAS}/{board['published'].id}/vote"
-
-    assert (await client.put(path)).status_code == 401
-    for _ in range(2):
-        voted = await client.put(path, headers=voter.headers)
-        assert voted.status_code == 200, voted.text
-    assert (voted.json()["votes"], voted.json()["voted"]) == (1, True)
-
-    seen = (await client.get(IDEAS, headers=other.headers)).json()["items"][0]
-    assert (seen["votes"], seen["voted"]) == (1, False)
-    mine = await client.get(IDEAS, params={"voted": True}, headers=other.headers)
-    assert mine.json()["items"] == []
-
-    taken = await client.delete(path, headers=voter.headers)
-    assert (taken.json()["votes"], taken.json()["voted"]) == (0, False)
-
-
-async def test_a_closed_idea_keeps_its_votes(client, session, acting_user, board):
-    voter = await acting_user()
-    path = f"{IDEAS}/{board['published'].id}/vote"
-    await client.put(path, headers=voter.headers)
-    await _move(session, board, board["published"], TaskStatusCategory.done)
-
-    for method in ("PUT", "DELETE"):
-        response = await client.request(method, path, headers=voter.headers)
-        assert response.status_code == 409
-        assert response.json()["detail"] == IdeaMessages.CLOSED
-    assert (await client.get(f"{IDEAS}/{board['published'].id}")).json()["votes"] == 1
-
-
-async def test_the_team_publishes_an_idea_by_its_type(client, board):
-    """Giving a task on the board the Idea type publishes it, and any other
-    type takes it back; its case panel counts its votes."""
     headers = board["staff"]
     base = f"/api/v1/c/{board['guild'].id}/tasks"
-    draft = board["draft"]
+    feedback_panel = await client.get(
+        f"{base}/{board['case'].id}/case", headers=headers
+    )
+    assert feedback_panel.status_code == 200, feedback_panel.text
+    assert (feedback_panel.json()["stream"], feedback_panel.json()["votes"]) == (
+        "feedback",
+        None,
+    )
 
+    draft = board["draft"]
     unpublished = await client.get(f"{base}/{draft.id}/case", headers=headers)
     assert unpublished.status_code == 404
-
     changed = await client.patch(
         f"{base}/{draft.id}",
         json={"task_type_id": board["idea_type"].id},
@@ -199,7 +178,6 @@ async def test_the_team_publishes_an_idea_by_its_type(client, board):
     assert panel.status_code == 200, panel.text
     assert (panel.json()["stream"], panel.json()["votes"]) == ("ideas", 0)
     assert panel.json()["filer"] is None
-
     await client.patch(
         f"{base}/{draft.id}",
         json={"task_type_id": board["draft_type_id"]},
@@ -208,19 +186,45 @@ async def test_the_team_publishes_an_idea_by_its_type(client, board):
     titles = {i["title"] for i in (await client.get(IDEAS)).json()["items"]}
     assert "Holiday calendars to subscribe to" not in titles
 
+    voter = await acting_user()
+    other = await acting_user()
+    voter_id = voter.user.id
+    path = f"{IDEAS}/{published_id}/vote"
+    assert (await client.put(path)).status_code == 401
+    for _ in range(2):
+        voted = await client.put(path, headers=voter.headers)
+        assert voted.status_code == 200, voted.text
+    assert (voted.json()["votes"], voted.json()["voted"]) == (1, True)
+    seen = (await client.get(IDEAS, headers=other.headers)).json()["items"][0]
+    assert (seen["votes"], seen["voted"]) == (1, False)
+    mine = await client.get(IDEAS, params={"voted": True}, headers=other.headers)
+    assert mine.json()["items"] == []
+    taken = await client.delete(path, headers=voter.headers)
+    assert (taken.json()["votes"], taken.json()["voted"]) == (0, False)
 
-async def test_a_feedback_case_keeps_its_own_panel(client, board):
-    """A feedback case moved onto the board is its sender's words, and its
-    panel is the feedback case's, without votes."""
-    response = await client.get(
-        f"/api/v1/c/{board['guild'].id}/tasks/{board['case'].id}/case",
-        headers=board["staff"],
-    )
-    assert response.status_code == 200, response.text
-    assert (response.json()["stream"], response.json()["votes"]) == ("feedback", None)
+    await client.put(path, headers=voter.headers)
+    assert await ticket_notices.notify_filers() == 0
+    await _move(session, board, board["published"], TaskStatusCategory.in_progress)
+    assert await ticket_notices.notify_filers() == 1
+    assert await ticket_notices.notify_filers() == 0
+    await set_rls_context(session, Unattributed())
+    notice = (
+        await session.exec(
+            select(NoticeOutboxItem)
+            .where(NoticeOutboxItem.user_id == voter_id)
+            .where(NoticeOutboxItem.type == NotificationType.idea_updated.value)
+        )
+    ).one()
+    assert notice.data["task_id"] == published_id
+    assert notice.data["target_path"] == f"/suggestions/{published_id}"
 
+    await _move(session, board, board["published"], TaskStatusCategory.done)
+    for method in ("PUT", "DELETE"):
+        response = await client.request(method, path, headers=voter.headers)
+        assert response.status_code == 409
+        assert response.json()["detail"] == IdeaMessages.CLOSED
+    assert (await client.get(f"{IDEAS}/{published_id}")).json()["votes"] == 1
 
-async def test_unbinding_the_board_publishes_nothing(client, session, board):
     await set_rls_context(session, SystemGuild(board["guild"].id))
     binding = (
         await session.exec(
@@ -232,37 +236,21 @@ async def test_unbinding_the_board_publishes_nothing(client, session, board):
     await session.delete(binding)
     await session.commit()
     await set_rls_context(session, Unattributed())
-
     assert (await client.get(IDEAS)).json()["items"] == []
-    response = await client.get(
-        f"/api/v1/c/{board['guild'].id}/tasks/{board['published'].id}/case",
-        headers=board["staff"],
-    )
+    response = await client.get(f"{base}/{published_id}/case", headers=headers)
     assert response.status_code == 404
     assert response.json()["detail"] == TaskMessages.NOT_A_CASE
 
-
-async def test_voters_hear_when_an_idea_moves(client, session, acting_user, board):
-    """A vote starts at the status it was cast on, so the first pass tells
-    nobody; a move tells each voter once."""
-    voter = await acting_user()
-    await client.put(f"{IDEAS}/{board['published'].id}/vote", headers=voter.headers)
-    assert await ticket_notices.notify_filers() == 0
-
-    await _move(session, board, board["published"], TaskStatusCategory.in_progress)
-    assert await ticket_notices.notify_filers() == 1
-    assert await ticket_notices.notify_filers() == 0
-
+    await set_rls_context(session, SystemGuild(board["guild"].id))
+    task = (await session.exec(select(Task).where(Task.id == published_id))).one()
+    task.archived_at = task.created_at
+    session.add(task)
+    await session.commit()
     await set_rls_context(session, Unattributed())
-    notice = (
-        await session.exec(
-            select(NoticeOutboxItem)
-            .where(NoticeOutboxItem.user_id == voter.user.id)
-            .where(NoticeOutboxItem.type == NotificationType.idea_updated.value)
-        )
-    ).one()
-    assert notice.data["task_id"] == board["published"].id
-    assert notice.data["target_path"] == f"/suggestions/{board['published'].id}"
+    await user_service.hard_delete_user(session, voter_id)
+    await set_rls_context(session, SystemGuild(board["guild"].id))
+    assert (await session.exec(select(IdeaVote))).all() == []
+    await set_rls_context(session, Unattributed())
 
 
 async def test_a_task_moved_off_the_board_is_nobodys_to_read(
@@ -289,26 +277,6 @@ async def test_a_task_moved_off_the_board_is_nobodys_to_read(
     response = await client.get(f"{IDEAS}/{board['published'].id}")
     assert response.status_code == 404
     assert await ticket_notices.notify_filers() == 0
-
-
-async def test_erasing_a_voter_takes_their_vote(client, session, acting_user, board):
-    """Even from an idea the team archived, which freezes what is under it."""
-    voter = await acting_user()
-    await client.put(f"{IDEAS}/{board['published'].id}/vote", headers=voter.headers)
-    await set_rls_context(session, SystemGuild(board["guild"].id))
-    task = (
-        await session.exec(select(Task).where(Task.id == board["published"].id))
-    ).one()
-    task.archived_at = task.created_at
-    session.add(task)
-    await session.commit()
-    await set_rls_context(session, Unattributed())
-
-    await user_service.hard_delete_user(session, voter.user.id)
-
-    await set_rls_context(session, SystemGuild(board["guild"].id))
-    assert (await session.exec(select(IdeaVote))).all() == []
-    await set_rls_context(session, Unattributed())
 
 
 @pytest.fixture
@@ -419,30 +387,15 @@ async def _case(client, desk, task_id: int) -> dict:
     return read.json()
 
 
-async def test_writing_feedback_finds_the_ideas_like_it(client, desk):
-    """Close either way round: a long draft finds a short title, and a few
-    words find a longer one. A closed idea is not offered."""
+async def test_feedback_joins_an_idea_by_its_sender_or_by_the_team(
+    client, session, acting_user, desk
+):
+    """Sent for an idea, feedback joins it: its sender's vote counts once,
+    whether or not they offered to be contacted, and the team sees the idea on
+    the case. The team joins feedback to an idea and takes it off: joining
+    gives its sender a vote; taking it off leaves the vote, which is theirs to
+    take back. Only feedback joins, and only to the board."""
     recurring, calendars = desk["ideas"]
-
-    async def similar(text: str) -> list[int]:
-        found = await client.get(f"{IDEAS}/similar", params={"text": text})
-        assert found.status_code == 200, found.text
-        return [idea["task_id"] for idea in found.json()]
-
-    assert (await similar("Could recurring events skip the public holidays?"))[0] == (
-        recurring
-    )
-    assert calendars in await similar("holiday calendars")
-    assert await similar("Dark mode for printing") == []
-
-    await _edit(client, desk, calendars, task_status_id=desk["statuses"]["Not planned"])
-    assert calendars not in await similar("holiday calendars")
-
-
-async def test_feedback_sent_for_an_idea_joins_it(client, session, acting_user, desk):
-    """Its sender's vote counts once, whether or not they offered to be
-    contacted, and the team sees the idea on the case."""
-    recurring, _ = desk["ideas"]
     sender = await acting_user()
     voted = await client.put(f"{IDEAS}/{recurring}/vote", headers=sender.headers)
     assert voted.status_code == 200, voted.text
@@ -454,15 +407,8 @@ async def test_feedback_sent_for_an_idea_joins_it(client, session, acting_user, 
     idea = (await client.get(f"{IDEAS}/{recurring}", headers=sender.headers)).json()
     assert (idea["votes"], idea["voted"]) == (1, True)
 
-
-async def test_the_team_joins_feedback_to_an_idea_and_takes_it_off(
-    client, session, acting_user, desk
-):
-    """Joining gives its sender a vote; taking it off leaves the vote, which
-    is theirs to take back. Only feedback joins, and only to the board."""
-    recurring, calendars = desk["ideas"]
-    sender = await acting_user()
-    await _send(client, sender)
+    other = await acting_user()
+    await _send(client, other)
     case_id = await _last_case(session, desk)
     path = f"{desk['tasks']}/{case_id}/idea"
 
@@ -480,12 +426,12 @@ async def test_the_team_joins_feedback_to_an_idea_and_takes_it_off(
     assert moved.status_code == 204, moved.text
     assert (await _case(client, desk, case_id))["joined_idea"]["task_id"] == recurring
     for idea_id in (calendars, recurring):
-        idea = (await client.get(f"{IDEAS}/{idea_id}", headers=sender.headers)).json()
+        idea = (await client.get(f"{IDEAS}/{idea_id}", headers=other.headers)).json()
         assert idea["voted"] is True, idea_id
 
     assert (await client.delete(path, headers=desk["team"])).status_code == 204
     assert (await _case(client, desk, case_id))["joined_idea"] is None
-    idea = (await client.get(f"{IDEAS}/{recurring}", headers=sender.headers)).json()
+    idea = (await client.get(f"{IDEAS}/{recurring}", headers=other.headers)).json()
     assert idea["voted"] is True
 
     for refused in (
@@ -591,7 +537,9 @@ async def _public(client, task_id: int) -> dict:
     return read.json()
 
 
-async def test_the_board_files_an_idea_under_the_category_its_words_name(client, desk):
+async def test_the_board_files_an_idea_under_the_category_its_words_name(
+    client, acting_user, desk
+):
     """Made or reworded while its category is empty, an idea takes the one its
     title names, else its description; one the team set stands."""
     recurring, calendars = desk["ideas"]
@@ -624,8 +572,24 @@ async def test_the_board_files_an_idea_under_the_category_its_words_name(client,
     )
     assert (await _public(client, chosen))["category"] == "Account"
 
+    # On Initiative Cloud, every other community's tasks are written as
+    # before: only the operations community binds a board.
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    made = await client.post(
+        a.g("/tasks/"),
+        json={"project_id": a.project.id, "title": "A project for files"},
+        headers=a.headers,
+    )
+    assert made.status_code == 201, made.text
+    assert made.json()["properties"] == []
 
-async def test_the_list_counts_and_filters_by_category(client, acting_user, desk):
+
+async def test_the_list_counts_categories_and_feedback_finds_ideas_like_it(
+    client, acting_user, desk
+):
+    """The list counts and filters by category. Writing feedback finds the
+    ideas like it, close either way round: a long draft finds a short title,
+    and a few words find a longer one. A closed idea is not offered."""
     recurring, calendars = desk["ideas"]
     projects = await _idea(
         client,
@@ -664,14 +628,38 @@ async def test_the_list_counts_and_filters_by_category(client, acting_user, desk
     assert unknown["items"] == []
     assert calendars in {i["task_id"] for i in listed["items"]}
 
+    async def similar(text: str) -> list[int]:
+        found = await client.get(f"{IDEAS}/similar", params={"text": text})
+        assert found.status_code == 200, found.text
+        return [idea["task_id"] for idea in found.json()]
 
-async def test_a_shipped_idea_reads_as_shipped_only_in_its_release(client, desk):
+    assert (await similar("Could recurring events skip the public holidays?"))[0] == (
+        recurring
+    )
+    assert calendars in await similar("holiday calendars")
+    assert await similar("Dark mode for printing") == []
+
+    await _edit(client, desk, calendars, task_status_id=desk["statuses"]["Not planned"])
+    assert calendars not in await similar("holiday calendars")
+
+
+async def test_a_shipped_idea_reads_as_shipped_only_in_its_release(
+    client, session, acting_user, desk
+):
     """Before its release is out it reads as the board's last in-progress
-    status; once a later one is out it leaves the list and the roadmap, and its
-    own page still reads it as shipped in its release."""
+    status, and its voters are not yet told; once that release is out they
+    hear it shipped. Once a later one is out it leaves the list and the
+    roadmap, and its own page still reads it as shipped in its release. With no
+    in-progress status left, a shipped idea whose release is not out reads as
+    the board's first waiting status, on the list and its own page."""
     idea, _ = desk["ideas"]
     statuses, shipped = desk["statuses"], desk["roles"]["shipped"]
+    await _edit(client, desk, idea, task_status_id=statuses["Building"])
+    voter = await acting_user()
+    voter_id = voter.user.id
+    await client.put(f"{IDEAS}/{idea}/vote", headers=voter.headers)
     await _edit(client, desk, idea, task_status_id=shipped)
+    assert await ticket_notices.notify_filers() == 0
 
     def listed(body: dict) -> dict:
         return {i["task_id"]: i for i in body["items"]}
@@ -693,6 +681,16 @@ async def test_a_shipped_idea_reads_as_shipped_only_in_its_release(client, desk)
         assert column(roadmap, "Shipped") == []
 
     await _release(client, desk, idea, __version__)
+    assert await ticket_notices.notify_filers() == 1
+    await set_rls_context(session, Unattributed())
+    notice = (
+        await session.exec(
+            select(NoticeOutboxItem)
+            .where(NoticeOutboxItem.user_id == voter_id)
+            .where(NoticeOutboxItem.type == NotificationType.idea_updated.value)
+        )
+    ).one()
+    assert notice.data["status"] == "Shipped"
     read = await _public(client, idea)
     assert (read["status"]["id"], read["release"]) == (shipped, __version__)
     assert listed((await client.get(IDEAS)).json())[idea]["release"] == __version__
@@ -721,14 +719,6 @@ async def test_a_shipped_idea_reads_as_shipped_only_in_its_release(client, desk)
     feed = await client.get(f"{IDEAS}/shipped", params={"release": "99.0.0"})
     assert feed.json() == []
 
-
-async def test_a_shipped_idea_stays_readable_on_a_board_with_nothing_in_progress(
-    client, desk
-):
-    """With no in-progress status left, a shipped idea whose release is not out
-    reads as the board's first waiting status, on the list and its own page."""
-    idea, _ = desk["ideas"]
-    statuses = desk["statuses"]
     project_id = desk["boards"]["ideas"]["project_id"]
     for name in ("Planned", "Building"):
         moved = await client.patch(
@@ -738,7 +728,7 @@ async def test_a_shipped_idea_stays_readable_on_a_board_with_nothing_in_progress
             headers=desk["team"],
         )
         assert moved.status_code == 200, moved.text
-    await _edit(client, desk, idea, task_status_id=desk["roles"]["shipped"])
+    await _release(client, desk, idea, None)
 
     read = await _public(client, idea)
     assert (read["status"]["id"], read["closed"]) == (
@@ -746,40 +736,3 @@ async def test_a_shipped_idea_stays_readable_on_a_board_with_nothing_in_progress
         False,
     )
     assert idea in {i["task_id"] for i in (await client.get(IDEAS)).json()["items"]}
-
-
-async def test_voters_hear_an_idea_shipped_once_its_release_is_out(
-    client, session, acting_user, desk
-):
-    idea, _ = desk["ideas"]
-    await _edit(client, desk, idea, task_status_id=desk["statuses"]["Building"])
-    voter = await acting_user()
-    await client.put(f"{IDEAS}/{idea}/vote", headers=voter.headers)
-
-    await _edit(client, desk, idea, task_status_id=desk["roles"]["shipped"])
-    assert await ticket_notices.notify_filers() == 0
-
-    await _release(client, desk, idea, __version__)
-    assert await ticket_notices.notify_filers() == 1
-    await set_rls_context(session, Unattributed())
-    notice = (
-        await session.exec(
-            select(NoticeOutboxItem)
-            .where(NoticeOutboxItem.user_id == voter.user.id)
-            .where(NoticeOutboxItem.type == NotificationType.idea_updated.value)
-        )
-    ).one()
-    assert notice.data["status"] == "Shipped"
-
-
-async def test_a_task_in_another_community_takes_no_category(client, acting_user, desk):
-    """On Initiative Cloud, every other community's tasks are written as
-    before: only the operations community binds a board."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    made = await client.post(
-        a.g("/tasks/"),
-        json={"project_id": a.project.id, "title": "A project for files"},
-        headers=a.headers,
-    )
-    assert made.status_code == 201, made.text
-    assert made.json()["properties"] == []

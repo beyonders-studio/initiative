@@ -47,18 +47,15 @@ def test_a_good_layout_comes_back_canonical():
         "tools": ["project", "post"],
     }
     assert normalize_home_layout_definition(out) == out
-
-
-def test_the_listing_kind_is_checked_by_this_validator():
+    # The listing kind is checked by this validator.
     assert (
         normalize_listing_definition("home_layout", copy.deepcopy(GOOD))["kind"]
         == "home_layout"
     )
 
 
-@pytest.mark.parametrize(
-    "widgets, why",
-    [
+def test_what_a_layout_may_not_carry_is_refused():
+    for widgets, why in [
         ([_widget("a", "weather")], "not a home widget"),
         # Options that would point at one person's own things.
         (
@@ -88,8 +85,6 @@ def test_the_listing_kind_is_checked_by_this_validator():
         ([_widget("a", "focus"), _widget("b", "focus", y=6)], "holds one focus"),
         ([_widget("a", "clock"), _widget("b", "clock", x=2, y=3)], "same cells"),
         ([], "at least one widget"),
-    ],
-)
-def test_what_a_layout_may_not_carry_is_refused(widgets, why):
-    with pytest.raises(ListingDefinitionError, match=why):
-        normalize_home_layout_definition(_layout(*widgets))
+    ]:
+        with pytest.raises(ListingDefinitionError, match=why):
+            normalize_home_layout_definition(_layout(*widgets))

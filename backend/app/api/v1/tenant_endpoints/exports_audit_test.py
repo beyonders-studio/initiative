@@ -25,12 +25,12 @@ def _tmp_uploads(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
 
 
-async def test_exporting_an_initiative_records_the_job_that_carries_it(
+async def test_each_aggregate_export_records_the_job_that_carries_it(
     client: AsyncClient, acting_user, capfd
 ):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
+    """An initiative's export and the community's are each their own event,
+    and the community's is not also recorded as its initiatives'."""
+    a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
     capfd.readouterr()
 
     response = await client.get(
@@ -40,7 +40,6 @@ async def test_exporting_an_initiative_records_the_job_that_carries_it(
     )
     assert response.status_code == 202, response.text
     job_id = response.json()["id"]
-
     (row,) = emitted(capfd, AuditEventType.INITIATIVE_EXPORTED)
     assert row["actor_user_id"] == a.user.id
     assert row["guild_id"] == a.guild.id
@@ -54,13 +53,6 @@ async def test_exporting_an_initiative_records_the_job_that_carries_it(
     # A read changed nothing; the record says so.
     assert row["is_write"] is False
 
-
-async def test_exporting_a_guild_records_its_own_event(
-    client: AsyncClient, acting_user, capfd
-):
-    a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-    capfd.readouterr()
-
     response = await client.get(
         a.g("/exports/community"),
         headers=a.headers,
@@ -68,7 +60,6 @@ async def test_exporting_a_guild_records_its_own_event(
     )
     assert response.status_code == 202, response.text
     job_id = response.json()["id"]
-
     envelopes = emitted(capfd)
     (row,) = [
         envelope

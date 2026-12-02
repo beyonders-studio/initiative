@@ -23,7 +23,7 @@ from app.testing import (
 
 # One factory per tool, uniform (session, initiative, creator) shape. The
 # canonical registry rather than a copy of it: that one is checked against the
-# Tool enum at import time, so a new tool cannot reach these parametrized cases
+# Tool enum at import time, so a new tool cannot reach the per-tool walk
 # without a factory behind it.
 from app.testing.factories import TOOL_FACTORIES
 from app.testing.schema_harness import route_session_to_guild
@@ -48,291 +48,243 @@ async def _tool_entity(session, tool: Tool, initiative, creator):
     return entity
 
 
-class TestToolComments:
-    """The comment surface every tool carries: posting takes write access on
-    the entity, reading its thread takes read access — the same DAC decision
-    the entity's own endpoints make."""
+async def test_every_tool_carries_one_comment_surface(client, session, acting_user):
+    """For each tool: the creator posts, reads and edits a comment, and the
+    edit returns the whole comment. A member needs a grant on the entity, at
+    any level, to read and post. ``PUT /tools/{tool}/{tool_id}/comments`` sets
+    ``comments_enabled``, which the entity's read reports; off, the thread,
+    posting and the recent feed refuse it, and on again the thread is whole.
+    A tool switched off for the initiative refuses its threads."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
 
-    @pytest.mark.parametrize("tool", list(Tool))
-    async def test_creator_posts_and_lists(self, client, session, acting_user, tool):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        entity = await _tool_entity(session, tool, a.initiative, a.user)
-
-        created = await client.post(
+    def post(actor, tool, entity, content):
+        return client.post(
             a.g("/comments/"),
-            headers=a.headers,
+            headers=actor.headers,
             json={
                 "subject_type": tool.value,
                 "subject_id": entity.id,
-                "content": "First!",
+                "content": content,
             },
         )
-        assert created.status_code == 201, created.text
+
+    entities = {}
+    for tool in Tool:
+        entity = entities[tool] = await _tool_entity(
+            session, tool, a.initiative, a.user
+        )
+        thread = a.g(thread_path(tool.value, entity.id))
+        switch = a.g(f"/tools/{tool.value}/{entity.id}/comments")
+        detail_path = a.g(f"/{tool.route_segment}/{entity.id}")
+
+        created = await post(a, tool, entity, "First!")
+        assert created.status_code == 201, (tool, created.text)
         body = created.json()
         assert (body["subject_type"], body["subject_id"]) == (tool.value, entity.id)
+        listed = await client.get(thread, headers=a.headers)
+        assert listed.status_code == 200, (tool, listed.text)
+        assert [c["id"] for c in listed.json()["comments"]] == [body["id"]], tool
 
-        listed = await client.get(
-            a.g(thread_path(tool.value, entity.id)), headers=a.headers
+        edited = await client.patch(
+            a.g(f"/comments/{body['id']}"), headers=a.headers, json={"content": "After"}
         )
-        assert listed.status_code == 200, listed.text
-        assert [c["id"] for c in listed.json()["comments"]] == [body["id"]]
+        assert edited.status_code == 200, (tool, edited.text)
+        edit = edited.json()
+        assert edit["content"] == "After", tool
+        assert edit["author"] is not None and edit["author"]["id"] == a.user.id, tool
+        assert (edit["subject_type"], edit["subject_id"]) == (tool.value, entity.id)
+        listed = await client.get(thread, headers=a.headers)
+        assert [c["content"] for c in listed.json()["comments"]] == ["After"], tool
 
-    @pytest.mark.parametrize("tool", list(Tool))
-    async def test_member_without_grant_is_denied(
-        self, client, session, acting_user, tool
-    ):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        entity = await _tool_entity(session, tool, a.initiative, a.user)
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
+        # No grant: 403. Outside the initiative: 404. The guild admin: 200.
+        denied = await client.get(thread, headers=b.headers)
+        assert denied.status_code == 403, tool
+        assert denied.json()["detail"] == CommentMessages.PERMISSION_DENIED, tool
+        assert (await post(b, tool, entity, "Hi")).status_code == 403, tool
+        hidden = await client.get(thread, headers=outsider.headers)
+        assert hidden.status_code == 404, tool
+        assert (await client.get(thread, headers=admin.headers)).status_code == 200
+        posted = await post(admin, tool, entity, "Hello")
+        assert posted.status_code == 201, (tool, posted.text)
 
-        listed = await client.get(
-            a.g(thread_path(tool.value, entity.id)), headers=b.headers
-        )
-        assert listed.status_code == 403
-        assert listed.json()["detail"] == CommentMessages.PERMISSION_DENIED
-
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=b.headers,
-            json={"subject_type": tool.value, "subject_id": entity.id, "content": "Hi"},
-        )
-        assert posted.status_code == 403
-
-    @pytest.mark.parametrize("tool", list(Tool))
-    async def test_any_grant_level_joins_the_discussion(
-        self, client, session, acting_user, tool
-    ):
-        # The rule tasks and files have always had: any grant level on the
-        # parent (read included) lets a member read AND post to its thread.
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        entity = await _tool_entity(session, tool, a.initiative, a.user)
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
+        # A read grant reads and posts; setting the switch needs write.
         await create_resource_grant(
             session, entity, user=b.user, level=ResourceAccessLevel.read
         )
-
-        listed = await client.get(
-            a.g(thread_path(tool.value, entity.id)), headers=b.headers
+        assert (await client.get(thread, headers=b.headers)).status_code == 200, tool
+        posted = await post(b, tool, entity, "Hi")
+        assert posted.status_code == 201, (tool, posted.text)
+        flipped = await client.put(
+            switch, headers=b.headers, json={"comments_enabled": False}
         )
-        assert listed.status_code == 200
+        assert flipped.status_code == 403, (tool, flipped.text)
 
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=b.headers,
-            json={"subject_type": tool.value, "subject_id": entity.id, "content": "Hi"},
+        detail = await client.get(detail_path, headers=a.headers)
+        assert detail.status_code == 200, (tool, detail.text)
+        assert detail.json()["comments_enabled"] is True, tool
+        off = await client.put(
+            switch, headers=a.headers, json={"comments_enabled": False}
         )
-        assert posted.status_code == 201, posted.text
+        assert off.status_code == 200, (tool, off.text)
+        assert off.json() == {"comments_enabled": False}, tool
+        detail = await client.get(detail_path, headers=a.headers)
+        assert detail.json()["comments_enabled"] is False, tool
 
-    @pytest.mark.parametrize("tool", list(Tool))
-    async def test_guild_admin_reaches_every_thread(
-        self, client, session, acting_user, tool
-    ):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        entity = await _tool_entity(session, tool, a.initiative, a.user)
-        admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+        listed = await client.get(thread, headers=a.headers)
+        assert listed.status_code == 403, tool
+        assert listed.json()["detail"] == CommentMessages.COMMENTS_DISABLED, tool
+        blocked = await post(a, tool, entity, "Later")
+        assert blocked.status_code == 403, tool
+        assert blocked.json()["detail"] == CommentMessages.COMMENTS_DISABLED, tool
+        recent = await client.get(a.g("/comments/recent"), headers=a.headers)
+        assert recent.status_code == 200, tool
+        assert not any(
+            e["entity_type"] == tool.value and e["entity_id"] == entity.id
+            for e in recent.json()
+        ), tool
 
-        listed = await client.get(
-            a.g(thread_path(tool.value, entity.id)), headers=admin.headers
+        # Nothing was deleted: turning it back on restores the thread whole.
+        on = await client.put(
+            switch, headers=a.headers, json={"comments_enabled": True}
         )
-        assert listed.status_code == 200
+        assert on.status_code == 200, tool
+        listed = await client.get(thread, headers=a.headers)
+        assert listed.status_code == 200, tool
+        assert sorted(c["content"] for c in listed.json()["comments"]) == [
+            "After",
+            "Hello",
+            "Hi",
+        ], tool
 
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=admin.headers,
-            json={
-                "subject_type": tool.value,
-                "subject_id": entity.id,
-                "content": "Hello",
-            },
-        )
-        assert posted.status_code == 201, posted.text
-
-    @pytest.mark.parametrize("tool", list(Tool))
-    async def test_a_non_member_finds_nothing(self, client, session, acting_user, tool):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        entity = await _tool_entity(session, tool, a.initiative, a.user)
-        outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
-        listed = await client.get(
-            a.g(thread_path(tool.value, entity.id)),
-            headers=outsider.headers,
-        )
-        assert listed.status_code == 404
-
-    @pytest.mark.parametrize("tool", list(Tool))
-    async def test_a_disabled_tool_takes_no_comments(
-        self, client, session, acting_user, tool
-    ):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        entity = await _tool_entity(session, tool, a.initiative, a.user)
+    for tool, entity in entities.items():
         await switch_tools(session, a.initiative, {tool: False})
-
         listed = await client.get(
             a.g(thread_path(tool.value, entity.id)), headers=a.headers
         )
-        assert listed.status_code == 403
+        assert listed.status_code == 403, tool
 
-    async def test_a_reply_must_share_the_parent(self, client, session, acting_user):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        group = await _tool_entity(session, Tool.calendar, a.initiative, a.user)
-        other = await _tool_entity(session, Tool.calendar, a.initiative, a.user)
 
-        root = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": "calendar",
-                "subject_id": group.id,
-                "content": "Root",
-            },
-        )
-        assert root.status_code == 201
+async def test_a_comment_names_a_subject_and_parent_that_are_there(
+    client, session, acting_user
+):
+    """A reply on another subject than its parent's is 400; a subject that
+    does not exist is 404; a comment naming no subject is 422."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    group = await _tool_entity(session, Tool.calendar, a.initiative, a.user)
+    other = await _tool_entity(session, Tool.calendar, a.initiative, a.user)
+    project = await _tool_entity(session, Tool.project, a.initiative, a.user)
 
-        mismatch = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": "calendar",
-                "subject_id": other.id,
-                "content": "Reply",
-                "parent_comment_id": root.json()["id"],
-            },
-        )
-        assert mismatch.status_code == 400
-        assert mismatch.json()["detail"] == CommentMessages.PARENT_MISMATCH
-
+    root = await client.post(
+        a.g("/comments/"),
+        headers=a.headers,
+        json={"subject_type": "calendar", "subject_id": group.id, "content": "Root"},
+    )
+    assert root.status_code == 201
+    for subject_id, status_code in ((other.id, 400), (group.id, 201)):
         reply = await client.post(
             a.g("/comments/"),
             headers=a.headers,
             json={
                 "subject_type": "calendar",
-                "subject_id": group.id,
+                "subject_id": subject_id,
                 "content": "Reply",
                 "parent_comment_id": root.json()["id"],
             },
         )
-        assert reply.status_code == 201
+        assert reply.status_code == status_code, reply.text
+        if status_code == 400:
+            assert reply.json()["detail"] == CommentMessages.PARENT_MISMATCH
 
-    async def test_a_comment_names_a_subject_that_is_there(
-        self, client, session, acting_user
+    missing = {"subject_type": "project", "subject_id": project.id + 10_000}
+    posted = await client.post(
+        a.g("/comments/"), headers=a.headers, json={**missing, "content": "Hi"}
+    )
+    assert posted.status_code == 404
+    listed = await client.get(a.g("/comments/"), headers=a.headers, params=missing)
+    assert listed.status_code == 404
+
+    # A subject named not at all is malformed; a kind nothing is said on
+    # is not found.
+    for subject, status_code in (
+        ({}, 422),
+        ({"subject_type": "tag", "subject_id": project.id}, 404),
     ):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        project = await _tool_entity(session, Tool.project, a.initiative, a.user)
-
-        missing = {"subject_type": "project", "subject_id": project.id + 10_000}
-        posted = await client.post(
-            a.g("/comments/"), headers=a.headers, json={**missing, "content": "Hi"}
+        refused = await client.post(
+            a.g("/comments/"), headers=a.headers, json={**subject, "content": "Hi"}
         )
-        assert posted.status_code == 404
-        listed = await client.get(a.g("/comments/"), headers=a.headers, params=missing)
-        assert listed.status_code == 404
-
-        # A subject named not at all is malformed; a kind nothing is said on
-        # is not found.
-        for subject, status_code in (
-            ({}, 422),
-            ({"subject_type": "tag", "subject_id": project.id}, 404),
-        ):
-            refused = await client.post(
-                a.g("/comments/"), headers=a.headers, json={**subject, "content": "Hi"}
-            )
-            assert refused.status_code == status_code, subject
-
-    async def test_a_task_comment_reports_its_subject(
-        self, client, session, acting_user
-    ):
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        task = await create_task(session, a.project)
-
-        created = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": "task",
-                "subject_id": task.id,
-                "content": "On the task",
-            },
-        )
-        assert created.status_code == 201, created.text
-        body = created.json()
-        assert (body["subject_type"], body["subject_id"]) == ("task", task.id)
-
-    async def test_recent_carries_tool_comments(self, client, session, acting_user):
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        group = await _tool_entity(session, Tool.calendar, a.initiative, a.user)
-        task = await create_task(session, a.project)
-
-        for kind, subject_id, content in (
-            ("calendar", group.id, "On the calendar"),
-            ("task", task.id, "On the task"),
-        ):
-            posted = await client.post(
-                a.g("/comments/"),
-                headers=a.headers,
-                json={
-                    "subject_type": kind,
-                    "subject_id": subject_id,
-                    "content": content,
-                },
-            )
-            assert posted.status_code == 201, posted.text
-
-        recent = await client.get(a.g("/comments/recent"), headers=a.headers)
-        assert recent.status_code == 200, recent.text
-        by_type = {e["entity_type"]: e for e in recent.json()}
-        assert by_type["calendar"]["entity_id"] == group.id
-        assert by_type["calendar"]["entity_name"] == group.name
-        assert by_type["calendar"]["initiative_id"] == a.initiative.id
-        assert by_type["task"]["entity_id"] == task.id
-        assert by_type["task"]["project_id"] == a.project.id
+        assert refused.status_code == status_code, subject
 
 
-async def test_a_trashed_resource_reads_back_for_its_deleted_event(
+async def test_the_recent_feed_follows_the_tools_and_their_switches(
     client, session, acting_user
 ):
-    """A ``deleted`` event is unactionable unless its id still resolves.
-
-    The row survives in the trash until retention, so a read-back may ask for
-    it — access checked exactly as for a live one. That is what makes the
-    ``deleted`` half of the bus actionable: the id still resolves.
-    """
-    from datetime import datetime
-
-    from app.models.platform.guild import CommunityRole
-    from app.testing import create_task
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    task = await create_task(session, a.project)
-    task_id = task.id
-
-    task.deleted_at = datetime.now(UTC)
-    session.add(task)
-    await session.commit()
-
-    gone = await client.get(a.g(f"/tasks/{task_id}"), headers=a.headers)
-    assert gone.status_code == 404, "a trashed task should be hidden by default"
-
-    found = await client.get(
-        a.g(f"/tasks/{task_id}"), params={"include_deleted": "true"}, headers=a.headers
+    """The recent feed lists a tool's thread and a task's with their subject.
+    Comments off on a project leave its tasks' threads open. Switching a tool
+    off removes its threads from the feed."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
     )
-    assert found.status_code == 200, found.text
-    assert found.json()["id"] == task_id
-    # The event already said it was deleted; what the read-back supplies is the
-    # content to act on. Read payloads do not carry deleted_at today.
+    group = await _tool_entity(session, Tool.calendar, a.initiative, a.user)
+    task = await create_task(session, a.project)
+
+    for kind, subject_id, content in (
+        ("calendar", group.id, "On the calendar"),
+        ("task", task.id, "On the task"),
+    ):
+        posted = await client.post(
+            a.g("/comments/"),
+            headers=a.headers,
+            json={"subject_type": kind, "subject_id": subject_id, "content": content},
+        )
+        assert posted.status_code == 201, posted.text
+        body = posted.json()
+        assert (body["subject_type"], body["subject_id"]) == (kind, subject_id)
+
+    recent = await client.get(a.g("/comments/recent"), headers=a.headers)
+    assert recent.status_code == 200, recent.text
+    by_type = {e["entity_type"]: e for e in recent.json()}
+    assert by_type["calendar"]["entity_id"] == group.id
+    assert by_type["calendar"]["entity_name"] == group.name
+    assert by_type["calendar"]["initiative_id"] == a.initiative.id
+    assert by_type["task"]["entity_id"] == task.id
+    assert by_type["task"]["project_id"] == a.project.id
+
+    off = await client.put(
+        a.g(f"/tools/{Tool.project.value}/{a.project.id}/comments"),
+        headers=a.headers,
+        json={"comments_enabled": False},
+    )
+    assert off.status_code == 200, off.text
+    posted = await client.post(
+        a.g("/comments/"),
+        headers=a.headers,
+        json={
+            "subject_type": "task",
+            "subject_id": task.id,
+            "content": "Still talking",
+        },
+    )
+    assert posted.status_code == 201, posted.text
+    listed = await client.get(a.g(thread_path("task", task.id)), headers=a.headers)
+    assert listed.status_code == 200
+    assert sorted(c["content"] for c in listed.json()["comments"]) == [
+        "On the task",
+        "Still talking",
+    ]
+
+    await switch_tools(session, a.initiative, {Tool.calendar: False})
+    recent = await client.get(a.g("/comments/recent"), headers=a.headers)
+    assert recent.status_code == 200
+    assert not any(e["entity_type"] == "calendar" for e in recent.json())
+    assert any(e["entity_type"] == "task" for e in recent.json())
 
 
 async def test_guild_calendar_comments_reach_every_member(client, session, acting_user):
@@ -366,9 +318,13 @@ async def test_guild_calendar_comments_reach_every_member(client, session, actin
 async def test_a_comment_is_its_authors_to_change(
     client, session, acting_user, reading_as
 ):
-    """In the database, neither another member who can edit the task nor the
-    community's admin rewrites someone's comment, trashes it on its own or
-    writes one in their name; trashing the task takes it along."""
+    """Only the author changes a comment. In the database, another member who
+    can edit the task and the community's admin cannot rewrite it or trash it
+    on its own, and a comment they write is recorded as theirs; the edit route
+    refuses them with AUTHOR_ONLY_EDIT. The author's edit returns the whole
+    comment, author and reactions included. Deleting the task trashes the
+    comment with it, and the guild admin and the member who trashed it read
+    the task with ``include_deleted``."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -416,8 +372,42 @@ async def test_a_comment_is_its_authors_to_change(
     assert (await asking.exec(rewrite, params=params)).rowcount == 1
     await asking.rollback()
 
+    denied = await client.patch(
+        a.g(f"/comments/{comment.id}"), headers=other.headers, json={"content": "Yours"}
+    )
+    assert denied.status_code == 403
+    assert denied.json()["detail"] == CommentMessages.AUTHOR_ONLY_EDIT
+
+    reacted = await client.put(
+        a.g(f"/reactions/comment/{comment.id}"), headers=a.headers, json={"emoji": "🎉"}
+    )
+    assert reacted.status_code == 200, reacted.text
+    edited = await client.patch(
+        a.g(f"/comments/{comment.id}"), headers=a.headers, json={"content": "After"}
+    )
+    assert edited.status_code == 200, edited.text
+    body = edited.json()
+    assert body["content"] == "After"
+    assert body["author"] is not None
+    assert (body["subject_type"], body["subject_id"]) == ("task", task.id)
+    assert [(g["emoji"], g["count"]) for g in body["reactions"]] == [("🎉", 1)]
+
     deleted = await client.delete(a.g(f"/tasks/{task.id}"), headers=other.headers)
     assert deleted.status_code in (200, 204), deleted.text
+    # A trashed row reads to the guild admin and to whoever trashed it. The
+    # test client reuses a session across requests, so every plain read runs
+    # before the reads that set ``include_deleted`` on it.
+    for reader in (admin, other):
+        gone = await client.get(a.g(f"/tasks/{task.id}"), headers=reader.headers)
+        assert gone.status_code == 404, "a trashed task should be hidden by default"
+    for reader in (admin, other):
+        found = await client.get(
+            a.g(f"/tasks/{task.id}"),
+            params={"include_deleted": "true"},
+            headers=reader.headers,
+        )
+        assert found.status_code == 200, found.text
+        assert found.json()["id"] == task.id
 
 
 async def test_a_thread_pages_by_conversation(client, session, acting_user):
@@ -472,479 +462,144 @@ async def test_a_thread_pages_by_conversation(client, session, acting_user):
     ]
 
 
-async def test_recent_drops_comments_of_a_disabled_tool(client, session, acting_user):
-    """Switching a tool off takes its threads out of the recent feed, exactly
-    as it takes the threads themselves away."""
+async def test_a_wiki_thread_belongs_to_the_page(client, session, acting_user):
+    """Each wiki page has its own thread, separate from the wiki's, and the
+    recent feed names the page. A page's thread takes the wiki's grants and
+    the wiki's ``comments_enabled`` switch."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    group = await _tool_entity(session, Tool.calendar, a.initiative, a.user)
+    wiki = await _tool_entity(session, Tool.wiki, a.initiative, a.user)
+    rota = await create_wiki_page(session, wiki, a.user, title="Rota")
+    rules = await create_wiki_page(session, wiki, a.user, title="Rules")
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    rota_thread = a.g(thread_path("wiki_page", rota.id))
 
+    denied = await client.get(rota_thread, headers=b.headers)
+    assert denied.status_code == 403
+    assert denied.json()["detail"] == CommentMessages.PERMISSION_DENIED
+
+    for page, said in ((rota, "Who is on Tuesday?"), (rules, "Rule 3 is stale")):
+        posted = await client.post(
+            a.g("/comments/"),
+            headers=a.headers,
+            json={"subject_type": "wiki_page", "subject_id": page.id, "content": said},
+        )
+        assert posted.status_code == 201, posted.text
+        assert posted.json()["subject_id"] == page.id
+
+    listed = await client.get(rota_thread, headers=a.headers)
+    assert listed.status_code == 200, listed.text
+    assert [c["content"] for c in listed.json()["comments"]] == ["Who is on Tuesday?"]
+
+    # The wiki's own thread is a different thread, and empty.
+    wiki_thread = await client.get(a.g(thread_path("wiki", wiki.id)), headers=a.headers)
+    assert wiki_thread.status_code == 200
+    assert wiki_thread.json()["comments"] == []
+    assert wiki_thread.json()["next_cursor"] is None
+
+    # The feed names the page, not the wiki it is filed in.
+    recent = await client.get(a.g("/comments/recent"), headers=a.headers)
+    pages = [e for e in recent.json() if e["entity_type"] == "wiki_page"]
+    assert {e["entity_id"] for e in pages} == {rota.id, rules.id}
+    assert {e["entity_name"] for e in pages} == {"Rota", "Rules"}
+    assert all(e["initiative_id"] == a.initiative.id for e in pages)
+
+    await create_resource_grant(
+        session, wiki, user=b.user, level=ResourceAccessLevel.read
+    )
+    allowed = await client.get(rota_thread, headers=b.headers)
+    assert allowed.status_code == 200, allowed.text
     posted = await client.post(
         a.g("/comments/"),
-        headers=a.headers,
+        headers=b.headers,
         json={
-            "subject_type": "calendar",
-            "subject_id": group.id,
-            "content": "Calendar talk",
+            "subject_type": "wiki_page",
+            "subject_id": rota.id,
+            "content": "Joining in",
         },
     )
     assert posted.status_code == 201, posted.text
 
-    recent = await client.get(a.g("/comments/recent"), headers=a.headers)
-    assert any(e["entity_type"] == "calendar" for e in recent.json())
-
-    await switch_tools(session, a.initiative, {Tool.calendar: False})
-
-    recent = await client.get(a.g("/comments/recent"), headers=a.headers)
-    assert recent.status_code == 200
-    assert not any(e["entity_type"] == "calendar" for e in recent.json())
-
-
-def _detail_path(tool: Tool, entity_id: int) -> str:
-    """The tool's own detail route — kebab plural, the one spelling every tool
-    endpoint is registered under."""
-    return f"/{tool.route_segment}/{entity_id}"
-
-
-class TestToolCommentSwitch:
-    """``comments_enabled`` — the Details setting that takes a tool entity's
-    thread off its page. Set through the generic
-    ``PUT /tools/{tool}/{tool_id}/comments`` route, reported on the entity's own
-    read, and honored by every comment surface."""
-
-    @pytest.mark.parametrize("tool", list(Tool))
-    async def test_switch_hides_the_thread_and_comes_back(
-        self, client, session, acting_user, tool
-    ):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        entity = await _tool_entity(session, tool, a.initiative, a.user)
-
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": tool.value,
-                "subject_id": entity.id,
-                "content": "Before",
-            },
-        )
-        assert posted.status_code == 201, posted.text
-
-        detail = await client.get(a.g(_detail_path(tool, entity.id)), headers=a.headers)
-        assert detail.status_code == 200, detail.text
-        assert detail.json()["comments_enabled"] is True
-
-        off = await client.put(
-            a.g(f"/tools/{tool.value}/{entity.id}/comments"),
-            headers=a.headers,
-            json={"comments_enabled": False},
-        )
-        assert off.status_code == 200, off.text
-        assert off.json() == {"comments_enabled": False}
-
-        detail = await client.get(a.g(_detail_path(tool, entity.id)), headers=a.headers)
-        assert detail.json()["comments_enabled"] is False
-
-        listed = await client.get(
-            a.g(thread_path(tool.value, entity.id)), headers=a.headers
-        )
-        assert listed.status_code == 403
-        assert listed.json()["detail"] == CommentMessages.COMMENTS_DISABLED
-
-        blocked = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": tool.value,
-                "subject_id": entity.id,
-                "content": "After",
-            },
-        )
-        assert blocked.status_code == 403
-        assert blocked.json()["detail"] == CommentMessages.COMMENTS_DISABLED
-
-        recent = await client.get(a.g("/comments/recent"), headers=a.headers)
-        assert recent.status_code == 200
-        assert not any(
-            e["entity_type"] == tool.value and e["entity_id"] == entity.id
-            for e in recent.json()
-        )
-
-        # Nothing was deleted: turning it back on restores the thread whole.
-        on = await client.put(
-            a.g(f"/tools/{tool.value}/{entity.id}/comments"),
-            headers=a.headers,
-            json={"comments_enabled": True},
-        )
-        assert on.status_code == 200
-        listed = await client.get(
-            a.g(thread_path(tool.value, entity.id)), headers=a.headers
-        )
-        assert listed.status_code == 200
-        assert [c["content"] for c in listed.json()["comments"]] == ["Before"]
-
-    async def test_a_wiki_thread_belongs_to_the_page(
-        self, client, session, acting_user
-    ):
-        """A wiki's conversation happens on its pages: two pages of one wiki
-        hold two threads, and neither is the wiki's own."""
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        wiki = await _tool_entity(session, Tool.wiki, a.initiative, a.user)
-        rota = await create_wiki_page(session, wiki, a.user, title="Rota")
-        rules = await create_wiki_page(session, wiki, a.user, title="Rules")
-
-        for page, said in ((rota, "Who is on Tuesday?"), (rules, "Rule 3 is stale")):
-            posted = await client.post(
-                a.g("/comments/"),
-                headers=a.headers,
-                json={
-                    "subject_type": "wiki_page",
-                    "subject_id": page.id,
-                    "content": said,
-                },
-            )
-            assert posted.status_code == 201, posted.text
-            assert posted.json()["subject_id"] == page.id
-
-        listed = await client.get(
-            a.g(thread_path("wiki_page", rota.id)), headers=a.headers
-        )
-        assert listed.status_code == 200, listed.text
-        assert [c["content"] for c in listed.json()["comments"]] == [
-            "Who is on Tuesday?"
-        ]
-
-        # The wiki's own thread is a different thread, and empty.
-        wiki_thread = await client.get(
-            a.g(thread_path("wiki", wiki.id)), headers=a.headers
-        )
-        assert wiki_thread.status_code == 200
-        assert wiki_thread.json()["comments"] == []
-        assert wiki_thread.json()["next_cursor"] is None
-
-        # The feed names the page, not the wiki it is filed in.
-        recent = await client.get(a.g("/comments/recent"), headers=a.headers)
-        pages = [e for e in recent.json() if e["entity_type"] == "wiki_page"]
-        assert {e["entity_id"] for e in pages} == {rota.id, rules.id}
-        assert {e["entity_name"] for e in pages} == {"Rota", "Rules"}
-        assert all(e["initiative_id"] == a.initiative.id for e in pages)
-
-    async def test_a_wiki_switch_governs_its_pages(self, client, session, acting_user):
-        """Unlike a task, a page has no switch of its own — the wiki is where
-        that choice is made, so it reaches the pages."""
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        wiki = await _tool_entity(session, Tool.wiki, a.initiative, a.user)
-        page = await create_wiki_page(session, wiki, a.user)
-
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": "wiki_page",
-                "subject_id": page.id,
-                "content": "Before",
-            },
-        )
-        assert posted.status_code == 201, posted.text
-
-        off = await client.put(
-            a.g(f"/tools/{Tool.wiki.value}/{wiki.id}/comments"),
-            headers=a.headers,
-            json={"comments_enabled": False},
-        )
-        assert off.status_code == 200, off.text
-
-        listed = await client.get(
-            a.g(thread_path("wiki_page", page.id)), headers=a.headers
-        )
-        assert listed.status_code == 403
-        assert listed.json()["detail"] == CommentMessages.COMMENTS_DISABLED
-
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": "wiki_page",
-                "subject_id": page.id,
-                "content": "After",
-            },
-        )
-        assert posted.status_code == 403
-
-        recent = await client.get(a.g("/comments/recent"), headers=a.headers)
-        assert not [e for e in recent.json() if e["entity_type"] == "wiki_page"]
-
-    async def test_a_page_thread_takes_the_wikis_sharing(
-        self, client, session, acting_user
-    ):
-        """The page is not shared separately: reaching its thread is reaching
-        the wiki."""
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        wiki = await _tool_entity(session, Tool.wiki, a.initiative, a.user)
-        page = await create_wiki_page(session, wiki, a.user)
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-
-        denied = await client.get(
-            a.g(thread_path("wiki_page", page.id)), headers=b.headers
-        )
-        assert denied.status_code == 403
-        assert denied.json()["detail"] == CommentMessages.PERMISSION_DENIED
-
-        await create_resource_grant(
-            session, wiki, user=b.user, level=ResourceAccessLevel.read
-        )
-
-        allowed = await client.get(
-            a.g(thread_path("wiki_page", page.id)), headers=b.headers
-        )
-        assert allowed.status_code == 200, allowed.text
-
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=b.headers,
-            json={
-                "subject_type": "wiki_page",
-                "subject_id": page.id,
-                "content": "Joining in",
-            },
-        )
-        assert posted.status_code == 201, posted.text
-
-    async def test_a_project_switch_leaves_task_threads_alone(
-        self, client, session, acting_user
-    ):
-        """Tasks are their own flow: a project with comments off still has task
-        threads."""
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        project = await _tool_entity(session, Tool.project, a.initiative, a.user)
-        task = await create_task(session, project)
-
-        off = await client.put(
-            a.g(f"/tools/{Tool.project.value}/{project.id}/comments"),
-            headers=a.headers,
-            json={"comments_enabled": False},
-        )
-        assert off.status_code == 200, off.text
-
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": "task",
-                "subject_id": task.id,
-                "content": "Still talking",
-            },
-        )
-        assert posted.status_code == 201, posted.text
-
-        listed = await client.get(a.g(thread_path("task", task.id)), headers=a.headers)
-        assert listed.status_code == 200
-        assert [c["content"] for c in listed.json()["comments"]] == ["Still talking"]
-
-        recent = await client.get(a.g("/comments/recent"), headers=a.headers)
-        assert any(e["entity_type"] == "task" for e in recent.json())
-
-    @pytest.mark.parametrize("tool", list(Tool))
-    async def test_read_access_cannot_flip_the_switch(
-        self, client, session, acting_user, tool
-    ):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        entity = await _tool_entity(session, tool, a.initiative, a.user)
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        await create_resource_grant(
-            session, entity, user=b.user, level=ResourceAccessLevel.read
-        )
-
-        denied = await client.put(
-            a.g(f"/tools/{tool.value}/{entity.id}/comments"),
-            headers=b.headers,
-            json={"comments_enabled": False},
-        )
-        assert denied.status_code == 403, denied.text
-
-
-class TestEditingAComment:
-    """The edit reply is the client's read-back: it has to carry the whole
-    comment, author and reactions included, on every surface."""
-
-    @pytest.mark.parametrize("tool", list(Tool))
-    async def test_author_edits_and_gets_the_whole_comment_back(
-        self, client, session, acting_user, tool
-    ):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        entity = await _tool_entity(session, tool, a.initiative, a.user)
-
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": tool.value,
-                "subject_id": entity.id,
-                "content": "Before",
-            },
-        )
-        assert posted.status_code == 201, posted.text
-        comment_id = posted.json()["id"]
-
-        edited = await client.patch(
-            a.g(f"/comments/{comment_id}"),
-            headers=a.headers,
-            json={"content": "After"},
-        )
-        assert edited.status_code == 200, edited.text
-        body = edited.json()
-        assert body["content"] == "After"
-        assert body["author"] is not None
-        assert body["author"]["id"] == a.user.id
-        assert (body["subject_type"], body["subject_id"]) == (tool.value, entity.id)
-
-        listed = await client.get(
-            a.g(thread_path(tool.value, entity.id)), headers=a.headers
-        )
-        assert [c["content"] for c in listed.json()["comments"]] == ["After"]
-
-    async def test_an_edit_keeps_the_reactions(self, client, session, acting_user):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        project = await _tool_entity(session, Tool.project, a.initiative, a.user)
-        task = await create_task(session, project)
-
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={"subject_type": "task", "subject_id": task.id, "content": "Before"},
-        )
-        assert posted.status_code == 201, posted.text
-        comment_id = posted.json()["id"]
-
-        reacted = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": "🎉"},
-        )
-        assert reacted.status_code == 200, reacted.text
-
-        edited = await client.patch(
-            a.g(f"/comments/{comment_id}"),
-            headers=a.headers,
-            json={"content": "After"},
-        )
-        assert edited.status_code == 200, edited.text
-        body = edited.json()
-        assert body["author"] is not None
-        assert (body["subject_type"], body["subject_id"]) == ("task", task.id)
-        assert [(g["emoji"], g["count"]) for g in body["reactions"]] == [("🎉", 1)]
-
-    async def test_only_the_author_may_edit(self, client, session, acting_user):
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        project = await _tool_entity(session, Tool.project, a.initiative, a.user)
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        await create_resource_grant(
-            session, project, user=b.user, level=ResourceAccessLevel.write
-        )
-
-        posted = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": "project",
-                "subject_id": project.id,
-                "content": "Mine",
-            },
-        )
-        assert posted.status_code == 201, posted.text
-
-        denied = await client.patch(
-            a.g(f"/comments/{posted.json()['id']}"),
-            headers=b.headers,
-            json={"content": "Yours"},
-        )
-        assert denied.status_code == 403
-        assert denied.json()["detail"] == CommentMessages.AUTHOR_ONLY_EDIT
-
-
-class TestRemovingAComment:
-    """Who may delete a comment, and the thread saying so up front.
-
-    The thread reports ``can_remove`` per comment from the same rule the delete
-    route applies — its author, and nobody else — so the client offers Delete
-    exactly where it would go through. Taking somebody else's words down is
-    moderation (``moderation_acts``): the thread says who may, in
-    ``can_moderate``, and a manager of the initiative is not among them.
-    """
-
-    @pytest.fixture
-    async def thread(self, session, acting_user):
-        owner = await acting_user(
-            guild_role=CommunityRole.admin, initiative=True, project=True
-        )
-        joined = {
-            name: await acting_user(
-                guild_role=CommunityRole.member,
-                guild=owner.guild,
-                initiative=owner.initiative,
-                initiative_role=role,
-            )
-            for name, role in (
-                ("author", "member"),
-                ("writer", "member"),
-                ("manager", "project_manager"),
-                ("moderator", "moderator"),
-            )
-        }
-        await create_resource_grant(
-            session,
-            owner.project,
-            all_initiative_members=True,
-            level=ResourceAccessLevel.write,
-        )
-        task = await create_task(session, owner.project)
-        comment = await create_comment(session, joined["author"].user, task=task)
-        return {"admin": owner, **joined, "task": task, "comment": comment}
-
-    @pytest.mark.parametrize(
-        "reader,removes,moderates",
-        [
-            pytest.param("author", True, False, id="its-author"),
-            pytest.param("admin", False, True, id="a-community-admin"),
-            pytest.param("moderator", False, True, id="full-access-in-the-initiative"),
-            pytest.param("manager", False, False, id="a-manager-of-the-initiative"),
-            pytest.param("writer", False, False, id="somebody-who-can-only-write"),
-        ],
+    off = await client.put(
+        a.g(f"/tools/{Tool.wiki.value}/{wiki.id}/comments"),
+        headers=a.headers,
+        json={"comments_enabled": False},
     )
-    async def test_the_thread_says_who_may_delete_and_the_route_agrees(
-        self, client, thread, reader, removes, moderates
-    ):
-        actor = thread[reader]
-        listed = await client.get(
-            actor.g(thread_path("task", thread["task"].id)),
-            headers=actor.headers,
+    assert off.status_code == 200, off.text
+    listed = await client.get(rota_thread, headers=a.headers)
+    assert listed.status_code == 403
+    assert listed.json()["detail"] == CommentMessages.COMMENTS_DISABLED
+    posted = await client.post(
+        a.g("/comments/"),
+        headers=a.headers,
+        json={"subject_type": "wiki_page", "subject_id": rota.id, "content": "After"},
+    )
+    assert posted.status_code == 403
+    recent = await client.get(a.g("/comments/recent"), headers=a.headers)
+    assert not [e for e in recent.json() if e["entity_type"] == "wiki_page"]
+
+
+async def test_the_thread_says_who_may_delete_and_the_route_agrees(
+    client, session, acting_user
+):
+    """The thread's ``can_remove`` matches the delete route: only the author
+    deletes a comment. ``can_moderate`` is true for the community admin and an
+    initiative role with full access, and false for a manager or a writer."""
+    owner = await acting_user(
+        guild_role=CommunityRole.admin, initiative=True, project=True
+    )
+    actors = {
+        name: await acting_user(
+            guild_role=CommunityRole.member,
+            guild=owner.guild,
+            initiative=owner.initiative,
+            initiative_role=role,
         )
-        assert listed.status_code == 200, listed.text
+        for name, role in (
+            ("author", "member"),
+            ("writer", "member"),
+            ("manager", "project_manager"),
+            ("moderator", "moderator"),
+        )
+    }
+    actors["admin"] = owner
+    await create_resource_grant(
+        session,
+        owner.project,
+        all_initiative_members=True,
+        level=ResourceAccessLevel.write,
+    )
+    task = await create_task(session, owner.project)
+    comment = await create_comment(session, actors["author"].user, task=task)
+
+    # The author is last because the author's delete succeeds.
+    for reader, removes, moderates in (
+        ("admin", False, True),
+        ("moderator", False, True),
+        ("manager", False, False),
+        ("writer", False, False),
+        ("author", True, False),
+    ):
+        actor = actors[reader]
+        listed = await client.get(
+            actor.g(thread_path("task", task.id)), headers=actor.headers
+        )
+        assert listed.status_code == 200, (reader, listed.text)
         (shown,) = listed.json()["comments"]
-        assert shown["can_remove"] is removes
-        assert listed.json()["can_moderate"] is moderates
+        assert shown["can_remove"] is removes, reader
+        assert listed.json()["can_moderate"] is moderates, reader
 
         deleted = await client.delete(
-            actor.g(f"/comments/{thread['comment'].id}"), headers=actor.headers
+            actor.g(f"/comments/{comment.id}"), headers=actor.headers
         )
         if removes:
-            assert deleted.status_code == 204, deleted.text
+            assert deleted.status_code == 204, (reader, deleted.text)
         else:
-            assert deleted.status_code == 403, deleted.text
+            assert deleted.status_code == 403, (reader, deleted.text)
             assert deleted.json()["detail"] == CommentMessages.AUTHOR_ONLY_DELETE
 
 

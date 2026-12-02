@@ -65,64 +65,47 @@ class TestTheBrowserTrimsByTheSameNumbers:
         ), "the two vendored copies differ — run backend/scripts/refresh_plugin_kit.py"
 
 
-class TestLocalizedText:
-    @pytest.mark.parametrize(
-        ("value", "cap", "expected"),
-        [
-            ({"en": "Chart"}, 120, {"en": "Chart"}),
-            # Meta is presentation: trimmed and truncated rather than refused,
-            # which is what the browser does with the same input.
-            ({"en": "  Chart  "}, 120, {"en": "Chart"}),
-            ({"en": "abcdef"}, 3, {"en": "abc"}),
-            # A key that is not a language tag is dropped.
-            *(
-                ({tag: "Chart", "en": "Chart"}, 120, {"en": "Chart"})
-                for tag in ("en_US", "en US", "toolongalanguagetag", "", "en/../..")
-            ),
-            # A non-string value is dropped rather than coerced.
-            ({"en": {"nested": "object"}, "de": "Diagramm"}, 120, {"de": "Diagramm"}),
-            ({}, 120, None),
-            ({"en": "   "}, 120, None),
-            ("Chart", 120, None),
-            (["Chart"], 120, None),
-            # The scan stops at the locale cap rather than reading everything a
-            # module supplies.
-            (
-                {
-                    **{f"l{i:03d}": "x" for i in range(widget_meta.MAX_LOCALES + 5)},
-                    "en": "Chart",
-                },
-                120,
-                None,
-            ),
-        ],
-    )
-    def test_text_keeps_only_what_is_usable(self, value, cap, expected):
-        assert localized_text(value, cap) == expected
-
-
-class TestValidateWidgetMeta:
-    def test_a_widget_without_a_name_has_no_usable_meta(self):
-        assert validate_widget_meta({"description": {"en": "no name"}}) is None
-        assert validate_widget_meta(None) is None
-        assert validate_widget_meta("Chart") is None
-
-    def test_meta_is_rebuilt_from_checked_parts(self):
-        meta = validate_widget_meta(
+def test_text_keeps_only_what_is_usable():
+    for value, cap, expected in [
+        ({"en": "Chart"}, 120, {"en": "Chart"}),
+        # Meta is presentation: trimmed and truncated rather than refused,
+        # which is what the browser does with the same input.
+        ({"en": "  Chart  "}, 120, {"en": "Chart"}),
+        ({"en": "abcdef"}, 3, {"en": "abc"}),
+        # A key that is not a language tag is dropped.
+        *(
+            ({tag: "Chart", "en": "Chart"}, 120, {"en": "Chart"})
+            for tag in ("en_US", "en US", "toolongalanguagetag", "", "en/../..")
+        ),
+        # A non-string value is dropped rather than coerced.
+        ({"en": {"nested": "object"}, "de": "Diagramm"}, 120, {"de": "Diagramm"}),
+        ({}, 120, None),
+        ({"en": "   "}, 120, None),
+        ("Chart", 120, None),
+        (["Chart"], 120, None),
+        # The scan stops at the locale cap rather than reading everything a
+        # module supplies.
+        (
             {
-                "name": {"en": "Chart", "de": "Diagramm"},
-                "description": {"en": "Draws a series."},
-                "options": {
-                    "mark": {
-                        "label": {"en": "Mark"},
-                        "values": {"bar": {"en": "Bar"}, "line": {"en": "Line"}},
-                    }
-                },
-                "render": "function () {}",
-                "__proto__": {"en": "nope"},
-            }
-        )
-        assert meta == {
+                **{f"l{i:03d}": "x" for i in range(widget_meta.MAX_LOCALES + 5)},
+                "en": "Chart",
+            },
+            120,
+            None,
+        ),
+    ]:
+        got = localized_text(value, cap)
+        assert got == expected, (value, got)
+
+
+def test_meta_is_rebuilt_from_checked_parts():
+    # A widget without a name has no usable meta.
+    assert validate_widget_meta({"description": {"en": "no name"}}) is None
+    assert validate_widget_meta(None) is None
+    assert validate_widget_meta("Chart") is None
+
+    meta = validate_widget_meta(
+        {
             "name": {"en": "Chart", "de": "Diagramm"},
             "description": {"en": "Draws a series."},
             "options": {
@@ -131,22 +114,34 @@ class TestValidateWidgetMeta:
                     "values": {"bar": {"en": "Bar"}, "line": {"en": "Line"}},
                 }
             },
+            "render": "function () {}",
+            "__proto__": {"en": "nope"},
         }
-
-    def test_an_option_without_a_label_is_dropped(self):
-        meta = validate_widget_meta(
-            {"name": {"en": "Chart"}, "options": {"mark": {"values": {}}}}
-        )
-        assert meta == {"name": {"en": "Chart"}}
-
-    def test_option_values_must_be_named(self):
-        # A positional list cannot say which value it labels, so it is dropped
-        # rather than read by index.
-        meta = validate_widget_meta(
-            {
-                "name": {"en": "Chart"},
-                "options": {"mark": {"label": {"en": "Mark"}, "values": ["Bar"]}},
+    )
+    assert meta == {
+        "name": {"en": "Chart", "de": "Diagramm"},
+        "description": {"en": "Draws a series."},
+        "options": {
+            "mark": {
+                "label": {"en": "Mark"},
+                "values": {"bar": {"en": "Bar"}, "line": {"en": "Line"}},
             }
-        )
-        assert meta is not None
-        assert meta["options"] == {"mark": {"label": {"en": "Mark"}}}
+        },
+    }
+
+    # An option without a label is dropped.
+    meta = validate_widget_meta(
+        {"name": {"en": "Chart"}, "options": {"mark": {"values": {}}}}
+    )
+    assert meta == {"name": {"en": "Chart"}}
+
+    # Option values must be named: a positional list cannot say which value it
+    # labels, so it is dropped rather than read by index.
+    meta = validate_widget_meta(
+        {
+            "name": {"en": "Chart"},
+            "options": {"mark": {"label": {"en": "Mark"}, "values": ["Bar"]}},
+        }
+    )
+    assert meta is not None
+    assert meta["options"] == {"mark": {"label": {"en": "Mark"}}}

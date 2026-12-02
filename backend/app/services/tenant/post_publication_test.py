@@ -89,11 +89,19 @@ async def _notifications(session: AsyncSession, user_id: int) -> list[Notificati
     )
 
 
-async def test_a_due_notice_is_published_and_announced(session: AsyncSession):
+async def test_a_due_notice_is_published_once_to_the_people_it_was_shared_with(
+    session: AsyncSession,
+):
     """It goes up once, to the people it was shared with, and a poll whose
-    deadline passed while it waited is open."""
+    deadline passed while it waited is open. A notice not yet due, or thrown
+    away, is left alone; somebody who ignores the author is not told; and a
+    failed announcement does not re-publish."""
+    import app.services.tenant.post_publication as publication
+    from app.models.platform.user_ignore import UserIgnore
+
     author, reader, initiative, _ = await _board(session)
     author_id, reader_id = author.id, reader.id
+    guild_id = guild_of(initiative)
     post_id = await _draft(session, initiative, author, due_in=timedelta(minutes=-1))
     # Its poll's deadline passed while it waited.
     await create_post_poll(
@@ -102,8 +110,8 @@ async def test_a_due_notice_is_published_and_announced(session: AsyncSession):
         closes_at=datetime.now(UTC) - timedelta(seconds=30),
     )
 
-    await route_session_to_guild(session, guild_of(initiative))
-    published = await _publish(guild_of(initiative), now=datetime.now(UTC))
+    await route_session_to_guild(session, guild_id)
+    published = await _publish(guild_id, now=datetime.now(UTC))
     await session.commit()
 
     assert published == [post_id]
@@ -111,88 +119,56 @@ async def test_a_due_notice_is_published_and_announced(session: AsyncSession):
     assert refreshed.published_at is not None
     # The schedule stays: it is the record of when this was meant to land.
     assert refreshed.scheduled_for is not None
-    assert len(await _notifications(session, reader_id)) == 1
+    told = [notice.id for notice in await _notifications(session, reader_id)]
+    assert len(told) == 1
     assert await _notifications(session, author_id) == []
     poll = (
         await session.exec(select(PostPoll).where(PostPoll.post_id == post_id))
     ).one()
     assert poll.closes_at is None
 
-
-async def test_a_notice_not_yet_due_is_left_alone(session: AsyncSession):
-    author, reader, initiative, _ = await _board(session)
-    reader_id = reader.id
-    post_id = await _draft(session, initiative, author, due_in=timedelta(days=1))
-
-    await route_session_to_guild(session, guild_of(initiative))
-    assert await _publish(guild_of(initiative), now=datetime.now(UTC)) == []
-    await session.commit()
-
-    refreshed = (await session.exec(select(Post).where(Post.id == post_id))).one()
-    assert refreshed.published_at is None
-    assert await _notifications(session, reader_id) == []
-
-
-async def test_a_trashed_draft_does_not_go_up(session: AsyncSession):
-    """A notice somebody threw away must not publish itself on schedule."""
-    author, reader, initiative, _ = await _board(session)
-    reader_id = reader.id
-    post_id = await _draft(session, initiative, author, due_in=timedelta(minutes=-1))
-    await route_session_to_guild(session, guild_of(initiative))
-    row = (await session.exec(select(Post).where(Post.id == post_id))).one()
+    later_id = await _draft(session, initiative, author, due_in=timedelta(days=1))
+    # A notice somebody threw away must not publish itself on schedule.
+    trashed_id = await _draft(session, initiative, author, due_in=timedelta(minutes=-1))
+    await route_session_to_guild(session, guild_id)
+    row = (await session.exec(select(Post).where(Post.id == trashed_id))).one()
     row.deleted_at = datetime.now(UTC)
     session.add(row)
     await session.commit()
 
-    assert await _publish(guild_of(initiative), now=datetime.now(UTC)) == []
+    assert await _publish(guild_id, now=datetime.now(UTC)) == []
     await session.commit()
-    assert await _notifications(session, reader_id) == []
+    await route_session_to_guild(session, guild_id)
+    refreshed = (await session.exec(select(Post).where(Post.id == later_id))).one()
+    assert refreshed.published_at is None
+    assert [notice.id for notice in await _notifications(session, reader_id)] == told
 
-
-async def test_somebody_who_ignores_the_author_is_not_told(session: AsyncSession):
-    """Ignoring is about contact: a notice the author writes still reaches the
-    board, and does not reach the bell of somebody who has stopped hearing
-    from them."""
-    from app.models.platform.user_ignore import UserIgnore
-
-    author, reader, initiative, _ = await _board(session)
-    reader_id = reader.id
+    # Ignoring is about contact: a notice the author writes still reaches the
+    # board, and does not reach the bell of somebody who has stopped hearing
+    # from them.
     await session.exec(text("SET search_path TO public"))
-    session.add(UserIgnore(user_id=reader.id, ignored_user_id=author.id))
+    session.add(UserIgnore(user_id=reader_id, ignored_user_id=author_id))
     await session.commit()
-
-    await _draft(session, initiative, author, due_in=timedelta(minutes=-1))
-    await route_session_to_guild(session, guild_of(initiative))
-    await _publish(guild_of(initiative), now=datetime.now(UTC))
+    ignored_id = await _draft(session, initiative, author, due_in=timedelta(minutes=-1))
+    await route_session_to_guild(session, guild_id)
+    assert await _publish(guild_id, now=datetime.now(UTC)) == [ignored_id]
     await session.commit()
+    assert [notice.id for notice in await _notifications(session, reader_id)] == told
 
-    assert await _notifications(session, reader_id) == []
-
-
-async def test_a_failed_announcement_does_not_re_publish(session: AsyncSession):
-    """Email and push leave the building, and a rollback cannot call them back.
-
-    The claim is committed before anything is sent, so a crash part-way through
-    the fan-out costs the rest of that pass's notifications — it does not hand
-    the whole board a second set on the next one.
-    """
-    import app.services.tenant.post_publication as publication
-
-    author, _reader, initiative, _ = await _board(session)
-    post_id = await _draft(session, initiative, author, due_in=timedelta(minutes=-1))
-
+    # Email and push leave the building, and a rollback cannot call them back:
+    # the claim is committed before anything is sent, so a crash part-way
+    # through the fan-out does not hand the board a second set on the next pass.
+    failing_id = await _draft(session, initiative, author, due_in=timedelta(minutes=-1))
     with patch.object(publication, "announce_post", _explode):
-        await route_session_to_guild(session, guild_of(initiative))
+        await route_session_to_guild(session, guild_id)
         with pytest.raises(RuntimeError):
-            await _publish(guild_of(initiative), now=datetime.now(UTC))
+            await _publish(guild_id, now=datetime.now(UTC))
 
-    # Published, despite the failure after it — the claim was committed before
-    # the fan-out began — and so never claimed again.
     session.expunge_all()
-    await route_session_to_guild(session, guild_of(initiative))
-    refreshed = (await session.exec(select(Post).where(Post.id == post_id))).one()
+    await route_session_to_guild(session, guild_id)
+    refreshed = (await session.exec(select(Post).where(Post.id == failing_id))).one()
     assert refreshed.published_at is not None
-    assert await _publish(guild_of(initiative), now=datetime.now(UTC)) == []
+    assert await _publish(guild_id, now=datetime.now(UTC)) == []
 
 
 async def _explode(*_args, **_kwargs):

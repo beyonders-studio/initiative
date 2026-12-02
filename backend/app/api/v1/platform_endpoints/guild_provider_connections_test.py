@@ -8,7 +8,6 @@ decides whether somebody arriving is one of theirs.
 
 import json
 
-import pytest
 from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -26,6 +25,7 @@ from app.testing.factories import (
     create_guild_provider_connection,
     create_user,
     get_auth_headers,
+    guild_administration,
 )
 
 
@@ -49,7 +49,15 @@ async def test_the_seat_connects_narrows_and_disconnects(
 ):
     """Each change is recorded against the community; the claim and the
     values that count are strings, named but never copied, and an edit that
-    changes nothing records nothing."""
+    changes nothing records nothing.
+
+    The picker is every way in the deployment offers, by name only: they are
+    all public sign-in buttons, and what a community decides is which
+    arrivals are its own. An enabled connection says who counts, and a
+    community connects to a provider once. Somebody else's connection is
+    indistinguishable from one that is not there. Running a community is not
+    the seat that decides who may enter it, and a refused connection records
+    nothing. Without the operator's grant the whole surface 404s."""
     admin, guild = await _seat(session)
     provider = await create_auth_provider(session, slug="google", display_name="Google")
     headers = get_auth_headers(admin)
@@ -119,57 +127,24 @@ async def test_the_seat_connects_narrows_and_disconnects(
     assert moved["detail"]["values"]["auto_join"] == {"from": False, "to": True}
     assert "morels.me" not in json.dumps(written)
 
-
-async def test_a_community_sees_every_way_in_the_deployment_offers(
-    client: AsyncClient, session: AsyncSession
-):
-    """The picker is every way in the deployment offers. They are all public
-    sign-in buttons; what a community decides is which arrivals are its own."""
-    admin, guild = await _seat(session)
-    google = await create_auth_provider(session, slug="google", display_name="Google")
     theirs = await create_auth_provider(
         session, slug="acme-okta", display_name="Acme Okta"
     )
     await create_guild_provider_connection(session, guild=guild, provider=theirs)
-
-    response = await client.get(
-        f"{_base(guild.id)}/available", headers=get_auth_headers(admin)
-    )
-
-    assert response.status_code == 200, response.text
-    names = {row["display_name"] for row in response.json()}
+    available = await client.get(f"{_base(guild_id)}/available", headers=headers)
+    assert available.status_code == 200, available.text
+    names = {row["display_name"] for row in available.json()}
     assert {"Google", "Acme Okta"} <= names
-    assert google.id in {row["id"] for row in response.json()}
-
-
-async def test_the_picker_says_nothing_a_sign_in_page_does_not(
-    client: AsyncClient, session: AsyncSession
-):
-    """A community picks by name. No issuer, no client, no secret."""
-    admin, guild = await _seat(session)
-    await create_auth_provider(session, slug="google", display_name="Google")
-
-    response = await client.get(
-        f"{_base(guild.id)}/available", headers=get_auth_headers(admin)
-    )
-
-    assert response.status_code == 200, response.text
-    row = next(r for r in response.json() if r["display_name"] == "Google")
+    assert provider_id in {row["id"] for row in available.json()}
+    # A community picks by name. No issuer, no client, no secret.
+    row = next(r for r in available.json() if r["display_name"] == "Google")
     assert set(row) == {"id", "display_name", "icon", "login_ready"}
-
-
-async def test_an_enabled_connection_says_who_counts(
-    client: AsyncClient, session: AsyncSession
-):
-    admin, guild = await _seat(session)
-    provider = await create_auth_provider(session, slug="google")
-    headers = get_auth_headers(admin)
 
     # A narrowing is both halves or neither; half of one narrows nothing.
     half = await client.post(
-        _base(guild.id),
+        _base(guild_id),
         headers=headers,
-        json={"provider_id": provider.id, "claim": "hd", "claim_values": []},
+        json={"provider_id": provider_id, "claim": "hd", "claim_values": []},
     )
     assert half.status_code == 422, half.text
     assert half.json()["detail"] == AuthProviderMessages.CONNECTION_HALF_NARROWED
@@ -178,7 +153,7 @@ async def test_an_enabled_connection_says_who_counts(
     # communities here are separate tenants, so a provider vouching for
     # somebody is not the same as them belonging to this one.
     neither = await client.post(
-        _base(guild.id), headers=headers, json={"provider_id": provider.id}
+        _base(guild_id), headers=headers, json={"provider_id": provider_id}
     )
     assert neither.status_code == 422, neither.text
     assert neither.json()["detail"] == AuthProviderMessages.CONNECTION_NEEDS_NARROWING
@@ -186,169 +161,106 @@ async def test_an_enabled_connection_says_who_counts(
     # Off, it may name nobody: that is how a community declines the
     # deployment's answer for a provider, and it admits nobody by being off.
     declined = await client.post(
-        _base(guild.id),
+        _base(guild_id),
         headers=headers,
-        json={"provider_id": provider.id, "enabled": False},
+        json={"provider_id": provider_id, "enabled": False},
     )
     assert declined.status_code == 201, declined.text
     assert declined.json()["claim"] is None
 
-
-async def test_a_community_connects_to_a_provider_once(
-    client: AsyncClient, session: AsyncSession
-):
-    admin, guild = await _seat(session)
-    provider = await create_auth_provider(session, slug="google")
-    await create_guild_provider_connection(session, guild=guild, provider=provider)
-
+    # Two narrowings of one provider would be two answers to one question.
     again = await client.post(
-        _base(guild.id),
-        headers=get_auth_headers(admin),
+        _base(guild_id),
+        headers=headers,
         json={
-            "provider_id": provider.id,
+            "provider_id": provider_id,
             "claim": "hd",
             "claim_values": ["example.com"],
         },
     )
-
-    # Two narrowings of one provider would be two answers to one question.
     assert again.status_code == 409, again.text
     assert again.json()["detail"] == AuthProviderMessages.CONNECTION_EXISTS
 
-
-async def test_an_ordinary_admin_reads_but_does_not_connect(
-    client: AsyncClient, session: AsyncSession, capfd
-):
-    """Running a community is not the seat that decides who may enter it; a
-    refused connection records nothing."""
-    admin = await create_user(session)
-    guild = await create_guild(session, creator=admin)
-    await create_guild_membership(
-        session, user=admin, guild=guild, role=CommunityRole.admin
+    _, other_guild = await _seat(session)
+    elsewhere = await create_guild_provider_connection(
+        session, guild=other_guild, provider=theirs
     )
-    provider = await create_auth_provider(session, slug="google")
-    headers = get_auth_headers(admin)
-    capfd.readouterr()
-
-    assert (await client.get(_base(guild.id), headers=headers)).status_code == 200
-    refused = await client.post(
-        _base(guild.id),
+    response = await client.patch(
+        f"{_base(guild_id)}/{elsewhere.id}",
         headers=headers,
-        json={
-            "provider_id": provider.id,
-            "claim": "hd",
-            "claim_values": ["example.com"],
-        },
+        json={"enabled": False},
+    )
+    assert response.status_code == 404, response.text
+    assert response.json()["detail"] == AuthProviderMessages.CONNECTION_NOT_FOUND
+
+    ordinary = await create_user(session)
+    await create_guild_membership(
+        session, user=ordinary, guild=guild, role=CommunityRole.admin
+    )
+    ordinary_headers = get_auth_headers(ordinary)
+    okta = await create_auth_provider(session, slug="okta")
+    capfd.readouterr()
+    assert (
+        await client.get(_base(guild_id), headers=ordinary_headers)
+    ).status_code == 200
+    refused = await client.post(
+        _base(guild_id),
+        headers=ordinary_headers,
+        json={"provider_id": okta.id, "claim": "hd", "claim_values": ["example.com"]},
     )
     assert refused.status_code == 403, refused.text
     assert emitted(capfd, AuditEventType.GUILD_PROVIDER_CONNECTED) == []
 
-
-async def test_the_surface_404s_when_the_option_is_not_granted(
-    client: AsyncClient, session: AsyncSession
-):
-    """Without the operator's grant the whole surface 404s — and the
-    connections a community already has are left intact, so its members keep
-    signing in through them."""
-    admin, guild = await _seat(session, auth_options=[])
-    provider = await create_auth_provider(session, slug="google")
-    connection = await create_guild_provider_connection(
-        session, guild=guild, provider=provider
-    )
-    headers = get_auth_headers(admin)
-
-    assert (await client.get(_base(guild.id), headers=headers)).status_code == 404
+    # The connections a community already has are left intact, so its members
+    # keep signing in through them.
+    await guild_administration(session, guild, auth_options=[])
+    assert (await client.get(_base(guild_id), headers=headers)).status_code == 404
     assert (
-        await client.get(f"{_base(guild.id)}/available", headers=headers)
+        await client.get(f"{_base(guild_id)}/available", headers=headers)
     ).status_code == 404
     assert (
-        await client.delete(f"{_base(guild.id)}/{connection.id}", headers=headers)
+        await client.delete(
+            f"{_base(guild_id)}/{declined.json()['id']}", headers=headers
+        )
     ).status_code == 404
-
-
-async def test_one_communitys_connection_is_not_anothers_to_change(
-    client: AsyncClient, session: AsyncSession
-):
-    admin, guild = await _seat(session)
-    _, other_guild = await _seat(session)
-    provider = await create_auth_provider(session, slug="google")
-    theirs = await create_guild_provider_connection(
-        session, guild=other_guild, provider=provider
-    )
-
-    response = await client.patch(
-        f"{_base(guild.id)}/{theirs.id}",
-        headers=get_auth_headers(admin),
-        json={"enabled": False},
-    )
-
-    # Somebody else's is indistinguishable from one that is not there.
-    assert response.status_code == 404, response.text
-    assert response.json()["detail"] == AuthProviderMessages.CONNECTION_NOT_FOUND
 
 
 # ── What a requirement keeps ───────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("half", ["", "guest_"], ids=["members", "guests"])
-async def test_a_required_provider_cannot_be_disconnected(
-    client: AsyncClient, session: AsyncSession, half: str
-):
-    admin, guild = await _seat(session)
-    provider = await create_auth_provider(session, slug="corp")
-    connection = await create_guild_provider_connection(
-        session, guild=guild, provider=provider
-    )
-    await rules.put(
-        session,
-        f"{half}auth_policy",
-        SignInRequirement("required", provider.id),
-        guild_id=guild.id,
-    )
-    await session.commit()
-
-    response = await client.delete(
-        f"{_base(guild.id)}/{connection.id}", headers=get_auth_headers(admin)
-    )
-
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"] == AuthProviderMessages.IN_USE
-
-
-async def test_a_required_provider_cannot_be_disabled(
+async def test_a_requirement_keeps_the_connections_it_needs(
     client: AsyncClient, session: AsyncSession
 ):
+    """A provider either half of the community requires cannot be disconnected
+    or disabled, and nor can the last connection that answers a requirement
+    for any of its own; one of several can go."""
     admin, guild = await _seat(session)
+    headers = get_auth_headers(admin)
     provider = await create_auth_provider(session, slug="corp")
     connection = await create_guild_provider_connection(
         session, guild=guild, provider=provider
     )
-    await rules.put(
-        session,
-        "auth_policy",
-        SignInRequirement("required", provider.id),
-        guild_id=guild.id,
-    )
-    await session.commit()
+    url = f"{_base(guild.id)}/{connection.id}"
 
-    response = await client.patch(
-        f"{_base(guild.id)}/{connection.id}",
-        headers=get_auth_headers(admin),
-        json={"enabled": False},
-    )
+    for half in ("", "guest_"):
+        await rules.put(
+            session,
+            f"{half}auth_policy",
+            SignInRequirement("required", provider.id),
+            guild_id=guild.id,
+        )
+        await session.commit()
+        response = await client.delete(url, headers=headers)
+        assert response.status_code == 409, (half, response.text)
+        assert response.json()["detail"] == AuthProviderMessages.IN_USE, half
+        if not half:
+            disabled = await client.patch(url, headers=headers, json={"enabled": False})
+            assert disabled.status_code == 409, disabled.text
+            assert disabled.json()["detail"] == AuthProviderMessages.IN_USE
+        await rules.put(
+            session, f"{half}auth_policy", SignInRequirement(), guild_id=guild.id
+        )
 
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"] == AuthProviderMessages.IN_USE
-
-
-async def test_the_last_connection_for_an_sso_requirement_cannot_be_removed(
-    client: AsyncClient, session: AsyncSession
-):
-    admin, guild = await _seat(session)
-    provider = await create_auth_provider(session, slug="corp")
-    connection = await create_guild_provider_connection(
-        session, guild=guild, provider=provider
-    )
     await rules.put(
         session,
         "auth_policy",
@@ -356,37 +268,13 @@ async def test_the_last_connection_for_an_sso_requirement_cannot_be_removed(
         guild_id=guild.id,
     )
     await session.commit()
+    last = await client.delete(url, headers=headers)
+    assert last.status_code == 409, last.text
+    assert last.json()["detail"] == AuthProviderMessages.IN_USE
 
-    response = await client.delete(
-        f"{_base(guild.id)}/{connection.id}", headers=get_auth_headers(admin)
-    )
-
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"] == AuthProviderMessages.IN_USE
-
-
-async def test_an_sso_requirement_allows_one_of_multiple_connections_to_be_removed(
-    client: AsyncClient, session: AsyncSession
-):
-    admin, guild = await _seat(session)
-    first = await create_auth_provider(session, slug="first")
     second = await create_auth_provider(session, slug="second")
-    connection = await create_guild_provider_connection(
-        session, guild=guild, provider=first
-    )
     await create_guild_provider_connection(session, guild=guild, provider=second)
-    await rules.put(
-        session,
-        "auth_policy",
-        SignInRequirement("required", None, frozenset({LoginMethod.sso})),
-        guild_id=guild.id,
-    )
-    await session.commit()
-
-    response = await client.delete(
-        f"{_base(guild.id)}/{connection.id}", headers=get_auth_headers(admin)
-    )
-
+    response = await client.delete(url, headers=headers)
     assert response.status_code == 204, response.text
 
 

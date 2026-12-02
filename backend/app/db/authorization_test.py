@@ -20,6 +20,7 @@ from app.db.authorization import (
     GUILD_AUTHORIZATION_FUNCTIONS,
     GUILD_FUNCTION_SIGNATURES,
     INITIATIVE_ACCESS,
+    STANDING_FIELDS,
     apply_authorization_functions,
     authorization_functions_digest,
     drop_public_copies,
@@ -30,7 +31,7 @@ from app.testing import create_guild
 #: ``pg_get_functiondef`` needs the argument types to identify an overload.
 #: These are the only signatures in ``public``; a second overload
 #: of any of them would be a design change, and
-#: ``test_no_unexpected_overloads`` is what would say so.
+#: ``test_the_database_matches_this_module`` is what would say so.
 PUBLIC_SIGNATURES = {
     "guild_holds_option": "(int,text)",
     "guild_auth_satisfied": "()",
@@ -67,62 +68,88 @@ async def _exists(engine, qualified: str) -> bool:
         )
 
 
-@pytest.mark.parametrize(
-    "name,expected",
-    AUTHORIZATION_FUNCTIONS,
-    ids=[n for n, _ in AUTHORIZATION_FUNCTIONS],
-)
-async def test_the_database_matches_this_module(session, name, expected):
-    """What is deployed in ``public`` is what this file says.
+async def test_the_database_matches_this_module(session):
+    """What is deployed in ``public`` is what this file says, once per name,
+    and boot re-applying it changes nothing.
 
     A failure means one of two things and the diff says which: a migration
     changed a function without changing the module, or the module was edited
     and the change has not reached this database.
     """
-    live = await _live_def(session, f"public.{name}{PUBLIC_SIGNATURES[name]}")
-    assert live.strip() == expected.strip()
+    live = {
+        n: await _live_def(session, f"public.{n}{PUBLIC_SIGNATURES[n]}")
+        for n, _ in AUTHORIZATION_FUNCTIONS
+    }
+    drifted = [
+        name
+        for name, expected in AUTHORIZATION_FUNCTIONS
+        if live[name].strip() != expected.strip()
+    ]
+    assert not drifted, drifted
+
+    # One definition per name in ``public`` — the signatures above are the
+    # whole set there.
+    rows = (
+        await session.exec(
+            text(
+                "SELECT p.proname, count(*) FROM pg_proc p"
+                " JOIN pg_namespace n ON n.oid = p.pronamespace"
+                " WHERE n.nspname = 'public' AND p.proname = ANY(:names)"
+                " GROUP BY p.proname"
+            ).bindparams(names=list(PUBLIC_SIGNATURES))
+        )
+    ).all()
+    assert {r[0]: r[1] for r in rows} == {n: 1 for n in PUBLIC_SIGNATURES}
+
+    # ``public.standing``'s attributes are STANDING_FIELDS, in order:
+    # ``current_standing()`` builds the value positionally, so an attribute out
+    # of place would hand a gate one leg under another's name.
+    standing = (
+        await session.exec(
+            text(
+                "SELECT a.attname, format_type(a.atttypid, a.atttypmod)"
+                " FROM pg_attribute a"
+                " JOIN pg_type t ON t.typrelid = a.attrelid"
+                " WHERE t.typname = 'standing'"
+                "   AND t.typnamespace = 'public'::regnamespace"
+                "   AND a.attnum > 0 AND NOT a.attisdropped"
+                " ORDER BY a.attnum"
+            )
+        )
+    ).all()
+    assert [tuple(r) for r in standing] == [(n, t) for n, t, _e in STANDING_FIELDS]
+
+    # Boot runs this on every start, so it has to be safe to run twice.
+    await apply_authorization_functions(await session.connection())
+    after = {
+        n: await _live_def(session, f"public.{n}{PUBLIC_SIGNATURES[n]}")
+        for n, _ in AUTHORIZATION_FUNCTIONS
+    }
+    assert live == after
+    await session.rollback()
 
 
-@pytest.mark.parametrize(
-    "name,expected",
-    GUILD_AUTHORIZATION_FUNCTIONS,
-    ids=[n for n, _ in GUILD_AUTHORIZATION_FUNCTIONS],
-)
-async def test_a_guild_schema_matches_this_module(session, name, expected):
-    """What provisioning rendered into a guild schema is what this file says.
+async def test_a_guild_schema_matches_this_module(session):
+    """What provisioning rendered into a guild schema is what this file says,
+    and every function runs as its caller (``SECURITY INVOKER``), in
+    ``public`` and in a guild schema alike.
 
     ``pg_get_functiondef`` prints the name schema-qualified; the module text is
     schema-relative, so the prefix comes off before the comparison.
     """
     guild = await create_guild(session)
     schema = guild_schema_name(guild.id)
-    live = await _live_def(session, f"{schema}.{name}{GUILD_FUNCTION_SIGNATURES[name]}")
-    assert live.replace(f"FUNCTION {schema}.", "FUNCTION ", 1).strip() == (
-        expected.strip()
-    )
+    drifted = []
+    for name, expected in GUILD_AUTHORIZATION_FUNCTIONS:
+        live = await _live_def(
+            session, f"{schema}.{name}{GUILD_FUNCTION_SIGNATURES[name]}"
+        )
+        if live.replace(f"FUNCTION {schema}.", "FUNCTION ", 1).strip() != (
+            expected.strip()
+        ):
+            drifted.append(name)
+    assert not drifted, drifted
 
-
-async def test_applying_is_idempotent(session):
-    """Boot runs this on every start, so it has to be safe to run twice."""
-    conn = await session.connection()
-    before = {
-        n: await _live_def(session, f"public.{n}{PUBLIC_SIGNATURES[n]}")
-        for n, _ in AUTHORIZATION_FUNCTIONS
-    }
-    await apply_authorization_functions(conn)
-    after = {
-        n: await _live_def(session, f"public.{n}{PUBLIC_SIGNATURES[n]}")
-        for n, _ in AUTHORIZATION_FUNCTIONS
-    }
-    assert before == after
-    await session.rollback()
-
-
-async def test_none_runs_as_its_owner(session):
-    """Each runs as its caller: these are declared ``SECURITY INVOKER``, in
-    ``public`` and in a guild schema alike."""
-    guild = await create_guild(session)
-    schema = guild_schema_name(guild.id)
     rows = (
         await session.exec(
             text(
@@ -138,28 +165,12 @@ async def test_none_runs_as_its_owner(session):
         )
     ).all()
     found = {(r[0], r[1]) for r in rows}
-    expected = {("public", n) for n in PUBLIC_SIGNATURES} | {
+    expected_names = {("public", n) for n in PUBLIC_SIGNATURES} | {
         (schema, n) for n in GUILD_FUNCTION_SIGNATURES
     }
-    assert found == expected, f"missing {sorted(expected - found)}"
+    assert found == expected_names, f"missing {sorted(expected_names - found)}"
     definer = [(r[0], r[1]) for r in rows if r[2]]
     assert definer == [], f"declared SECURITY DEFINER: {definer}"
-
-
-async def test_no_unexpected_overloads(session):
-    """One definition per name in ``public`` — the signatures above are
-    the whole set there."""
-    rows = (
-        await session.exec(
-            text(
-                "SELECT p.proname, count(*) FROM pg_proc p"
-                " JOIN pg_namespace n ON n.oid = p.pronamespace"
-                " WHERE n.nspname = 'public' AND p.proname = ANY(:names)"
-                " GROUP BY p.proname"
-            ).bindparams(names=list(PUBLIC_SIGNATURES))
-        )
-    ).all()
-    assert {r[0]: r[1] for r in rows} == {n: 1 for n in PUBLIC_SIGNATURES}
 
 
 def test_the_digest_changes_with_the_definitions(monkeypatch):
@@ -240,27 +251,3 @@ async def test_public_copies_drop_only_after_nothing_binds_them(engine):
     # And running it again reports the copy as already gone, not as an error.
     again = await drop_public_copies(engine)
     assert "initiative_access" in again.absent
-
-
-async def test_the_standing_type_is_this_module(session):
-    """``public.standing``'s attributes are :data:`STANDING_FIELDS`, in order.
-
-    ``current_standing()`` builds the value positionally, so an attribute out
-    of place would hand a gate one leg under another's name.
-    """
-    from app.db.authorization import STANDING_FIELDS
-
-    live = (
-        await session.exec(
-            text(
-                "SELECT a.attname, format_type(a.atttypid, a.atttypmod)"
-                " FROM pg_attribute a"
-                " JOIN pg_type t ON t.typrelid = a.attrelid"
-                " WHERE t.typname = 'standing'"
-                "   AND t.typnamespace = 'public'::regnamespace"
-                "   AND a.attnum > 0 AND NOT a.attisdropped"
-                " ORDER BY a.attnum"
-            )
-        )
-    ).all()
-    assert [tuple(r) for r in live] == [(n, t) for n, t, _e in STANDING_FIELDS]
