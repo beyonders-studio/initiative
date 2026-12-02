@@ -103,7 +103,7 @@ Every save of a text document, spreadsheet or whiteboard is kept, so the paragra
 2. Select **More actions**, then **Version history**.
 3. Pick a version.
 
-The file shows that version, read-only, beside the list. Turn on **Show changes** to mark what changed since the version before it: words added and taken out of a document, the cells that changed in a spreadsheet, and the drawings that came, went or changed on a whiteboard. Each change is in the color of whoever made it, with their names underneath (gray where several people worked on the same version at once). To compare with an older version, pick it under **Since**. Pick the version again, or close the list, to get back to the file as it is.
+The file shows that version, read-only, beside the list. Turn on **Show changes** to mark what changed since the version before it: words added and taken out of a document, the cells that changed in a spreadsheet, and the drawings that came, went or changed on a whiteboard. Each change is in the color of whoever made it, with their names underneath (gray where several people worked on the same version at once). To compare with an older version, pick it under **Since**. Where [AI features](../account/ai-features.md#summarize-what-changed-between-two-versions) are on, **Summarize changes** beside it sums up what changed in a document. Pick the version again, or close the list, to get back to the file as it is.
 
 When somebody else changed a file since you last opened it on this device, its page says who, above the file. Select **See changes** to see what they did since then.
 

@@ -5,11 +5,17 @@
  * marked on it, each change in the colour of whoever made it.
  */
 
-import { Fragment, type ReactNode, useId } from "react";
+import { Sparkles } from "lucide-react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { summarizeChanges } from "@/api/generated/history/history";
 import type { RevisionBodyContent } from "@/api/generated/initiativeAPI.schemas";
+import { type AISummary, SummarySheet } from "@/components/ai/SummarySheet";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useVersionBodies, useVersionBody } from "@/hooks/useHistory";
+import { Button } from "@/ui/button";
 import { Label } from "@/ui/label";
 import { formatDateTime } from "@/ui/lib/formatDate";
 import { getUserHue } from "@/ui/lib/userColor";
@@ -211,10 +217,24 @@ export const VersionBodyView = ({
   const { t } = useTranslation("history");
   const switchId = useId();
   const againstId = useId();
+  const communityId = useActiveCommunityId();
+  const { isEnabled: aiEnabled } = useAIEnabled();
   // Nothing to compare with until the body there is known and kept.
   const comparable =
     shown.previous !== null && (typeof shown.previous === "object" || shown.previous === "current");
   const changes = asked && comparable;
+  // What a summary of the changes shown compares: two of the document's saves,
+  // or one and the document as it is now. Kept for the comparison it was
+  // written for, so closing the sheet does not lose it.
+  const since = typeof shown.previous === "object" ? shown.previous?.revision : undefined;
+  const until = typeof shown.body === "object" ? shown.body.revision : undefined;
+  const compared = `${since}:${until}`;
+  const [summarizing, setSummarizing] = useState(false);
+  const [summary, setSummary] = useState<{ of: string; told: AISummary | null }>({
+    of: compared,
+    told: null,
+  });
+  const summarizable = changes && aiEnabled && body.kind === "document" && since !== undefined;
   const version = useBodyAt(kind, itemId, shown.body, body.current);
   const previous = useBodyAt(kind, itemId, changes ? shown.previous : null, body.current);
   // The body after each step but the last, which is the version's own.
@@ -312,9 +332,39 @@ export const VersionBodyView = ({
                 ))}
               </SelectContent>
             </Select>
+            {summarizable ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ml-auto"
+                onClick={() => setSummarizing(true)}
+              >
+                <Sparkles className="h-4 w-4" aria-hidden />
+                {t("body.summary.button")}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
+      {summarizable ? (
+        <SummarySheet
+          open={summarizing}
+          onOpenChange={setSummarizing}
+          request={(options, signal) =>
+            summarizeChanges(communityId, kind, itemId, { since, until }, options, signal)
+          }
+          summary={summary.of === compared ? summary.told : null}
+          onSummaryChange={(told) => setSummary({ of: compared, told })}
+          words={{
+            title: t("body.summary.title"),
+            intro: t("body.summary.intro"),
+            action: t("body.summary.action"),
+            writing: t("body.summary.writing"),
+            cut: (percent) => t("body.summary.cut", { percent }),
+          }}
+        />
+      ) : null}
       {changes ? <Legend steps={shown.steps} /> : null}
       {/* Drawn afresh for what it shows: a body's editor reads its content
           once, when it mounts. */}

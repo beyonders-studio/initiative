@@ -1986,6 +1986,8 @@ class AIMessages:
     #: The provider answered with an error or a reply that could not be read.
     PROVIDER_ERROR = "AI_PROVIDER_ERROR"
     DOCUMENT_EMPTY = "AI_DOCUMENT_EMPTY"
+    #: The two versions a summary of changes compares read the same.
+    NOTHING_CHANGED = "AI_NOTHING_CHANGED"
     #: The connection names a model its provider does not list.
     MODEL_NOT_FOUND = "AI_MODEL_NOT_FOUND"
     #: The connection names no model yet.

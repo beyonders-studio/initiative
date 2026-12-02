@@ -370,6 +370,7 @@
   "AI_PROVIDER_UNAVAILABLE": "No se pudo contactar con el proveedor de IA. Inténtalo de nuevo en un momento.",
   "AI_PROVIDER_ERROR": "El proveedor de IA devolvió un error. Inténtalo de nuevo o revisa la configuración de la conexión.",
   "AI_DOCUMENT_EMPTY": "Este documento no tiene contenido que resumir.",
+  "AI_NOTHING_CHANGED": "Estas dos versiones dicen lo mismo, así que no hay cambios que resumir.",
   "AI_MODEL_NOT_FOUND": "El proveedor no ofrece el modelo de esta conexión. Elige uno de su lista.",
   "AI_MODEL_REQUIRED": "Esta conexión aún no tiene modelo. Elige uno de la lista del proveedor.",
   "AI_BUSY": "La IA está ocupada con otras solicitudes de esta comunidad. Vuelve a intentarlo en un momento.",

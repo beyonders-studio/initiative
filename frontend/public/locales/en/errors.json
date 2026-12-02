@@ -373,6 +373,7 @@
   "AI_PROVIDER_UNAVAILABLE": "The AI provider couldn't be reached. Try again in a moment.",
   "AI_PROVIDER_ERROR": "The AI provider returned an error. Try again, or check the connection's settings.",
   "AI_DOCUMENT_EMPTY": "This document has no content to summarize.",
+  "AI_NOTHING_CHANGED": "These two versions read the same, so there are no changes to summarize.",
   "AI_MODEL_NOT_FOUND": "The provider doesn't offer this connection's model. Pick one from its list.",
   "AI_MODEL_REQUIRED": "This connection has no model yet. Pick one from its provider's list.",
   "AI_BUSY": "AI is busy with other requests in this community. Try again in a moment.",

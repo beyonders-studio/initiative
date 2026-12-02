@@ -275,3 +275,53 @@ async def test_writing_help_sends_the_selection_whole_and_trims_around_it(
         await write("x" * 21)
     assert refused.value.code == AIMessages.SELECTION_TOO_LONG
     assert len(recorded) == 1
+
+
+async def test_a_summary_of_changes_sends_only_their_difference(monkeypatch, recorded):
+    """The lines that changed, with a few around them, and who saved the
+    versions between; two versions that read the same send nothing."""
+    _resolving_to(monkeypatch)
+    asked = _streaming(monkeypatch, "Step two changed.")
+    monkeypatch.setattr(ai_generation, "editor_markdown", lambda c, **k: c["md"])
+
+    async def names(session, ids):
+        return {7: "Sam", 8: "Alex"}
+
+    monkeypatch.setattr(ai_generation, "names", names)
+    steps = "\n".join(f"Step {n}" for n in range(1, 10))
+
+    async def changes(after: str) -> list[dict]:
+        lines = await ai_generation.summarize_changes(
+            None,
+            _User(),
+            1,
+            before={"md": steps},
+            after={"md": after},
+            editors=[8, 7],
+            target_type="file",
+            target_id=5,
+            initiative_id=2,
+        )
+        return [json.loads(line) async for line in lines]
+
+    assert await changes(steps.replace("Step 5", "Step five")) == [
+        {"text": "Step two changed."}
+    ]
+    data = asked[0].ask
+    assert "<editors>Alex, Sam</editors>" in data
+    assert "\n-Step 5\n+Step five\n" in data
+    # Two lines either side of the change, and nothing further off.
+    assert " Step 3" in data and " Step 7" in data
+    assert "Step 1" not in data and "Step 9" not in data
+    assert recorded[0] == {
+        "user": recorded[0]["user"],
+        "guild_id": 1,
+        "purpose": "change_summary",
+        "target_type": "file",
+        "target_id": 5,
+        "initiative_id": 2,
+    }
+
+    with pytest.raises(AIRequestError) as refused:
+        await changes(steps)
+    assert refused.value.code == AIMessages.NOTHING_CHANGED

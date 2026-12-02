@@ -106,7 +106,15 @@
     "unkept": "What it held then was saved before its history began, so it wasn't kept.",
     "loadError": "Couldn't load this version.",
     "since": "Since",
-    "lastOpen": "When you last opened it, {{time}}"
+    "lastOpen": "When you last opened it, {{time}}",
+    "summary": {
+      "button": "Summarize changes",
+      "title": "Summary of changes",
+      "intro": "A short summary of the changes shown, and who made them.",
+      "action": "Summarize changes",
+      "writing": "Summarizing the changes…",
+      "cut": "Written from the first {{percent}}% of the changes. The rest did not fit."
+    }
   },
   "copy": {
     "action": "Make a copy",

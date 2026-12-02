@@ -144,6 +144,22 @@ async def body_at(
     )
 
 
+async def editors_between(
+    session: AsyncSession, kind: str, item_id: int, since: int, until: int | None
+) -> list[int]:
+    """Who saved ``kind`` ``item_id``'s body after revision ``since``, up to
+    ``until`` or to now, each once, in the order they first did."""
+    query = select(Revision.editors).where(
+        *_of_body(kind, item_id), col(Revision.id) > since
+    )
+    if until is not None:
+        query = query.where(col(Revision.id) <= until)
+    first: dict[int, None] = {}
+    for editors in (await session.exec(query.order_by(col(Revision.id)))).all():
+        first.update(dict.fromkeys(editors))
+    return list(first)
+
+
 async def cell_history(
     session: AsyncSession, item_id: int, sheet_id: str, cell: str
 ) -> list[tuple[Row[Any], Any]]:

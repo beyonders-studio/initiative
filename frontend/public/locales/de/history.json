@@ -106,7 +106,15 @@
     "unkept": "Was es damals enthielt, wurde vor Beginn seines Verlaufs gespeichert und deshalb nicht aufbewahrt.",
     "loadError": "Diese Version konnte nicht geladen werden.",
     "since": "Seit",
-    "lastOpen": "Als du es zuletzt geöffnet hast, {{time}}"
+    "lastOpen": "Als du es zuletzt geöffnet hast, {{time}}",
+    "summary": {
+      "button": "Änderungen zusammenfassen",
+      "title": "Zusammenfassung der Änderungen",
+      "intro": "Eine kurze Zusammenfassung der gezeigten Änderungen und wer sie gemacht hat.",
+      "action": "Änderungen zusammenfassen",
+      "writing": "Änderungen werden zusammengefasst…",
+      "cut": "Aus den ersten {{percent}} % der Änderungen geschrieben. Der Rest hat nicht gepasst."
+    }
   },
   "copy": {
     "action": "Kopie erstellen",

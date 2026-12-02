@@ -70,7 +70,7 @@ When you [subscribe to a calendar](../guides/calendar.md#subscribe-from-another-
 
 ## Connect an AI assistant
 
-Initiative can talk to AI assistants through the **Model Context Protocol** (MCP), so an assistant can do things like "list my projects" or "add a task to the Auth project". It uses one of your API keys, and the same access rules as everything else apply: an assistant reaches only what you could reach.
+Initiative can talk to AI assistants through the **Model Context Protocol** (MCP), so an assistant can do things like "list my projects", "add a task to the Auth project" or "what changed in the budget doc this week". It uses one of your API keys, and the same access rules as everything else apply: an assistant reaches only what you could reach.
 
 - It's off unless whoever runs your server turns it on.
 - With a **Read-only** key, the assistant can read but every change it tries is refused.
