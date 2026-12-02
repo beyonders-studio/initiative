@@ -66,6 +66,18 @@ Admins can do this, and so can anyone whose custom role includes **Profile**.
 
 Pictures save as soon as you pick them. Below the banner you can set the **Banner fill** (the color that shows when there's no banner image), whether the **Banner text** is light or dark, the **Banner text position** and the **Banner fade**. **Reset to default** puts the colors back. The icon is what members see on their rail, so pick something they'll recognize from across the room.
 
+## Set your brand colors and fonts
+
+A brand is five colors and two fonts that members find first wherever they pick one. Admins can set it, and so can anyone whose custom role includes **Profile**.
+
+1. Open Community settings and select **Community**.
+2. Under **Brand**, pick a color for any of **Primary**, **Secondary**, **Accent**, **Text** and **Background**. Leave the rest empty if five is more than you need.
+3. For **Heading** and **Body**, pick one of the fonts on offer, or select **Upload a font** and choose a .woff2, .woff, .ttf or .otf file of up to 2 MB. An uploaded font takes its name from the file; change it in the box under the menu.
+
+Everything saves as soon as you pick it. Your colors then sit at the top of every color picker in the community, so the tags, statuses and text colors people choose can match. Your fonts sit at the top of the font menu in documents, wiki pages and spreadsheets. Text set in **Heading** follows the community's heading font, so if you change the font later, that text changes with it. The community home sets its name, description and section headings in **Heading** too. The rest of the app keeps each person's own theme.
+
+One file per font. A variable font carries all its weights in that one file; with any other kind, the browser draws bold and italic itself, which is passable rather than lovely.
+
 ## Say where your community is
 
 Some communities are about a place, like the youth soccer league, or the Thursday trivia team that meets at the one bar with parking. **Location** says where, as vaguely or exactly as you like. Admins can set it, and so can anyone whose custom role includes **Profile**.

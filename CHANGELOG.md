@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![The font menu open over a document whose first paragraph is set in Georgia, each font in the list drawn in itself](docs/images/releases/font-menu.webp)
 
+- **Give your community a brand.** Under Community settings › Community, admins pick up to five colors (Primary, Secondary, Accent, Text and Background) and two fonts, Heading and Body, each one from the font menu or uploaded as a .woff2, .woff, .ttf or .otf file. Inside the community, the colors come first in every color picker and the fonts first in the font menu of documents, wiki pages and spreadsheets. Text set in a brand font follows the community's font for that role, so a rebrand restyles it. The community home sets its name, description and section headings in the Heading font. The operator's **Banner artwork** switch is now **Branding** and covers all of it.
+
+  ![The Brand section of a community's settings: five color swatches and a Heading font set in the community's own type](docs/images/releases/community-brand.webp)
+
 - **Jane links.** A smart link to a clinic's Jane site (`yourclinic.janeapp.com`, or `.janeapp.co.uk` in the UK) shows Jane's mark on its card, in file lists and pinned in the sidebar, where it opens the clinic's Jane in a new tab.
 - **Forms.** A new tool for asking people for something and keeping their answers. A form asks questions of any field type, in sections that can show only on a certain answer, and you publish it as a numbered version that never changes; when you publish a new one you can ask people who answered before to answer again. People save a draft and submit once every required question is answered, and whoever can edit the form sees every response, with a summary, and can send one back to be corrected. **People can edit after submitting** lets people change their own answers freely. A form can be required in more places:
   - **On a page.** Put a form on a task, file or notice page, required or not, and it shows each item's own responses.
