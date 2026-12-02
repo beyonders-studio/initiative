@@ -3859,7 +3859,8 @@ export const useDenyCommunityJoinRequest = <
   return useMutation(getDenyCommunityJoinRequestMutationOptions(options), queryClient);
 };
 /**
- * The community's brand colors and fonts, by role.
+ * The community's brand colors and fonts, by role. Read on the
+ * configuration surface, so whoever may change it can always see it.
  * @summary Read Community Brand
  */
 export const readCommunityBrand = (
