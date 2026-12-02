@@ -7,14 +7,11 @@ them wins over the install's status; otherwise the status is the state.
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 from types import MappingProxyType
 
-import asyncpg
 from sqlalchemy import update
 
-from app.core.config import settings
 from app.models.platform.plugin_install import PluginInstallStatus, PluginState
 from app.models.platform.plugin_service_registration import (
     PluginAvailability,
@@ -22,7 +19,6 @@ from app.models.platform.plugin_service_registration import (
 )
 from app.services.marketplace import contract, registration_lookup
 from app.services.marketplace.registration_lookup import RegistrationSnapshot
-from app.services.platform import notify_bus
 from app.testing import (
     create_guild,
     create_guild_plugin,
@@ -32,7 +28,6 @@ from app.testing import (
     set_beta_communities,
     set_install_state,
 )
-from conftest import TEST_DATABASE_URL
 
 GUILD = 7
 OPERATIONS = 8
@@ -224,11 +219,11 @@ async def test_the_snapshot_reads_installs_beta_lists_and_listings(session):
     assert found is not None and found.public_id == renamed
 
 
-async def test_a_suspension_heard_on_the_bus_drops_the_snapshot(session, monkeypatch):
+async def test_a_suspension_heard_on_the_bus_drops_the_snapshot(session, bus):
     """A suspension, a reach or a beta list written by any process is
     announced on the channel at commit, and hearing it drops the snapshot
     this process holds."""
-    monkeypatch.setattr(settings, "DATABASE_URL_LISTEN", TEST_DATABASE_URL)
+    await bus.come_up(registration_lookup.CHANNEL)
     for index, moved in enumerate(["suspension", "availability", "beta_list"]):
         public_id, listing = f"{PUBLIC_ID}{index}", f"STATESNAPSHOT{index + 3}"
         await create_plugin_service_registration(
@@ -242,31 +237,21 @@ async def test_a_suspension_heard_on_the_bus_drops_the_snapshot(session, monkeyp
         )
         cached = (await registration_lookup.load_registrations())[public_id]
         assert cached.live_in(guild.id), moved
-        heard = asyncio.Event()
-        listener = await asyncpg.connect(dsn=notify_bus._dsn())
-        try:
-            await listener.add_listener(
-                registration_lookup.CHANNEL, lambda *_, heard=heard: heard.set()
-            )
-            if moved == "beta_list":
-                await set_beta_communities(session, listing, guild.id)
-            else:
-                await session.exec(
-                    update(PluginServiceRegistration)
-                    .where(PluginServiceRegistration.public_id == public_id)
-                    .values(
-                        suspended_at=datetime.now(UTC)
-                        if moved == "suspension"
-                        else None,
-                        availability=PluginAvailability.beta.value
-                        if moved == "availability"
-                        else PluginAvailability.none.value,
-                    )
+        if moved == "beta_list":
+            await set_beta_communities(session, listing, guild.id)
+        else:
+            await session.exec(
+                update(PluginServiceRegistration)
+                .where(PluginServiceRegistration.public_id == public_id)
+                .values(
+                    suspended_at=datetime.now(UTC) if moved == "suspension" else None,
+                    availability=PluginAvailability.beta.value
+                    if moved == "availability"
+                    else PluginAvailability.none.value,
                 )
-                await session.commit()
-            await asyncio.wait_for(heard.wait(), timeout=10)
-        finally:
-            await listener.close()
+            )
+            await session.commit()
+        await bus.hear(registration_lookup.CHANNEL)
 
         if moved != "beta_list":
             assert (await registration_lookup.load_registrations())[

@@ -6,15 +6,12 @@ frame *means* belongs to the channel that sends it.
 """
 
 import asyncio
-import json
 
 import pytest
 
-from app.core.config import settings
 from app.db import post_commit
-from app.services.platform import notification_stream, notify_bus, user_stream
+from app.services.platform import notification_stream, user_stream
 from app.testing.sockets import FakeWebSocket, settle
-from conftest import TEST_DATABASE_URL
 
 
 class BrokenWebSocket(FakeWebSocket):
@@ -32,30 +29,11 @@ class StalledWebSocket(FakeWebSocket):
 
 
 @pytest.fixture
-async def notices(monkeypatch):
-    """What this worker put on the bus for the others, as a listener on the
-    channel hears it. The bus is connected to the suite's database and wired
-    for the user stream as the app wires it, so it drops its own echo."""
-    monkeypatch.setattr(settings, "DATABASE_URL_LISTEN", TEST_DATABASE_URL)
-    heard: list[dict] = []
-    up = asyncio.Event()
-
-    async def _hear(payload: str) -> None:
-        heard.append(json.loads(payload))
-
-    async def _up() -> None:
-        up.set()
-
-    bus = notify_bus.NotifyBus()
-    monkeypatch.setattr(notify_bus, "bus", bus)
-    bus.register(user_stream.CHANNEL, user_stream.deliver_remote)
-    bus.register(user_stream.CHANNEL, _hear, on_connect=_up)
-    await bus.start()
-    try:
-        await asyncio.wait_for(up.wait(), timeout=10)
-        yield heard
-    finally:
-        await bus.stop()
+async def notices(bus) -> list[dict]:
+    """What this worker put on the bus for the others, as Postgres delivered
+    it back. The bus drops its own echo, as the app's does."""
+    await bus.come_up()
+    return bus.heard
 
 
 def _frame() -> dict:

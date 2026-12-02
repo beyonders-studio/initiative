@@ -4,51 +4,17 @@ The point of the channel is that a tab learns its account changed even when
 its owner did nothing — so most of these are about somebody *else's* action
 reaching a socket.
 
-Most of these run with the suite's bus down, as it is unless a test connects
-one: the bus is additive and its absence must change nothing, and the local
+Most of these run with the suite's bus down, as it is unless a test brings
+one up: the bus is additive and its absence must change nothing, and the local
 path is what they test.
 """
 
-import asyncio
-import json
-
-import pytest
-
-from app.core.config import settings
 from app.db import post_commit
 from app.models.platform.guild import CommunityJoinPolicy, CommunityRole
 from app.services.platform import guilds as guilds_service
-from app.services.platform import notify_bus, rules, user_stream
+from app.services.platform import rules
 from app.testing import create_guild, create_guild_membership, create_user
 from app.testing.sockets import settle
-from conftest import TEST_DATABASE_URL
-
-
-@pytest.fixture
-async def published_remotely(monkeypatch):
-    """The ids this worker put on the bus for the other workers to deliver, as
-    a listener on its channel hears them. The bus is connected to the suite's
-    database and wired for the user stream as the app wires it."""
-    monkeypatch.setattr(settings, "DATABASE_URL_LISTEN", TEST_DATABASE_URL)
-    seen: list[int] = []
-    up = asyncio.Event()
-
-    async def _hear(payload: str) -> None:
-        seen.extend(json.loads(payload)["user_ids"] or ())
-
-    async def _up() -> None:
-        up.set()
-
-    bus = notify_bus.NotifyBus()
-    monkeypatch.setattr(notify_bus, "bus", bus)
-    bus.register(user_stream.CHANNEL, user_stream.deliver_remote)
-    bus.register(user_stream.CHANNEL, _hear, on_connect=_up)
-    await bus.start()
-    try:
-        await asyncio.wait_for(up.wait(), timeout=10)
-        yield seen
-    finally:
-        await bus.stop()
 
 
 async def test_being_added_to_a_guild_pokes_the_arrival(
@@ -93,7 +59,7 @@ async def test_re_adding_an_existing_member_pokes_nobody(
 
 
 async def test_listing_a_community_pokes_every_member(
-    session, account_socket, published_remotely
+    session, account_socket, bus
 ) -> None:
     """The fan-out: nobody in the guild did anything, and it changes them all.
 
@@ -103,6 +69,7 @@ async def test_listing_a_community_pokes_every_member(
     roster narrowed by local sockets first would be deciding, from one
     process, that everybody else is absent.
     """
+    await bus.come_up()
     here = await create_user(session)
     away = await create_user(session)
     guild = await create_guild(session)
@@ -138,8 +105,11 @@ async def test_listing_a_community_pokes_every_member(
     # And the one this worker holds nothing for: published, for whichever
     # worker does hold them. Without it their tab would sit on the old answer
     # until they navigated.
-    assert away.id in published_remotely
-    assert here.id in published_remotely
+    published = {
+        user_id for notice in bus.heard for user_id in notice["user_ids"] or ()
+    }
+    assert away.id in published
+    assert here.id in published
 
 
 async def test_changing_a_communitys_plan_pokes_every_member(

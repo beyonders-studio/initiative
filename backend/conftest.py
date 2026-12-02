@@ -1328,6 +1328,24 @@ async def account_socket():
 
 
 @pytest.fixture
+async def bus(monkeypatch):
+    """This process's notify bus, made new on the test database
+    (``app.testing.bus.ListeningBus``) and down until the test calls
+    ``come_up``. The user stream starts with no frame owed to the other
+    workers, as a fresh process does."""
+    from app.services.platform import notify_bus, user_stream
+    from app.testing.bus import ListeningBus
+
+    monkeypatch.setattr(settings, "DATABASE_URL_LISTEN", TEST_DATABASE_URL)
+    monkeypatch.setattr(user_stream, "_pending_remote", {})
+    monkeypatch.setattr(user_stream, "_dropped_remote", False)
+    listening = ListeningBus()
+    monkeypatch.setattr(notify_bus, "bus", listening)
+    yield listening
+    await listening.stop()
+
+
+@pytest.fixture
 def rate_limit_of_one_per_minute(client, monkeypatch):
     """Turn the global default rate limit on, at a rate a second request breaks.
 
