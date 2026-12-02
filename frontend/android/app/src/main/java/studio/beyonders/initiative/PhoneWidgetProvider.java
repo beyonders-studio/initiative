@@ -107,17 +107,15 @@ public class PhoneWidgetProvider extends AppWidgetProvider {
         PhoneWidgetViews.draw(context, manager, widgetId);
 
         PhoneWidgetStore store = new PhoneWidgetStore(context);
-        String server = store.server();
-        String key = store.key();
-        PhoneWidgetStore.Entry entry = store.entry(widgetId);
-        if (server == null || key == null || entry == null) {
+        PhoneWidgetStore.Ask ask = store.ask(widgetId);
+        if (ask == null) {
             return;
         }
 
-        int asked = store.ask(widgetId);
+        String key = ask.key;
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(sceneUrl(server, entry, rows(manager, widgetId))).openConnection();
+            connection = (HttpURLConnection) new URL(sceneUrl(ask.server, ask.entry, rows(manager, widgetId))).openConnection();
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);
             // The request goes only to the server the app named.
@@ -132,7 +130,7 @@ public class PhoneWidgetProvider extends AppWidgetProvider {
                 }
                 return;
             } else if (status == HttpURLConnection.HTTP_OK) {
-                store.putScene(widgetId, key, asked, new JSONObject(body(connection)).getJSONObject("scene"));
+                store.putScene(widgetId, key, ask.number, new JSONObject(body(connection)).getJSONObject("scene"));
             } else {
                 return;
             }

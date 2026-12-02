@@ -47,7 +47,9 @@ struct SceneProvider: AppIntentTimelineProvider {
     }
 
     private func entry(for configuration: HomeWidgetIntent, rows: Int) async -> SceneEntry {
-        let entries = WidgetEntry.stored
+        // Read once: the answer is kept only while these are still the Home widgets on offer.
+        let handed = WidgetStore.entries
+        let entries = WidgetEntry.decode(handed)
         guard let server = WidgetStore.server, let first = entries.first else {
             return SceneEntry(content: .message("Open Initiative to finish setting up widgets"))
         }
@@ -72,7 +74,7 @@ struct SceneProvider: AppIntentTimelineProvider {
                 return SceneEntry(content: .message("Open Initiative to sign in"))
             case 200:
                 if let scene = SceneReply.scene(from: reply.0) {
-                    WidgetStore.keep(scene: reply.0, as: kept, key: key)
+                    WidgetStore.keep(scene: reply.0, as: kept, key: key, entries: handed)
                     return SceneEntry(title: chosen.title, content: .scene(scene))
                 }
             default:

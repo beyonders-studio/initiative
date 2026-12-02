@@ -120,6 +120,7 @@ async def test_the_list_names_each_browser_and_marks_the_one_asking(
         "started_at",
         "last_used_at",
         "is_current",
+        "widgets",
     }
 
     client.cookies.clear()
