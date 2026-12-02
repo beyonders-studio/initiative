@@ -7,15 +7,15 @@ function is restated without it, as 20261031_0574 wrote it otherwise.
 The downgrade restores the filter; 20261202_0637's downgrade gives the column
 back.
 
-Revision ID: 20261202_0638
-Revises: 20261202_0637
+Revision ID: 20261202_0639
+Revises: 20261202_0638
 Create Date: 2026-12-02
 """
 
 from alembic import op
 
-revision = "20261202_0638"
-down_revision = "20261202_0637"
+revision = "20261202_0639"
+down_revision = "20261202_0638"
 branch_labels = None
 depends_on = None
 
