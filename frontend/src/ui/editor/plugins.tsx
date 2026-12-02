@@ -325,6 +325,37 @@ export function Plugins({
     editor.setEditable(!readOnly);
   }, [editor, readOnly]);
 
+  // Built while the page can be edited, suggesting or not: some options read
+  // hooks, so whether they are built cannot follow the mode.
+  const pickerBaseOptions = readOnly
+    ? []
+    : [
+        ParagraphPickerPlugin(t),
+        HeadingPickerPlugin({ n: 1, t }),
+        HeadingPickerPlugin({ n: 2, t }),
+        HeadingPickerPlugin({ n: 3, t }),
+        TablePickerPlugin(t),
+        CheckListPickerPlugin(t),
+        NumberedListPickerPlugin(t),
+        BulletedListPickerPlugin(t),
+        QuotePickerPlugin(t),
+        ...CalloutPickerPlugins(t),
+        CodePickerPlugin(t),
+        DividerPickerPlugin(t),
+        EmbedsPickerPlugin({ embed: "tweet" }),
+        EmbedsPickerPlugin({ embed: "youtube-video" }),
+        ...(insertImage ? [ImagePickerPlugin(insertImage, t)] : []),
+        DrawingPickerPlugin(t),
+        DiagramPickerPlugin(t),
+        StatusPickerPlugin(t),
+        ...pickerOptions,
+        ColumnsLayoutPickerPlugin(),
+        AlignmentPickerPlugin({ alignment: "left", t }),
+        AlignmentPickerPlugin({ alignment: "center", t }),
+        AlignmentPickerPlugin({ alignment: "right", t }),
+        AlignmentPickerPlugin({ alignment: "justify", t }),
+      ];
+
   const onRef = (_floatingAnchorElem: HTMLDivElement) => {
     if (_floatingAnchorElem !== null) {
       setFloatingAnchorElem(_floatingAnchorElem);
@@ -413,32 +444,7 @@ export function Plugins({
 
         {editing && (
           <ComponentPickerMenuPlugin
-            baseOptions={[
-              ParagraphPickerPlugin(t),
-              HeadingPickerPlugin({ n: 1, t }),
-              HeadingPickerPlugin({ n: 2, t }),
-              HeadingPickerPlugin({ n: 3, t }),
-              TablePickerPlugin(t),
-              CheckListPickerPlugin(t),
-              NumberedListPickerPlugin(t),
-              BulletedListPickerPlugin(t),
-              QuotePickerPlugin(t),
-              ...CalloutPickerPlugins(t),
-              CodePickerPlugin(t),
-              DividerPickerPlugin(t),
-              EmbedsPickerPlugin({ embed: "tweet" }),
-              EmbedsPickerPlugin({ embed: "youtube-video" }),
-              ...(insertImage ? [ImagePickerPlugin(insertImage, t)] : []),
-              DrawingPickerPlugin(t),
-              DiagramPickerPlugin(t),
-              StatusPickerPlugin(t),
-              ...pickerOptions,
-              ColumnsLayoutPickerPlugin(),
-              AlignmentPickerPlugin({ alignment: "left", t }),
-              AlignmentPickerPlugin({ alignment: "center", t }),
-              AlignmentPickerPlugin({ alignment: "right", t }),
-              AlignmentPickerPlugin({ alignment: "justify", t }),
-            ]}
+            baseOptions={pickerBaseOptions}
             dynamicOptionsFn={({ queryString }) => DynamicTablePickerPlugin({ queryString, t })}
           />
         )}
