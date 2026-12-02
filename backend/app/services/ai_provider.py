@@ -17,6 +17,7 @@ priced to the tenth above what its tokens come to.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from collections.abc import AsyncIterator, Callable, Generator, Mapping
@@ -208,6 +209,32 @@ class Job:
     #: Room for the answer, and for the thinking of a model that thinks first.
     max_tokens: int
     timeout: float
+    #: Whether its answer is kept for the same prompt asked again: a summary,
+    #: whose answer should not change while what it reads does not.
+    kept: bool = False
+
+
+@dataclass(frozen=True)
+class Prompt:
+    """What one request sends, in the order it is sent: the job's fixed
+    instructions, the data it shares with other requests, and what this one
+    asks. A provider that caches a prompt's beginning reads the first two
+    from its cache; only ``shared`` is marked for one, since that is where
+    the reuse is, so data no other request sends goes in ``ask``."""
+
+    system: str
+    ask: str
+    shared: str = ""
+
+    @property
+    def user(self) -> str:
+        """The user message, for a shape that takes it as one text."""
+        return f"{self.shared}\n{self.ask}" if self.shared else self.ask
+
+    def cache_key(self) -> str:
+        """What names the shared beginning, for a provider that routes
+        requests sharing one to the same cache."""
+        return hashlib.sha256(f"{self.system}\0{self.shared}".encode()).hexdigest()[:32]
 
 
 def _anthropic_client(target: Target, timeout: float) -> anthropic.AsyncAnthropic:
@@ -314,10 +341,12 @@ def _log_usage(target: Target, job: Job, guild_id: int | None, used: Used) -> No
     )
 
 
-def _sent_bytes(prompt: tuple[str, str], schema: dict | None) -> int:
+def _sent_bytes(prompt: Prompt, schema: dict | None) -> int:
     """The most input tokens a request can be: the UTF-8 bytes of everything
     it sends. A byte-level tokenizer makes no more tokens than bytes."""
-    sent = sum(len(part.encode()) for part in prompt)
+    sent = sum(
+        len(part.encode()) for part in (prompt.system, prompt.shared, prompt.ask)
+    )
     if schema is not None:
         sent += len(json.dumps(schema).encode())
     return sent
@@ -332,7 +361,7 @@ class _Spend:
 async def _reserve(
     target: Target,
     job: Job,
-    prompt: tuple[str, str],
+    prompt: Prompt,
     guild_id: int | None,
     schema: dict | None = None,
 ) -> _Spend | None:
@@ -400,16 +429,59 @@ def _chat_used(usage: Any) -> Used:
     return _used(usage.prompt_tokens - cached, cached, usage.completion_tokens)
 
 
-async def _anthropic_text(
-    target: Target, job: Job, prompt: tuple[str, str], schema: dict | None
-) -> tuple[str, Used]:
-    system, user = prompt
-    params: dict[str, Any] = {
-        "model": target.model,
+def _anthropic_params(target: Target, job: Job, prompt: Prompt) -> dict[str, Any]:
+    """A Messages request, its shared part marked for the cache: the 5-minute
+    one, which the next request sharing it refreshes."""
+    content: Any = prompt.ask
+    if prompt.shared:
+        content = [
+            {
+                "type": "text",
+                "text": prompt.shared,
+                "cache_control": {"type": "ephemeral"},
+            },
+            {"type": "text", "text": prompt.ask},
+        ]
+    return {
+        "model": target.model or "",
         "max_tokens": job.max_tokens,
-        "system": system,
-        "messages": [{"role": "user", "content": user}],
+        "system": prompt.system,
+        "messages": [{"role": "user", "content": content}],
     }
+
+
+def _responses_params(target: Target, job: Job, prompt: Prompt) -> dict[str, Any]:
+    """A Responses request. OpenAI caches a long beginning by itself; the key
+    sends the requests that share one to the same cache."""
+    params: dict[str, Any] = {
+        "model": target.model or "",
+        "instructions": prompt.system,
+        "input": prompt.user,
+        "max_output_tokens": job.max_tokens,
+        "store": False,
+    }
+    if prompt.shared:
+        params["prompt_cache_key"] = prompt.cache_key()
+    return params
+
+
+def _chat_params(target: Target, job: Job, prompt: Prompt) -> dict[str, Any]:
+    """A Chat Completions request. The servers that speak it differ in what
+    else they take, so it carries nothing else."""
+    return {
+        "model": target.model or "",
+        "messages": [
+            {"role": "system", "content": prompt.system},
+            {"role": "user", "content": prompt.user},
+        ],
+        "max_tokens": job.max_tokens,
+    }
+
+
+async def _anthropic_text(
+    target: Target, job: Job, prompt: Prompt, schema: dict | None
+) -> tuple[str, Used]:
+    params = _anthropic_params(target, job, prompt)
     if schema is not None:
         params["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
     async with _anthropic_client(target, job.timeout) as client:
@@ -420,16 +492,9 @@ async def _anthropic_text(
 
 
 async def _responses_text(
-    target: Target, job: Job, prompt: tuple[str, str], schema: dict | None
+    target: Target, job: Job, prompt: Prompt, schema: dict | None
 ) -> tuple[str, Used]:
-    system, user = prompt
-    params: dict[str, Any] = {
-        "model": target.model,
-        "instructions": system,
-        "input": user,
-        "max_output_tokens": job.max_tokens,
-        "store": False,
-    }
+    params = _responses_params(target, job, prompt)
     if schema is not None:
         params["text"] = {
             "format": {
@@ -445,19 +510,13 @@ async def _responses_text(
 
 
 async def _chat_text(
-    target: Target, job: Job, prompt: tuple[str, str], schema: dict | None
+    target: Target, job: Job, prompt: Prompt, schema: dict | None
 ) -> tuple[str, Used]:
     # The servers that speak this shape differ in the structured output they
     # take, so a schema is asked for in the prompt, and checked on the way out.
-    system, user = prompt
     async with _openai_client(target, job.timeout) as client:
         reply = await client.chat.completions.create(
-            model=target.model or "",
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            max_tokens=job.max_tokens,
+            **_chat_params(target, job, prompt)
         )
     return reply.choices[0].message.content or "", _chat_used(reply.usage)
 
@@ -472,7 +531,7 @@ _SENDERS: dict[Shape, Callable[..., Any]] = {
 async def _send(
     target: Target,
     job: Job,
-    prompt: tuple[str, str],
+    prompt: Prompt,
     guild_id: int | None,
     schema: dict | None = None,
 ) -> str:
@@ -514,7 +573,7 @@ async def _sent(
     send: Callable[..., Any],
     target: Target,
     job: Job,
-    prompt: tuple[str, str],
+    prompt: Prompt,
     schema: dict | None,
 ) -> tuple[str, Used]:
     try:
@@ -536,7 +595,7 @@ async def _sent(
 
 
 async def complete_text(
-    target: Target, job: Job, prompt: tuple[str, str], *, guild_id: int | None
+    target: Target, job: Job, prompt: Prompt, *, guild_id: int | None
 ) -> str:
     """The model's answer to ``prompt``, as text."""
     return (await _send(target, job, prompt, guild_id)).strip()
@@ -545,7 +604,7 @@ async def complete_text(
 async def complete_json[Answer: BaseModel](
     target: Target,
     job: Job,
-    prompt: tuple[str, str],
+    prompt: Prompt,
     answer: type[Answer],
     *,
     guild_id: int | None,
@@ -565,17 +624,11 @@ async def complete_json[Answer: BaseModel](
 
 
 async def _anthropic_stream(
-    target: Target, job: Job, prompt: tuple[str, str], used: Used
+    target: Target, job: Job, prompt: Prompt, used: Used
 ) -> AsyncIterator[str]:
-    system, user = prompt
     async with (
         _anthropic_client(target, job.timeout) as client,
-        client.messages.stream(
-            model=target.model or "",
-            max_tokens=job.max_tokens,
-            system=system,
-            messages=[{"role": "user", "content": user}],
-        ) as stream,
+        client.messages.stream(**_anthropic_params(target, job, prompt)) as stream,
     ):
         # Only the text: a model that thinks first streams that apart.
         async for text in stream.text_stream:
@@ -584,17 +637,11 @@ async def _anthropic_stream(
 
 
 async def _responses_stream(
-    target: Target, job: Job, prompt: tuple[str, str], used: Used
+    target: Target, job: Job, prompt: Prompt, used: Used
 ) -> AsyncIterator[str]:
-    system, user = prompt
     async with _openai_client(target, job.timeout) as client:
         stream = await client.responses.create(
-            model=target.model or "",
-            instructions=system,
-            input=user,
-            max_output_tokens=job.max_tokens,
-            store=False,
-            stream=True,
+            **_responses_params(target, job, prompt), stream=True
         )
         async for event in stream:
             if event.type == "response.output_text.delta":
@@ -606,17 +653,11 @@ async def _responses_stream(
 
 
 async def _chat_stream(
-    target: Target, job: Job, prompt: tuple[str, str], used: Used
+    target: Target, job: Job, prompt: Prompt, used: Used
 ) -> AsyncIterator[str]:
-    system, user = prompt
     async with _openai_client(target, job.timeout) as client:
         stream = await client.chat.completions.create(
-            model=target.model or "",
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            max_tokens=job.max_tokens,
+            **_chat_params(target, job, prompt),
             stream=True,
             # The counts come on a last chunk of their own.
             stream_options={"include_usage": True},
@@ -636,7 +677,7 @@ _STREAMERS: dict[Shape, Callable[..., AsyncIterator[str]]] = {
 
 
 async def stream_text(
-    target: Target, job: Job, prompt: tuple[str, str], *, guild_id: int | None
+    target: Target, job: Job, prompt: Prompt, *, guild_id: int | None
 ) -> AsyncIterator[str]:
     """The model's answer to ``prompt``, as it is written. The community's
     request is held open until the answer ends or the reader stops reading.

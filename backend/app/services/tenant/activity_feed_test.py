@@ -309,7 +309,8 @@ async def test_a_catch_up_tells_only_what_the_reader_can_see(
     since, *rest = (json.loads(line) for line in response.text.splitlines())
     assert "since" in since
     assert rest == [{"text": "The hall is being booked."}]
-    ((_system, data),) = asked
+    (prompt,) = asked
+    data = prompt.ask
     # An initiative the reader is not in tells them nothing.
     assert "Book the hall" in data and "Plan the surprise" not in data
     (row,) = emitted(capfd, AuditEventType.AI_REQUEST_SENT)

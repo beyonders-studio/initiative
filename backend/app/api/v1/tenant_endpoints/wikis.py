@@ -519,15 +519,6 @@ async def summarize_wiki_page(
     content = await current_content(
         guild_context.guild_id, SearchEntityType.wiki_page.value, page.id, page.content
     )
-    await ai_generation.record_request(
-        session,
-        user=current_user,
-        guild_id=guild_context.guild_id,
-        purpose="summary",
-        target_type="wiki_page",
-        target_id=page.id,
-        initiative_id=page.wiki.initiative_id,
-    )
     return ai_generation.AIStreamResponse(
         await ai_generation.summarize(
             session,
@@ -535,6 +526,9 @@ async def summarize_wiki_page(
             guild_context.guild_id,
             title=page.title,
             content=content,
+            target_type="wiki_page",
+            target_id=page.id,
+            initiative_id=page.wiki.initiative_id,
         )
     )
 
