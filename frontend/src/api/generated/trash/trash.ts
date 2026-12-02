@@ -49,7 +49,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * The active guild's trash, newest first, for whoever holds the trash.
+ * The active guild's trash, newest first, for whoever holds the trash or
+ * reads the community on a content grant.
  *
  * This is the guild settings trash view. Members use the user-scoped
  * ``GET /me/trash`` for their own deletions; they never reach this endpoint.
