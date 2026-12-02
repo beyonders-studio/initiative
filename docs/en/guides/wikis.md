@@ -65,6 +65,16 @@ Writing in a wiki needs edit access to it.
 
 On a computer you can also hover the page in the list, open **Page actions** and choose **Edit this page**.
 
+## Suggest changes to a page
+
+Your edits can wait for somebody else's say-so instead of landing straight away.
+
+1. Open the page and select **Edit this page**.
+2. Select **Editing** at the start of the toolbar, then **Suggesting**.
+3. Edit.
+
+Each change waits, in your color, for someone who can edit the wiki to accept or reject it. Readers of the wiki, and anyone reading the page rather than editing it, see it without suggestions. [Suggest changes instead of making them](editor.md#suggest-changes-instead-of-making-them) has the rest.
+
 ## File a page under another page
 
 Pages nest, so "Concession stand" can have "Cash box", "Stock" and "The register that hates everyone" filed under it. Two levels is usually plenty; three is fine.

@@ -172,6 +172,34 @@ A page that says "Open launch tasks: 7" means it, today and next week. For one t
 
 Embeds read live, like chips: rewrite the task's description and every page embedding it says the new thing. The arrow in an embed's corner folds it to its name, and that's saved with the page; a reader can still open it for themselves. An embedded page's own embeds show as names only, so two pages that embed each other don't go on forever.
 
+## Suggest changes instead of making them
+
+Suggesting is for the edit you'd rather propose than make: the line edit on a friend's chapter, or the HOA newsletter where three people have strong feelings about one comma. You edit the way you always do, and every change waits, marked as yours, until somebody who can edit accepts or rejects it.
+
+Anyone who can edit a text document or wiki page can suggest in it. In a document, **Live collaboration** has to be ticked, because suggestions live in the copy everyone has open.
+
+1. Open the document, or open the page and select **Edit this page**.
+2. Select **Editing** at the start of the toolbar, then **Suggesting**.
+3. Edit.
+
+What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the rest of the toolbar wait until you switch back to **Editing**.
+
+People who can only read the document never see suggestions: they read it as it stands. Pick **Viewing** under the same switch to read it that way yourself.
+
+### Accept or reject a suggestion
+
+1. Select the suggestion in the text, or its card in the margin.
+2. On its card, select **Accept** (the tick) or **Reject** (the cross).
+
+To settle all of them at once, open the switch at the start of the toolbar and pick **Accept all** or **Reject all**. Accepting or rejecting is an edit like any other, so [version history](tools.md#version-history) puts it under your name, and the words a suggestion added under the name of whoever suggested them. On a narrow screen, tap a suggestion in the text to open its card.
+
+### Talk about a suggestion
+
+Select a suggestion and write in the box on its card. Only people who can edit the document see these conversations, and they stay out of the comments under it. A conversation stays with the document once its suggestion is settled, and comes back with it if you restore a version that still had it.
+
+??? techspec "How suggestions are kept"
+    A suggestion is state on the text it marks (`suggestion`: its id, `insert`, `delete` or `format`, who made it and when, and the format the words had), or on the block after a paragraph break it adds (`split`) or takes away (`join`). It travels with the document's live copy and is kept in its history. The document's saved content, which search, exports, AI summaries, plug-ins and the API read, is the document with every suggestion left out. A write of that content through the API keeps the suggestions in the paragraphs it leaves alone, and the paragraphs it changes take the words as written. A conversation is made of comments said to the document's editors (`audience` `editors`, with the suggestion's `suggestion_id`); the database lets only people who can edit the document read or write them, and `GET /comments/?audience=editors` lists them.
+
 ## Jump around a long document
 
 **Contents**, above a text document, lists its headings, nested the way you wrote them. Pick one and the page scrolls there, and the list marks where you are as you read. It stays open or closed the way you last left it. On a phone it opens over the document.
