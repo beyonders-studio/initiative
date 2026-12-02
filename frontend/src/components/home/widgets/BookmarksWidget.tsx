@@ -13,6 +13,7 @@ import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { HomeWidgetCard, HomeWidgetNotice } from "@/components/home/HomeWidgetCard";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useMyBookmarks, useToggleBookmark } from "@/hooks/usePersonalItems";
+import type { HomeWidgetOptions } from "@/lib/home/layout";
 import { renderRecentIcon } from "@/lib/recentIcon";
 import { recentRoute } from "@/lib/recentRoute";
 import { toolNavLabelKey } from "@/lib/tools";
@@ -21,7 +22,7 @@ import { Skeleton } from "@/ui/skeleton";
 import { StatusMessage } from "@/ui/status-message";
 
 import { onlyTool, ToolsSetting, toolsOf } from "./toolFilter";
-import type { HomeWidgetProps, HomeWidgetSettingsProps } from "./types";
+import type { HomeWidgetProps, HomeWidgetSettingsProps, PhoneWidgetQuery } from "./types";
 
 export const BookmarksWidget = ({ options }: HomeWidgetProps) => {
   const { t } = useTranslation(["home", "search", "common"]);
@@ -138,3 +139,8 @@ export const BookmarksSettings = ({ options, onChange }: HomeWidgetSettingsProps
     />
   );
 };
+
+/** On a phone, the same kinds of tool. */
+export const bookmarksPhone = (options: HomeWidgetOptions): PhoneWidgetQuery => ({
+  tools: toolsOf(options),
+});

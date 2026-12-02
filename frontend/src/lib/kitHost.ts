@@ -49,7 +49,8 @@ export const connectKit = (): void =>
     },
     camera: canCapturePhoto() ? { capture: (source) => capturePhoto(source) } : null,
     Link: Link as unknown as ComponentType<HostLinkProps>,
-    itemPath: (ref) => communityPath(ref.community_id, entityRefRoute(ref.kind, ref.id)),
+    itemPath: (ref) =>
+      communityPath(ref.community_id, entityRefRoute(ref.kind.replaceAll("_", "-"), ref.id)),
     useBlocker: useRouterBlocker,
     openExternal: (url) => openExternal(url),
     storage: { getItem: (key) => getItem(key), setItem: (key, value) => setItem(key, value) },

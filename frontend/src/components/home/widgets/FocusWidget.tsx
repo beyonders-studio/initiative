@@ -2,10 +2,15 @@ import { useMemo } from "react";
 
 import { FocusSummary } from "@/components/tasks/FocusSummary";
 import { useTaskColumnLimits } from "@/hooks/useColumnLimits";
-import { useFocusSummary } from "@/hooks/useFocusSummary";
+import {
+  FOCUS_PREFERENCES_KEY,
+  normalizePreferences,
+  useFocusSummary,
+} from "@/hooks/useFocusSummary";
 import { useMyTaskStatusChanges } from "@/hooks/useMyTaskStatusChanges";
+import type { HomeWidgetOptions } from "@/lib/home/layout";
 
-import type { HomeWidgetProps } from "./types";
+import type { HomeWidgetProps, PhoneWidgetQuery } from "./types";
 
 /**
  * The focus card: what needs doing now, with today's wins kept in view.
@@ -33,4 +38,18 @@ export const FocusWidget = ({ stacked }: HomeWidgetProps) => {
       columnLimits={columnLimits}
     />
   );
+};
+
+/** On a phone, the reader's horizons and pins, counted from the day it is asked. */
+export const focusPhone = (
+  _options: HomeWidgetOptions,
+  preferences: Record<string, unknown>
+): PhoneWidgetQuery => {
+  const { horizons, pins } = normalizePreferences(preferences[FOCUS_PREFERENCES_KEY]);
+  return {
+    horizons: JSON.stringify(horizons),
+    pins: pins.flatMap((pin) =>
+      pin.community_id == null ? [] : [`${pin.community_id}:${pin.task_id}`]
+    ),
+  };
 };
