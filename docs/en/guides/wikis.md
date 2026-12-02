@@ -113,9 +113,11 @@ Every save of a page is kept, so when somebody rewrites "The register that hates
 2. Select **More actions** (the three dots above the page), then **Version history**.
 3. Pick a version.
 
-The page shows that version, read-only, and **Show changes** marks the words added and taken out since the version before it. Pick **Current version**, or close the list, to get back to the page as it is. A draft's history counts too, from its first save, and publishing it shows up as a change of its own.
+The page shows that version, read-only, and **Show changes** marks the words added and taken out since the version before it, each in the color of whoever made it. To compare with an older version, pick it under **Since**. Pick the version again, or close the list, to get back to the page as it is. A draft's history counts too, from its first save, and publishing it shows up as a change of its own.
 
 Each version's menu holds **Restore this version**, which puts the page back as it was (what it holds now stays in the history), **Make a copy**, which starts a new page from that version, and **Name this version**, so **Only show named versions** finds it again.
+
+When somebody else changed a page since you last opened it on this device, it says who, above the text. Select **See changes** to see what they did since then.
 
 ## Choose the home page
 

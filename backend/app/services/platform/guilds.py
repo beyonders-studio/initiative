@@ -2446,6 +2446,16 @@ async def _live_invite(
     return invite
 
 
+async def invite_admits(session: AsyncSession, *, code: str) -> bool:
+    """Whether ``code`` names an invite that can still be redeemed, which is
+    what opens a closed deployment's registration."""
+    try:
+        await _live_invite(session, code=code)
+    except GuildInviteError:
+        return False
+    return True
+
+
 async def invite_awaiting_address(
     session: AsyncSession, *, code: str, email: str
 ) -> GuildInvite | None:

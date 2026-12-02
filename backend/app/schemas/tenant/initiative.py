@@ -91,6 +91,10 @@ class InitiativeUpdate(SanitizedBaseModel):
     #: The tools to switch, by kind; a tool left out stays as it is.
     #: Settable by whoever may already update the initiative.
     tools: dict[str, bool] = Field(default_factory=dict)
+    #: Whether a new one of each tool is pinned to the sidebar as it is made,
+    #: by kind; a tool left out stays as it is. Settable by whoever may
+    #: already update the initiative.
+    auto_pin: dict[str, bool] = Field(default_factory=dict)
 
     _required = reject_null("name", "join_policy", "auto_join", "keep_content_in")
 
@@ -340,6 +344,9 @@ class InitiativeRead(InitiativeBase):
     #: its switch whether or not its install is placed here; its placement
     #: says where it can be used.
     tools: dict[str, bool] = Field(default_factory=dict)
+    #: Whether a new one of each of the community's tools is pinned to the
+    #: initiative's sidebar as it is made, by kind.
+    auto_pin: dict[str, bool] = Field(default_factory=dict)
     can: InitiativeCan = Field(default_factory=InitiativeCan)
     member_count: int = 0
     #: The caller's role here, when they are a member.
@@ -556,6 +563,7 @@ def serialize_initiative(
     # Here rather than at the top: the switches read the standing's module,
     # which reads these schemas.
     from app.services.tenant.initiative_tools import switch
+    from app.services.tenant.pins import auto_pins
 
     return InitiativeRead(
         id=initiative.id,
@@ -576,6 +584,7 @@ def serialize_initiative(
         member_count=initiative.member_count,
         role_display_name=initiative.role_display_name,
         tools={t.kind: switch(context, initiative, t) for t in context.tools},
+        auto_pin=auto_pins(initiative, tuple(context.tools)),
     )
 
 

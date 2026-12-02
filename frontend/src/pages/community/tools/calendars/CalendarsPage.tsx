@@ -40,6 +40,7 @@ import { useToolImportAction } from "@/components/imports/ToolImportAction";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
 import { useScopePrompt } from "@/components/recurrence/OccurrenceScopeDialog";
 import { TaskStatusPriorityFilters } from "@/components/tasks/TaskStatusPriorityFilters";
+import { BrowseMarketplaceMenuItem } from "@/components/tools/BrowseMarketplaceButton";
 import { CreateToolDialog, type CreateToolDialogProps } from "@/components/tools/CreateToolDialog";
 import {
   CalendarPicker,
@@ -836,6 +837,9 @@ export const CalendarsView = ({
               </DropdownMenuItem>
             ) : null}
             {calendarImport.menuItem}
+            {!communityOnly && canCreateCalendars ? (
+              <BrowseMarketplaceMenuItem tool={Tool.calendar} />
+            ) : null}
             {menuItems}
           </>
         }

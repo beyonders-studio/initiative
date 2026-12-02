@@ -43,7 +43,7 @@ import {
 } from "@/components/tools/files/spreadsheet/useSpreadsheetSelection";
 import { useSpreadsheetSheets } from "@/components/tools/files/spreadsheet/useSpreadsheetSheets";
 import { useSpreadsheetStructure } from "@/components/tools/files/spreadsheet/useSpreadsheetStructure";
-import { type CellMarks, MARK_COLORS } from "@/components/tools/history/bodies";
+import type { CellTints } from "@/components/tools/history/bodies";
 import type { CellRef } from "@/components/tools/history/CellHistory";
 import { matchHistoryShortcut } from "@/hooks/useYjsHistory";
 import { getErrorMessage } from "@/lib/errorMessage";
@@ -116,9 +116,9 @@ interface SpreadsheetFileEditorProps {
   awareness?: ProviderAwareness | null;
   /** Local user (id + display name) for awareness state. */
   currentUser?: { id: number; name: string } | null;
-  /** Cells marked by what changed in them, by sheet id and cell key: a
-   *  version of the workbook as its history shows it. */
-  marks?: CellMarks | null;
+  /** The colour each cell that changed is tinted, by sheet id and cell key:
+   *  a version of the workbook as its history shows it. */
+  marks?: CellTints | null;
   /** Opens a cell's history; where given, a cell's own menu offers it. */
   onCellHistory?: (cell: CellRef) => void;
 }
@@ -866,9 +866,9 @@ export const SpreadsheetFileEditor = ({
       // A formula error, or a red/redParens negative number, wins over any
       // explicit text color (Excel's numFmt color section overrides font).
       if (error || negativeRendersRed(resolved, numberFormat)) cellCss.color = "#dc2626";
-      // What changed in it, tinted in its mark's colour.
-      const mark = activeSheetId ? marks?.[activeSheetId]?.[keyOf(r, c)] : undefined;
-      if (mark) cellCss.backgroundColor = `${MARK_COLORS[mark]}33`;
+      // What changed in it, tinted in the colour of whoever changed it.
+      const tint = activeSheetId ? marks?.[activeSheetId]?.[keyOf(r, c)] : undefined;
+      if (tint) cellCss.backgroundColor = tint;
       // The fill handle sits on the bottom-right corner of a cell-range
       // selection; the preview tint covers the live drag extent.
       const isFillCorner =

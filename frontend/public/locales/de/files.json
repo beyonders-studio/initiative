@@ -32,6 +32,7 @@
     "smartLinkUrlPlaceholder": "Einen Link einfügen",
     "smartLinkSupportedProviders": "Unterstützt:",
     "smartLinkProviderDetected": "Erkannt: {{provider}}",
+    "smartLinkProviderOpensInTab": "Erkannt: {{provider}}. Wird beim Ansehen in einem neuen Tab geöffnet.",
     "smartLinkNeedsEmbedUrl": "Dieser {{provider}}-Link kann nicht direkt eingebettet werden.",
     "smartLinkGenericNote": "Unbekannter Anbieter — der Link wird beim Ansehen in einem neuen Tab geöffnet.",
     "smartLinkDisclaimer": "Nur die URL wird gespeichert; Initiative ruft nichts vom Link ab.",
@@ -133,6 +134,7 @@
     "missingUrl": "Dieser Smart-Link hat keine URL.",
     "openInNewTab": "In neuem Tab öffnen",
     "unsupportedProvider": "Der Anbieter dieses Links ist nicht einbettbar; verwende die Schaltfläche unten, um ihn in einem neuen Tab zu öffnen.",
+    "providerOpensInTab": "{{provider}} öffnet sich in einem neuen Tab: Nutze die Schaltfläche unten.",
     "oneDriveEmbedHint": "Dies ist ein OneDrive-Freigabelink. Öffne die Datei in OneDrive → Datei → Teilen → Dieses Dokument einbetten. Kopiere die generierte URL und füge sie hier ein — sie endet mit ?em=2.",
     "sharePointEmbedHint": "Dies ist ein SharePoint-Freigabelink. Öffne die Datei in SharePoint → Einbetten (über die Symbolleiste). Kopiere die generierte URL und füge sie hier ein — sie enthält action=embedview.",
     "airtableEmbedHint": "Dies ist eine Airtable-Ansichts-URL. Öffne in Airtable „Ansicht teilen“ → aktiviere „Auf deiner Website einbetten“. Kopiere die airtable.com/embed/...-URL und füge sie hier ein."

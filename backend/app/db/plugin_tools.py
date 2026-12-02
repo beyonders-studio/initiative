@@ -562,6 +562,7 @@ def build_tool(
         children=tuple(children),
         view_permission=f"{kind}:enabled",
         create_permission=f"{kind}:create",
+        pin_key=f"{kind}:pinned",
         scope=kind,
     )
 

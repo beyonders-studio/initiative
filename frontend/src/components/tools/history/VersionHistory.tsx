@@ -5,11 +5,22 @@
  * whoever can change the item reads it, so only they are offered it.
  */
 
+import { useRouter } from "@tanstack/react-router";
 import { Copy, History, MoreHorizontal, RotateCcw, Tag } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
+import {
+  type FormEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react";
+import { Trans, useTranslation } from "react-i18next";
 
-import type { RevisionBodyContent } from "@/api/generated/initiativeAPI.schemas";
+import type { RevisionBodyContent, RevisionRead } from "@/api/generated/initiativeAPI.schemas";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useAuth } from "@/hooks/useAuth";
 import {
   type HistoryItem,
   type SaveFields,
@@ -20,8 +31,11 @@ import {
   useRefreshHistory,
   useVersionRestore,
 } from "@/hooks/useHistory";
+import { useLastVisit } from "@/hooks/useLastVisit";
+import { activityLastVisitKey } from "@/lib/activityLastVisit";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
+import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import {
@@ -53,11 +67,25 @@ import { Skeleton } from "@/ui/skeleton";
 import { StatusMessage } from "@/ui/status-message";
 import { Switch } from "@/ui/switch";
 
-import { bodyAt, bodySavedSince } from "./bodies";
+import { bodyAt, bodySavedSince, isBodySave } from "./bodies";
+import { type ColumnLabel, useColumnLabel } from "./columnLabel";
 import { UploadedVersions, type UploadHistory } from "./Uploads";
-import { type BodyHistory, type ShownBody, VersionBodyView } from "./VersionBody";
-import { type ColumnLabel, useColumnLabel, VersionChanges, Who } from "./VersionChanges";
-import { groupVersions, heldAt, namedVersions, type Version, versionOf } from "./versions";
+import {
+  type Against,
+  type BodyHistory,
+  LAST_OPEN,
+  type ShownBody,
+  VersionBodyView,
+} from "./VersionBody";
+import { VersionChanges, Who } from "./VersionChanges";
+import {
+  groupVersions,
+  heldAt,
+  namedVersions,
+  stepsBetween,
+  type Version,
+  versionOf,
+} from "./versions";
 
 /** The longest name a version takes, as the server takes it. */
 const VERSION_NAME_MAX_LENGTH = 120;
@@ -89,13 +117,39 @@ export interface VersionHistoryProps {
  *  file the upload that was the file then. */
 type Shown = { body: ShownBody | null; upload: number | null };
 
+/** What the reader is looking at in the history: the version chosen, whether
+ *  Show changes is on, and what it compares with (a version's id, when they
+ *  last opened the item, or null for the version before). */
+interface Looking {
+  chosen: number | null;
+  changes: boolean;
+  against: string | null;
+}
+
+const NOTHING_CHOSEN: Looking = { chosen: null, changes: false, against: null };
+
+/** Whether a version holds a change someone other than the reader made: a
+ *  person, a plug-in, or the community's own sweep. */
+const byOthers = (version: Pick<Version, "editors" | "installs" | "swept">, me?: number) =>
+  version.swept || version.installs.length > 0 || version.editors.some((id) => id !== me);
+
+/** The newest revision at or before a moment, among those read (newest
+ *  first): the item as it stood then. */
+const revisionAt = (revisions: readonly RevisionRead[], at: number) =>
+  revisions.find((revision) => Date.parse(revision.occurred_at) <= at);
+
 /**
  * "Version history" for an item's own overflow menu, and the sheet it opens:
  * for whoever can change the item, nothing for anyone else. The page puts
  * `item` in its menu and `sheet` anywhere on itself, as it does a plug-in's
  * entries and the dialog they open. With a `body`, `view` is the body of the
  * version chosen in the sheet, which the page draws in place of its live body
- * while it is not null.
+ * while it is not null, and `notice` offers what others changed in the body
+ * since the reader last opened the item, which the page draws above it.
+ *
+ * When the reader last opened the item is kept on the device, as the activity
+ * feed keeps their last visit. Versions since then that someone else made are
+ * marked new in the sheet.
  */
 export const useVersionHistoryMenu = ({
   canEdit,
@@ -103,12 +157,77 @@ export const useVersionHistoryMenu = ({
 }: VersionHistoryProps & {
   /** Whether the reader can change the item, which reading its history asks. */
   canEdit: boolean;
-}): { item: ReactNode; sheet: ReactNode; view: ReactNode; upload: number | null } => {
+}): {
+  item: ReactNode;
+  sheet: ReactNode;
+  view: ReactNode;
+  notice: ReactNode;
+  upload: number | null;
+} => {
   const { t } = useTranslation("history");
-  const [open, setOpen] = useState(false);
+  const { user } = useAuth();
+  const communityId = useActiveCommunityId();
+  // Opened from an activity entry's See changes: as the page opens, and on
+  // any later navigation that asks again, such as one to this same page. A
+  // page drawn outside the app's router has no such entry.
+  const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
+  const [asked] = useState(() => router?.state.location.state.openHistory === true);
+  const [open, setOpen] = useState(asked);
+  const [arrived, setArrived] = useState(asked);
+  useEffect(
+    () =>
+      router?.subscribe("onResolved", ({ toLocation }) => {
+        if (toLocation.state.openHistory !== true) return;
+        setOpen(true);
+        setArrived(true);
+      }),
+    [router]
+  );
   const [shown, setShown] = useState<Shown | null>(null);
-  if (!canEdit) return { item: null, sheet: null, view: null, upload: null };
+  const [looking, setLooking] = useState<Looking>(NOTHING_CHOSEN);
+  const lastOpen = useLastVisit(
+    canEdit && user
+      ? activityLastVisitKey(user.id, communityId, `${props.kind}:${props.item.id}`)
+      : null
+  );
   const { body } = props;
+
+  // What others saved of the body since the reader last opened the item.
+  const since = lastOpen === null ? null : Date.parse(lastOpen);
+  const history = useItemHistory(props.kind, props.item.id, Boolean(canEdit && body && since));
+  const fresh = useMemo(() => {
+    const revisions = history.data?.pages.flatMap((page) => page.items) ?? [];
+    const saves = revisions.filter(
+      (revision) =>
+        since !== null && isBodySave(revision) && Date.parse(revision.occurred_at) > since
+    );
+    if (!saves.length) return null;
+    const made = versionOf(saves);
+    return byOthers(made, user?.id) ? { made, newest: revisions[0].id } : null;
+  }, [history.data, since, user?.id]);
+  // Read back as far as the last open: what others saved may be further back
+  // than a page.
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = history;
+  const oldest = history.data?.pages.at(-1)?.items.at(-1)?.occurred_at;
+  useEffect(() => {
+    if (fresh || since === null || !oldest || Date.parse(oldest) <= since) return;
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [fresh, since, oldest, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const seeNew = useCallback(() => {
+    if (!fresh) return;
+    setOpen(true);
+    setLooking({ chosen: fresh.newest, changes: true, against: LAST_OPEN });
+  }, [fresh]);
+  // Opened from the feed, the body's new changes are what was asked for.
+  useEffect(() => {
+    if (arrived && fresh) {
+      setArrived(false);
+      seeNew();
+    }
+  }, [arrived, fresh, seeNew]);
+
+  if (!canEdit) return { item: null, sheet: null, view: null, notice: null, upload: null };
   // The page shows what the version shows beside the sheet, so the sheet is
   // docked rather than over it.
   const docked = Boolean(body || props.uploads);
@@ -120,6 +239,22 @@ export const useVersionHistoryMenu = ({
         {t("open")}
       </DropdownMenuItem>
     ),
+    notice:
+      fresh && !shown?.body ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/50 px-3 py-2">
+          <p className="text-sm">
+            <Trans
+              t={t}
+              i18nKey="news.changed"
+              components={{ who: <Who {...fresh.made} /> }}
+              values={{ time: lastOpen ? formatDateTime(lastOpen) : "" }}
+            />
+          </p>
+          <Button type="button" size="sm" variant="outline" onClick={seeNew}>
+            {t("news.see")}
+          </Button>
+        </div>
+      ) : null,
     view:
       shown?.body && body ? (
         <VersionBodyView
@@ -128,11 +263,21 @@ export const useVersionHistoryMenu = ({
           kind={props.kind}
           itemId={props.item.id}
           body={body}
+          changes={looking.changes}
+          onChanges={(changes) => setLooking((was) => ({ ...was, changes }))}
+          onAgainst={(against) => setLooking((was) => ({ ...was, against }))}
         />
       ) : null,
     sheet: (
       // Docked, the page stays usable beside it while it shows the version.
-      <Sheet open={open} onOpenChange={setOpen} modal={!docked}>
+      <Sheet
+        open={open}
+        onOpenChange={(isOpen) => {
+          setOpen(isOpen);
+          if (!isOpen) setLooking(NOTHING_CHOSEN);
+        }}
+        modal={!docked}
+      >
         <SheetContent
           side="right"
           className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
@@ -148,7 +293,14 @@ export const useVersionHistoryMenu = ({
             <SheetTitle>{t("title")}</SheetTitle>
             <SheetDescription>{t("description")}</SheetDescription>
           </SheetHeader>
-          <HistoryBody {...props} onShow={setShown} />
+          <HistoryBody
+            {...props}
+            looking={looking}
+            onChoose={(chosen) => setLooking({ ...NOTHING_CHOSEN, chosen })}
+            lastOpen={lastOpen}
+            me={user?.id}
+            onShow={setShown}
+          />
         </SheetContent>
       </Sheet>
     ),
@@ -168,8 +320,18 @@ const HistoryBody = ({
   label: own,
   body,
   uploads,
+  looking,
+  onChoose,
+  lastOpen,
+  me,
   onShow,
 }: VersionHistoryProps & {
+  looking: Looking;
+  /** Chooses a version, or none. */
+  onChoose: (version: number | null) => void;
+  /** When the reader last opened the item, before this time. */
+  lastOpen: string | null;
+  me?: number;
   /** Says what the page shows of the version chosen, null for the item as it
    *  is now. */
   onShow: (shown: Shown | null) => void;
@@ -190,10 +352,11 @@ const HistoryBody = ({
   // The uploaded version the page shows, null for the current one.
   const [viewing, setViewing] = useState<number | null>(null);
   const [namedOnly, setNamedOnly] = useState(false);
-  const [chosen, setChosen] = useState<number | null>(null);
   const [restoring, setRestoring] = useState<Version | null>(null);
   const [busy, setBusy] = useState(false);
   const [named, setNamed] = useState<Version | null>(null);
+  const { chosen } = looking;
+  const since = lastOpen === null ? null : Date.parse(lastOpen);
 
   const revisions = useMemo(
     () => history.data?.pages.flatMap((page) => page.items) ?? [],
@@ -211,26 +374,70 @@ const HistoryBody = ({
   }, [versions, namedOnly]);
   const more = Boolean(history.hasNextPage);
 
-  // The body the chosen version shows, and the one before it: the page draws
-  // it in place of its own, but for the current version, which it is.
+  // The body the chosen version shows, and what Show changes compares it
+  // with: the page draws it in place of its own.
   const chosenAt = chosen === null ? -1 : versions.findIndex((version) => version.id === chosen);
   const shown = useMemo((): Shown | null => {
     const version = versions[chosenAt];
-    const before = versions[chosenAt + 1];
-    const shownBody: ShownBody | null =
-      body && version && version.id !== newest
-        ? {
-            id: version.id,
-            at: version.at,
-            name: version.name,
-            body: bodyAt(revisions, version.id, more),
-            previous: before ? bodyAt(revisions, before.id, more) : more ? "load" : null,
-          }
-        : null;
+    let shownBody: ShownBody | null = null;
+    if (body && version) {
+      const time = Date.parse(version.at);
+      // The points it may compare with, newest first: each version before it,
+      // and when the reader last opened the item, where that is before it.
+      const choices: Against[] = versions
+        .slice(chosenAt + 1)
+        .map((before) => ({ key: String(before.id), at: before.at, name: before.name }));
+      if (lastOpen !== null && since !== null && since < time) {
+        const at = choices.findIndex((choice) => Date.parse(choice.at) <= since);
+        choices.splice(at < 0 ? choices.length : at, 0, {
+          key: LAST_OPEN,
+          at: lastOpen,
+          name: null,
+        });
+      }
+      const against = looking.against ?? choices.find((choice) => choice.key !== LAST_OPEN)?.key;
+      // The revision compared with: undefined while it has still to be read.
+      const from =
+        against === undefined
+          ? null
+          : against === LAST_OPEN
+            ? since === null
+              ? null
+              : (revisionAt(revisions, since)?.id ?? (more ? undefined : null))
+            : Number(against);
+      shownBody = {
+        id: version.id,
+        at: version.at,
+        name: version.name,
+        body: bodyAt(revisions, version.id, more),
+        previous:
+          from === undefined
+            ? "load"
+            : from === null
+              ? more
+                ? "load"
+                : null
+              : bodyAt(revisions, from, more),
+        steps: typeof from === "number" ? stepsBetween(versions, from, version.id) : [],
+        against: against ?? null,
+        choices,
+      };
+    }
     // An uploaded file shows the upload chosen above its history.
     const upload = uploads ? viewing : null;
     return shownBody || upload !== null ? { body: shownBody, upload } : null;
-  }, [body, uploads, viewing, versions, chosenAt, newest, revisions, more]);
+  }, [
+    body,
+    uploads,
+    viewing,
+    versions,
+    chosenAt,
+    revisions,
+    more,
+    looking.against,
+    lastOpen,
+    since,
+  ]);
   const shownKey = JSON.stringify(shown);
   // biome-ignore lint/correctness/useExhaustiveDependencies: said again only when what it says changes
   useEffect(() => onShow(shown), [shownKey, onShow]);
@@ -330,8 +537,9 @@ const HistoryBody = ({
                   key={version.id}
                   version={version}
                   current={version.id === newest}
+                  isNew={since !== null && Date.parse(version.at) > since && byOthers(version, me)}
                   open={chosen === version.id}
-                  onToggle={() => setChosen(chosen === version.id ? null : version.id)}
+                  onToggle={() => onChoose(chosen === version.id ? null : version.id)}
                   onName={() => setNamed(version)}
                   onRestore={() => setRestoring(version)}
                   onCopy={body?.copy && !copying ? () => void copy(version) : undefined}
@@ -419,6 +627,7 @@ const HistoryBody = ({
 const VersionRow = ({
   version,
   current,
+  isNew,
   open,
   onToggle,
   onName,
@@ -428,6 +637,8 @@ const VersionRow = ({
 }: {
   version: Version;
   current: boolean;
+  /** Someone else made it since the reader last opened the item. */
+  isNew: boolean;
   open: boolean;
   onToggle: () => void;
   onName: () => void;
@@ -448,7 +659,10 @@ const VersionRow = ({
           onClick={onToggle}
           className="h-auto min-w-0 flex-1 flex-col items-start gap-0.5 whitespace-normal px-2 py-1.5 text-left font-normal"
         >
-          <span className="font-medium text-sm">{version.name ?? time}</span>
+          <span className="flex items-center gap-2 font-medium text-sm">
+            {version.name ?? time}
+            {isNew ? <Badge variant="secondary">{t("new")}</Badge> : null}
+          </span>
           <span className="text-muted-foreground text-xs">
             {version.name ? `${time} · ` : null}
             {current ? `${t("current")} · ` : null}

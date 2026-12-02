@@ -34,7 +34,7 @@ keep in step. :mod:`app.api.v1.tenant_endpoints.tool_grants` reads it.
 # have to be real objects for FastAPI to read them.
 
 import inspect
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
@@ -656,28 +656,80 @@ async def _project_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     return conditions
 
 
-def _project_refine(req: ListRequest) -> Callable[[Any], Any]:
-    """Join each reader's own manual positions, which the default order reads.
+def _reader_refine(
+    tool: Tool, model: Any
+) -> Callable[[ListRequest], Callable[[Any], Any]]:
+    """Join each reader's own manual positions in ``tool``'s list, which its
+    default order reads (:func:`_reader_order`).
 
-    An installed plug-in keeps no positions of its own, so its list is left as it
-    is and ordered by id (:func:`_project_order`)."""
-    if req.user_id is None:
-        return lambda statement: statement
-    return lambda statement: statement.outerjoin(
-        PersonalItem,
-        and_(
-            col(PersonalItem.entity_type) == Tool.project.value,
-            col(PersonalItem.entity_id) == Project.id,
-            col(PersonalItem.user_id) == req.user_id,
-        ),
+    An installed plug-in keeps no positions of its own, so its list is left as
+    it is and ordered by the tool's own order alone."""
+
+    def refine(req: ListRequest) -> Callable[[Any], Any]:
+        if req.user_id is None:
+            return lambda statement: statement
+        return lambda statement: statement.outerjoin(
+            PersonalItem,
+            and_(
+                col(PersonalItem.entity_type) == tool.value,
+                col(PersonalItem.entity_id) == model.id,
+                col(PersonalItem.user_id) == req.user_id,
+            ),
+        )
+
+    return refine
+
+
+def _reader_order(*columns: Any) -> Callable[[ListRequest], list]:
+    """The reader's own manual order, where they dragged one, then the tool's
+    own; the tool's own alone for a plug-in."""
+
+    def order(req: ListRequest) -> list:
+        if req.user_id is None:
+            return list(columns)
+        return [col(PersonalItem.sort_order).asc().nulls_last(), *columns]
+
+    return order
+
+
+#: The tools whose list reads the reader's own order. A notice's feed keeps
+#: its own, newest first with what is pinned to its top.
+READER_ORDERED: frozenset[Tool] = frozenset(
+    {
+        Tool.project,
+        Tool.file,
+        Tool.calendar,
+        Tool.dashboard,
+        Tool.wiki,
+        Tool.contact,
+        Tool.form,
+    }
+)
+
+
+async def reader_order(
+    session: AsyncSession,
+    guild_context: ActorContext,
+    tool: Tool,
+    ids: Sequence[int] | None = None,
+) -> list[int]:
+    """The reader's order of ``tool``'s live rows, as its list shows them with
+    no sort asked for: of ``ids``, or of every row on the list. What the
+    reader cannot see is left out."""
+    spec = TOOL_LISTS[tool]
+    request = ListRequest(
+        session=session,
+        user=None,
+        guild_context=guild_context,
+        values=dict(spec.views.get("active", {})),
     )
-
-
-def _project_order(req: ListRequest) -> list:
-    """The reader's own manual order, then id; by id alone for a plug-in."""
-    if req.user_id is None:
-        return [Project.id.asc()]
-    return [col(PersonalItem.sort_order).asc().nulls_last(), Project.id.asc()]
+    statement = select(spec.model.id).where(*await list_conditions(spec, request))
+    if ids is not None:
+        statement = statement.where(col(spec.model.id).in_(list(ids)))
+    if spec.refine is not None:
+        statement = spec.refine(request)(statement)
+    statement = statement.order_by(*spec.default_order(request))
+    return list((await session.exec(statement)).scalars().all())
 
 
 async def _serialize_projects(spec: ToolListSpec, req: ListRequest, rows: list) -> list:
@@ -832,10 +884,10 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         ),
         # No sort asked for keeps the per-user manual order the projects page
         # drags into place; a sort replaces it for this request only.
-        default_order=_project_order,
+        default_order=_reader_order(Project.id.asc()),
         serialize=_serialize_projects,
         conditions=_project_conditions,
-        refine=_project_refine,
+        refine=_reader_refine(Tool.project, Project),
         clamp_page=True,
         views=TEMPLATE_VIEWS,
         params=(
@@ -889,7 +941,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=File,
         response_model=FileListResponse,
         loader_options=_loads(files_service.list_loader_options),
-        default_order=_order(File.updated_at.desc(), File.id.desc()),
+        default_order=_reader_order(File.updated_at.desc(), File.id.desc()),
+        refine=_reader_refine(Tool.file, File),
         serialize=_serialize_files,
         conditions=_file_conditions,
         views=TEMPLATE_VIEWS,
@@ -943,7 +996,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=Calendar,
         response_model=CalendarListResponse,
         loader_options=_loads(calendars_service.calendar_loader_options),
-        default_order=_order(Calendar.name.asc(), Calendar.id.asc()),
+        default_order=_reader_order(Calendar.name.asc(), Calendar.id.asc()),
+        refine=_reader_refine(Tool.calendar, Calendar),
         serialize=_summaries(CalendarSummary),
         conditions=_community_conditions,
         params=(
@@ -984,7 +1038,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=Dashboard,
         response_model=DashboardListResponse,
         loader_options=_loads(dashboards_service.dashboard_loader_options),
-        default_order=_order(Dashboard.name.asc(), Dashboard.id.asc()),
+        default_order=_reader_order(Dashboard.name.asc(), Dashboard.id.asc()),
+        refine=_reader_refine(Tool.dashboard, Dashboard),
         serialize=_summaries(DashboardSummary, preview=_dashboard_previews),
         conditions=_community_conditions,
         params=(
@@ -1088,7 +1143,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=Wiki,
         response_model=WikiListResponse,
         loader_options=_loads(wikis_service.list_loader_options),
-        default_order=_order(Wiki.updated_at.desc(), Wiki.id.desc()),
+        default_order=_reader_order(Wiki.updated_at.desc(), Wiki.id.desc()),
+        refine=_reader_refine(Tool.wiki, Wiki),
         serialize=_summaries(WikiSummary),
         params=(
             _initiative_id(),
@@ -1116,7 +1172,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=Contact,
         response_model=ContactListResponse,
         loader_options=_loads(contacts_service.list_loader_options),
-        default_order=_order(Contact.name.asc(), Contact.id.asc()),
+        default_order=_reader_order(Contact.name.asc(), Contact.id.asc()),
+        refine=_reader_refine(Tool.contact, Contact),
         serialize=_serialize_contacts,
         conditions=_contact_conditions,
         params=(
@@ -1160,7 +1217,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=Form,
         response_model=FormListResponse,
         loader_options=_loads(forms_service.list_loader_options),
-        default_order=_order(Form.name.asc(), Form.id.asc()),
+        default_order=_reader_order(Form.name.asc(), Form.id.asc()),
+        refine=_reader_refine(Tool.form, Form),
         serialize=_serialize_forms,
         conditions=_community_conditions,
         params=(

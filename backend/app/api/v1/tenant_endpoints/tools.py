@@ -12,7 +12,7 @@ not tools themselves.
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response, status
 from sqlmodel import select
 
 from app.api import resource_access
@@ -21,19 +21,49 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
-from app.core.tools import Tool
+from app.api.v1.tenant_endpoints import tool_lists
+from app.core.messages import KindMessages
+from app.core.tools import Tool, kind_refusal
 from app.db.tool_rows import table_of
 from app.models.platform.user import User
 from app.models.tenant.tag import Tag
 from app.schemas.kinds import require_kind
 from app.schemas.tenant.comment import ToolCommentSettings
 from app.schemas.tenant.tag import TagSetRequest, TagSummary
+from app.schemas.tenant.tool import ToolReorderRequest
 from app.services.content_sockets import sockets
+from app.services.tenant import personal_items as personal_items_service
 from app.services.tenant import required_fields
 from app.services.tenant import tags as tags_service
 from app.services.tenant.lifecycle_tree import set_columns
 
 router = APIRouter()
+
+
+@router.post("/{tool}/reorder", status_code=status.HTTP_204_NO_CONTENT)
+async def reorder_tool(
+    tool: str,
+    reorder_in: ToolReorderRequest,
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+) -> Response:
+    """Put the reader's own list of a tool in an order of their own: the rows
+    given first, in that order, then the rest of the list where it stood. Ids
+    the reader cannot see are ignored. The list follows it, and so do the
+    tool's pins in the reader's sidebar."""
+    kind = Tool._value2member_map_.get(tool)
+    if kind not in tool_lists.READER_ORDERED:
+        raise kind_refusal(tool, KindMessages.NOT_FOUND, 404)
+    kind = Tool(tool)
+    current = await tool_lists.reader_order(session, guild_context, kind)
+    visible = set(current)
+    order = list(dict.fromkeys([i for i in reorder_in.ids if i in visible] + current))
+    if order != current:
+        await personal_items_service.place_tools(
+            session, user_id=current_user.id, kind=kind.value, order=order
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put("/{tool}/{tool_id}/tags", response_model=list[TagSummary])

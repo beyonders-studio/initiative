@@ -76,6 +76,8 @@
   "INITIATIVE_SET_BY_COMMUNITY": "Ta communauté définit ce réglage pour toutes les initiatives.",
   "INITIATIVE_CUSTOM_ROLES_OFF": "Ta communauté limite les initiatives à leurs rôles intégrés.",
   "INITIATIVE_TOOL_UNKNOWN": "Cet outil n'est pas dans cette communauté.",
+  "INITIATIVE_PIN_OTHER_INITIATIVE": "Cet outil n'est pas dans cette initiative, il ne peut donc pas être épinglé ici.",
+  "INITIATIVE_PIN_TEMPLATE": "Un modèle ne peut pas être épinglé dans la barre latérale.",
   "INITIATIVE_DEFAULTS_ADMIN_ONLY": "Seuls les admins de la communauté peuvent définir ce avec quoi chaque initiative commence.",
   "INITIATIVE_GRANT_CANNOT_MANAGE_MEMBERS": "Un accès temporaire ne permet pas de rejoindre une initiative",
   "INITIATIVE_NOT_REQUESTABLE": "Cette initiative n’accepte pas les demandes d’adhésion",

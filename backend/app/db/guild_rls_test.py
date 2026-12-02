@@ -440,6 +440,7 @@ _NO_SINGLE_PARENT = {
     "search_entries": "names its tool in dac_tool",
     "tool_layouts": "any viewable tool, per row, or its initiative for a shared tool",
     "share_requests": "any shareable tool, per row: read by the requester and whoever shares it",
+    "initiative_pins": "any tool, per row: read through entity_access, written by the initiative's managers",
     # One tool, two parents: a link must clear the gate on BOTH files, so
     # there is no single row to authorize against.
     # Two parents of any kind: an edge clears the gate on each end through

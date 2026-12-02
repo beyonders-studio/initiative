@@ -44,7 +44,14 @@ from app.testing import (
 
 @pytest.mark.parametrize(
     "endpoint",
-    ["communities/sync", "statements", "communities/read", "notices", "changes"],
+    [
+        "communities/sync",
+        "statements",
+        "communities/read",
+        "plugin-refs/read",
+        "notices",
+        "changes",
+    ],
 )
 async def test_unconfigured_endpoints_fail_closed_503(
     client: AsyncClient, session: AsyncSession, endpoint: str

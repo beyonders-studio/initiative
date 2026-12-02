@@ -6,9 +6,11 @@ import {
   bodyAt,
   bodySavedSince,
   cellMarks,
+  cellSteps,
   documentChanges,
+  documentSteps,
   elementMarks,
-  MARK_COLORS,
+  elementSteps,
   markedScene,
 } from "./bodies";
 
@@ -101,6 +103,36 @@ describe("documentChanges", () => {
   it("marks nothing in a document that did not change", () => {
     expect(documentChanges(doc("Same"), doc("Same")).some((block) => block.mark)).toBe(false);
   });
+
+  it("tells apart blocks with the same words, putting a removed one down to its step", () => {
+    const bodies = [
+      doc("Intro", "Same", "Body", "Same"),
+      // One person takes out the second "Same"; the next rewrites the intro.
+      doc("Intro", "Same", "Body"),
+      doc("Welcome", "Same", "Body"),
+    ];
+    const blocks = documentSteps(documentChanges(bodies[0], bodies[2]), bodies);
+    expect(blocks.filter((block) => block.mark).map((block) => [block.mark, block.step])).toEqual([
+      ["changed", 2],
+      ["removed", 1],
+    ]);
+  });
+
+  it("puts each changed block down to the step that made it as it ends", () => {
+    const bodies = [
+      doc("Intro", "Agenda", "Old notes"),
+      // One person rewrites the intro and drops the notes; the next writes
+      // the agenda.
+      doc("Welcome", "Agenda"),
+      doc("Welcome", "Agenda for Monday"),
+    ];
+    const blocks = documentSteps(documentChanges(bodies[0], bodies[2]), bodies);
+    expect(blocks.map((block) => [block.mark, block.step])).toEqual([
+      ["changed", 1],
+      ["changed", 2],
+      ["removed", 1],
+    ]);
+  });
 });
 
 describe("cellMarks", () => {
@@ -118,6 +150,15 @@ describe("cellMarks", () => {
 
   it("marks a whole new sheet's cells as added", () => {
     expect(cellMarks({ sheets: [] }, book({ "0:0": "new" }))).toEqual({ s1: { "0:0": "added" } });
+  });
+
+  it("puts each changed cell down to the last step that changed it", () => {
+    const bodies = [
+      book({ "0:0": 1 }),
+      book({ "0:0": 2, "1:1": "a" }),
+      book({ "0:0": 3, "1:1": "a" }),
+    ];
+    expect(cellSteps(bodies)).toEqual({ s1: { "0:0": 2, "1:1": 1 } });
   });
 });
 
@@ -142,12 +183,22 @@ describe("whiteboard marks", () => {
       c: "removed",
       d: "added",
     });
-    const marked = markedScene(before, after).elements as Record<string, unknown>[];
+    const marked = markedScene(before, after, (id) => `ink of ${id}`).elements as Record<
+      string,
+      unknown
+    >[];
     const byId = (id: string) => marked.filter((element) => element.id === id);
     expect(byId("a")[0].strokeColor).toBe("#000");
-    expect(byId("b")[0].strokeColor).toBe(MARK_COLORS.changed);
-    expect(byId("d")[0].strokeColor).toBe(MARK_COLORS.added);
+    expect(byId("b")[0].strokeColor).toBe("ink of b");
+    expect(byId("d")[0].strokeColor).toBe("ink of d");
     // What went is drawn again where it was, from the version before.
-    expect(byId("c").at(-1)).toMatchObject({ strokeColor: MARK_COLORS.removed, opacity: 40 });
+    expect(byId("c").at(-1)).toMatchObject({ strokeColor: "ink of c", opacity: 40 });
+  });
+
+  it("puts each changed element down to the last step that changed it", () => {
+    const one = scene({ id: "a", version: 1 }, { id: "b", version: 1 });
+    const two = scene({ id: "a", version: 2 }, { id: "b", version: 1 });
+    const three = scene({ id: "a", version: 2 }, { id: "b", version: 2 }, { id: "c", version: 1 });
+    expect(Object.fromEntries(elementSteps([one, two, three]))).toEqual({ a: 1, b: 2, c: 2 });
   });
 });

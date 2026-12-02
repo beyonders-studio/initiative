@@ -28,6 +28,7 @@ import type {
   ToolCommentSettings,
   ToolCountsByInitiativeResponse,
   ToolCountsResponse,
+  ToolReorderRequest,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -340,6 +341,101 @@ export function useGetToolCounts<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+/**
+ * Put the reader's own list of a tool in an order of their own: the rows
+ * given first, in that order, then the rest of the list where it stood. Ids
+ * the reader cannot see are ignored. The list follows it, and so do the
+ * tool's pins in the reader's sidebar.
+ * @summary Reorder Tool
+ */
+export const reorderTool = (
+  communityId: number,
+  tool: string,
+  toolReorderRequest: BodyType<ToolReorderRequest>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<void>(
+    {
+      url: `/api/v1/c/${communityId}/tools/${tool}/reorder`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: toolReorderRequest,
+      signal,
+    },
+    options
+  );
+};
+
+export const getReorderToolMutationKey = () => ["reorderTool"] as const;
+
+export const getReorderToolMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reorderTool>>,
+    TError,
+    ReorderToolMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof reorderTool>>,
+  TError,
+  ReorderToolMutationVariables,
+  TContext
+> => {
+  const mutationKey = getReorderToolMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof reorderTool>>,
+    ReorderToolMutationVariables
+  > = (props) => {
+    const { communityId, tool, data } = props ?? {};
+
+    return reorderTool(communityId, tool, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReorderToolMutationResult = NonNullable<Awaited<ReturnType<typeof reorderTool>>>;
+export type ReorderToolMutationBody = BodyType<ToolReorderRequest>;
+export type ReorderToolMutationError = ErrorType<HTTPValidationError>;
+export type ReorderToolMutationVariables = {
+  communityId: number;
+  tool: string;
+  data: BodyType<ToolReorderRequest>;
+};
+
+/**
+ * @summary Reorder Tool
+ */
+export const useReorderTool = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof reorderTool>>,
+      TError,
+      ReorderToolMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof reorderTool>>,
+  TError,
+  ReorderToolMutationVariables,
+  TContext
+> => {
+  return useMutation(getReorderToolMutationOptions(options), queryClient);
+};
 /**
  * Set tags on any tool entity. Replaces all existing tags with the
  * provided list and returns the entity's new tags. Requires write access.

@@ -31,7 +31,7 @@ import {
 } from "@/api/generated/settings/settings";
 import { PluginSummaryFigures } from "@/components/communities/PluginSummaryCards";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
-import { useAppConfig } from "@/hooks/useAppConfig";
+import { useAuth } from "@/hooks/useAuth";
 import { useServerForm } from "@/hooks/useServerForm";
 import {
   useAgreeCommunityNarrowing,
@@ -89,6 +89,7 @@ export const CommunityOperatorSettingsSheet = ({
   open,
   onOpenChange,
   supportBound,
+  billingManagesPlans,
 }: {
   community: PlatformCommunityStorageRead | null;
   open: boolean;
@@ -98,10 +99,12 @@ export const CommunityOperatorSettingsSheet = ({
    *  meaningful once something is bound to receive them — the deployment's
    *  binding, one for every community, served beside the list. */
   supportBound: boolean;
+  /** Whether the billing service sets each community's plan, served beside
+   *  the list like `supportBound`. */
+  billingManagesPlans: boolean;
 }) => {
   const { t } = useTranslation("settings");
-  const { billing } = useAppConfig();
-  const planIsBillings = billing?.manages_plans ?? false;
+  const { user } = useAuth();
 
   // The drafts follow whichever community the sheet was opened for, and show
   // what is stored once a save lands — a normalised value ("10.0" -> "10")
@@ -195,7 +198,7 @@ export const CommunityOperatorSettingsSheet = ({
   const deleted = community.status === CommunityStatus.deleted;
   // What locks the plan's own controls: a community on its way out, or a plan
   // that billing sets.
-  const planLocked = deleted || planIsBillings;
+  const planLocked = deleted || billingManagesPlans;
   const purgeDate = formatDate(community.purge_at);
 
   return (
@@ -226,12 +229,12 @@ export const CommunityOperatorSettingsSheet = ({
             </SettingsSection>
           ) : null}
 
-          {planIsBillings && !deleted ? (
+          {billingManagesPlans && !deleted ? (
             <div className="space-y-3 rounded-md border bg-muted/40 p-4">
               <p className="text-sm">{t("communities.sheet.setInBilling")}</p>
               {/* The operator console changes a plan, which the row says this
                   reader may do; the support console is in the table. */}
-              {billing?.operator_handoff &&
+              {user?.can_open_billing &&
               opensBillingHere() &&
               community.allowed_actions.includes(CommunityAction.billing_operator) ? (
                 <BillingConsoleButton community={community} console="operator" size="sm">

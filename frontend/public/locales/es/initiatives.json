@@ -269,6 +269,19 @@
     }
   },
   "advancedTools": "Herramientas",
+  "pins": {
+    "title": "Fijados",
+    "description": "Lo que esta iniciativa muestra en la barra lateral de todos, debajo de cada herramienta. Cada persona solo ve lo que puede abrir, en el orden en que tiene la lista de esa herramienta.",
+    "empty": "Todavía no hay nada fijado.",
+    "addPlaceholder": "Fijar una herramienta de esta iniciativa",
+    "unpin": "Quitar {{name}}",
+    "opensInNewTab": "{{name}} (se abre en una pestaña nueva)",
+    "pinError": "No se pudo fijar esa herramienta.",
+    "unpinError": "No se pudo quitar esa herramienta.",
+    "saveError": "No se pudieron guardar las herramientas fijadas.",
+    "autoPinOn": "Los nuevos se fijan en la barra lateral. Haz clic para dejar de hacerlo.",
+    "autoPinOff": "Fijar los nuevos en la barra lateral"
+  },
   "advancedToolsDescription": "Elige de qué se compone esta iniciativa. Los proyectos y los archivos vienen activados; el resto lo añades tú.",
   "calendarsFeature": "Calendario",
   "calendarsFeatureDescription": "Cosas que ocurren a una hora. Confirmaciones, recordatorios y un sitio donde mirar antes de que alguien pregunte si es este jueves.",

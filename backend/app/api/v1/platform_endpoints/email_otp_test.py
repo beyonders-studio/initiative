@@ -7,8 +7,9 @@ from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.security import decode_session_token
+from app.services.platform import guilds as guilds_service
 from app.services.platform import rules
-from app.testing import captcha_switched_on, create_user
+from app.testing import captcha_switched_on, create_guild, create_user
 
 SEND_URL = "/api/v1/auth/email-otp/send"
 VERIFY_URL = "/api/v1/auth/email-otp/verify"
@@ -93,7 +94,8 @@ async def test_asking_reads_the_same_whether_or_not_the_address_is_known(
     get one response with a handle. Each gets the letter that fits it: an
     account that may sign in a code (a suspended one signs in to be told it
     is in time out), the unheld address a sign-up code, and the rest
-    nothing."""
+    nothing. A closed deployment signs up an address that brings an invite,
+    its code taken as typed."""
     from app.models.platform.user import UserStatus
 
     await _permit(session)
@@ -119,6 +121,16 @@ async def test_asking_reads_the_same_whether_or_not_the_address_is_known(
     await rules.put(session, "public_registration_enabled", False)
     await session.commit()
     answers.append(await client.post(SEND_URL, json={"email": "closed@example.com"}))
+    guild = await create_guild(session)
+    _, code = await guilds_service.create_guild_invite(
+        session, guild_id=guild.id, created_by=None
+    )
+    await session.commit()
+    answers.append(
+        await client.post(
+            SEND_URL, json={"email": "invited@example.com", "invite_code": f" {code} "}
+        )
+    )
 
     bodies = [r.json() for r in answers]
     assert {r.status_code for r in answers} == {200}
@@ -129,7 +141,10 @@ async def test_asking_reads_the_same_whether_or_not_the_address_is_known(
         "known@example.com",
         "halted@example.com",
     ]
-    assert [address for address, _ in sign_ups] == ["fresh@example.com"]
+    assert [address for address, _ in sign_ups] == [
+        "fresh@example.com",
+        "invited@example.com",
+    ]
 
 
 async def test_a_wrong_code_spends_an_attempt(

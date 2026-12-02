@@ -231,6 +231,20 @@ describe("CalendarsView calendar-entries query", () => {
     expect(screen.queryByText("Apollo task")).toBeNull();
   });
 
+  it("offers the marketplace's calendars to someone who can add one", async () => {
+    stubEntries({});
+    const user = userEvent.setup();
+    renderPage(() => <CalendarsView fixedInitiativeId={INITIATIVE_ID} canCreate />, {
+      queryClient: withViews("list"),
+    });
+
+    await user.click(await screen.findByRole("button", { name: /more actions/i }));
+    expect(await screen.findByRole("menuitem", { name: "Browse the marketplace" })).toHaveAttribute(
+      "href",
+      "/c/1/marketplace?kind=calendar"
+    );
+  });
+
   it("fetches where the date range meets the month on screen, and exports the range", async () => {
     const requests = stubEntries({}, [calendarOf(3, "Team")]);
     const exports: URLSearchParams[] = [];
@@ -621,6 +635,14 @@ describe("CalendarsView on the calendar plug-in's own surface", () => {
 
     expect(await screen.findByText(/no calendars yet/i)).toBeInTheDocument();
     // An admin adds one here without holding an initiative role.
-    expect(screen.getAllByRole("button", { name: /new calendar/i }).length).toBeGreaterThan(0);
+    const add = screen.getAllByRole("button", { name: /new calendar/i });
+    expect(add.length).toBeGreaterThan(0);
+    // A calendar listing installs into an initiative, so the community's own
+    // has no shelf to offer.
+    await userEvent.click(add[0]);
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).queryByRole("link", { name: "Browse the marketplace" })
+    ).not.toBeInTheDocument();
   });
 });

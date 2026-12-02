@@ -57,6 +57,13 @@ class ToolSummaryBase[CanT: ToolCan](ToolState[CanT], CreatedByRead):
         return {}
 
 
+class ToolReorderRequest(SanitizedBaseModel):
+    """The reader's own order for the start of a tool's list: these rows first,
+    in this order, and the rest after them where they stood."""
+
+    ids: list[int] = Field(default_factory=list, max_length=500)
+
+
 class ToolDuplicateRequest(SanitizedBaseModel):
     """What a duplicate of any tool may be told. Left out, the copy goes beside
     its source as "<name> (Copy)"; in another initiative it keeps the name."""

@@ -356,8 +356,9 @@ async def remove_passkey(
 @router.post(
     "/passkeys/authenticate/begin", response_model=PasskeyAuthenticationOptions
 )
-# Every load of a sign-in page on a browser that offers a passkey in its
-# autofill spends one of these, so the ceiling is well above the button's.
+# Asked on every load of a sign-in page on a browser that offers a passkey in
+# its autofill, as well as by the button. It has no limit of its own: the
+# server-wide default applies.
 async def begin_passkey_sign_in(
     request: Request,
     session: SessionDep,
@@ -441,8 +442,8 @@ async def finish_passkey_sign_in(
         # No session to open, so the spent challenge and the counter the
         # assertion moved go back with the transaction and the refusal is
         # recorded on its own. The account is read again because the rollback
-        # expired the row. The attempt the claim counted goes back with it, and
-        # the route's own rate limit is what bounds this path.
+        # expired the row. The attempt the claim counted goes back with it; the
+        # server-wide default rate limit applies to this path.
         await system_session.rollback()
         await record_sign_in_failure(
             system_session,

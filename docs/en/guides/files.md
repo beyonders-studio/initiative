@@ -62,7 +62,7 @@ A smart link shows something that lives elsewhere, right on its own page in Init
 5. Type a **Title**.
 6. Select **Create smart link**.
 
-These show inside the page: YouTube, Vimeo, Loom, Figma, Miro, Google Docs, Airtable and Office files. A OneDrive, SharePoint or Airtable share link needs its "embed" version, and the dialog says how to get it when you paste one. Any other address opens in a new tab with **Open in new tab**.
+These show inside the page: YouTube, Vimeo, Loom, Figma, Miro, Google Docs, Airtable and Office files. A OneDrive, SharePoint or Airtable share link needs its "embed" version, and the dialog says how to get it when you paste one. A clinic's Jane site (`yourclinic.janeapp.com`, or `.janeapp.co.uk` in the UK) shows Jane's mark and opens in a new tab, since it asks for the clinic's sign-in; pinned to an initiative's sidebar, it opens there straight away (see [Pin tools to the sidebar](initiatives.md#pin-tools-to-the-sidebar)). Any other address opens in a new tab with **Open in new tab**.
 
 ## Open, preview or download an upload
 
@@ -103,7 +103,9 @@ Every save of a text document, spreadsheet or whiteboard is kept, so the paragra
 2. Select **More actions**, then **Version history**.
 3. Pick a version.
 
-The file shows that version, read-only, beside the list. Turn on **Show changes** to mark what changed since the version before it: words added and taken out of a document, the cells that changed in a spreadsheet, and the drawings that came, went or changed on a whiteboard. Pick **Current version**, or close the list, to get back to the file as it is.
+The file shows that version, read-only, beside the list. Turn on **Show changes** to mark what changed since the version before it: words added and taken out of a document, the cells that changed in a spreadsheet, and the drawings that came, went or changed on a whiteboard. Each change is in the color of whoever made it, with their names underneath (gray where several people worked on the same version at once). To compare with an older version, pick it under **Since**. Pick the version again, or close the list, to get back to the file as it is.
+
+When somebody else changed a file since you last opened it on this device, its page says who, above the file. Select **See changes** to see what they did since then.
 
 Edits made close together show as one version, and **Expand** lists the edits inside it. Each version's menu holds the rest:
 

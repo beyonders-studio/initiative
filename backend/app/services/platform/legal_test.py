@@ -52,11 +52,16 @@ def hosted(monkeypatch):
 
 
 def _serve(monkeypatch, body=INDEX_BODY, *, fail: bool = False):
-    """Stand in for the portal's index endpoint, counting the calls."""
+    """Stand in for the portal, counting the calls: its index answers
+    ``body``, and every document the same markdown."""
     calls: list[str] = []
 
     class _Response:
         status_code = 200
+        content = b"# A policy"
+
+        def __init__(self) -> None:
+            self.headers = {"content-type": "text/markdown; charset=utf-8"}
 
         def raise_for_status(self) -> None:
             return None
@@ -93,6 +98,28 @@ async def test_index_is_read_once_and_then_cached(hosted, monkeypatch):
     assert [d.slug for d in first] == ["terms", "privacy"]
     assert second == first
     assert len(calls) == 1
+
+
+async def test_only_a_document_the_index_names_is_fetched(hosted, monkeypatch):
+    calls = _serve(monkeypatch)
+
+    with pytest.raises(KeyError):
+        await legal_service.get_document("teleportation")
+    document = await legal_service.get_document("terms")
+
+    assert document.content == b"# A policy"
+    assert calls == [f"{PORTAL}/api/v1/legal", f"{PORTAL}/api/v1/legal/terms"]
+
+
+async def test_no_document_is_fetched_while_the_index_cannot_be_read(
+    hosted, monkeypatch
+):
+    calls = _serve(monkeypatch, fail=True)
+
+    with pytest.raises(legal_service.LegalPortalUnavailable):
+        await legal_service.get_document("terms")
+
+    assert calls == [f"{PORTAL}/api/v1/legal"]
 
 
 async def test_a_portal_that_goes_down_keeps_answering_from_the_last_read(

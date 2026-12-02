@@ -2196,7 +2196,7 @@ export const useUpdatePushSettings = <TError = ErrorType<HTTPValidationError>, T
  * public fields needed by the mobile app to initialize Firebase.
  * Service account credentials are NOT exposed.
  *
- * Rate limited to 20 requests per minute to prevent abuse.
+ * It has no rate limit of its own: the server-wide default applies.
  *
  * With no service account configured, pushes go through BeyondersStudio's push
  * relay, and the Firebase settings served are the relay's (fetched with this

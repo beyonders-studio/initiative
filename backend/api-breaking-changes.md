@@ -313,6 +313,13 @@ finishing an app's flow may answer `choose` (with the accounts) or `install`
 - POST /api/v1/plugin-connections/finish added the new `choose` enum value to the `outcome` response property for the response status `200`
 - POST /api/v1/plugin-connections/finish added the new `install` enum value to the `outcome` response property for the response status `200`
 
+### The changelog is read a page at a time
+
+`limit` takes 1 to 50 entries, and `offset` starts the page further in.
+
+- GET /api/v1/changelog for the `query` request parameter `limit`, the max was set to `50.00`
+- GET /api/v1/changelog for the `query` request parameter `limit`, the min was set to `1.00`
+
 ## After 0.79.2
 
 ### A universal route takes any kind its community has

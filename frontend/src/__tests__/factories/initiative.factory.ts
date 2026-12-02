@@ -6,6 +6,7 @@ import type {
   InitiativeRead,
   InitiativeRoleRead,
 } from "@/api/generated/initiativeAPI.schemas";
+import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import {
   DEFAULT_ENABLED_TOOLS,
   TOOLS,
@@ -60,7 +61,7 @@ export const initiativeCan = (overrides: Partial<InitiativeCan> = {}): Initiativ
  */
 export function buildInitiative(overrides: Partial<InitiativeRead> = {}): InitiativeRead {
   counter++;
-  const { tools, ...rest } = overrides;
+  const { tools, auto_pin, ...rest } = overrides;
   return {
     id: counter,
     community_id: 1,
@@ -85,6 +86,11 @@ export function buildInitiative(overrides: Partial<InitiativeRead> = {}): Initia
     tools: {
       ...Object.fromEntries(TOOLS.map((tool) => [tool, DEFAULT_ENABLED_TOOLS.has(tool)])),
       ...tools,
+    },
+    // A new initiative pins its new projects and nothing else.
+    auto_pin: {
+      ...Object.fromEntries(TOOLS.map((tool) => [tool, tool === Tool.project])),
+      ...auto_pin,
     },
     ...rest,
   };

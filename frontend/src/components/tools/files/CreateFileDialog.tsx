@@ -399,6 +399,12 @@ export const CreateFileDialog = ({
                       </span>{" "}
                       {t(smartLinkProviderMatch.embedHintKey)}
                     </span>
+                  ) : smartLinkProviderMatch.id !== "generic" ? (
+                    <span>
+                      {t("create.smartLinkProviderOpensInTab", {
+                        provider: smartLinkProviderMatch.label,
+                      })}
+                    </span>
                   ) : (
                     <span>{t("create.smartLinkGenericNote")}</span>
                   )}

@@ -12,6 +12,8 @@ import {
 import { FileText, Link as LinkIcon } from "lucide-react";
 import type { ComponentType } from "react";
 
+import { JaneMark } from "./JaneMark";
+
 export type SmartLinkProviderId =
   | "youtube"
   | "figma"
@@ -23,6 +25,7 @@ export type SmartLinkProviderId =
   | "microsoft_office"
   | "x"
   | "reddit"
+  | "jane"
   | "generic";
 
 type IconComponent = ComponentType<{ className?: string; size?: number }>;
@@ -354,6 +357,25 @@ const PROVIDERS: Array<{
       };
     },
   },
+  {
+    id: "jane",
+    // A clinic's own Jane site: <clinic>.janeapp.com, or .janeapp.co.uk for a
+    // clinic in the UK. Jane's own pages (jane.app, www) are not a clinic's.
+    // Every page of it sits behind the clinic's sign-in, so it opens in a new
+    // tab rather than in a frame.
+    match: (url) => {
+      const m = /^([a-z0-9-]+)\.janeapp\.(?:com|co\.uk)$/.exec(url.hostname);
+      if (!m || m[1] === "www") return null;
+      return {
+        id: "jane",
+        label: "Jane",
+        canEmbed: false,
+        embedSrc: null,
+        icon: JaneMark,
+        iframeAttrs: {},
+      };
+    },
+  },
 ];
 
 /**
@@ -378,6 +400,7 @@ export const SUPPORTED_PROVIDER_BADGES: readonly SupportedProviderBadge[] = [
   { id: "microsoft_office", label: "Office", icon: FileText },
   { id: "x", label: "X", icon: SiX },
   { id: "reddit", label: "Reddit", icon: SiReddit },
+  { id: "jane", label: "Jane", icon: JaneMark },
 ];
 
 export function matchSmartLinkProvider(url: string): SmartLinkProviderMatch {

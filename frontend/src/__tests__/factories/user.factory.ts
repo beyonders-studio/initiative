@@ -170,6 +170,7 @@ export function buildUser(overrides: Partial<UserRead> = {}): UserRead {
     role: "member",
     capabilities: capabilitiesForRole(role),
     can_create_communities: true,
+    can_open_billing: false,
     status: "active",
     presence: "offline",
     cookie_consent: null,

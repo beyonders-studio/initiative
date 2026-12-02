@@ -7,7 +7,7 @@
  * restore passes, and a part that is refused is said by name.
  */
 
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -75,10 +75,11 @@ export const useFieldRestore = <I, P>(
 };
 
 /** Every revision of the item read so far, newest first, a page at a time:
- *  read afresh each time the sheet opens. */
-export const useItemHistory = (kind: string, itemId: number) => {
+ *  read afresh each time the sheet opens, and only while `enabled`. */
+export const useItemHistory = (kind: string, itemId: number, enabled = true) => {
   const communityId = useActiveCommunityId();
   return useInfiniteQuery({
+    enabled,
     // Under the history's own address, so a write that names it reaches it.
     queryKey: [...getReadHistoryQueryKey(communityId, kind, itemId), "pages"],
     queryFn: ({ pageParam, signal }) =>
@@ -107,6 +108,28 @@ export const useVersionBody = (kind: string, itemId: number, revisionId: number 
     enabled: revisionId !== null,
     staleTime: Number.POSITIVE_INFINITY,
     select: (body) => body.content,
+  });
+};
+
+/** The body at each of several of the item's body saves, in their order:
+ *  undefined for each still being read; `failed` where one could not be. */
+export const useVersionBodies = (kind: string, itemId: number, revisionIds: readonly number[]) => {
+  const communityId = useActiveCommunityId();
+  return useQueries({
+    queries: revisionIds.map((revisionId) => ({
+      queryKey: getReadVersionBodyQueryKey(communityId, kind, itemId, revisionId),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        readVersionBody(communityId, kind, itemId, revisionId, undefined, signal),
+      staleTime: Number.POSITIVE_INFINITY,
+    })),
+    combine: (results) => ({
+      contents: results.map((result) => result.data?.content),
+      pending: results.some((result) => result.isPending),
+      failed: results.some((result) => result.isError),
+      retry: () => {
+        for (const result of results) if (result.isError) void result.refetch();
+      },
+    }),
   });
 };
 

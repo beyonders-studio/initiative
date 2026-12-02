@@ -23,15 +23,10 @@ from app.core.config import (
     settings,
 )
 from app.core.cookie_categories import active_cookie_categories
-from app.core.security import (
-    billing_insights_handoff_enabled,
-    billing_support_handoff_enabled,
-)
 from app.core.version import get_min_desktop_version, get_min_native_version
 from app.services import captcha as captcha_service
 from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules
-from app.services.platform.billing import billing_managed
 from app.services.tenant.attachments import MAX_FILE_SIZE
 
 router = APIRouter()
@@ -62,23 +57,6 @@ class BillingConfig(BaseModel):
     """
 
     url: str
-    # Whether the operator route into the portal is wired up. The operator
-    # dashboard's Communities tab hides its billing control when false rather
-    # than offering one whose every click fails. Independent of ``url`` — the
-    # guild-admin link-out works without it.
-    operator_handoff: bool = False
-    # Whether the billing service sets each community's caps and
-    # entitlements. The Guilds tab then shows them read-only and offers only
-    # a suspension as a status change.
-    manages_plans: bool = False
-    # Whether the billing service's insights page can be opened from here:
-    # the operator dashboard's Billing tab shows its button only then.
-    insights: bool = False
-    # The same for its contracts console, its owner directory and Control:
-    # the same key opens them.
-    contracts: bool = False
-    directory: bool = False
-    control: bool = False
 
 
 class AppConfig(BaseModel):
@@ -170,19 +148,7 @@ async def get_app_config(session: SessionDep) -> AppConfig:
 
     # Billing portal link-out: exposed only when the operator configured a
     # billing URL. Absent ⇒ the SPA hides every tier/upgrade/manage surface.
-    billing = (
-        BillingConfig(
-            url=settings.BILLING_URL,
-            operator_handoff=billing_support_handoff_enabled(),
-            manages_plans=billing_managed(),
-            insights=billing_insights_handoff_enabled(),
-            contracts=billing_insights_handoff_enabled(),
-            directory=billing_insights_handoff_enabled(),
-            control=billing_insights_handoff_enabled(),
-        )
-        if settings.BILLING_URL
-        else None
-    )
+    billing = BillingConfig(url=settings.BILLING_URL) if settings.BILLING_URL else None
 
     app_settings = await app_settings_service.get_app_settings(session)
     stored = await rules.platform_values(session)

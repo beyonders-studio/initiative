@@ -304,6 +304,7 @@ async def _purge_references(
         engagement_levels,
         metadata,
         personal_items,
+        pins,
         reactions,
         relationships,
         revisions,
@@ -336,6 +337,7 @@ async def _purge_references(
         if (content := content_kinds.get(name)) is not None:
             await personal_items.purge_for_entities(session, content, ids)
             await engagement_levels.purge_for_entities(session, content, ids)
+            await pins.purge_for_entities(session, content, ids)
             # A queued line about it would point at nothing.
             await session.exec(
                 delete(BatchedNotice).where(

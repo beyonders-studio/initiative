@@ -402,6 +402,10 @@ class InitiativeMessages:
     CUSTOM_ROLES_OFF = "INITIATIVE_CUSTOM_ROLES_OFF"
     # A tool switch or role permission names a tool the community does not have.
     TOOL_UNKNOWN = "INITIATIVE_TOOL_UNKNOWN"
+    # A pin names a tool that lives in another initiative, or in none.
+    PIN_OTHER_INITIATIVE = "INITIATIVE_PIN_OTHER_INITIATIVE"
+    # A template is not listed in the sidebar.
+    PIN_TEMPLATE = "INITIATIVE_PIN_TEMPLATE"
     # Only the community's admins set what every initiative starts from.
     DEFAULTS_ADMIN_ONLY = "INITIATIVE_DEFAULTS_ADMIN_ONLY"
     # A PAM grant confers content read/write for a window; a membership row
@@ -2064,6 +2068,16 @@ class BillingMessages:
     #: ``iss``, every claim present with its type, and a signature by the
     #: statement key.
     INVALID_STATEMENT = "BILLING_INVALID_STATEMENT"
+    #: A statement whose ``sub`` is not the name the listing's plug-in has for
+    #: the community it names. Nothing is stored.
+    STATEMENT_SUBJECT_MISMATCH = "BILLING_STATEMENT_SUBJECT_MISMATCH"
+    #: A listing no plug-in registration on this deployment speaks for, so no
+    #: plug-in has a name for any community under it.
+    LISTING_UNKNOWN = "BILLING_LISTING_UNKNOWN"
+    #: The plug-in has no name for the community yet and may not be given one
+    #: now: the community is erasing the plug-in's data, or is being purged.
+    #: Asking again once an erase has finished is answered.
+    PLUGIN_REF_REFUSED = "BILLING_PLUGIN_REF_REFUSED"
     #: A batch item refused because it couldn't be applied; the rest of the
     #: batch is answered on its own.
     ITEM_FAILED = "BILLING_ITEM_FAILED"

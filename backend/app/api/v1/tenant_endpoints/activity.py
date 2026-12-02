@@ -40,8 +40,14 @@ async def read_activity(
         page=query.page,
         page_size=query.page_size,
     )
+    editable = await activity_feed.editable(session, entries)
     return ActivityFeedPage(
-        items=[ActivityEntry.model_validate(entry) for entry in entries],
+        items=[
+            ActivityEntry.model_validate(entry).model_copy(
+                update={"editable": (entry.entity_type, entry.entity_id) in editable}
+            )
+            for entry in entries
+        ],
         page=query.page,
         page_size=query.page_size,
         has_next=has_next,

@@ -14,7 +14,8 @@
  * A dashboard is created from its listing by the dashboards endpoint, which
  * takes a name of its own. Every other tool installs through the marketplace's
  * install, which imports a copy: of the listing as published or of its
- * example, with its dates moved to start on the day the installer picks.
+ * example, with its dates moved to start on the day the installer picks. A
+ * calendar's events keep their own dates.
  */
 
 import { useNavigate } from "@tanstack/react-router";
@@ -40,7 +41,7 @@ import { getErrorMessage } from "@/lib/errorMessage";
 import { listingShownHere } from "@/lib/marketplaceCuration";
 import { toast } from "@/lib/mascotToast";
 import { projectEnvelopeHasDates, readProjectEnvelope } from "@/lib/projectListing";
-import { communitySurface, toolDetailRoute } from "@/lib/tools";
+import { communitySurface, listingInstallsToCommunity, toolDetailRoute } from "@/lib/tools";
 import type { DialogProps } from "@/types/dialog";
 import { DateTimePicker } from "@/ui/date-time-picker";
 import {
@@ -91,7 +92,10 @@ export function InstallListingDialog({
   );
   // Only a dashboard installs through its own create, which takes no initiative.
   const offersCommunity =
-    isDashboard && surface !== undefined && holds(surface) && hasCommunityPlugin;
+    listingInstallsToCommunity(tool) &&
+    surface !== undefined &&
+    holds(surface) &&
+    hasCommunityPlugin;
   const [initiativeId, setInitiativeId] = useState<string>("");
   const [name, setName] = useState(listing.name);
   const [startFrom, setStartFrom] = useState<ListingStartFrom>(ListingStartFrom.blank);

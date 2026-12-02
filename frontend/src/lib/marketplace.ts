@@ -21,6 +21,7 @@ import { darkVariant } from "@/lib/releaseImages";
 export const COMMUNITY_SHELVES = [
   ListingKind.dashboard,
   ListingKind.project,
+  ListingKind.calendar,
   ListingKind.plugin,
   ListingKind.auto,
 ] as const;

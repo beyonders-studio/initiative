@@ -269,7 +269,9 @@ function $reconcileChildren(parent: ElementNode, was: Serialized[], next: Serial
       }
       return;
     }
-    for (const node of nodes.slice(fromWas, toWas)) node.remove();
+    // A parent this empties stays, the new children going into it next, even
+    // one Lexical removes once empty, as it does a list.
+    for (const node of nodes.slice(fromWas, toWas)) node.remove(true);
     for (const node of next.slice(fromNext, toNext)) place($parseSerializedNode(node));
   };
   let i = 0;

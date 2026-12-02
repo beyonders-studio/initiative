@@ -1,11 +1,17 @@
 /**
- * A body's history: which saved body a version of the item shows, and what
- * changed in it since the version before, for each kind of body.
+ * A body's history: which saved body a version of the item shows, what
+ * changed in it between two versions, and which step between them made each
+ * change, for each kind of body.
  *
  * A body (a document's words, a spreadsheet's cells, a whiteboard's drawing)
  * is not a column, so a revision of one carries no values: the server keeps
  * each save as an `edited` revision and answers the body as it was at one of
- * them. Comparing two of them is the browser's, done here.
+ * them. Comparing them is the browser's, done here.
+ *
+ * A comparison runs through the body after each version between the two
+ * (`Bodies`, oldest first: the body compared with, then the body after each
+ * step). What changed is told by the first and the last; which step made a
+ * change, by the first step after which it holds as it does at the end.
  */
 
 import { diffArrays, diffWords } from "diff";
@@ -69,8 +75,20 @@ export type Mark = "added" | "removed" | "changed";
 /** A run of a block's words, marked where it came or went. */
 export type Piece = { text: string; mark?: Exclude<Mark, "changed"> };
 
-/** One block of a document as Show changes draws it. */
-export type DocumentBlock = { type: string; mark?: Mark; pieces: Piece[] };
+/** One block of a document as Show changes draws it: `step` is the step
+ *  that made it as it ends, or took it out, for a block that changed. */
+export type DocumentBlock = { type: string; mark?: Mark; pieces: Piece[]; step?: number };
+
+/** A body after each step of a comparison, oldest first: the first is the
+ *  body compared with, the last the one compared. */
+export type Bodies = readonly unknown[];
+
+/** The last step after which `changed` says the body moved, scanning back
+ *  from the end; the last step where none does. */
+const lastStep = (bodies: Bodies, changed: (step: number) => boolean): number => {
+  for (let step = bodies.length - 1; step > 0; step--) if (changed(step)) return step;
+  return bodies.length - 1;
+};
 
 type Block = { type: string; text: string };
 
@@ -137,8 +155,65 @@ export const documentChanges = (previous: unknown, current: unknown): DocumentBl
   return blocks;
 };
 
+/** A block's type and words, as one comparable key. */
+const blockKey = (type: string, text: string) => `${type}\u0000${text}`;
+
+/**
+ * `blocks` (a document's changes over `bodies`) with each changed block put
+ * down to its step: a block that came or changed to the step after which it
+ * reads as it ends, one that went to the step that took it out. Blocks with
+ * the same words are counted, so each is put down to a step of its own.
+ */
+export const documentSteps = (blocks: DocumentBlock[], bodies: Bodies): DocumentBlock[] => {
+  const counts = bodies.map((body) => {
+    const held = new Map<string, number>();
+    for (const block of blocksOf(body)) {
+      const key = blockKey(block.type, block.text);
+      held.set(key, (held.get(key) ?? 0) + 1);
+    }
+    return held;
+  });
+  // The steps where a block's count went up (or down), once per block,
+  // handed out latest first (or earliest first).
+  const queues = new Map<string, number[]>();
+  const next = (key: string, went: boolean): number => {
+    const queueKey = `${went ? "-" : "+"}${key}`;
+    let queue = queues.get(queueKey);
+    if (!queue) {
+      queue = [];
+      for (let step = 1; step < bodies.length; step++) {
+        const moved = (counts[step].get(key) ?? 0) - (counts[step - 1].get(key) ?? 0);
+        for (let each = 0; each < Math.abs(moved); each++) if (moved < 0 === went) queue.push(step);
+      }
+      if (!went) queue.reverse();
+      queues.set(queueKey, queue);
+    }
+    return queue.shift() ?? bodies.length - 1;
+  };
+  return blocks.map((block) => {
+    if (!block.mark) return block;
+    const went = block.mark === "removed";
+    const words = block.pieces.filter((piece) => went || piece.mark !== "removed");
+    return {
+      ...block,
+      step: next(blockKey(block.type, words.map((piece) => piece.text).join("")), went),
+    };
+  });
+};
+
+/** What a cell's value moving from `from` to `to` is, or null for none. */
+const cellMark = (from: unknown, to: unknown): Mark | null => {
+  if (isBlank(from)) return isBlank(to) ? null : "added";
+  if (isBlank(to)) return "removed";
+  return from === to ? null : "changed";
+};
+
 /** Each sheet's marked cells, by the sheet's id and the cell's key. */
 export type CellMarks = Record<string, Record<string, Mark>>;
+
+/** The colour each changed cell is tinted, by the sheet's id and the cell's
+ *  key: a version of a workbook as its history draws it. */
+export type CellTints = Record<string, Record<string, string>>;
 
 const cellsOf = (content: unknown): Map<string, Readonly<Record<string, unknown>>> => {
   const sheets = (content as { sheets?: unknown } | null)?.sheets;
@@ -164,21 +239,32 @@ export const cellMarks = (previous: unknown, current: unknown): CellMarks => {
     const is = after.get(sheet) ?? {};
     const sheetMarks: Record<string, Mark> = {};
     for (const key of new Set([...Object.keys(was), ...Object.keys(is)])) {
-      const [from, to] = [was[key], is[key]];
-      const mark: Mark | null = isBlank(from)
-        ? isBlank(to)
-          ? null
-          : "added"
-        : isBlank(to)
-          ? "removed"
-          : from === to
-            ? null
-            : "changed";
+      const mark = cellMark(was[key], is[key]);
       if (mark) sheetMarks[key] = mark;
     }
     if (Object.keys(sheetMarks).length) marks[sheet] = sheetMarks;
   }
   return marks;
+};
+
+/** Each cell that changed over `bodies`, by the sheet's id and the cell's
+ *  key, put down to the last step that changed it. */
+export const cellSteps = (bodies: Bodies): Record<string, Record<string, number>> => {
+  const cells = bodies.map(cellsOf);
+  const valueAt = (step: number, sheet: string, key: string) => cells[step].get(sheet)?.[key];
+  const steps: Record<string, Record<string, number>> = {};
+  for (const [sheet, marked] of Object.entries(cellMarks(bodies[0], bodies.at(-1)))) {
+    steps[sheet] = Object.fromEntries(
+      Object.keys(marked).map((key) => [
+        key,
+        lastStep(
+          bodies,
+          (step) => cellMark(valueAt(step - 1, sheet, key), valueAt(step, sheet, key)) !== null
+        ),
+      ])
+    );
+  }
+  return steps;
 };
 
 type Element = { id?: unknown; version?: unknown; isDeleted?: unknown } & Record<string, unknown>;
@@ -208,23 +294,32 @@ export const elementMarks = (previous: unknown, current: unknown): Map<string, M
   return marks;
 };
 
-/** The colour each mark draws a whiteboard's element in. */
-export const MARK_COLORS: Readonly<Record<Mark, string>> = {
-  added: "#16a34a",
-  changed: "#d97706",
-  removed: "#dc2626",
+/** Each element that changed over `bodies`, by its id, put down to the last
+ *  step that changed it. */
+export const elementSteps = (bodies: Bodies): Map<string, number> => {
+  const each = bodies.map((body, step) => (step ? elementMarks(bodies[step - 1], body) : null));
+  return new Map(
+    [...elementMarks(bodies[0], bodies.at(-1)).keys()].map((id) => [
+      id,
+      lastStep(bodies, (step) => Boolean(each[step]?.has(id))),
+    ])
+  );
 };
 
 /**
  * A whiteboard (`current`) drawn with what changed since `previous` marked:
- * an element that came or changed in its mark's colour, and one that went
- * back where it was, faint, in the colour of going.
+ * an element that came or changed in the colour `ink` gives it, and one that
+ * went back where it was, faint.
  */
-export const markedScene = (previous: unknown, current: unknown): Record<string, unknown> => {
+export const markedScene = (
+  previous: unknown,
+  current: unknown,
+  ink: (id: string) => string
+): Record<string, unknown> => {
   const marks = elementMarks(previous, current);
   const paint = (element: Element, mark: Mark) => ({
     ...element,
-    strokeColor: MARK_COLORS[mark],
+    strokeColor: ink(String(element.id)),
     ...(mark === "removed" ? { opacity: 40 } : {}),
   });
   const elements = elementsOf(current).map((element) => {

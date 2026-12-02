@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core import usernames
+from app.core.usernames import UsernameError
 from app.models.platform.user import User
 from app.services.platform import usernames as username_service
 from app.testing import create_user
@@ -19,6 +20,29 @@ class TestAllocate:
         _, number = await username_service.allocate(session, name="jordan")
 
         assert number != 1234
+
+
+class TestSuggest:
+    async def test_leaves_a_name_out_once_every_number_is_held(
+        self, session, monkeypatch
+    ):
+        """A name is suggested while a number behind it is free, and left out
+        when ``allocate`` would refuse it. The numbers are cut to two so a
+        name can be filled."""
+        monkeypatch.setattr(usernames, "DISCRIMINATOR_MAX", 1)
+        monkeypatch.setattr(usernames, "DISCRIMINATOR_SPACE", 2)
+        for number in (0, 1):
+            await create_user(session, username="crowded", discriminator=number)
+        await create_user(session, username="roomy", discriminator=0)
+
+        with pytest.raises(UsernameError):
+            await username_service.allocate(session, name="crowded")
+        crowded = await username_service.suggest(session, seed="crowded")
+        roomy = await username_service.suggest(session, seed="roomy")
+
+        assert "crowded" not in crowded
+        assert crowded[0].startswith("crowded-")
+        assert roomy[0] == "roomy"
 
 
 class TestAllocateFromSeed:

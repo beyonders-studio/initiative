@@ -27,7 +27,9 @@ What changes:
 * **Dates become offsets.** Every date an item plans with is moved so that the
   earliest one falls on :data:`DATE_ANCHOR`. Installing moves them again, to
   the start date the installer picks, so a sprint template lands on next
-  Monday rather than on the day its publisher happened to plan it.
+  Monday rather than on the day its publisher happened to plan it. A tool
+  whose listings keep their dates (a calendar's, whose holidays are on their
+  own days) is neither anchored nor moved; ``tool_listings`` decides which.
 
 Everything here is a pure function of the envelope, and applying it twice
 changes nothing — the catalog compares a re-published version against what it

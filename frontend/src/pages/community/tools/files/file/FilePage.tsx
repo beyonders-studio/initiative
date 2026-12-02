@@ -623,8 +623,10 @@ export const FilePage = () => {
   );
   // A version chosen in its history, drawn in place of the body while it is.
   // The body stays, hidden, so nothing typed in it and not yet saved is lost.
+  // Above it, what others changed since the reader last opened it.
   const shownBody = (
     <>
+      {history.notice}
       {history.view ? (
         <Suspense
           fallback={

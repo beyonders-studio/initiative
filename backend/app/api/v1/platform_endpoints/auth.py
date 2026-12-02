@@ -326,14 +326,15 @@ async def _registration_gate(
     whether the address is already held.
     """
     is_first_user = not await any_account_exists(session)
+    invite = (invite or "").strip() or None
 
-    # Registration is closed without an invite when public registration or
-    # guild creation is off. The very first account bootstraps the deployment
-    # and is always allowed.
+    # Registration is closed without an invite that can still be redeemed when
+    # public registration or guild creation is off. The very first account
+    # bootstraps the deployment and is always allowed.
     if (
-        not invite
-        and not is_first_user
+        not is_first_user
         and not await app_settings_service.registration_open(session)
+        and not (invite and await guilds_service.invite_admits(session, code=invite))
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -970,7 +971,7 @@ async def suggest_usernames(
     session: SystemSessionDep,
     seed: str | None = Query(default=None, max_length=64),
 ) -> UsernameSuggestionsResponse:
-    """Name parts nobody holds yet, offered while somebody picks one.
+    """Name parts that can still be handed out, offered while somebody picks one.
 
     Unauthenticated for the reason the availability check is. ``seed`` is what
     they have typed so far; the suggestions start from it where it is usable.
@@ -1426,14 +1427,14 @@ async def list_community_login_providers(
     session: SessionDep, system_session: SystemSessionDep, guild_id: CommunityIdPath
 ) -> LoginProvidersResponse:
     """The ways in this community counts as its own — non-secret metadata
-    only, plus its display name for its sign-in page.
+    only, plus its display name for its sign-in page when it is listed.
 
     A community does not authenticate anybody: these are the deployment's own
     providers, and the buttons lead to the deployment's sign-in. What the
     community has said about them is applied when somebody reaches it. Empty
-    (and nameless) where it connects to nothing and where single sign-on is
-    not permitted; an unknown guild id is indistinguishable from an empty
-    list."""
+    where it connects to nothing and where single sign-on is not permitted.
+    Only a listed community is named: a private community's page and an
+    unknown id's both carry no name."""
     if not await auth_posture.login_method_allowed(system_session, LoginMethod.sso):
         return LoginProvidersResponse(providers=[])
     rows = await guild_connections.connected_providers(
@@ -1443,7 +1444,8 @@ async def list_community_login_providers(
     guild_name = None
     if entries:
         guild = await system_session.get(Guild, guild_id)
-        guild_name = guild.name if guild else None
+        if guild is not None and guild.listed:
+            guild_name = guild.name
     return LoginProvidersResponse(providers=entries, community_name=guild_name)
 
 

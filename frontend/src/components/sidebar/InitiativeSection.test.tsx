@@ -35,8 +35,8 @@ const render = (view: string[], create: string[] = []) => {
       <SidebarProvider>
         <InitiativeSection
           initiative={initiative}
-          projects={[]}
-          activeProjectId={null}
+          pins={[]}
+          activeTool={null}
           counts={counts}
           plugins={[buildToolPlugin()]}
           activeCommunityId={1}

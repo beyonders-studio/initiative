@@ -27,6 +27,34 @@ function MovingFeed() {
 }
 
 describe("CommunityActivityFeed", () => {
+  it("names what an edit changed, and offers its history to whoever can edit it", async () => {
+    server.use(
+      communityHttp.get("/activity/", () =>
+        HttpResponse.json({
+          items: [
+            buildActivityEntry({
+              entity_id: 1,
+              title: "Book the hall",
+              verbs: ["edited"],
+              fields: ["due_date", "body", "a_column_nobody_names"],
+              editable: true,
+            }),
+            buildActivityEntry({ entity_id: 2, title: "Read only", verbs: ["edited"] }),
+          ],
+          page: 1,
+          page_size: 20,
+          has_next: false,
+        })
+      )
+    );
+    renderPage(() => <CommunityActivityFeed view={FeedView.all} lastVisit={null} />, {
+      communities: { activeCommunityId: 1, activeCommunity: buildCommunity({ id: 1 }) },
+    });
+
+    expect(await screen.findByText("Edited: Due date and Text")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "See changes" })).toHaveLength(1);
+  });
+
   it("shows nothing of the last place's activity while the next one's arrives", async () => {
     let release = () => {};
     const arrived = new Promise<void>((resolve) => {

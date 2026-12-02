@@ -12,7 +12,7 @@ from collections.abc import Iterator
 
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import usernames
@@ -92,11 +92,12 @@ async def allocate_from_seed(
 async def suggest(
     session: AsyncSession, *, seed: str | None = None, count: int = 4
 ) -> list[str]:
-    """Name parts nobody holds yet, to offer somebody choosing one.
+    """Name parts that can still be handed out, to offer somebody choosing one.
 
     The first comes from ``seed`` (what they typed) where that is usable,
-    then from it with a word added, then generated names. Asked of the table
-    in one query.
+    then from it with a word added, then generated names. A name is left out
+    only when every number behind it is held, which is when :func:`allocate`
+    refuses it too. Asked of the table in one query.
     """
     base = usernames.slugify(seed)
     candidates: list[str] = []
@@ -108,16 +109,23 @@ async def suggest(
         ]
     candidates += [usernames.random_name() for _ in range(count * 3)]
     candidates = [c for c in dict.fromkeys(candidates) if usernames.is_valid(c)]
-    held = set(
+    name = func.lower(User.username)
+    full = set(
         (
             await session.exec(
-                select(func.lower(User.username)).where(
-                    func.lower(User.username).in_(candidates)
+                select(name)
+                .where(
+                    name.in_(candidates),
+                    col(User.discriminator).between(
+                        usernames.DISCRIMINATOR_MIN, usernames.DISCRIMINATOR_MAX
+                    ),
                 )
+                .group_by(name)
+                .having(func.count() >= usernames.DISCRIMINATOR_SPACE)
             )
         ).all()
     )
-    return [c for c in candidates if c not in held][:count]
+    return [c for c in candidates if c not in full][:count]
 
 
 # How many numbers to try when the caller cannot read what is taken.

@@ -648,17 +648,25 @@ async def place_projects(
     session: AsyncSession, *, user_id: int, order: Sequence[int]
 ) -> None:
     """Put these projects in the reader's own list in this order."""
+    await place_tools(session, user_id=user_id, kind="project", order=order)
+
+
+async def place_tools(
+    session: AsyncSession, *, user_id: int, kind: str, order: Sequence[int]
+) -> None:
+    """Put these rows of one tool in the reader's own list of it, in this
+    order."""
     if not order:
         return
     insert = pg_insert(PersonalItem).values(
         [
             {
                 "user_id": user_id,
-                "entity_type": "project",
-                "entity_id": project_id,
+                "entity_type": kind,
+                "entity_id": entity_id,
                 "sort_order": float(index),
             }
-            for index, project_id in enumerate(order)
+            for index, entity_id in enumerate(order)
         ]
     )
     await session.exec(

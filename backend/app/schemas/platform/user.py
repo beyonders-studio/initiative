@@ -783,6 +783,12 @@ class UserRead(SanitizedBaseModel):
     #: communities. Never a suspended account or a demo visitor. Populated
     #: with the fields above.
     can_create_communities: bool = False
+    #: Whether this account can open the billing service's pages from here:
+    #: it holds a ``billing.*`` capability, and the deployment is connected to
+    #: a billing service it can sign a handoff into. The operator dashboard's
+    #: Billing tab and the Communities tab's billing controls show only then.
+    #: Populated with the fields above.
+    can_open_billing: bool = False
     initiative_roles: list[UserInitiativeRole] = Field(default_factory=list)
 
     @computed_field(return_type=list[Capability])  # type: ignore[misc]

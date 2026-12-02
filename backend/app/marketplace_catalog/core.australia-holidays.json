@@ -1,0 +1,429 @@
+{
+  "uid": "NMJJYPC1HZAGE2",
+  "public_id": "core.australia-holidays",
+  "kind": "calendar",
+  "name": "Australian public holidays",
+  "publisher": "Initiative",
+  "description": "The public holidays every state and territory keeps, and the days the clocks change.",
+  "long_description": "The public holidays all of Australia shares, each an all-day event on its own date, so everyone sees it on the same day wherever they are: New Year's Day, Australia Day, Good Friday, Easter Monday, Anzac Day, Christmas Day and Boxing Day. It also marks the days daylight saving time starts and ends in the states that keep it.\n\nGood Friday and Easter Monday follow Easter, so they are listed year by year through 2050; the others come back every year. Each state and territory adds holidays of its own, such as the King's Birthday and Labour Day, which fall on different days across the country and are not here.",
+  "avatar_url": "/marketplace/core-australia-holidays.svg",
+  "images": [],
+  "version": "1.0.0",
+  "definition": {
+    "type": "initiative-calendar",
+    "schema_version": 1,
+    "name": "Australian public holidays",
+    "description": "The public holidays every state and territory keeps, and the days the clocks change.",
+    "color": "#059669",
+    "events": [
+      {
+        "title": "New Year's Day",
+        "start_at": "2026-01-01T00:00:00+00:00",
+        "end_at": "2026-01-01T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYMONTHDAY=1;BYMONTH=1"
+      },
+      {
+        "title": "Australia Day",
+        "start_at": "2026-01-26T00:00:00+00:00",
+        "end_at": "2026-01-26T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYMONTHDAY=26;BYMONTH=1"
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2026-04-03T00:00:00+00:00",
+        "end_at": "2026-04-03T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Daylight saving time ends",
+        "start_at": "2026-04-05T00:00:00+00:00",
+        "end_at": "2026-04-05T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=4",
+        "description": "Clocks go back an hour at 3 a.m. in New South Wales, Victoria, the ACT, Tasmania and South Australia. Queensland, Western Australia and the Northern Territory keep their time."
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2026-04-06T00:00:00+00:00",
+        "end_at": "2026-04-06T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Anzac Day",
+        "start_at": "2026-04-25T00:00:00+00:00",
+        "end_at": "2026-04-25T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYMONTHDAY=25;BYMONTH=4"
+      },
+      {
+        "title": "Daylight saving time starts",
+        "start_at": "2026-10-04T00:00:00+00:00",
+        "end_at": "2026-10-04T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=10",
+        "description": "Clocks go forward an hour at 2 a.m. in New South Wales, Victoria, the ACT, Tasmania and South Australia. Queensland, Western Australia and the Northern Territory keep their time."
+      },
+      {
+        "title": "Christmas Day",
+        "start_at": "2026-12-25T00:00:00+00:00",
+        "end_at": "2026-12-25T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYMONTHDAY=25;BYMONTH=12"
+      },
+      {
+        "title": "Boxing Day",
+        "start_at": "2026-12-26T00:00:00+00:00",
+        "end_at": "2026-12-26T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false,
+        "recurrence": "RRULE:FREQ=YEARLY;BYMONTHDAY=26;BYMONTH=12"
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2027-03-26T00:00:00+00:00",
+        "end_at": "2027-03-26T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2027-03-29T00:00:00+00:00",
+        "end_at": "2027-03-29T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2028-04-14T00:00:00+00:00",
+        "end_at": "2028-04-14T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2028-04-17T00:00:00+00:00",
+        "end_at": "2028-04-17T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2029-03-30T00:00:00+00:00",
+        "end_at": "2029-03-30T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2029-04-02T00:00:00+00:00",
+        "end_at": "2029-04-02T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2030-04-19T00:00:00+00:00",
+        "end_at": "2030-04-19T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2030-04-22T00:00:00+00:00",
+        "end_at": "2030-04-22T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2031-04-11T00:00:00+00:00",
+        "end_at": "2031-04-11T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2031-04-14T00:00:00+00:00",
+        "end_at": "2031-04-14T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2032-03-26T00:00:00+00:00",
+        "end_at": "2032-03-26T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2032-03-29T00:00:00+00:00",
+        "end_at": "2032-03-29T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2033-04-15T00:00:00+00:00",
+        "end_at": "2033-04-15T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2033-04-18T00:00:00+00:00",
+        "end_at": "2033-04-18T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2034-04-07T00:00:00+00:00",
+        "end_at": "2034-04-07T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2034-04-10T00:00:00+00:00",
+        "end_at": "2034-04-10T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2035-03-23T00:00:00+00:00",
+        "end_at": "2035-03-23T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2035-03-26T00:00:00+00:00",
+        "end_at": "2035-03-26T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2036-04-11T00:00:00+00:00",
+        "end_at": "2036-04-11T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2036-04-14T00:00:00+00:00",
+        "end_at": "2036-04-14T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2037-04-03T00:00:00+00:00",
+        "end_at": "2037-04-03T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2037-04-06T00:00:00+00:00",
+        "end_at": "2037-04-06T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2038-04-23T00:00:00+00:00",
+        "end_at": "2038-04-23T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2038-04-26T00:00:00+00:00",
+        "end_at": "2038-04-26T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2039-04-08T00:00:00+00:00",
+        "end_at": "2039-04-08T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2039-04-11T00:00:00+00:00",
+        "end_at": "2039-04-11T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2040-03-30T00:00:00+00:00",
+        "end_at": "2040-03-30T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2040-04-02T00:00:00+00:00",
+        "end_at": "2040-04-02T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2041-04-19T00:00:00+00:00",
+        "end_at": "2041-04-19T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2041-04-22T00:00:00+00:00",
+        "end_at": "2041-04-22T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2042-04-04T00:00:00+00:00",
+        "end_at": "2042-04-04T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2042-04-07T00:00:00+00:00",
+        "end_at": "2042-04-07T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2043-03-27T00:00:00+00:00",
+        "end_at": "2043-03-27T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2043-03-30T00:00:00+00:00",
+        "end_at": "2043-03-30T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2044-04-15T00:00:00+00:00",
+        "end_at": "2044-04-15T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2044-04-18T00:00:00+00:00",
+        "end_at": "2044-04-18T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2045-04-07T00:00:00+00:00",
+        "end_at": "2045-04-07T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2045-04-10T00:00:00+00:00",
+        "end_at": "2045-04-10T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2046-03-23T00:00:00+00:00",
+        "end_at": "2046-03-23T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2046-03-26T00:00:00+00:00",
+        "end_at": "2046-03-26T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2047-04-12T00:00:00+00:00",
+        "end_at": "2047-04-12T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2047-04-15T00:00:00+00:00",
+        "end_at": "2047-04-15T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2048-04-03T00:00:00+00:00",
+        "end_at": "2048-04-03T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2048-04-06T00:00:00+00:00",
+        "end_at": "2048-04-06T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2049-04-16T00:00:00+00:00",
+        "end_at": "2049-04-16T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2049-04-19T00:00:00+00:00",
+        "end_at": "2049-04-19T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Good Friday",
+        "start_at": "2050-04-08T00:00:00+00:00",
+        "end_at": "2050-04-08T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      },
+      {
+        "title": "Easter Monday",
+        "start_at": "2050-04-11T00:00:00+00:00",
+        "end_at": "2050-04-11T23:59:59+00:00",
+        "all_day": true,
+        "rsvp_open": false
+      }
+    ]
+  }
+}

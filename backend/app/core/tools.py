@@ -143,6 +143,13 @@ class Tool(ToolRefusals, str, Enum):
         """The role ``PermissionKey`` value gating creating this tool."""
         return f"create_{self.plural}"
 
+    @property
+    def pin_key(self) -> str:
+        """The key of each initiative's auto-pin for the tool, its
+        ``initiative_rules`` row with no role: on, a new one is pinned to the
+        initiative's sidebar as it is made (``app.db.pins``)."""
+        return f"{self.plural}_pinned"
+
 
 @dataclass(frozen=True)
 class Layouts:
@@ -195,6 +202,10 @@ class ToolSpec:
     #: calendar is a coherent thing to want. They keep the default, which is
     #: the part that was ever load-bearing.
     on_by_default: bool = False
+    #: Pinned to an initiative's sidebar as it is made, in an initiative that
+    #: says nothing about it: its auto-pin (``Tool.pin_key``) is written on
+    #: with the initiative's switches.
+    pinned_by_default: bool = False
     #: The formats a selection of it exports to, in the order they are
     #: offered, all served by ``GET /exports/{tool}``. ``None`` for a tool
     #: whose formats depend on each row (a file's, on its type). Every tool
@@ -232,6 +243,7 @@ TOOL_SPECS: dict[Tool, ToolSpec] = {
     Tool.project: ToolSpec(
         code=10,
         on_by_default=True,
+        pinned_by_default=True,
         export_formats=("json", "pdf", "csv", "xlsx"),
         report_formats=("pdf", "csv", "xlsx"),
         layouts=Layouts(

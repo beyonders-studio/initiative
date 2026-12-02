@@ -105,11 +105,8 @@
     "unchanged": "Nothing in it changed since the version before.",
     "unkept": "What it held then was saved before its history began, so it wasn't kept.",
     "loadError": "Couldn't load this version.",
-    "marks": {
-      "added": "Added",
-      "removed": "Removed",
-      "changed": "Changed"
-    }
+    "since": "Since",
+    "lastOpen": "When you last opened it, {{time}}"
   },
   "copy": {
     "action": "Make a copy",
@@ -171,6 +168,27 @@
     "config": "Settings",
     "view_mode": "View",
     "cover_file_id": "Cover",
-    "deleted_at": "Trashed"
+    "deleted_at": "Trashed",
+    "assignees": "Assignees",
+    "attendees": "Attendees",
+    "properties": "Properties",
+    "tags": "Tags",
+    "attachments": "Attachments",
+    "dependencies": "Dependencies",
+    "parts": "Parts",
+    "references": "Mentions",
+    "relationships": "Links",
+    "files": "Files",
+    "added_to_collection": "Collections",
+    "members": "Members",
+    "pins": "Pins",
+    "roles": "Roles",
+    "types": "Types",
+    "versions": "Versions"
+  },
+  "new": "New",
+  "news": {
+    "changed": "<who></who> changed it since you last opened it on {{time}}.",
+    "see": "See changes"
   }
 }

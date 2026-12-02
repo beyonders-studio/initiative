@@ -335,11 +335,11 @@ async def read_installation_entitlement(
     ``{"statement": "<jws>"}``, the signed statement exactly as it was sent.
 
     404 ``NO_ENTITLEMENT`` when there is none, which is every install on a
-    deployment with no issuer.
+    deployment with no issuer, and while the one held names no community.
     """
     plugin = await _load(session, installation)
     statement = (
-        await plugin_entitlements.read_statement(
+        await plugin_entitlements.read_statement_for_plugin(
             installation.guild_id, plugin.listing_uid
         )
         if plugin.listing_uid

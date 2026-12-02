@@ -32,6 +32,10 @@ Making one takes a role in the initiative that can create calendars. If you don'
 6. Optional: open **Advanced options** to choose who can see it.
 7. Select **New Calendar**.
 
+## Add a calendar of public holidays
+
+Initiative ships with calendars of public holidays for the US, Canada, the UK and Australia. On the **Calendar** tab, open **More actions** and select **Browse the marketplace**. [Add a calendar of public holidays](plugins-and-marketplace.md#adding-a-calendar) has the steps.
+
 ## Add an event
 
 Adding an event takes edit access to a calendar. If you can see a calendar but can't add to it, ask whoever owns it.

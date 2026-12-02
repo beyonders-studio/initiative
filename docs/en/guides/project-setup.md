@@ -199,6 +199,6 @@ It goes to the community's trash, where it can be restored until the retention p
 On the **Projects** tab, each project's card has two buttons:
 
 - **Bookmark** adds it to your **Bookmarks** in the sidebar and on Home. It's yours alone. See [Bookmarks](your-space.md#bookmarks).
-- **Pin project** marks it as pinned for everyone in the initiative. That takes the project's owner, one of the initiative's managers or a community admin.
+- **Pin to the sidebar** lists it under the initiative in everyone's sidebar. That takes one of the initiative's managers or a community admin. See [Pin tools to the sidebar](initiatives.md#pin-tools-to-the-sidebar).
 
-To put projects in your own order, drag them by their handles. It works on the first page of **Active** projects with no filter, search or sort applied, and the order is yours alone.
+To put projects in your own order, drag them by their handles. It works on the first page of **Active** projects with no filter, search or sort applied, and the order is yours alone; your sidebar lists the pinned ones in it. Every other tool's cards work the same way.

@@ -46,6 +46,7 @@ from app.models.tenant.initiative import (
     InitiativeRoleModel,
     InitiativeRule,
 )
+from app.models.tenant.initiative_pin import InitiativePin
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.resource_grant import ResourceGrant
 from app.models.tenant.tool_layout import ToolLayout
@@ -164,14 +165,17 @@ async def write_installed_tools(session: AsyncSession, tools: ToolSet) -> None:
 
 
 async def forget_tool(session: AsyncSession, kinds: Sequence[str]) -> None:
-    """Delete the rules, grants and layouts naming a tool plug-in's kinds (its
-    own first), whoever wrote them: what a later install's tables would
+    """Delete the rules, grants, layouts and pins naming a tool plug-in's kinds
+    (its own first), whoever wrote them: what a later install's tables would
     otherwise meet, and what the community's rules rendered without it
     refuse."""
     await session.exec(
         delete(ResourceGrant).where(col(ResourceGrant.resource_type).in_(kinds))
     )
     await session.exec(delete(ToolLayout).where(col(ToolLayout.tool).in_(kinds)))
+    await session.exec(
+        delete(InitiativePin).where(col(InitiativePin.entity_type).in_(kinds))
+    )
     await session.exec(
         delete(InitiativeRule).where(
             col(InitiativeRule.install_id).is_(None),

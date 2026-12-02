@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Tool, type WikiRead } from "@/api/generated/initiativeAPI.schemas";
 import { SendButton } from "@/components/access/SendTo";
 import { BookmarkButton } from "@/components/tools/BookmarkButton";
+import { PinButton } from "@/components/tools/PinButton";
 import { SubscribeButton } from "@/components/tools/SubscribeButton";
 import { ToolBreadcrumb } from "@/components/tools/ToolBreadcrumb";
 import { toolDetailRoute } from "@/lib/tools";
@@ -151,6 +152,12 @@ export const WikiChrome = ({
           tool={Tool.wiki}
           entityId={wiki.id}
           name={wiki.name}
+          initiativeId={wiki.initiative_id}
+          className="size-8"
+        />
+        <PinButton
+          tool={Tool.wiki}
+          entityId={wiki.id}
           initiativeId={wiki.initiative_id}
           className="size-8"
         />

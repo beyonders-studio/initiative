@@ -14,7 +14,7 @@ values to two plug-ins, and to one plug-in in two guilds.
 The sector is not the install. Uninstalling a plug-in keeps what it calls
 everyone, and installing it again brings the same values back, so whatever the
 plug-in kept for the community still fits. Forgetting is its own act: the guild
-erasing the plug-in's data (:func:`drop_plugin_refs`, once the plug-in has
+erasing the plug-in's data (:func:`forget_plugin`, once the plug-in has
 answered the ``erase`` hook), the guild being purged, or a person's account
 being erased.
 
@@ -72,6 +72,7 @@ __all__ = [
     "existing_plugin_guild_ref",
     "forget_cached_install_refs",
     "forget_guild",
+    "forget_plugin",
     "guild_for_plugin_ref",
     "install_refs",
     "member_refs",
@@ -251,12 +252,18 @@ class PluginNameRefused(Exception):
     still answered."""
 
 
-def mint_guard(guild_id: int, public_id: str) -> Callable[[], Awaitable[None]]:
+def mint_guard(
+    guild_id: int, public_id: str, *, require_install: bool = True
+) -> Callable[[], Awaitable[None]]:
     """What ``identity_refs.ensure_ref`` runs before it mints a name in
     ``public_id``'s sector in the community: raises :class:`PluginNameRefused`
     unless the community has a live install of the plug-in, no erase of it is
     pending, and no purge of the community has begun. Asked once however many
-    names are minted with it, and only when one is."""
+    names are minted with it, and only when one is.
+
+    ``require_install`` false leaves out the install: the name the community
+    is given before the plug-in is installed, for a statement signed ahead of
+    the install (:func:`ensure_plugin_guild_refs`)."""
     allowed: list[bool] = []
 
     async def check() -> None:
@@ -264,8 +271,11 @@ def mint_guard(guild_id: int, public_id: str) -> Callable[[], Awaitable[None]]:
             from app.services.marketplace import community_hooks
 
             allowed.append(
-                await current_install_id(guild_id=guild_id, public_id=public_id)
-                is not None
+                (
+                    not require_install
+                    or await current_install_id(guild_id=guild_id, public_id=public_id)
+                    is not None
+                )
                 and not await community_hooks.naming_closed(
                     guild_id=guild_id, public_id=public_id
                 )
@@ -377,11 +387,16 @@ async def existing_plugin_guild_ref(*, guild_id: int, public_id: str) -> str | N
 
 
 async def ensure_plugin_guild_refs(
-    sectors: Iterable[tuple[int, str]],
+    sectors: Iterable[tuple[int, str]], *, require_install: bool = True
 ) -> dict[tuple[int, str], str]:
     """:func:`ensure_plugin_guild_ref` for several ``(guild_id, public_id)`` at
     once, in one transaction. A sector refused a new name
-    (:class:`PluginNameRefused`) is left out of the answer."""
+    (:class:`PluginNameRefused`) is left out of the answer.
+
+    ``require_install`` false also names a community the plug-in is not
+    installed in yet (:func:`mint_guard`): the name billing signs the
+    listing's statements for that community with, which an install made later
+    is handed in its tokens."""
     refs: dict[tuple[int, str], str] = {}
     async with db_session.SystemSessionLocal() as session:
         for guild_id, public_id in sectors:
@@ -393,7 +408,9 @@ async def ensure_plugin_guild_refs(
                     purpose=_PURPOSE,
                     sector_guild_id=guild_id,
                     sector_plugin=public_id,
-                    before_mint=mint_guard(guild_id, public_id),
+                    before_mint=mint_guard(
+                        guild_id, public_id, require_install=require_install
+                    ),
                 )
             except PluginNameRefused:
                 continue
@@ -574,19 +591,37 @@ async def member_refs(*, guild_id: int, public_id: str) -> dict[str, int]:
     return {str(ref): int(entity_id) for ref, entity_id in rows}
 
 
-async def drop_plugin_refs(*, guild_id: int, public_id: str) -> int:
-    """Remove every reference one plug-in holds in one guild. Returns the count.
+async def forget_plugin(session: AsyncSession, *, guild_id: int, public_id: str) -> int:
+    """Remove every reference one plug-in holds in one guild, in ``session``'s
+    transaction on the system engine. Returns the count.
 
     The guild erasing the plug-in's data, once the plug-in has answered the
-    ``erase`` hook: a later install starts afresh, under new names. Opens its
-    own session, like ``ensure_plugin_ref``.
+    ``erase`` hook or been given up on: a later install starts afresh, under
+    new names. When any went, billing's change log is told in the same
+    transaction (``plugin.forgotten``, with the listing's uid), since the name
+    it signs that listing's statements for the community with went too.
     """
-    async with cohorts.system_session(guild_id) as session:
-        dropped = await identity_refs.drop_sector_refs(
-            session,
-            sector_guild_id=guild_id,
-            sector_plugin=public_id,
+    from app.services.marketplace.registration_lookup import load_registrations
+    from app.services.platform import billing_changes
+
+    dropped = await identity_refs.drop_sector_refs(
+        session,
+        sector_guild_id=guild_id,
+        sector_plugin=public_id,
+    )
+    registration = (await load_registrations()).get(public_id)
+    if dropped and registration is not None and registration.listing_uid:
+        await billing_changes.plugin_forgotten(
+            session, guild_id=guild_id, listing_uid=registration.listing_uid
         )
+    return dropped
+
+
+async def drop_plugin_refs(*, guild_id: int, public_id: str) -> int:
+    """:func:`forget_plugin` on a session of its own, like
+    ``ensure_plugin_ref``. Returns the count."""
+    async with cohorts.system_session(guild_id) as session:
+        dropped = await forget_plugin(session, guild_id=guild_id, public_id=public_id)
         await session.commit()
     return dropped
 

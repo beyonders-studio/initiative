@@ -257,11 +257,21 @@ def _quoted(keys) -> str:
     return ", ".join(f"'{key}'" for key in keys)
 
 
+def pin_keys(tools: "ToolSet | None") -> tuple[str, ...]:
+    """Each tool's auto-pin key in a community with ``tools``: the built-in
+    tools', then each installed tool's."""
+    installed = () if tools is None else tools.installed
+    return (
+        *(tool.pin_key for tool in Tool),
+        *(tool.pin_key for tool in installed),
+    )
+
+
 def _rule_keys(tools: "ToolSet | None") -> str:
     """Which keys a rule row may hold, in a community with ``tools``: a role
     key of one of its tools, or one of the community's own, with no install;
-    and anything an install's row names, by role or for the whole
-    community."""
+    a tool's auto-pin, for an initiative and no role; and anything an
+    install's row names, by role or for the whole community."""
     keys = permission_defaults(tools)
     community = dict.fromkeys(
         (
@@ -280,6 +290,10 @@ def _rule_keys(tools: "ToolSet | None") -> str:
         + " AND key IN ("
         + _quoted(community)
         + "))))"
+        + " OR (install_id IS NULL AND initiative_id IS NOT NULL"
+        + " AND initiative_role_id IS NULL AND key IN ("
+        + _quoted(pin_keys(tools))
+        + "))"
         + " OR (install_id IS NOT NULL"
         + " AND (initiative_id IS NULL) = (initiative_role_id IS NULL))"
     )

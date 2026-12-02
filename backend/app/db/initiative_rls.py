@@ -1390,6 +1390,36 @@ def layout_holder(t: str, tools: ToolSet) -> str:
     return f"(CASE {t}.tool {arms} ELSE {t}.tool END)"
 
 
+def initiative_pins_path(tools: ToolSet) -> InitiativePath:
+    """A pin is read by whoever can read the tool it names, in the pin's own
+    initiative: :data:`ENTITY_ACCESS_FN` asks the tool's own entry, sharing
+    included, so a pin shows nothing the tool would not. It is written as the
+    initiative's setup is (:func:`managed_write`), for a tool of that
+    initiative the writer can read, or by the trigger that pins a new tool
+    and unpins a moved one (``app.db.pins``).
+    """
+
+    def build(t: str, w: bool) -> str:
+        reads = (
+            f"({_access(f'{t}.initiative_id', False)}"
+            f" AND {_entity_call(f'{t}.entity_type', f'{t}.entity_id', False, False)})"
+        )
+        if not w:
+            return reads
+        here = (
+            f"{ENTITY_INITIATIVE_FN}({t}.entity_type, {t}.entity_id)"
+            f" = {t}.initiative_id"
+        )
+        return (
+            f"({_P.system} OR pg_trigger_depth() > 0"
+            f" OR ({managed_write(f'{t}.initiative_id')} AND {reads} AND {here}))"
+        )
+
+    return InitiativePath(
+        predicate=build, initiative_expr=lambda r: f"{r}.initiative_id"
+    )
+
+
 def tool_layouts_path(tools: ToolSet) -> InitiativePath:
     """A layout is read by the members of its initiative. A layout of one
     instance of a tool is written by whoever may write that instance, in the
@@ -2083,6 +2113,7 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         "metadata_values": metadata_values_path(tools),
         # An initiative's views of one tool instance, or of a shared page.
         "tool_layouts": tool_layouts_path(tools),
+        "initiative_pins": initiative_pins_path(tools),
         "comments": comments_path(tools),
         # Polymorphic over what it is on; gated by that thing's own path.
         "reactions": reactions_path(tools),
@@ -2647,6 +2678,12 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     "initiative_rules": Emit(
         initiative=lambda r: f"{r}.initiative_id",
         reports_as=reports_as("initiatives", "initiative_id", "roles"),
+    ),
+    # A pin is part of how the initiative is laid out: its list changes for
+    # everyone who reads the initiative.
+    "initiative_pins": Emit(
+        reports_as=reports_as("initiatives", "initiative_id", "pins"),
+        history=False,
     ),
     # -- Guild-wide: no initiative at all -----------------------------------
     # The row carries a NULL initiative_id, which the access function reads as

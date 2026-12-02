@@ -121,10 +121,11 @@ class TestAvailability:
 
         assert response.json()["available"] is True
 
-    async def test_suggestions_are_names_nobody_holds(
+    async def test_suggestions_start_from_what_was_typed(
         self, client: AsyncClient, session: AsyncSession
     ):
-        """Suggestions start from what was typed, and skip a name in use."""
+        """A name in use is still the first suggestion, as it is still
+        available: the number behind it is what tells two holders apart."""
         await create_user(session, username="popular", discriminator=1)
 
         response = await client.get(
@@ -133,25 +134,26 @@ class TestAvailability:
 
         suggestions = response.json()["suggestions"]
         assert len(suggestions) == 4
-        assert "popular" not in suggestions
-        assert suggestions[0].startswith("popular-")
+        assert suggestions[0] == "popular"
+        assert suggestions[1].startswith("popular-")
 
         fresh = await client.get(
             "/api/v1/auth/username-suggestions", params={"seed": "Quiet Otter"}
         )
         assert fresh.json()["suggestions"][0] == "quiet-otter"
 
-        # A long name that is held still yields alternatives built on it.
+        # A long name yields alternatives built on it that still fit.
         long_name = "a-rather-long-handle-for-a-test"
-        await create_user(session, username=long_name, discriminator=1)
         long = await client.get(
             "/api/v1/auth/username-suggestions", params={"seed": long_name}
         )
         built_on_it = [
-            s for s in long.json()["suggestions"] if s.startswith("a-rather")
+            s
+            for s in long.json()["suggestions"]
+            if s.startswith("a-rather") and s != long_name
         ]
         assert built_on_it
-        assert all(len(s) <= 32 and s != long_name for s in built_on_it)
+        assert all(len(s) <= 32 for s in built_on_it)
 
 
 class TestClaimingAHandle:
