@@ -75,30 +75,47 @@ class _Watcher:
         return [c for c in self.changes if c["resource"]["type"] == resource_type]
 
 
-async def test_a_write_reaches_the_room_it_belongs_to(session, acting_user):
+async def test_a_room_hears_each_change_once_by_its_identifiers(session, acting_user):
+    """A write reaches the room it belongs to, named by identifiers, an action
+    and the columns it touched, once. Nothing is read for a guild nobody is
+    watching; whoever just arrived fetched as they mounted, so the log before
+    that is not theirs to hear; and leaving drops the mark, so the next socket
+    to arrive is brought up to the log's end."""
+    from sqlmodel import select
+
+    from app.db.session import set_rls_context
+
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    await create_task(session, a.project)
+    await create_file(session, a.initiative, a.user)
+
+    room_sink._delivered.pop(a.guild.id, None)
+    await room_sink.process_room_sweep()
+    assert a.guild.id not in room_sink._delivered
 
     async with _Watcher(a.guild.id, a.initiative.id) as watcher:
-        task = await create_task(session, a.project)
-        await watcher.catch_up()
+        assert watcher.changes == []
+        assert a.guild.id in room_sink._delivered
 
-        tasks = watcher.named("tasks")
-        assert tasks, f"the room heard nothing; got {watcher.changes}"
-        assert tasks[-1]["resource"] == {"type": "tasks", "id": task.id}
-        assert tasks[-1]["parents"] == [{"type": "projects", "id": a.project.id}]
-
-
-async def test_the_frame_carries_identifiers_and_nothing_else(session, acting_user):
-    """Identifiers, an action and the columns it touched, and nothing a reader
-    would not fetch anyway."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    async with _Watcher(a.guild.id, a.initiative.id) as watcher:
         task = await create_task(session, a.project, title="Move the session")
-        await create_comment(session, a.user, task=task, content="secret text")
         await watcher.catch_up()
+        tasks = watcher.named("tasks")
+        assert [c["resource"] for c in tasks] == [{"type": "tasks", "id": task.id}]
+        assert tasks[-1]["parents"] == [{"type": "projects", "id": a.project.id}]
+        # No gap, so the frame is precise.
+        assert all(not frame.get("more") for frame in watcher.socket.sent)
 
-        assert watcher.changes, "the room heard nothing"
+        comment = await create_comment(
+            session, a.user, task=task, content="secret text"
+        )
+        await watcher.catch_up()
+        comments = watcher.named("comments")
+        assert comments, f"no comment change; got {watcher.changes}"
+        assert comments[-1]["resource"]["id"] == comment.id
+        assert comments[-1]["parents"] == [
+            {"type": "tasks", "id": task.id},
+            {"type": "projects", "id": a.project.id},
+        ]
         for change in watcher.changes:
             assert set(change) == {
                 "resource",
@@ -111,22 +128,56 @@ async def test_the_frame_carries_identifiers_and_nothing_else(session, acting_us
             assert set(change["resource"]) == {"type", "id"}
             assert all(set(p) == {"type", "id"} for p in change["parents"])
 
+        # The record of what has been sent is the window, so it cannot grow.
+        await set_rls_context(session, SystemGuild(a.guild.id))
+        in_window = {
+            row.id
+            for row in await session.exec(
+                select(EventOutbox).where(
+                    EventOutbox.occurred_at
+                    > datetime.now(UTC)
+                    - timedelta(seconds=room_sink.SWEEP_WINDOW_SECONDS)
+                )
+            )
+        }
+        assert room_sink._delivered[a.guild.id] == in_window
 
-async def test_a_comment_names_its_thread_and_the_project(session, acting_user):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    async with _Watcher(a.guild.id, a.initiative.id) as watcher:
-        task = await create_task(session, a.project)
-        comment = await create_comment(session, a.user, task=task)
+        heard = len(watcher.changes)
         await watcher.catch_up()
+        assert len(watcher.changes) == heard, "the sweep sent a change twice"
 
-        comments = watcher.named("comments")
-        assert comments, f"no comment change; got {watcher.changes}"
-        assert comments[-1]["resource"]["id"] == comment.id
-        assert comments[-1]["parents"] == [
-            {"type": "tasks", "id": task.id},
-            {"type": "projects", "id": a.project.id},
+        # Outbox ids are handed out before commit, so "everything above the
+        # highest id sent" would step over a transaction that became visible
+        # late. The later change is delivered by its hint, which names only the
+        # rows that transaction wrote, and the earlier one's hint is never
+        # raised — the reconnect case: the sweep goes back for it, and does not
+        # repeat the one already sent.
+        seen = len(watcher.named("tasks"))
+        earlier = await create_task(session, a.project)
+        later = await create_task(session, a.project)
+        await room_sink.deliver(
+            f"guild_{a.guild.id}:{await _txn_of(session, a.guild.id, 'tasks', later.id)}"
+        )
+        assert [c["resource"]["id"] for c in watcher.named("tasks")[seen:]] == [
+            later.id
         ]
+        await watcher.catch_up()
+        sent = [c["resource"]["id"] for c in watcher.named("tasks")[seen:]]
+        assert earlier.id in sent, f"the earlier change was stepped over; got {sent}"
+        assert sent.count(later.id) == 1, f"the announced change repeated; got {sent}"
+
+        # Hints reach only whoever is listening. When the bus has come up again
+        # since the last pass, the room is told that much rather than a list of
+        # ids, and the ids are not also sent: the guild is being read again whole.
+        seen = len(watcher.named("tasks"))
+        await create_task(session, a.project)
+        await room_sink.on_bus_connected()
+        await watcher.catch_up()
+        assert watcher.socket.sent[-1] == {"changes": [], "more": True}
+        assert watcher.named("tasks")[seen:] == []
+
+    await room_sink.process_room_sweep()
+    assert a.guild.id not in room_sink._delivered
 
 
 async def test_a_tool_plugins_rows_are_named_by_their_kinds(
@@ -151,8 +202,12 @@ async def test_a_tool_plugins_rows_are_named_by_their_kinds(
         assert watcher.named(tool.kind)[-1]["resource"]["id"] == group
 
 
-async def test_another_initiatives_room_hears_nothing(session, acting_user):
-    """The room key is (guild, initiative), and the sink routes by it."""
+async def test_another_initiatives_room_hears_nothing_but_the_guilds_own(
+    session, acting_user
+):
+    """The room key is (guild, initiative), and the sink routes by it. A tag
+    belongs to no initiative and every member can already read it, so it goes
+    to the guild's sockets, a member of no initiative's included."""
     from app.testing import create_initiative
 
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
@@ -161,96 +216,64 @@ async def test_another_initiatives_room_hears_nothing(session, acting_user):
     async with _Watcher(a.guild.id, elsewhere.id) as watcher:
         await create_task(session, a.project)
         await watcher.catch_up()
-
         assert watcher.named("tasks") == []
-
-
-async def test_a_guild_wide_change_reaches_a_member_of_no_initiative(
-    session, acting_user
-):
-    """A tag belongs to no initiative and every member can already read it, so
-    it goes to the guild's sockets rather than to a room."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
 
     async with _Watcher(a.guild.id) as watcher:
         tag = await create_tag(session, a.guild)
         await watcher.catch_up()
-
         tags = watcher.named("tags")
         assert tags, f"the guild heard nothing; got {watcher.changes}"
         assert tags[-1]["resource"] == {"type": "tags", "id": tag.id}
 
 
-async def test_a_first_connect_is_told_nothing(session, acting_user):
-    """Whoever just arrived fetched as they mounted; the log before that is not
-    theirs to hear."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    await create_task(session, a.project)
-    await create_file(session, a.initiative, a.user)
+async def test_unreadable_hints_are_dropped_and_frames_stay_small() -> None:
+    """Nothing on the bus is load-bearing enough to raise over. One row written
+    repeatedly is one change, naming every column any of the writes touched,
+    and a bulk write says it is too large to name rather than sending every id
+    it touched to every socket."""
+    await room_sink.deliver("not-a-schema")
+    await room_sink.deliver("guild_x:1")
+    await room_sink.deliver("guild_1:not-a-txn")
 
-    async with _Watcher(a.guild.id, a.initiative.id) as watcher:
-        assert watcher.changes == []
-
-
-async def test_nothing_is_read_for_a_guild_nobody_is_watching(session, acting_user):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    await create_task(session, a.project)
-
-    room_sink._delivered.pop(a.guild.id, None)
-    await room_sink.process_room_sweep()
-
-    assert a.guild.id not in room_sink._delivered
-
-
-async def test_what_is_remembered_is_pruned_to_the_window(session, acting_user):
-    """The record of what has been sent is the window, so it cannot grow."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    async with _Watcher(a.guild.id, a.initiative.id) as watcher:
-        await create_task(session, a.project)
-        await watcher.catch_up()
-
-        from sqlmodel import select
-
-        from app.db.session import set_rls_context
-
-        await set_rls_context(session, SystemGuild(a.guild.id))
-        in_window = {
-            row.id
-            for row in await session.exec(
-                select(EventOutbox).where(
-                    EventOutbox.occurred_at
-                    > datetime.now(UTC)
-                    - timedelta(seconds=room_sink.SWEEP_WINDOW_SECONDS)
-                )
-            )
+    rows = [
+        EventOutbox(
+            id=i,
+            txn_id=1,
+            actor_user_id=None,
+            initiative_id=1,
+            resource_type="tasks",
+            resource_id=4,
+            action="updated",
+            changed=changed,
+            parents=[{"type": "projects", "id": 7}],
+        )
+        for i, changed in enumerate((["title"], ["status_id"], ["title"]), start=1)
+    ]
+    assert room_sink._frame(rows, BUILTIN_TOOLS)["changes"] == [
+        {
+            "resource": {"type": "tasks", "id": 4},
+            "parents": [{"type": "projects", "id": 7}],
+            "initiative_id": 1,
+            "action": "updated",
+            "changed": ["status_id", "title"],
         }
-        assert room_sink._delivered[a.guild.id] == in_window
+    ]
 
-
-async def test_leaving_drops_the_mark(session, acting_user):
-    """So the next socket to arrive is brought up to the log's end rather than
-    told everything that happened while nobody was looking."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    async with _Watcher(a.guild.id, a.initiative.id):
-        assert a.guild.id in room_sink._delivered
-
-    await room_sink.process_room_sweep()
-    assert a.guild.id not in room_sink._delivered
-
-
-async def test_the_same_change_is_not_sent_twice_by_the_sweep(session, acting_user):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    async with _Watcher(a.guild.id, a.initiative.id) as watcher:
-        await create_task(session, a.project)
-        await watcher.catch_up()
-        first = len(watcher.named("tasks"))
-        assert first
-
-        await watcher.catch_up()
-        assert len(watcher.named("tasks")) == first
+    rows = [
+        EventOutbox(
+            id=i,
+            txn_id=1,
+            actor_user_id=None,
+            initiative_id=1,
+            resource_type="tasks",
+            resource_id=i,
+            action="created",
+            changed=[],
+            parents=[],
+        )
+        for i in range(room_sink.MAX_CHANGES + 1)
+    ]
+    assert room_sink._frame(rows, BUILTIN_TOOLS) == {"changes": [], "more": True}
 
 
 async def _txn_of(session, guild_id: int, resource_type: str, resource_id: int) -> int:
@@ -270,137 +293,6 @@ async def _txn_of(session, guild_id: int, resource_type: str, resource_id: int) 
     ).first()
     assert row is not None, f"nothing was logged for {resource_type} {resource_id}"
     return row.txn_id
-
-
-async def test_a_change_below_one_already_sent_is_still_delivered(session, acting_user):
-    """Outbox ids are handed out before commit, so "everything above the
-    highest id sent" would step over a transaction that became visible late.
-
-    Here the second change is delivered by its hint and the first one's hint is
-    never raised — the reconnect case. The sweep has to go back for it, and to
-    not repeat the one already sent.
-    """
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    async with _Watcher(a.guild.id, a.initiative.id) as watcher:
-        earlier = await create_task(session, a.project)
-        later = await create_task(session, a.project)
-
-        # Only the later transaction is announced.
-        await room_sink.deliver(
-            f"guild_{a.guild.id}:{await _txn_of(session, a.guild.id, 'tasks', later.id)}"
-        )
-        assert [c["resource"]["id"] for c in watcher.named("tasks")] == [later.id]
-
-        await watcher.catch_up()
-
-        sent = [c["resource"]["id"] for c in watcher.named("tasks")]
-        assert earlier.id in sent, f"the earlier change was stepped over; got {sent}"
-        assert sent.count(later.id) == 1, f"the announced change repeated; got {sent}"
-
-
-async def test_a_hint_names_the_transaction_it_is_raised_for(session, acting_user):
-    """The prompt path: no watermark, just the rows that transaction wrote."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    async with _Watcher(a.guild.id, a.initiative.id) as watcher:
-        task = await create_task(session, a.project)
-
-        await room_sink.deliver(
-            f"guild_{a.guild.id}:{await _txn_of(session, a.guild.id, 'tasks', task.id)}"
-        )
-
-        assert [c["resource"]["id"] for c in watcher.named("tasks")] == [task.id]
-
-
-async def test_a_gap_in_the_hints_tells_the_room_to_read_the_guild(
-    session, acting_user
-):
-    """Hints reach only whoever is listening, and a transaction older than the
-    window cannot be found by reading it. When the bus has come up again since
-    the last pass, the room is told that much rather than a list of ids."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    async with _Watcher(a.guild.id, a.initiative.id) as watcher:
-        await create_task(session, a.project)
-        # The bus coming up is the notice that it was down.
-        await room_sink.on_bus_connected()
-
-        await watcher.catch_up()
-
-        assert watcher.socket.sent[-1] == {"changes": [], "more": True}
-        # And the ids are not also sent: the guild is being read again whole.
-        assert watcher.named("tasks") == []
-
-
-async def test_a_steady_bus_names_the_ids(session, acting_user):
-    """The counterpart: no gap, so the frame is precise."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    async with _Watcher(a.guild.id, a.initiative.id) as watcher:
-        task = await create_task(session, a.project)
-        await watcher.catch_up()
-
-        assert [c["resource"]["id"] for c in watcher.named("tasks")] == [task.id]
-        assert all(not frame.get("more") for frame in watcher.socket.sent)
-
-
-async def test_an_unreadable_hint_is_dropped() -> None:
-    """Nothing on the bus is load-bearing enough to raise over."""
-    await room_sink.deliver("not-a-schema")
-    await room_sink.deliver("guild_x:1")
-    await room_sink.deliver("guild_1:not-a-txn")
-
-
-def test_a_transaction_too_large_to_name_says_so_instead() -> None:
-    """A bulk write would otherwise send every id it touched to every socket."""
-    rows = [
-        EventOutbox(
-            id=i,
-            txn_id=1,
-            actor_user_id=None,
-            initiative_id=1,
-            resource_type="tasks",
-            resource_id=i,
-            action="created",
-            changed=[],
-            parents=[],
-        )
-        for i in range(room_sink.MAX_CHANGES + 1)
-    ]
-    frame = room_sink._frame(rows, BUILTIN_TOOLS)
-
-    assert frame == {"changes": [], "more": True}
-
-
-def test_one_row_written_repeatedly_is_one_change() -> None:
-    """One change, naming every column any of the writes touched."""
-    rows = [
-        EventOutbox(
-            id=i,
-            txn_id=1,
-            actor_user_id=None,
-            initiative_id=1,
-            resource_type="tasks",
-            resource_id=4,
-            action="updated",
-            changed=changed,
-            parents=[{"type": "projects", "id": 7}],
-        )
-        for i, changed in enumerate((["title"], ["status_id"], ["title"]), start=1)
-    ]
-
-    frame = room_sink._frame(rows, BUILTIN_TOOLS)
-
-    assert frame["changes"] == [
-        {
-            "resource": {"type": "tasks", "id": 4},
-            "parents": [{"type": "projects", "id": 7}],
-            "initiative_id": 1,
-            "action": "updated",
-            "changed": ["status_id", "title"],
-        }
-    ]
 
 
 async def _age_the_log(session: AsyncSession, guild_id: int) -> None:
@@ -428,13 +320,18 @@ async def test_a_socket_that_missed_something_is_told_so(session, acting_user):
 
     Asked of the rooms rather than of what the person may open, so a change the
     room would have carried says so even where the person's sharing has gone.
-    Somebody outside the initiative hears only the guild's own.
+    Somebody outside the initiative hears only the guild's own. A tab away for
+    a moment is not told about the hour before it; past the bound the log
+    cannot say, so the answer is the honest one.
     """
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     member, outside = _seated(a.guild.id, a.initiative.id), _seated(a.guild.id)
+    await create_task(session, a.project)
     await _age_the_log(session, a.guild.id)
 
     assert await room_sink.missed_while_away(a.guild.id, member, 5) is False
+    away = room_sink.CATCHUP_MAX_SECONDS + 1
+    assert await room_sink.missed_while_away(a.guild.id, member, away) is True
 
     await create_task(session, a.project)
 
@@ -446,63 +343,37 @@ async def test_a_socket_that_missed_something_is_told_so(session, acting_user):
     assert await room_sink.missed_while_away(a.guild.id, outside, 5) is True
 
 
-async def test_a_change_older_than_the_gap_is_not_news(session, acting_user):
-    """A tab away for a moment is not told about the hour before it."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    await create_task(session, a.project)
-    await _age_the_log(session, a.guild.id)
-
-    seated = _seated(a.guild.id, a.initiative.id)
-    assert await room_sink.missed_while_away(a.guild.id, seated, 5) is False
-
-
-async def test_a_long_enough_gap_is_answered_without_reading(session, acting_user):
-    """Past the bound the log cannot say, so the answer is the honest one."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    await _age_the_log(session, a.guild.id)
-
-    seated = _seated(a.guild.id, a.initiative.id)
-    away = room_sink.CATCHUP_MAX_SECONDS + 1
-    assert await room_sink.missed_while_away(a.guild.id, seated, away) is True
-
-
-async def test_a_new_member_hears_the_initiative_without_reconnecting(
+async def test_a_roster_change_reaches_the_newcomer_and_evicts_nobody(
     session, acting_user
 ):
-    """A socket resolves its rooms once, at connect.
-
-    Being added to an initiative is the one thing that changes what those
-    rooms should be without anything about the session itself moving — so
-    nothing would prompt the reconnect that fixes it.
-    """
+    """A socket resolves its rooms once, at connect. Being added to an
+    initiative is the one thing that changes what those rooms should be without
+    anything about the session itself moving, so the newcomer hears it without
+    reconnecting. A socket can be in a room for a reason the roster does not
+    show: a guild admin reaches every initiative without being on any roster,
+    and the roster moving does not close the room it did not open."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
-    # In the guild with a tab open, and in no initiative: no rooms at all.
-    async with _Watcher(a.guild.id, user_id=b.user.id) as watcher:
-        await create_task(session, a.project)
-        await watcher.catch_up()
-        assert not watcher.named("tasks"), "heard an initiative it is not in"
-
-        await create_initiative_member(session, a.initiative, b.user)
-        await watcher.catch_up()
-
-        await create_task(session, a.project)
-        await watcher.catch_up()
-        assert watcher.named("tasks"), f"heard nothing after joining; {watcher.changes}"
-
-
-async def test_a_roster_change_does_not_evict_a_watcher(session, acting_user):
-    """A socket can be in a room for a reason the roster does not show."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    # A guild admin reaches every initiative without being on any roster.
     admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
 
-    async with _Watcher(a.guild.id, a.initiative.id, user_id=admin.user.id) as watcher:
+    # In the guild with a tab open, and in no initiative: no rooms at all.
+    async with (
+        _Watcher(a.guild.id, user_id=b.user.id) as newcomer,
+        _Watcher(a.guild.id, a.initiative.id, user_id=admin.user.id) as watcher,
+    ):
+        await create_task(session, a.project)
+        await newcomer.catch_up()
+        assert not newcomer.named("tasks"), "heard an initiative it is not in"
+
         await create_initiative_member(session, a.initiative, b.user)
-        await watcher.catch_up()
+        await newcomer.catch_up()
+        admin_heard = len(watcher.named("tasks"))
 
         await create_task(session, a.project)
-        await watcher.catch_up()
-        assert watcher.named("tasks"), "the roster moving closed a room it did not open"
+        await newcomer.catch_up()
+        assert newcomer.named("tasks"), (
+            f"heard nothing after joining; {newcomer.changes}"
+        )
+        assert len(watcher.named("tasks")) > admin_heard, (
+            "the roster moving closed a room it did not open"
+        )

@@ -115,23 +115,24 @@ _SUMMARY = {
 }
 
 
-@pytest.mark.parametrize(
-    "response,failed",
-    [
+def _down(request):
+    raise httpx2.ConnectError("down")
+
+
+async def test_payment_failed_is_the_plan_summary_flag(
+    billing_configured, known_ref, monkeypatch
+):
+    """Read from the plan summary: a summary billing cannot give says no."""
+    for response, failed in (
         (httpx2.Response(200, json={**_SUMMARY, "payment_failed": True}), True),
         (httpx2.Response(200, json=_SUMMARY), False),
         (httpx2.Response(200, json={**_SUMMARY, "payment_failed": "true"}), False),
         (httpx2.Response(500, json={**_SUMMARY, "payment_failed": True}), False),
-    ],
-)
-async def test_payment_failed_is_the_plan_summary_flag(
-    billing_configured, known_ref, monkeypatch, response, failed
-):
-    """Read from the plan summary: a summary billing cannot give says no."""
-    seen = _answering(monkeypatch, lambda r: response)
-    assert await billing_ping.guild_payment_failed(7) is failed
-    (request,) = seen
-    assert str(request.url) == "https://billing.internal/api/v1/plan-summary"
+    ):
+        seen = _answering(monkeypatch, lambda r, response=response: response)
+        assert await billing_ping.guild_payment_failed(7) is failed, response
+        (request,) = seen
+        assert str(request.url) == "https://billing.internal/api/v1/plan-summary"
 
 
 async def test_unconfigured_nothing_is_sent(monkeypatch, known_ref):
@@ -144,7 +145,7 @@ async def test_unconfigured_nothing_is_sent(monkeypatch, known_ref):
     assert seen == []
 
 
-async def test_plan_summary_without_a_ref_is_empty_and_mints_nothing(
+async def test_a_community_without_a_ref_asks_nothing_and_mints_nothing(
     session, billing_configured, monkeypatch
 ):
     guild = await create_guild(session)
@@ -152,6 +153,10 @@ async def test_plan_summary_without_a_ref_is_empty_and_mints_nothing(
     seen = _answering(monkeypatch, lambda r: httpx2.Response(200, json=_SUMMARY))
     assert await billing_ping.guild_plan_summary(guild.id) == (
         billing_ping.PlanSummary()
+    )
+    assert (
+        await billing_ping.plugin_offer(guild.id, listing_uid="hoard", locale="en")
+        is None
     )
     assert seen == []
     assert (
@@ -164,7 +169,7 @@ async def test_plan_summary_without_a_ref_is_empty_and_mints_nothing(
     )
 
 
-async def test_plan_summary_sends_only_the_ref_signed(
+async def test_plan_summary_sends_only_the_ref_signed_and_takes_only_a_valid_answer(
     billing_configured, known_ref, monkeypatch
 ):
     seen = _answering(monkeypatch, lambda r: httpx2.Response(200, json=_SUMMARY))
@@ -180,14 +185,10 @@ async def test_plan_summary_sends_only_the_ref_signed(
     (request,) = seen
     assert request.method == "POST"
     assert str(request.url) == "https://billing.internal/api/v1/plan-summary"
-    body = request.content
-    assert json.loads(body) == {"community_ref": "gbil_known"}
+    assert json.loads(request.content) == {"community_ref": "gbil_known"}
     _verify(request, audience=envelope.TO_BILLING_READS)
 
-
-async def test_plan_summary_ignores_fields_it_does_not_know(
-    billing_configured, known_ref, monkeypatch
-):
+    # Fields it does not know are ignored.
     _answering(
         monkeypatch,
         lambda r: httpx2.Response(200, json={**_SUMMARY, "later": "field"}),
@@ -195,10 +196,7 @@ async def test_plan_summary_ignores_fields_it_does_not_know(
     summary = await billing_ping.guild_plan_summary(7)
     assert summary is not None and summary.tier_name == "Gold"
 
-
-@pytest.mark.parametrize(
-    "response",
-    [
+    for response in (
         httpx2.Response(200, json={**_SUMMARY, "payment_failed": "true"}),
         httpx2.Response(200, json={**_SUMMARY, "renews_on": "next month"}),
         httpx2.Response(200, json={**_SUMMARY, "renews_on": 20261101}),
@@ -221,40 +219,26 @@ async def test_plan_summary_ignores_fields_it_does_not_know(
         httpx2.Response(200, json={**_SUMMARY, "pad": "x" * 1100}),
         httpx2.Response(302, headers={"Location": "https://elsewhere"}),
         httpx2.Response(500, json=_SUMMARY),
-    ],
-)
-async def test_plan_summary_anything_malformed_is_none(
-    billing_configured, known_ref, monkeypatch, response
-):
-    _answering(monkeypatch, lambda r: response)
-    assert await billing_ping.guild_plan_summary(7) is None
-
-
-async def test_plan_summary_unreachable_is_none(
-    billing_configured, known_ref, monkeypatch
-):
-    def _down(request):
-        raise httpx2.ConnectError("down")
+    ):
+        _answering(monkeypatch, lambda r, response=response: response)
+        assert await billing_ping.guild_plan_summary(7) is None, response.content
 
     _answering(monkeypatch, _down)
     assert await billing_ping.guild_plan_summary(7) is None
 
 
-async def test_the_ping_is_empty_and_signed(billing_configured, monkeypatch):
+async def test_the_ping_is_empty_and_signed_and_never_raises(
+    billing_configured, monkeypatch
+):
     seen = _answering(monkeypatch, lambda r: httpx2.Response(200, json={"ok": True}))
     await billing_ping.nudge()
     (request,) = seen
     assert str(request.url) == "https://billing.internal/api/v1/pings"
     assert request.content == b"{}"
     _verify(request, audience=envelope.TO_BILLING)
-    # A read's audience doesn't open the ping's door, nor the other way round.
+    # The ping's audience and a read's are not interchangeable.
     with pytest.raises(envelope.EnvelopeRefused):
         _verify(request, audience=envelope.TO_BILLING_READS)
-
-
-async def test_a_failing_ping_never_raises(billing_configured, monkeypatch):
-    def _down(request):
-        raise httpx2.ConnectError("down")
 
     _answering(monkeypatch, _down)
     await billing_ping.nudge()
@@ -274,6 +258,7 @@ _OFFER = {
 async def test_plugin_offer_sends_the_ref_listing_and_locale_signed(
     billing_configured, known_ref, monkeypatch
 ):
+    """The offer is taken only when it holds; anything else reads as none."""
     seen = _answering(monkeypatch, lambda r: httpx2.Response(200, json=_OFFER))
     offer = await billing_ping.plugin_offer(7, listing_uid="hoard", locale="de")
     assert offer is not None
@@ -288,23 +273,12 @@ async def test_plugin_offer_sends_the_ref_listing_and_locale_signed(
     }
     _verify(request, audience=envelope.TO_BILLING_READS)
 
+    # Fields it does not know are ignored.
+    _answering(monkeypatch, lambda r: httpx2.Response(200, json={**_OFFER, "later": 1}))
+    offer = await billing_ping.plugin_offer(7, listing_uid="hoard", locale="en")
+    assert offer is not None and offer.way == "buy"
 
-async def test_plugin_offer_without_a_ref_asks_nothing(
-    session, billing_configured, monkeypatch
-):
-    guild = await create_guild(session)
-    await session.commit()
-    seen = _answering(monkeypatch, lambda r: httpx2.Response(200, json=_OFFER))
-    assert (
-        await billing_ping.plugin_offer(guild.id, listing_uid="hoard", locale="en")
-        is None
-    )
-    assert seen == []
-
-
-@pytest.mark.parametrize(
-    "response",
-    [
+    for response in (
         # A listing billing doesn't sell as an app of its own.
         httpx2.Response(404, json={"detail": "OFFER_UNKNOWN_LISTING"}),
         httpx2.Response(500, json=_OFFER),
@@ -316,28 +290,10 @@ async def test_plugin_offer_without_a_ref_asks_nothing(
         httpx2.Response(200, json={**_OFFER, "lines": [{"id": "x", "name": 3}]}),
         httpx2.Response(200, json={**_OFFER, "pad": "x" * 9000}),
         httpx2.Response(200, content=b"not json"),
-    ],
-)
-async def test_plugin_offer_anything_but_an_answer_is_none(
-    billing_configured, known_ref, monkeypatch, response
-):
-    _answering(monkeypatch, lambda r: response)
-    assert await billing_ping.plugin_offer(7, listing_uid="hoard", locale="en") is None
-
-
-async def test_plugin_offer_ignores_fields_it_does_not_know(
-    billing_configured, known_ref, monkeypatch
-):
-    _answering(monkeypatch, lambda r: httpx2.Response(200, json={**_OFFER, "later": 1}))
-    offer = await billing_ping.plugin_offer(7, listing_uid="hoard", locale="en")
-    assert offer is not None and offer.way == "buy"
-
-
-async def test_plugin_offer_unreachable_is_none(
-    billing_configured, known_ref, monkeypatch
-):
-    def _down(request):
-        raise httpx2.ConnectError("down")
+    ):
+        _answering(monkeypatch, lambda r, response=response: response)
+        offer = await billing_ping.plugin_offer(7, listing_uid="hoard", locale="en")
+        assert offer is None, response.content
 
     _answering(monkeypatch, _down)
     assert await billing_ping.plugin_offer(7, listing_uid="hoard", locale="en") is None

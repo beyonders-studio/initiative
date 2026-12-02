@@ -6,12 +6,11 @@ frame *means* belongs to the channel that sends it.
 """
 
 import asyncio
-import json
 
 import pytest
 
 from app.db import post_commit
-from app.services.platform import notification_stream, notify_bus, user_stream
+from app.services.platform import notification_stream, user_stream
 from app.testing.sockets import FakeWebSocket, settle
 
 
@@ -30,15 +29,11 @@ class StalledWebSocket(FakeWebSocket):
 
 
 @pytest.fixture
-def notices(monkeypatch) -> list[dict]:
-    """What this worker put on the bus for the others."""
-    sent: list[dict] = []
-
-    async def _capture(_channel: str, payload: str) -> None:
-        sent.append(json.loads(payload))
-
-    monkeypatch.setattr(notify_bus, "notify", _capture)
-    return sent
+async def notices(bus) -> list[dict]:
+    """What this worker put on the bus for the others, as Postgres delivered
+    it back. The bus drops its own echo, as the app's does."""
+    await bus.come_up()
+    return bus.heard
 
 
 def _frame() -> dict:
@@ -110,6 +105,7 @@ async def test_one_transaction_is_one_notice_per_kind_of_frame(
 
     await session.commit()
     await post_commit.settle(session)
+    await settle()
 
     assert sorted(
         (notice["frame"]["resource"], notice["user_ids"]) for notice in notices
@@ -131,11 +127,13 @@ async def test_a_savepoint_takes_only_its_own_frames(session, notices) -> None:
     user_stream.queue_frame(session, 3, _frame())
     notification_stream.queue_alert(session, 1, 11)
     await savepoint.commit()
+    await post_commit.settle(session)
     await settle()
     assert notices == []
 
     await session.commit()
     await post_commit.settle(session)
+    await settle()
 
     assert sorted(
         (
@@ -159,5 +157,6 @@ async def test_a_large_audience_is_split_across_notices(
 
     await session.commit()
     await post_commit.settle(session)
+    await settle()
 
     assert [notice["user_ids"] for notice in notices] == [[1, 2], [3, 4], [5]]

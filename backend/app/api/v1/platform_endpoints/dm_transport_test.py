@@ -122,8 +122,46 @@ async def _register(client, actor, seed=1, user_agent=FIREFOX_ON_LINUX) -> str:
 # ------------------------------------------------------------------ devices ---
 
 
-async def test_a_device_publishes_only_public_keys(client, acting_user):
+async def test_a_device_registers_only_signed_well_formed_public_keys(
+    client, acting_user
+):
     a = await acting_user()
+
+    for key, code in (
+        ("not-base64!!", None),
+        (base64.b64encode(b"tooshort").decode(), "DM_MALFORMED_KEY"),
+    ):
+        payload = _registration(a.user.id)
+        payload["identity_key"] = key
+
+        response = await client.post(
+            "/api/v1/me/dm/devices", json=payload, headers=a.headers
+        )
+        assert response.status_code == 422
+        if code:
+            assert response.json()["detail"] == code
+
+    # A signature must verify against the device's own key, and a device and
+    # each key it publishes are signed.
+    wrong_key = _signed_registration(a.user.id)
+    wrong_key.pop("_device")
+    wrong_key["signature"] = _b64(Ed25519PrivateKey.generate().sign(b"x"))
+    refused = await client.post(
+        "/api/v1/me/dm/devices", json=wrong_key, headers=a.headers
+    )
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["detail"] == "DM_INVALID_SIGNATURE"
+
+    unsigned_key = _signed_registration(a.user.id)
+    unsigned_key.pop("_device")
+    unsigned_key["one_time_keys"][0].pop("signature")
+    unsigned = _signed_registration(a.user.id, seed=20, sign=False)
+    unsigned.pop("_device")
+    for body in (unsigned_key, unsigned):
+        refused = await client.post(
+            "/api/v1/me/dm/devices", json=body, headers=a.headers
+        )
+        assert refused.status_code == 422, refused.text
 
     device_id = await _register(client, a)
     listed = await client.get("/api/v1/me/dm/devices", headers=a.headers)
@@ -140,33 +178,31 @@ async def test_a_device_publishes_only_public_keys(client, acting_user):
     assert body["identity_key"]
     assert body["fingerprint_key"]
 
-
-async def test_a_malformed_or_short_key_is_refused(client, acting_user):
-    a = await acting_user()
-    for key, code in (
-        ("not-base64!!", None),
-        (base64.b64encode(b"tooshort").decode(), "DM_MALFORMED_KEY"),
-    ):
-        payload = _registration(a.user.id)
-        payload["identity_key"] = key
-
-        response = await client.post(
-            "/api/v1/me/dm/devices", json=payload, headers=a.headers
-        )
-        assert response.status_code == 422
-        if code:
-            assert response.json()["detail"] == code
+    # Fallback keys are numbered in their own sequence on the client, so the
+    # same id string can arrive on both -- registration must not collide.
+    payload = _registration(a.user.id, seed=2)
+    payload["fallback_key"]["key_id"] = "AAAAAAAAAAA"
+    payload["one_time_keys"][0]["key_id"] = "AAAAAAAAAAA"
+    response = await client.post(
+        "/api/v1/me/dm/devices", json=payload, headers=a.headers
+    )
+    assert response.status_code == 201
 
 
-async def test_keys_are_handed_back_the_way_the_ratchet_writes_them(
+# ---------------------------------------------------------------- directory ---
+
+
+async def test_keys_go_only_to_a_reachable_sender_and_never_spend_the_fallback(
     client, session, acting_user
 ):
     """A client finds who sent a pre-key message by comparing the identity it
     names with the one the directory lists, as text. The ratchet writes keys
     without padding, so every key goes back that way, however it was published.
-    """
+    Reading the directory spends nothing; claiming spends a prekey, and once
+    the pool is empty the fallback answers instead."""
     a = await acting_user()
     b = await acting_user()
+    stranger = await acting_user()
     await _set_policy(session, a.user, DmPolicy.public)
     await _set_policy(session, b.user, DmPolicy.public)
     await _open_channel(session, a.user, b.user)
@@ -195,125 +231,46 @@ async def test_keys_are_handed_back_the_way_the_ratchet_writes_them(
     )
     assert registered.status_code == 201, registered.text
 
-    directory = await client.get(
-        f"/api/v1/users/{b.user.id}/dm/devices", headers=a.headers
-    )
-    claimed = await client.post(
-        f"/api/v1/users/{b.user.id}/dm/session-keys", headers=a.headers
-    )
-    for device in (
-        registered.json()["devices"][0],
-        directory.json()["devices"][0],
-        claimed.json()["devices"][0],
-    ):
-        assert device["identity_key"] == written["identity_key"]
-        assert device["fingerprint_key"] == written["fingerprint_key"]
-        assert device["signature"] == written["signature"]
-    assert (
-        claimed.json()["devices"][0]["one_time_key"]["public_key"]
-        == (otk["public_key"])
-    )
-    assert (
-        claimed.json()["devices"][0]["one_time_key"]["signature"] == (otk["signature"])
-    )
-
-
-async def test_a_fallback_key_may_reuse_a_prekey_id(client, acting_user):
-    """Fallback keys are numbered in their own sequence on the client, so the
-    same id string can arrive on both -- registration must not collide."""
-    a = await acting_user()
-    payload = _registration(a.user.id)
-    payload["fallback_key"]["key_id"] = "AAAAAAAAAAA"
-    payload["one_time_keys"][0]["key_id"] = "AAAAAAAAAAA"
-
-    response = await client.post(
-        "/api/v1/me/dm/devices", json=payload, headers=a.headers
-    )
-    assert response.status_code == 201
-
-
-async def test_removing_a_device_takes_its_queue_with_it(client, session, acting_user):
-    a = await acting_user()
-    b = await acting_user()
-    await _set_policy(session, a.user, DmPolicy.public)
-    await _set_policy(session, b.user, DmPolicy.public)
-    await _open_channel(session, a.user, b.user)
-    b_device = await _register(client, b, seed=20)
-    await _register(client, a, seed=1)
-
-    conversation = await client.post(
-        "/api/v1/me/dm/conversations",
-        json={"user_id": b.user.id},
-        headers=a.headers,
-    )
-    conversation_id = conversation.json()["id"]
-    await client.post(
-        f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-        json={
-            "messages": [
-                {
-                    "recipient_device_id": b_device,
-                    "message_type": 0,
-                    "payload": base64.b64encode(b"ciphertext").decode(),
-                }
-            ]
-        },
-        headers=a.headers,
-    )
-
-    removed = await client.delete(
-        f"/api/v1/me/dm/devices/{b_device}", headers=b.headers
-    )
-    assert removed.status_code == 204
-    remaining = (
-        await session.exec(text("SELECT count(*) FROM public.dm_queue"))
-    ).scalar_one()
-    assert remaining == 0
-
-
-# ---------------------------------------------------------------- directory ---
-
-
-async def test_a_stranger_gets_no_session_keys(client, session, acting_user):
-    a = await acting_user()
-    b = await acting_user()
-    await _register(client, b, seed=30)
-
     for response in (
         await client.post(
-            f"/api/v1/users/{b.user.id}/dm/session-keys", headers=a.headers
+            f"/api/v1/users/{b.user.id}/dm/session-keys", headers=stranger.headers
         ),
-        # Nor reads the directory.
-        await client.get(f"/api/v1/users/{b.user.id}/dm/devices", headers=a.headers),
+        await client.get(
+            f"/api/v1/users/{b.user.id}/dm/devices", headers=stranger.headers
+        ),
     ):
         assert response.status_code == 409
         assert response.json()["detail"] == "DM_NOT_REACHABLE"
 
-
-async def test_claiming_spends_a_prekey_but_never_the_fallback(
-    client, session, acting_user
-):
-    a = await acting_user()
-    b = await acting_user()
-    await _set_policy(session, a.user, DmPolicy.public)
-    await _set_policy(session, b.user, DmPolicy.public)
-    await _open_channel(session, a.user, b.user)
-    registration = _signed_registration(b.user.id, seed=40)
-    registration.pop("_device")
-    registered = await client.post(
-        "/api/v1/me/dm/devices", json=registration, headers=b.headers
+    directory = await client.get(
+        f"/api/v1/users/{b.user.id}/dm/devices", headers=a.headers
     )
-    assert registered.status_code == 201, registered.text
+    assert directory.status_code == 200, directory.text
+    assert directory.json()["devices"][0]["one_time_key"] is None
+    remaining = (
+        await session.exec(
+            text("SELECT count(*) FROM public.dm_one_time_keys WHERE fallback IS FALSE")
+        )
+    ).scalar_one()
+    assert remaining == 1
 
-    first = await client.post(
+    claimed = await client.post(
         f"/api/v1/users/{b.user.id}/dm/session-keys", headers=a.headers
     )
-    assert first.status_code == 200, first.text
-    device = first.json()["devices"][0]
-    assert device["signature"]
+    assert claimed.status_code == 200, claimed.text
+    device = claimed.json()["devices"][0]
     assert device["one_time_key"]["key_id"] == "otk-1"
     assert device["one_time_key"]["fallback"] is False
-    assert device["one_time_key"]["signature"]
+    for listed in (
+        registered.json()["devices"][0],
+        directory.json()["devices"][0],
+        device,
+    ):
+        assert listed["identity_key"] == written["identity_key"]
+        assert listed["fingerprint_key"] == written["fingerprint_key"]
+        assert listed["signature"] == written["signature"]
+    assert device["one_time_key"]["public_key"] == otk["public_key"]
+    assert device["one_time_key"]["signature"] == otk["signature"]
 
     # The pool is empty now, so the reusable last-resort key answers instead of
     # the account becoming unreachable. It is signed under its own tag.
@@ -323,11 +280,6 @@ async def test_claiming_spends_a_prekey_but_never_the_fallback(
     fallback = second.json()["devices"][0]["one_time_key"]
     assert (fallback["key_id"], fallback["fallback"]) == ("fb", True)
     assert fallback["signature"]
-
-    directory = await client.get(
-        f"/api/v1/users/{b.user.id}/dm/devices", headers=a.headers
-    )
-    assert directory.json()["devices"][0]["signature"] == device["signature"]
 
     # A sender that already holds a session with a device claims for the rest.
     other = await _register(client, b, seed=50)
@@ -339,158 +291,45 @@ async def test_claiming_spends_a_prekey_but_never_the_fallback(
     assert [row["device_id"] for row in named.json()["devices"]] == [other]
 
 
-async def test_a_device_signs_its_keys(client, acting_user):
-    """A signature must verify against the device's own key, and a device and
-    each key it publishes are signed."""
-    a = await acting_user()
-
-    wrong_key = _signed_registration(a.user.id)
-    wrong_key.pop("_device")
-    wrong_key["signature"] = _b64(Ed25519PrivateKey.generate().sign(b"x"))
-    refused = await client.post(
-        "/api/v1/me/dm/devices", json=wrong_key, headers=a.headers
-    )
-    assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == "DM_INVALID_SIGNATURE"
-
-    unsigned_key = _signed_registration(a.user.id)
-    unsigned_key.pop("_device")
-    unsigned_key["one_time_keys"][0].pop("signature")
-    unsigned = _signed_registration(a.user.id, seed=20, sign=False)
-    unsigned.pop("_device")
-    for body in (unsigned_key, unsigned):
-        refused = await client.post(
-            "/api/v1/me/dm/devices", json=body, headers=a.headers
-        )
-        assert refused.status_code == 422, refused.text
-
-
 # ------------------------------------------------------------ conversations ---
 
 
-async def test_a_conversation_needs_an_accepted_grant(client, session, acting_user):
-    a = await acting_user()
-    b = await acting_user()
-    await _set_policy(session, a.user, DmPolicy.public)
-    await _set_policy(session, b.user, DmPolicy.public)
-
-    response = await client.post(
-        "/api/v1/me/dm/conversations",
-        json={"user_id": b.user.id},
-        headers=a.headers,
-    )
-    assert response.status_code == 409
-    assert response.json()["detail"] == "DM_NOT_REACHABLE"
-
-
-async def test_asking_twice_returns_the_same_channel(client, session, acting_user):
-    a = await acting_user()
-    b = await acting_user()
-    await _set_policy(session, a.user, DmPolicy.public)
-    await _set_policy(session, b.user, DmPolicy.public)
-    await _open_channel(session, a.user, b.user)
-
-    first = await client.post(
-        "/api/v1/me/dm/conversations", json={"user_id": b.user.id}, headers=a.headers
-    )
-    second = await client.post(
-        "/api/v1/me/dm/conversations", json={"user_id": b.user.id}, headers=a.headers
-    )
-    assert first.json()["id"] == second.json()["id"]
-
-
-class TestLeavingReleasesTheRoster:
-    """A conversation down to one member gives its roster name back, so the two
-    of them can open a channel again."""
-
-    async def _channel(self, client, session, a, b) -> str:
-        await _set_policy(session, a.user, DmPolicy.public)
-        await _set_policy(session, b.user, DmPolicy.public)
-        await _open_channel(session, a.user, b.user)
-        opened = await client.post(
-            "/api/v1/me/dm/conversations",
-            json={"user_id": b.user.id},
-            headers=a.headers,
-        )
-        assert opened.status_code == 201, opened.text
-        return opened.json()["id"]
-
-    async def test_the_one_who_stayed_can_open_a_fresh_channel(
-        self, client, session, acting_user
-    ):
-        a = await acting_user()
-        b = await acting_user()
-        first = await self._channel(client, session, a, b)
-        left = await client.delete(
-            f"/api/v1/me/dm/conversations/{first}", headers=b.headers
-        )
-        assert left.status_code == 204, left.text
-
-        again = await client.post(
-            "/api/v1/me/dm/conversations",
-            json={"user_id": b.user.id},
-            headers=a.headers,
-        )
-
-        assert again.status_code == 201, again.text
-        assert again.json()["id"] != first
-        # And it is a real channel: both of them are on it.
-        listed = await client.get("/api/v1/me/dm/conversations", headers=b.headers)
-        assert again.json()["id"] in {c["id"] for c in listed.json()["conversations"]}
-
-    async def test_the_one_who_left_can_open_a_fresh_channel(
-        self, client, session, acting_user
-    ):
-        a = await acting_user()
-        b = await acting_user()
-        first = await self._channel(client, session, a, b)
-        await client.delete(f"/api/v1/me/dm/conversations/{first}", headers=b.headers)
-
-        again = await client.post(
-            "/api/v1/me/dm/conversations",
-            json={"user_id": a.user.id},
-            headers=b.headers,
-        )
-
-        assert again.status_code == 201, again.text
-        assert again.json()["id"] != first
-
-    async def test_opening_again_is_still_refused_where_they_cannot_be_reached(
-        self, client, session, acting_user
-    ):
-        a = await acting_user()
-        b = await acting_user()
-        first = await self._channel(client, session, a, b)
-        await client.delete(f"/api/v1/me/dm/conversations/{first}", headers=b.headers)
-        await _set_policy(session, b.user, DmPolicy.private)
-
-        again = await client.post(
-            "/api/v1/me/dm/conversations",
-            json={"user_id": b.user.id},
-            headers=a.headers,
-        )
-
-        assert again.status_code == 409
-        assert again.json()["detail"] == "DM_NOT_REACHABLE"
-
-
-async def test_two_requests_for_one_pair_both_get_the_channel(
+async def test_a_pair_has_one_conversation_and_leaving_releases_it(
     client, session, acting_user, monkeypatch
 ):
-    """Losing the insert race means the thread exists, which is what was asked
-    for -- so it is read back rather than returned as a constraint error."""
+    """A conversation needs an accepted grant, is the same one however often
+    or however concurrently it is asked for, and is nobody else's to see. Down
+    to one member it gives its roster name back, so either of them can open a
+    channel again where they can still reach each other."""
     from app.services.platform import dm_transport as service
 
     a = await acting_user()
     b = await acting_user()
+    carol = await acting_user()
     await _set_policy(session, a.user, DmPolicy.public)
     await _set_policy(session, b.user, DmPolicy.public)
-    await _open_channel(session, a.user, b.user)
-    first = await client.post(
-        "/api/v1/me/dm/conversations", json={"user_id": b.user.id}, headers=a.headers
-    )
-    assert first.status_code == 201, first.text
 
+    async def opened(actor, other):
+        return await client.post(
+            "/api/v1/me/dm/conversations",
+            json={"user_id": other.user.id},
+            headers=actor.headers,
+        )
+
+    refused = await opened(a, b)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "DM_NOT_REACHABLE"
+    yourself = await opened(a, a)
+    assert yourself.status_code == 409
+    assert yourself.json()["detail"] == "DM_CANNOT_MESSAGE_SELF"
+
+    await _open_channel(session, a.user, b.user)
+    first = await opened(a, b)
+    assert first.status_code == 201, first.text
+    assert (await opened(a, b)).json()["id"] == first.json()["id"]
+
+    # Losing the insert race means the thread exists, which is what was asked
+    # for -- so it is read back rather than returned as a constraint error.
     # The second request looks before the first has committed, so it finds
     # nothing and goes on to insert against a key that is already taken.
     real = service._conversation_with_roster
@@ -503,30 +342,41 @@ async def test_two_requests_for_one_pair_both_get_the_channel(
         return await real(*args, **kwargs)
 
     monkeypatch.setattr(service, "_conversation_with_roster", blind_first_look)
-
-    second = await client.post(
-        "/api/v1/me/dm/conversations", json={"user_id": b.user.id}, headers=a.headers
-    )
-
-    assert second.status_code == 201, second.text
-    assert second.json()["id"] == first.json()["id"]
-
-
-async def test_a_third_account_cannot_see_the_conversation(
-    client, session, acting_user
-):
-    a = await acting_user()
-    b = await acting_user()
-    carol = await acting_user()
-    await _set_policy(session, a.user, DmPolicy.public)
-    await _set_policy(session, b.user, DmPolicy.public)
-    await _open_channel(session, a.user, b.user)
-    await client.post(
-        "/api/v1/me/dm/conversations", json={"user_id": b.user.id}, headers=a.headers
-    )
+    raced = await opened(a, b)
+    assert raced.status_code == 201, raced.text
+    assert raced.json()["id"] == first.json()["id"]
+    monkeypatch.setattr(service, "_conversation_with_roster", real)
 
     listed = await client.get("/api/v1/me/dm/conversations", headers=carol.headers)
     assert listed.json()["conversations"] == []
+
+    # The one who stayed opens a fresh channel, and both of them are on it.
+    left = await client.delete(
+        f"/api/v1/me/dm/conversations/{first.json()['id']}", headers=b.headers
+    )
+    assert left.status_code == 204, left.text
+    again = await opened(a, b)
+    assert again.status_code == 201, again.text
+    assert again.json()["id"] != first.json()["id"]
+    listed = await client.get("/api/v1/me/dm/conversations", headers=b.headers)
+    assert again.json()["id"] in {c["id"] for c in listed.json()["conversations"]}
+
+    # The one who left opens a fresh channel too.
+    await client.delete(
+        f"/api/v1/me/dm/conversations/{again.json()['id']}", headers=a.headers
+    )
+    third = await opened(a, b)
+    assert third.status_code == 201, third.text
+    assert third.json()["id"] != again.json()["id"]
+
+    # Opening again is still refused where they cannot be reached.
+    await client.delete(
+        f"/api/v1/me/dm/conversations/{third.json()['id']}", headers=b.headers
+    )
+    await _set_policy(session, b.user, DmPolicy.private)
+    refused = await opened(a, b)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "DM_NOT_REACHABLE"
 
 
 # ------------------------------------------------------------------- queue ---
@@ -544,193 +394,122 @@ async def _conversation_with_devices(client, session, a, b):
     return created.json()["id"], a_device, b_device
 
 
-async def test_a_send_to_your_own_devices_leaves_the_other_party_alone(
-    client, session, acting_user
-):
-    """Two devices of one account talk through a conversation because it is the
-    only channel there is. The other member has no part in that."""
-    from sqlmodel import select as sqlmodel_select
-
-    from app.models.platform.notification import Notification
-
-    a = await acting_user()
-    b = await acting_user()
-    conversation_id, _a_device, _b_device = await _conversation_with_devices(
-        client, session, a, b
-    )
-    second = await _register(client, a, seed=120)
-
-    sent = await client.post(
-        f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-        json={
-            "messages": [
-                {
-                    "recipient_device_id": second,
-                    "message_type": 1,
-                    "payload": base64.b64encode(b"history").decode(),
-                }
-            ]
-        },
-        headers=a.headers,
-    )
-    assert sent.status_code == 200, sent.text
-
-    lines = (
-        await session.exec(
-            sqlmodel_select(Notification).where(Notification.user_id == b.user.id)
-        )
-    ).all()
-    assert lines == []
-
-
-async def test_a_silent_send_leaves_no_bell_line(client, session, acting_user):
-    """A client reporting that it collected or read something is not a person
-    saying anything, so it rolls into nobody's notifications."""
-    from sqlmodel import select as sqlmodel_select
-
-    from app.models.platform.notification import Notification
-
-    a = await acting_user()
-    b = await acting_user()
-    conversation_id, _a_device, b_device = await _conversation_with_devices(
-        client, session, a, b
-    )
-
-    body = {
+def _messages(*copies: tuple[str, int, bytes], **body) -> dict:
+    """A send's body: one (device, message type, ciphertext) per copy."""
+    return {
         "messages": [
             {
-                "recipient_device_id": b_device,
-                "message_type": 1,
-                "payload": base64.b64encode(b"a receipt").decode(),
+                "recipient_device_id": device_id,
+                "message_type": message_type,
+                "payload": base64.b64encode(payload).decode(),
             }
+            for device_id, message_type, payload in copies
         ],
-        "silent": True,
+        **body,
     }
-    sent = await client.post(
-        f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-        json=body,
-        headers=a.headers,
-    )
-    assert sent.status_code == 200, sent.text
-
-    lines = (
-        await session.exec(
-            sqlmodel_select(Notification).where(Notification.user_id == b.user.id)
-        )
-    ).all()
-    assert lines == []
 
 
-async def test_a_message_reaches_the_recipient_and_the_senders_own_device(
-    client, session, acting_user
-):
-    a = await acting_user()
-    b = await acting_user()
-    conversation_id, a_device, b_device = await _conversation_with_devices(
-        client, session, a, b
-    )
-
-    sent = await client.post(
-        f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-        json={
-            "messages": [
-                {
-                    "recipient_device_id": b_device,
-                    "message_type": 0,
-                    "payload": base64.b64encode(b"for-bob").decode(),
-                },
-                {
-                    "recipient_device_id": a_device,
-                    "message_type": 0,
-                    "payload": base64.b64encode(b"for-my-other-tab").decode(),
-                },
-            ]
-        },
-        headers=a.headers,
-    )
-    assert sent.status_code == 200, sent.text
-    assert sent.json()["accepted"] == 2
-
-    collected = await client.get(
-        f"/api/v1/me/dm/queue?device_id={b_device}", headers=b.headers
-    )
-    items = collected.json()["items"]
-    assert len(items) == 1
-    assert base64.b64decode(items[0]["payload"]) == b"for-bob"
-
-
-async def test_a_collection_pages_past_what_it_leaves_behind(
+async def test_a_message_is_queued_per_device_and_gone_once_collected(
     client, session, acting_user, monkeypatch
 ):
-    """A device leaves a message it cannot read yet where it is, so the queue
-    is read a page at a time rather than the same first page every time."""
+    """A queue is its device's alone. A device leaves a message it cannot read
+    yet where it is, so the queue is read a page at a time; an acknowledged
+    message stops existing, and so does a removed device's queue."""
     from app.services.platform import dm_transport
 
     monkeypatch.setattr(dm_transport, "QUEUE_PAGE", 2)
     a = await acting_user()
     b = await acting_user()
-    conversation_id, _, b_device = await _conversation_with_devices(
+    conversation_id, a_device, b_device = await _conversation_with_devices(
         client, session, a, b
     )
-    for body in (b"one", b"two", b"three"):
+    send = f"/api/v1/me/dm/conversations/{conversation_id}/messages"
+    url = f"/api/v1/me/dm/queue?device_id={b_device}"
+
+    foreign = await client.get(url, headers=a.headers)
+    assert foreign.status_code == 404
+    assert foreign.json()["detail"] == "DM_DEVICE_NOT_FOUND"
+
+    sent = await client.post(
+        send,
+        json=_messages((b_device, 0, b"for-bob"), (a_device, 0, b"for-my-other-tab")),
+        headers=a.headers,
+    )
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["accepted"] == 2
+    items = (await client.get(url, headers=b.headers)).json()["items"]
+    assert [base64.b64decode(i["payload"]) for i in items] == [b"for-bob"]
+
+    for body in (b"two", b"three"):
         sent = await client.post(
-            f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-            json={
-                "messages": [
-                    {
-                        "recipient_device_id": b_device,
-                        "message_type": 0,
-                        "payload": base64.b64encode(body).decode(),
-                    }
-                ]
-            },
-            headers=a.headers,
+            send, json=_messages((b_device, 0, body)), headers=a.headers
         )
         assert sent.status_code == 200, sent.text
-
-    url = f"/api/v1/me/dm/queue?device_id={b_device}"
     first = (await client.get(url, headers=b.headers)).json()
     after = first["items"][-1]["id"]
     second = (await client.get(f"{url}&after={after}", headers=b.headers)).json()
-
-    read = [base64.b64decode(i["payload"]) for i in first["items"] + second["items"]]
-    assert read == [b"one", b"two", b"three"]
+    collected = first["items"] + second["items"]
+    read = [base64.b64decode(i["payload"]) for i in collected]
+    assert read == [b"for-bob", b"two", b"three"]
     assert (first["more"], second["more"]) == (True, False)
 
+    acked = await client.post(
+        "/api/v1/me/dm/queue/ack",
+        json={"device_id": b_device, "message_ids": [i["id"] for i in collected]},
+        headers=b.headers,
+    )
+    assert acked.status_code == 204
+    assert (await client.get(url, headers=b.headers)).json()["items"] == []
 
-async def test_an_ignored_sender_is_answered_the_same_and_reaches_nobody(
+    removed = await client.delete(
+        f"/api/v1/me/dm/devices/{a_device}", headers=a.headers
+    )
+    assert removed.status_code == 204
+    remaining = (
+        await session.exec(text("SELECT count(*) FROM public.dm_queue"))
+    ).scalar_one()
+    assert remaining == 0
+
+
+async def test_an_ignored_sender_is_answered_the_same_and_rings_no_bell(
     client, session, acting_user
 ):
-    """The whole point of the ignore, on the wire.
+    """The whole point of the ignore, on the wire: the send succeeds, the
+    response is identical, and nothing lands in the recipient's queue.
+    Identical includes the count: it says what the sender handed over, so it
+    does not move when a copy is dropped. Nor does a send to one's own device,
+    or a client reporting that it collected or read something, roll into the
+    other member's notifications."""
+    from sqlmodel import select as sqlmodel_select
 
-    The send succeeds, the response is identical, and nothing lands in the
-    recipient's queue. Identical includes the count: it says what the sender
-    handed over, so it does not move when a copy is dropped.
-    """
+    from app.models.platform.notification import Notification
+
     a = await acting_user()
     b = await acting_user()
     conversation_id, a_device, b_device = await _conversation_with_devices(
         client, session, a, b
     )
+    send = f"/api/v1/me/dm/conversations/{conversation_id}/messages"
+    second = await _register(client, a, seed=120)
+
+    for body in (
+        _messages((second, 1, b"history")),
+        _messages((b_device, 1, b"a receipt"), silent=True),
+    ):
+        sent = await client.post(send, json=body, headers=a.headers)
+        assert sent.status_code == 200, sent.text
+    lines = (
+        await session.exec(
+            sqlmodel_select(Notification).where(Notification.user_id == b.user.id)
+        )
+    ).all()
+    assert lines == []
+
     session.add(UserIgnore(user_id=b.user.id, ignored_user_id=a.user.id))
     await session.commit()
-
     sent = await client.post(
-        f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-        json={
-            "messages": [
-                {
-                    "recipient_device_id": b_device,
-                    "message_type": 0,
-                    "payload": base64.b64encode(b"unheard").decode(),
-                },
-                {
-                    "recipient_device_id": a_device,
-                    "message_type": 0,
-                    "payload": base64.b64encode(b"my own copy").decode(),
-                },
-            ]
-        },
+        send,
+        json=_messages((b_device, 0, b"unheard"), (a_device, 0, b"my own copy")),
         headers=a.headers,
     )
     assert sent.status_code == 200, sent.text
@@ -742,7 +521,9 @@ async def test_an_ignored_sender_is_answered_the_same_and_reaches_nobody(
     collected = await client.get(
         f"/api/v1/me/dm/queue?device_id={b_device}", headers=b.headers
     )
-    assert collected.json()["items"] == []
+    assert [base64.b64decode(i["payload"]) for i in collected.json()["items"]] == [
+        b"a receipt"
+    ]
     # The sender's own outbox copy still lands, so their other tabs render it.
     own = await client.get(
         f"/api/v1/me/dm/queue?device_id={a_device}", headers=a.headers
@@ -777,13 +558,16 @@ class TestProposingAGroup:
             headers=actor.headers,
         )
 
-    async def test_everybody_named_is_asked_and_nobody_is_added(
+    async def test_everybody_named_is_asked_and_answers_for_themselves(
         self, client, session, acting_user
     ):
         """The proposal answers with the roster it made, in the same shape the
         list answers with, so a client can use it as-is. A group has no name,
         so it is named by its roster -- and drawn by it too, which needs the
-        picture as well as the handle.
+        picture as well as the handle. Named on a roster is not on the
+        conversation: a pending invitee sees it, cannot send to it and receives
+        nothing until they answer, and answers once. Somebody who declined is
+        asked again when the same roster is proposed.
 
         Every account here is an ordinary member. ``users`` is own-row for the
         request path below moderator, so a platform tier that can read the whole
@@ -793,11 +577,24 @@ class TestProposingAGroup:
         b = await acting_user("member")
         c = await acting_user("member")
         await self._reachable(session, [a, b, c])
+        a_device = await _register(client, a, seed=1)
+        b_device = await _register(client, b, seed=60)
+
+        checked = await client.post(
+            "/api/v1/me/dm/roster-check",
+            json={"user_ids": [b.user.id, c.user.id]},
+            headers=a.headers,
+        )
+        assert checked.json()["unreachable_pair"] == []
+        assert checked.json()["max_members"] == 40
+        # Two people are not a group.
+        assert (await self._propose(client, a, [b])).status_code == 422
 
         made = await self._propose(client, a, [b, c])
 
         assert made.status_code == 201, made.text
         body = made.json()
+        conversation_id = body["id"]
         roster = sorted([b.user.id, c.user.id])
         assert body["kind"] == "group"
         assert body["member_ids"] == roster
@@ -805,7 +602,9 @@ class TestProposingAGroup:
         # The one who proposed it has answered by proposing.
         assert body["pending"] is False
         mine = await client.get("/api/v1/me/dm/conversations", headers=a.headers)
-        entry = next(c for c in mine.json()["conversations"] if c["id"] == body["id"])
+        entry = next(
+            c for c in mine.json()["conversations"] if c["id"] == conversation_id
+        )
         assert entry["kind"] == "group"
         assert entry["pending"] is False
         # In the same order as the ids, so the two can be read together.
@@ -820,62 +619,69 @@ class TestProposingAGroup:
         # The others have an invitation, not a membership.
         theirs = await client.get("/api/v1/me/dm/conversations", headers=b.headers)
         waiting = next(
-            c for c in theirs.json()["conversations"] if c["id"] == body["id"]
+            c for c in theirs.json()["conversations"] if c["id"] == conversation_id
         )
         assert waiting["pending"] is True
 
-    async def test_answering_puts_them_on_it(self, client, session, acting_user):
-        """Named on a roster is not on the conversation: a pending invitee
-        receives nothing until they answer, and answers once."""
-        a = await acting_user()
-        b = await acting_user()
-        c = await acting_user()
-        await self._reachable(session, [a, b, c])
-        b_device = await _register(client, b, seed=60)
-        await _register(client, a, seed=1)
-        conversation_id = (await self._propose(client, a, [b, c])).json()["id"]
+        send = f"/api/v1/me/dm/conversations/{conversation_id}/messages"
+        deciding = await client.post(
+            send,
+            json=_messages((a_device, 0, b"before answering")),
+            headers=b.headers,
+        )
+        assert deciding.status_code == 404
+        assert deciding.json()["detail"] == "DM_CONVERSATION_NOT_FOUND"
+        collected = await client.get(
+            f"/api/v1/me/dm/queue?device_id={a_device}", headers=a.headers
+        )
+        assert collected.json()["items"] == []
+
         url = f"/api/v1/me/dm/queue?device_id={b_device}"
-
-        async def _send(text_bytes: bytes) -> None:
-            sent = await client.post(
-                f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-                json={
-                    "messages": [
-                        {
-                            "recipient_device_id": b_device,
-                            "message_type": 0,
-                            "payload": base64.b64encode(text_bytes).decode(),
-                        }
-                    ]
-                },
-                headers=a.headers,
-            )
-            assert sent.status_code == 200, sent.text
-
-        await _send(b"early")
+        early = await client.post(
+            send, json=_messages((b_device, 0, b"early")), headers=a.headers
+        )
+        assert early.status_code == 200, early.text
         assert (await client.get(url, headers=b.headers)).json()["items"] == []
 
-        answered = await client.post(
-            f"/api/v1/me/dm/conversations/{conversation_id}/accept", headers=b.headers
-        )
+        accept = f"/api/v1/me/dm/conversations/{conversation_id}/accept"
+        answered = await client.post(accept, headers=b.headers)
         assert answered.status_code == 204, answered.text
-
-        await _send(b"now you are on it")
-        assert len((await client.get(url, headers=b.headers)).json()["items"]) == 1
-
-        again = await client.post(
-            f"/api/v1/me/dm/conversations/{conversation_id}/accept", headers=b.headers
+        now = await client.post(
+            send, json=_messages((b_device, 0, b"now you are on it")), headers=a.headers
         )
+        assert now.status_code == 200, now.text
+        assert len((await client.get(url, headers=b.headers)).json()["items"]) == 1
+        again = await client.post(accept, headers=b.headers)
         assert again.status_code == 404
         assert again.json()["detail"] == "DM_NO_INVITATION"
 
-    async def test_strangers_can_make_a_group_and_use_it(
+        # C declines, which is the ordinary leave, and is asked again.
+        left = await client.delete(
+            f"/api/v1/me/dm/conversations/{conversation_id}", headers=c.headers
+        )
+        assert left.status_code == 204, left.text
+        proposed = await self._propose(client, a, [b, c])
+        assert proposed.status_code == 201, proposed.text
+        assert proposed.json()["id"] == conversation_id
+        theirs = await client.get("/api/v1/me/dm/conversations", headers=c.headers)
+        asked = next(
+            row
+            for row in theirs.json()["conversations"]
+            if row["id"] == conversation_id
+        )
+        assert asked["pending"] is True
+
+    async def test_strangers_make_a_group_and_leaving_takes_back_what_it_gave(
         self, client, session, acting_user
     ):
         """Nobody here has ever messaged anybody one-to-one.
 
         Agreeing to a roster is the ask and the answer in one, so the group is
-        the accepted ask: no prior message request between any pair.
+        the accepted ask: no prior message request between any pair. Leaving
+        takes back what being on the roster gave, with two different answers
+        on purpose: reading somebody's devices is a question about that
+        account, and it is refused; a copy addressed to a device no longer on
+        the roster is dropped, because the send is for everybody still on it.
         """
         a = await acting_user("member")
         b = await acting_user("member")
@@ -883,21 +689,21 @@ class TestProposingAGroup:
         # Reachable, but with no grant between any pair.
         for actor in (a, b, c):
             await _set_policy(session, actor.user, DmPolicy.public)
-        a_device = await _register(client, a, seed=1)
+        await _register(client, a, seed=1)
         b_device = await _register(client, b, seed=60)
         await _register(client, c, seed=120)
+        devices = f"/api/v1/users/{b.user.id}/dm/devices"
+        url = f"/api/v1/me/dm/queue?device_id={b_device}"
 
         made = await self._propose(client, a, [b, c])
         assert made.status_code == 201, made.text
         conversation_id = made.json()["id"]
+        send = f"/api/v1/me/dm/conversations/{conversation_id}/messages"
         # Being named on a roster carries nothing until it is answered: B has
         # not answered, so A has no way to reach B's keys.
-        directory = await client.get(
-            f"/api/v1/users/{b.user.id}/dm/devices", headers=a.headers
-        )
+        directory = await client.get(devices, headers=a.headers)
         assert directory.status_code == 409
         assert directory.json()["detail"] == "DM_NOT_REACHABLE"
-
         for actor in (b, c):
             answered = await client.post(
                 f"/api/v1/me/dm/conversations/{conversation_id}/accept",
@@ -906,125 +712,31 @@ class TestProposingAGroup:
             assert answered.status_code == 204, answered.text
 
         # Their keys are readable, which is what a first message needs.
-        directory = await client.get(
-            f"/api/v1/users/{b.user.id}/dm/devices", headers=a.headers
-        )
+        directory = await client.get(devices, headers=a.headers)
         assert directory.status_code == 200, directory.text
-
         sent = await client.post(
-            f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-            json={
-                "messages": [
-                    {
-                        "recipient_device_id": b_device,
-                        "message_type": 0,
-                        "payload": base64.b64encode(b"hello strangers").decode(),
-                    }
-                ]
-            },
-            headers=a.headers,
+            send, json=_messages((b_device, 0, b"hello strangers")), headers=a.headers
         )
         assert sent.status_code == 200, sent.text
-        collected = await client.get(
-            f"/api/v1/me/dm/queue?device_id={b_device}", headers=b.headers
-        )
-        assert len(collected.json()["items"]) == 1
-        assert a_device
-
-    async def test_leaving_an_accepted_group_revokes_transport_access(
-        self, client, session, acting_user
-    ):
-        """Leaving takes back what being on the roster gave.
-
-        The two halves are different answers on purpose. Reading somebody's
-        devices is a question about that account, and it is refused. A copy
-        addressed to a device that is no longer on the roster is dropped
-        instead: the send is for everybody still on it, and one name having
-        gone is not the rest of them going unheard.
-        """
-        a = await acting_user("member")
-        b = await acting_user("member")
-        c = await acting_user("member")
-        for actor in (a, b, c):
-            await _set_policy(session, actor.user, DmPolicy.public)
-        a_device = await _register(client, a, seed=1)
-        b_device = await _register(client, b, seed=60)
-        conversation_id = (await self._propose(client, a, [b, c])).json()["id"]
-        for actor in (b, c):
-            answered = await client.post(
-                f"/api/v1/me/dm/conversations/{conversation_id}/accept",
-                headers=actor.headers,
-            )
-            assert answered.status_code == 204, answered.text
+        assert len((await client.get(url, headers=b.headers)).json()["items"]) == 1
 
         left = await client.delete(
             f"/api/v1/me/dm/conversations/{conversation_id}", headers=b.headers
         )
         assert left.status_code == 204, left.text
 
-        directory = await client.get(
-            f"/api/v1/users/{b.user.id}/dm/devices", headers=a.headers
-        )
+        directory = await client.get(devices, headers=a.headers)
         assert directory.status_code == 409
         assert directory.json()["detail"] == "DM_NOT_REACHABLE"
         sent = await client.post(
-            f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-            json={
-                "messages": [
-                    {
-                        "recipient_device_id": b_device,
-                        "message_type": 0,
-                        "payload": base64.b64encode(b"after leave").decode(),
-                    }
-                ]
-            },
-            headers=a.headers,
+            send, json=_messages((b_device, 0, b"after leave")), headers=a.headers
         )
         # The conversation is still there and still has people on it, so the
         # send is taken.
         assert sent.status_code == 200, sent.text
         # And nothing was written for the person who left.
-        collected = await client.get(
-            f"/api/v1/me/dm/queue?device_id={b_device}", headers=b.headers
-        )
-        assert collected.json()["items"] == []
-        assert a_device
-
-    async def test_somebody_still_deciding_cannot_send(
-        self, client, session, acting_user
-    ):
-        """Seeing a conversation and being on it are different things."""
-        a = await acting_user()
-        b = await acting_user()
-        c = await acting_user()
-        await self._reachable(session, [a, b, c])
-        a_device = await _register(client, a, seed=1)
-        await _register(client, b, seed=60)
-        conversation_id = (await self._propose(client, a, [b, c])).json()["id"]
-        # B can see it -- that is how they decide.
-        listed = await client.get("/api/v1/me/dm/conversations", headers=b.headers)
-        assert conversation_id in {row["id"] for row in listed.json()["conversations"]}
-
-        sent = await client.post(
-            f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-            json={
-                "messages": [
-                    {
-                        "recipient_device_id": a_device,
-                        "message_type": 0,
-                        "payload": base64.b64encode(b"before answering").decode(),
-                    }
-                ]
-            },
-            headers=b.headers,
-        )
-
-        assert sent.status_code == 404
-        assert sent.json()["detail"] == "DM_CONVERSATION_NOT_FOUND"
-        collected = await client.get(
-            f"/api/v1/me/dm/queue?device_id={a_device}", headers=a.headers
-        )
-        assert collected.json()["items"] == []
+        items = (await client.get(url, headers=b.headers)).json()["items"]
+        assert [base64.b64decode(i["payload"]) for i in items] == [b"hello strangers"]
 
     async def test_the_check_names_the_pair_before_anybody_commits(
         self, client, session, acting_user
@@ -1064,62 +776,10 @@ class TestProposingAGroup:
         assert made.status_code == 409
         assert made.json()["detail"] == "DM_ROSTER_NOT_REACHABLE"
 
-    async def test_a_reachable_roster_checks_clean(self, client, session, acting_user):
-        a = await acting_user()
-        b = await acting_user()
-        c = await acting_user()
-        await self._reachable(session, [a, b, c])
-
-        checked = await client.post(
-            "/api/v1/me/dm/roster-check",
-            json={"user_ids": [b.user.id, c.user.id]},
-            headers=a.headers,
-        )
-
-        assert checked.json()["unreachable_pair"] == []
-        assert checked.json()["max_members"] == 40
-
-    async def test_two_people_are_not_a_group(self, client, session, acting_user):
-        a = await acting_user()
-        b = await acting_user()
-        await self._reachable(session, [a, b])
-
-        made = await self._propose(client, a, [b])
-
-        assert made.status_code == 422, made.text
-
-    async def test_proposing_the_same_roster_asks_whoever_is_not_on_it(
-        self, client, session, acting_user
-    ):
-        """Somebody who declined may have changed their mind, or their settings."""
-        a = await acting_user()
-        b = await acting_user()
-        c = await acting_user()
-        await self._reachable(session, [a, b, c])
-        conversation_id = (await self._propose(client, a, [b, c])).json()["id"]
-        # C declines, which is the ordinary leave.
-        left = await client.delete(
-            f"/api/v1/me/dm/conversations/{conversation_id}", headers=c.headers
-        )
-        assert left.status_code == 204, left.text
-
-        again = await self._propose(client, a, [b, c])
-
-        assert again.status_code == 201, again.text
-        assert again.json()["id"] == conversation_id
-        theirs = await client.get("/api/v1/me/dm/conversations", headers=c.headers)
-        asked = next(
-            row
-            for row in theirs.json()["conversations"]
-            if row["id"] == conversation_id
-        )
-        assert asked["pending"] is True
-
 
 class TestAGroupSend:
-    """Three people on one conversation. Nothing can make one through the API
-    yet, so the roster is written directly — the send path is what is under
-    test, and it is already meant to carry any roster."""
+    """Three people on one conversation, the roster written directly — the send
+    path is what is under test, and it is meant to carry any roster."""
 
     async def _group(self, client, session, members):
 
@@ -1161,16 +821,7 @@ class TestAGroupSend:
     async def _send_to(self, client, actor, conversation_id, device_ids):
         return await client.post(
             f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-            json={
-                "messages": [
-                    {
-                        "recipient_device_id": device_id,
-                        "message_type": 0,
-                        "payload": base64.b64encode(b"for the group").decode(),
-                    }
-                    for device_id in device_ids
-                ]
-            },
+            json=_messages(*((d, 0, b"for the group") for d in device_ids)),
             headers=actor.headers,
         )
 
@@ -1180,8 +831,11 @@ class TestAGroupSend:
         )
         return len(collected.json()["items"])
 
-    async def test_one_message_reaches_every_member(self, client, session, acting_user):
-        """…and a device nobody on the roster owns is dropped."""
+    async def test_one_message_reaches_every_member_an_ignore_only_its_own(
+        self, client, session, acting_user
+    ):
+        """A device nobody on the roster owns is dropped. Delivery is asked per
+        recipient, and the sender is answered the same."""
         a = await acting_user()
         b = await acting_user()
         c = await acting_user()
@@ -1204,17 +858,8 @@ class TestAGroupSend:
         assert await self._waiting(client, c, devices[c.user.id]) == 1
         assert await self._waiting(client, outsider, theirs) == 0
 
-    async def test_one_member_ignoring_does_not_stop_the_others(
-        self, client, session, acting_user
-    ):
-        """Delivery is asked per recipient, and the sender is answered the same."""
-        a = await acting_user()
-        b = await acting_user()
-        c = await acting_user()
-        conversation_id, devices = await self._group(client, session, [a, b, c])
         session.add(UserIgnore(user_id=b.user.id, ignored_user_id=a.user.id))
         await session.commit()
-
         sent = await self._send_to(
             client, a, conversation_id, [devices[b.user.id], devices[c.user.id]]
         )
@@ -1223,18 +868,27 @@ class TestAGroupSend:
         # Unmoved, so the ignore is invisible here exactly as it is for a pair.
         assert sent.json()["accepted"] == 2
         assert sent.json()["queue_full_for"] == []
-        assert await self._waiting(client, b, devices[b.user.id]) == 0
-        assert await self._waiting(client, c, devices[c.user.id]) == 1
+        assert await self._waiting(client, b, devices[b.user.id]) == 1
+        assert await self._waiting(client, c, devices[c.user.id]) == 2
 
-
-class TestAFullMailbox:
-    """The ceiling refuses a send it cannot keep. What differs with a roster is
-    that one full mailbox is not everybody's."""
-
-    async def _fill(self, session, user_id: int) -> None:
-        """Put this account over its ceiling, without moving a real message."""
+    async def test_a_full_mailbox_refuses_a_pair_and_is_named_by_a_group(
+        self, client, session, acting_user
+    ):
+        """The ceiling refuses a send it cannot keep. What differs with a roster
+        is that one abandoned phone is not a reason the others hear nothing."""
         from app.services.platform.dm_transport import QUEUE_CEILING_BYTES
 
+        a = await acting_user()
+        b = await acting_user()
+        c = await acting_user()
+        conversation_id, devices = await self._group(client, session, [a, b, c])
+        pair = await client.post(
+            "/api/v1/me/dm/conversations",
+            json={"user_id": b.user.id},
+            headers=a.headers,
+        )
+        assert pair.status_code == 201, pair.text
+        # Over B's ceiling, without moving a real message.
         await session.exec(
             text(
                 "INSERT INTO public.dm_queue "
@@ -1244,176 +898,46 @@ class TestAFullMailbox:
                 "  JOIN public.dm_conversation_members m ON m.user_id = d.user_id "
                 "  JOIN public.dm_conversations c ON c.id = m.conversation_id "
                 " WHERE d.user_id = :u LIMIT 1"
-            ).bindparams(n=QUEUE_CEILING_BYTES, u=user_id)
+            ).bindparams(n=QUEUE_CEILING_BYTES, u=b.user.id)
         )
         await session.commit()
 
-    async def test_a_pair_is_refused(self, client, session, acting_user):
-        a = await acting_user()
-        b = await acting_user()
-        conversation_id, _a_device, b_device = await _conversation_with_devices(
-            client, session, a, b
+        refused = await self._send_to(
+            client, a, pair.json()["id"], [devices[b.user.id]]
         )
-        await self._fill(session, b.user.id)
+        assert refused.status_code == 507
+        assert refused.json()["detail"] == "DM_RECIPIENT_QUEUE_FULL"
 
-        sent = await client.post(
-            f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-            json={
-                "messages": [
-                    {
-                        "recipient_device_id": b_device,
-                        "message_type": 0,
-                        "payload": base64.b64encode(b"too much").decode(),
-                    }
-                ]
-            },
-            headers=a.headers,
-        )
-
-        assert sent.status_code == 507
-        assert sent.json()["detail"] == "DM_RECIPIENT_QUEUE_FULL"
-
-    async def test_a_group_delivers_to_the_rest_and_says_who_missed_it(
-        self, client, session, acting_user
-    ):
-        """One abandoned phone is not a reason the others hear nothing."""
-        group = TestAGroupSend()
-        a = await acting_user()
-        b = await acting_user()
-        c = await acting_user()
-        conversation_id, devices = await group._group(client, session, [a, b, c])
-        await self._fill(session, b.user.id)
-
-        sent = await group._send_to(
+        sent = await self._send_to(
             client, a, conversation_id, [devices[b.user.id], devices[c.user.id]]
         )
-
         assert sent.status_code == 200, sent.text
         assert sent.json()["queue_full_for"] == [b.user.id]
-        assert await group._waiting(client, c, devices[c.user.id]) == 1
-
-
-async def test_collecting_then_acknowledging_removes_the_row(
-    client, session, acting_user
-):
-    a = await acting_user()
-    b = await acting_user()
-    conversation_id, _a_device, b_device = await _conversation_with_devices(
-        client, session, a, b
-    )
-    await client.post(
-        f"/api/v1/me/dm/conversations/{conversation_id}/messages",
-        json={
-            "messages": [
-                {
-                    "recipient_device_id": b_device,
-                    "message_type": 0,
-                    "payload": base64.b64encode(b"collect me").decode(),
-                }
-            ]
-        },
-        headers=a.headers,
-    )
-    collected = await client.get(
-        f"/api/v1/me/dm/queue?device_id={b_device}", headers=b.headers
-    )
-    message_id = collected.json()["items"][0]["id"]
-
-    acked = await client.post(
-        "/api/v1/me/dm/queue/ack",
-        json={"device_id": b_device, "message_ids": [message_id]},
-        headers=b.headers,
-    )
-    assert acked.status_code == 204
-
-    remaining = (
-        await session.exec(text("SELECT count(*) FROM public.dm_queue"))
-    ).scalar_one()
-    assert remaining == 0
-
-
-async def test_a_queue_belongs_to_its_device(client, session, acting_user):
-    a = await acting_user()
-    b = await acting_user()
-    _conversation_id, _a_device, b_device = await _conversation_with_devices(
-        client, session, a, b
-    )
-
-    response = await client.get(
-        f"/api/v1/me/dm/queue?device_id={b_device}", headers=a.headers
-    )
-    assert response.status_code == 404
-    assert response.json()["detail"] == "DM_DEVICE_NOT_FOUND"
-
-
-async def test_messaging_yourself_is_refused(client, acting_user):
-    a = await acting_user()
-
-    response = await client.post(
-        "/api/v1/me/dm/conversations", json={"user_id": a.user.id}, headers=a.headers
-    )
-    assert response.status_code == 409
-    assert response.json()["detail"] == "DM_CANNOT_MESSAGE_SELF"
+        assert await self._waiting(client, c, devices[c.user.id]) == 1
 
 
 # ------------------------------------------------------- own devices ---
 
 
-async def test_the_directory_hands_over_keys_without_claiming_one(
+async def test_own_devices_claim_each_others_keys_and_verify_once(
     client, session, acting_user
 ):
-    """The route an inbound pre-key message is answered with.
-
-    It reads; it must not spend. Reading it to decrypt somebody's message would
-    otherwise cost a prekey per collection.
-    """
-    a = await acting_user()
-    b = await acting_user()
-    await _set_policy(session, a.user, DmPolicy.public)
-    await _set_policy(session, b.user, DmPolicy.public)
-    await _open_channel(session, a.user, b.user)
-    await _register(client, b, seed=90)
-
-    response = await client.get(
-        f"/api/v1/users/{b.user.id}/dm/devices", headers=a.headers
-    )
-    assert response.status_code == 200, response.text
-    device = response.json()["devices"][0]
-    assert device["identity_key"]
-    assert device["one_time_key"] is None
-
-    remaining = (
-        await session.exec(
-            text("SELECT count(*) FROM public.dm_one_time_keys WHERE fallback IS FALSE")
-        )
-    ).scalar_one()
-    assert remaining == 1
-
-
-async def test_own_session_keys_skip_the_asking_device(client, acting_user):
-    a = await acting_user()
-    first = await _register(client, a, seed=92)
-    second = await _register(client, a, seed=93)
-
-    response = await client.post(
-        "/api/v1/me/dm/session-keys", json={"device_id": first}, headers=a.headers
-    )
-    assert response.status_code == 200, response.text
-    devices = response.json()["devices"]
-    assert [device["device_id"] for device in devices] == [second]
-    # A device of your own is a separate ratchet, so it costs a prekey like
-    # anybody else's.
-    assert devices[0]["one_time_key"]["key_id"] == "otk-1"
-
-
-async def test_a_verification_message_is_collected_once_by_its_device(
-    client, session, acting_user
-):
+    """A device of your own is a separate ratchet, so it costs a prekey like
+    anybody else's, and the asking device is skipped. A verification message is
+    collected once, by its own device, within its ten minutes."""
     a = await acting_user()
     b = await acting_user()
     a_laptop = await _register(client, a, seed=97)
     a_phone = await _register(client, a, seed=98)
     b_device = await _register(client, b, seed=99)
+
+    response = await client.post(
+        "/api/v1/me/dm/session-keys", json={"device_id": a_laptop}, headers=a.headers
+    )
+    assert response.status_code == 200, response.text
+    devices = response.json()["devices"]
+    assert [device["device_id"] for device in devices] == [a_phone]
+    assert devices[0]["one_time_key"]["key_id"] == "otk-1"
 
     def send(to_device: str, body: str):
         return client.post(

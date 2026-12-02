@@ -2,15 +2,14 @@
 
 import asyncio
 
-import pytest
-
 from app.core import audit_context
 
 
-@pytest.mark.parametrize("named, community", [("7", 7), ("\u00b2", None), ("x", None)])
-def test_a_path_names_its_community_in_ascii_digits_only(named, community):
-    scope = {"path_params": {"community_id": named}}
-    assert audit_context.RequestContext("r", scope=scope).community_id() == community
+def test_a_path_names_its_community_in_ascii_digits_only():
+    for named, community in (("7", 7), ("\u00b2", None), ("x", None)):
+        scope = {"path_params": {"community_id": named}}
+        context = audit_context.RequestContext("r", scope=scope)
+        assert context.community_id() == community, named
 
 
 async def test_a_pass_is_named_and_each_visit_names_its_own_community():
@@ -32,27 +31,24 @@ async def test_a_pass_is_named_and_each_visit_names_its_own_community():
     assert audit_context.current() is None
 
 
-@pytest.mark.parametrize(
-    ("peer", "kept"),
-    [
+def test_the_caller_is_kept_as_its_columns_take_it():
+    """The address is normalized, without an interface zone, and ``None`` for a
+    peer that is not an address; a long user agent is cut to a length. A line
+    that does not need the caller names only the request, not where the
+    person was sitting."""
+    for peer, kept in (
         ("fe80::1%eth0", "fe80::1"),
         ("2001:DB8::1", "2001:db8::1"),
         ("203.0.113.9", "203.0.113.9"),
         ("testclient", None),
         (None, None),
-    ],
-)
-def test_the_address_is_kept_as_an_inet_column_takes_it(peer, kept):
-    """Normalized, without an interface zone, and ``None`` for a peer that
-    is not an address."""
-    _, token = audit_context.begin(request_id="x", source_ip=peer)
-    try:
-        assert audit_context.client_ip() == kept
-    finally:
-        audit_context.end(token)
+    ):
+        _, token = audit_context.begin(request_id="x", source_ip=peer)
+        try:
+            assert audit_context.client_ip() == kept, peer
+        finally:
+            audit_context.end(token)
 
-
-def test_a_long_user_agent_is_cut_to_a_length():
     context, token = audit_context.begin(request_id="x", user_agent="u" * 5000)
     try:
         assert context.user_agent is not None
@@ -60,9 +56,6 @@ def test_a_long_user_agent_is_cut_to_a_length():
     finally:
         audit_context.end(token)
 
-
-def test_a_line_that_does_not_need_the_caller_names_only_the_request():
-    """Which request it was, and not where the person was sitting."""
     _, token = audit_context.begin(
         request_id="abc123", source_ip="203.0.113.7", user_agent="Firefox/1"
     )
@@ -72,7 +65,11 @@ def test_a_line_that_does_not_need_the_caller_names_only_the_request():
         audit_context.end(token)
 
 
-def test_a_granted_request_names_the_grant_that_serves_it():
+def test_a_granted_request_names_the_grant_that_admitted_it():
+    """A request may route into a second community part-way through. What let
+    it in is what it was admitted on, not what it touched afterwards. The
+    socket paths route a session with no request open; they record no line, so
+    noting a grant there does nothing."""
     _, token = audit_context.begin(request_id="x")
     try:
         audit_context.note_grant(
@@ -84,10 +81,11 @@ def test_a_granted_request_names_the_grant_that_serves_it():
             settings_level="superadmin",
             break_glass=True,
         )
+        audit_context.note_grant(actor_user_id=42, guild_id=9, grant_id=99)
         context = audit_context.current()
         assert context.is_privileged
         assert context.actor_user_id == 42
-        assert context.guild_id == 7
+        assert (context.guild_id, context.grant_id) == (7, 88)
         assert audit_context.envelope_context(caller=True) == {
             "request_id": "x",
             "source_ip": None,
@@ -101,38 +99,15 @@ def test_a_granted_request_names_the_grant_that_serves_it():
     finally:
         audit_context.end(token)
 
-
-def test_the_grant_that_admitted_the_request_is_the_one_kept():
-    """A request may route into a second community part-way through. What let
-    it in is what it was admitted on, not what it touched afterwards."""
-    _, token = audit_context.begin(request_id="x")
-    try:
-        audit_context.note_grant(actor_user_id=1, guild_id=7, grant_id=88)
-        audit_context.note_grant(actor_user_id=1, guild_id=9, grant_id=99)
-        context = audit_context.current()
-        assert (context.guild_id, context.grant_id) == (7, 88)
-    finally:
-        audit_context.end(token)
-
-
-def test_noting_a_grant_outside_a_request_does_nothing():
-    """The socket paths route a session with no request open; they record no
-    line, so there is nothing for this to reach."""
     audit_context.note_grant(actor_user_id=1, guild_id=7, grant_id=88)
     assert audit_context.current() is None
 
 
-@pytest.mark.parametrize(
-    "supplied",
-    ["abc-123", "A.B_c", "0", "f" * audit_context.MAX_REQUEST_ID],
-)
-def test_an_id_of_letters_digits_and_separators_is_kept(supplied):
-    assert audit_context.clean_request_id(supplied) == supplied
-
-
-@pytest.mark.parametrize(
-    "supplied",
-    [
+def test_a_request_id_is_letters_digits_and_separators():
+    """The id reaches a log line as it arrived, so it is held to a shape."""
+    for supplied in ("abc-123", "A.B_c", "0", "f" * audit_context.MAX_REQUEST_ID):
+        assert audit_context.clean_request_id(supplied) == supplied, supplied
+    for supplied in (
         None,
         "",
         "has space",
@@ -140,8 +115,5 @@ def test_an_id_of_letters_digits_and_separators_is_kept(supplied):
         "new\nline",
         '{"json":1}',
         "f" * (audit_context.MAX_REQUEST_ID + 1),
-    ],
-)
-def test_anything_else_is_not_an_id(supplied):
-    """The id reaches a log line as it arrived, so it is held to a shape."""
-    assert audit_context.clean_request_id(supplied) is None
+    ):
+        assert audit_context.clean_request_id(supplied) is None, supplied

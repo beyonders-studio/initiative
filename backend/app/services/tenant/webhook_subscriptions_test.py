@@ -64,7 +64,8 @@ async def test_delivery_outlives_the_account_that_registered_it(
     session: AsyncSession, role_session, acting_user, monkeypatch
 ):
     """The change this is all for: erasing the registrant is not a decision
-    about the community's integration, so it does not end one."""
+    about the community's integration, so it does not end one, and the row is
+    untouched — no account's lifecycle reaches it."""
     from app.services.platform import users as user_service
     from app.services.tenant import outbox_poller as poller
     from app.testing import create_task
@@ -79,6 +80,13 @@ async def test_delivery_outlives_the_account_that_registered_it(
     session.expunge_all()
     await user_service.hard_delete_user(system, user_id)
     session.expunge_all()
+    await route_session_to_guild(session, guild_id)
+    rows = list(await session.exec(select(WebhookSubscription)))
+    assert len(rows) == 1
+    assert rows[0].active is True
+    assert rows[0].created_by == user_id
+
+    session.expunge_all()
     await create_task(session, project)
     session.expunge_all()
 
@@ -86,31 +94,13 @@ async def test_delivery_outlives_the_account_that_registered_it(
     assert sent, "an erased registrant ended a subscription that should outlive them"
 
 
-async def test_erasure_leaves_the_subscription_alone(
-    session: AsyncSession, role_session, acting_user
-):
-    """And the row is untouched — no account's lifecycle reaches it."""
-    from app.services.platform import users as user_service
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    guild_id, user_id = a.guild.id, a.user.id
-    await _subscribe(session, guild_id=guild_id, user_id=user_id, initiative_id=None)
-
-    await user_service.hard_delete_user(await role_session("app_admin"), user_id)
-
-    session.expunge_all()
-    await route_session_to_guild(session, guild_id)
-    rows = list(await session.exec(select(WebhookSubscription)))
-    assert len(rows) == 1
-    assert rows[0].active is True
-    assert rows[0].created_by == user_id
-
-
-async def test_an_initiative_subscription_hears_only_that_initiative(
+async def test_a_subscription_hears_the_initiative_it_names_or_the_whole_community(
     session: AsyncSession, role_session, acting_user, monkeypatch
 ):
     """The scope is the decision, so a second initiative's changes are not in
-    the batch — with nobody's membership consulted to work that out."""
+    a narrowed subscription's batch — with nobody's membership consulted to
+    work that out. Naming no initiative means the community's changes, which is
+    what a guild admin registering one is asking for."""
     from app.services.tenant import outbox_poller as poller
     from app.testing import create_task
     from app.testing.factories import create_initiative, create_project
@@ -123,38 +113,11 @@ async def test_an_initiative_subscription_hears_only_that_initiative(
     await _subscribe(
         session, guild_id=guild_id, user_id=a.user.id, initiative_id=a.initiative.id
     )
-    sent = _collector(monkeypatch, poller)
-    system = await role_session("app_admin")
-
-    session.expunge_all()
-    await create_task(session, a.project)
-    session.expunge_all()
-    await create_task(session, other_project)
-    session.expunge_all()
-
-    await poller.drain_guild(system, guild_id, now=datetime.now(UTC))
-
-    named = {
-        change["initiative_id"] for envelope in sent for change in envelope["changes"]
-    }
-    assert named == {a.initiative.id}
-
-
-async def test_a_community_subscription_hears_every_initiative(
-    session: AsyncSession, role_session, acting_user, monkeypatch
-):
-    """Naming no initiative means the community's changes, which is what a
-    guild admin registering one is asking for."""
-    from app.services.tenant import outbox_poller as poller
-    from app.testing import create_task
-    from app.testing.factories import create_initiative, create_project
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    guild_id = a.guild.id
-    other = await create_initiative(session, a.guild, a.user)
-    other_project = await create_project(session, other, a.user)
-
     await _subscribe(session, guild_id=guild_id, user_id=a.user.id, initiative_id=None)
+    scope_of = {
+        row.id: row.initiative_id
+        for row in await session.exec(select(WebhookSubscription))
+    }
     sent = _collector(monkeypatch, poller)
     system = await role_session("app_admin")
 
@@ -166,10 +129,15 @@ async def test_a_community_subscription_hears_every_initiative(
 
     await poller.drain_guild(system, guild_id, now=datetime.now(UTC))
 
-    named = {
-        change["initiative_id"] for envelope in sent for change in envelope["changes"]
+    named: dict[int | None, set[int]] = {a.initiative.id: set(), None: set()}
+    for envelope in sent:
+        named[scope_of[envelope["subscription_id"]]].update(
+            change["initiative_id"] for change in envelope["changes"]
+        )
+    assert named == {
+        a.initiative.id: {a.initiative.id},
+        None: {a.initiative.id, other.id},
     }
-    assert named == {a.initiative.id, other.id}
 
 
 # ---------------------------------------------------------------------------
@@ -201,84 +169,63 @@ def _install_context(**overrides):
     return InstallContext(**defaults)
 
 
-@pytest.mark.parametrize(
-    ("overrides", "event_types", "initiative_id"),
-    [
-        pytest.param(
-            {"token_scopes": frozenset({"plugins:tests.gh"})},
-            [_GH_EVENT],
-            None,
-            id="another-plugins-event",
-        ),
-        pytest.param(
-            {"guild_admin": True}, ["demo.link_opened"], None, id="demo-event-admin"
-        ),
-        pytest.param(
-            {"member_user_id": 7, "member_surfaces": ("webhooks",)},
-            ["files.created"],
-            None,
-            id="member-holding-webhooks",
-        ),
-        pytest.param(
-            {"member_user_id": 7}, ["files.created"], 12, id="member-in-initiative"
-        ),
-    ],
-)
-def test_an_install_may_subscribe_within_its_standing(
-    overrides, event_types, initiative_id
-):
-    from app.services.tenant.webhook_subscriptions import assert_install_may_subscribe
-
-    assert_install_may_subscribe(
-        _install_context(**overrides),
-        event_types=event_types,
-        initiative_id=initiative_id,
-        emitters=_EMITTERS,
-    )
-
-
-@pytest.mark.parametrize(
-    ("overrides", "event_types", "initiative_id"),
-    [
-        pytest.param({}, ["plugins.created"], None, id="no-scope-reaches-it"),
-        pytest.param(
-            {"scope_initiative_id": 11},
-            ["files.created"],
-            12,
-            id="narrowed-other-initiative",
-        ),
-        pytest.param({}, [_GH_EVENT], None, id="plugins-scope-missing"),
-        pytest.param(
-            {"token_scopes": frozenset({"community:admin"})},
-            ["demo.lead_left"],
-            None,
-            id="demo-event-without-admin-standing",
-        ),
-        pytest.param(
-            {"member_user_id": 7},
-            ["files.created"],
-            None,
-            id="member-community-wide-without-webhooks",
-        ),
-    ],
-)
-def test_an_install_may_not_subscribe_beyond_its_standing(
-    overrides, event_types, initiative_id
-):
+def test_an_install_may_subscribe_within_its_standing_and_no_further():
     from app.core.messages import PluginMessages
     from app.services.tenant.webhook_subscriptions import (
         WebhookSubscriptionScopeError,
         assert_install_may_subscribe,
     )
 
-    with pytest.raises(WebhookSubscriptionScopeError) as refused:
-        assert_install_may_subscribe(
-            _install_context(**overrides),
-            event_types=event_types,
-            initiative_id=initiative_id,
-            emitters=_EMITTERS,
-        )
-    assert refused.value.code == PluginMessages.SCOPE_REQUIRED
+    within = {
+        "another-plugins-event": (
+            {"token_scopes": frozenset({"plugins:tests.gh"})},
+            [_GH_EVENT],
+            None,
+        ),
+        "demo-event-admin": ({"guild_admin": True}, ["demo.link_opened"], None),
+        "member-holding-webhooks": (
+            {"member_user_id": 7, "member_surfaces": ("webhooks",)},
+            ["files.created"],
+            None,
+        ),
+        "member-in-initiative": ({"member_user_id": 7}, ["files.created"], 12),
+    }
+    beyond = {
+        "no-scope-reaches-it": ({}, ["plugins.created"], None),
+        "narrowed-other-initiative": (
+            {"scope_initiative_id": 11},
+            ["files.created"],
+            12,
+        ),
+        "plugins-scope-missing": ({}, [_GH_EVENT], None),
+        "demo-event-without-admin-standing": (
+            {"token_scopes": frozenset({"community:admin"})},
+            ["demo.lead_left"],
+            None,
+        ),
+        "member-community-wide-without-webhooks": (
+            {"member_user_id": 7},
+            ["files.created"],
+            None,
+        ),
+    }
+
+    wrong: dict[str, str] = {}
+    for case, (overrides, event_types, initiative_id) in (within | beyond).items():
+        try:
+            assert_install_may_subscribe(
+                _install_context(**overrides),
+                event_types=event_types,
+                initiative_id=initiative_id,
+                emitters=_EMITTERS,
+            )
+        except WebhookSubscriptionScopeError as refused:
+            if case in within or refused.code != PluginMessages.SCOPE_REQUIRED:
+                wrong[case] = refused.code
+        else:
+            if case in beyond:
+                wrong[case] = "allowed"
+    assert not wrong, wrong
 
 
 _HOOK = "https://app.example.test/hook"

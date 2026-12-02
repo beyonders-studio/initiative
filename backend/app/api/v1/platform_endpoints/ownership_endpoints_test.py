@@ -34,16 +34,46 @@ async def _released_project(session: AsyncSession, actor):
     return project
 
 
-async def test_a_guild_admin_can_claim_unowned_content(
+async def test_content_is_handed_only_to_an_admin_of_this_community(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """The recipient check reads the membership row the query joins to, scoped
+    to this community by that table's own policy and named again by the query,
+    and the roster view for ``status``, the one thing the membership row
+    cannot supply. An ordinary member, an admin of another community and a
+    suspended admin are refused alike; an admin of this one claims the unowned
+    content, and another admin of it is handed an admin's."""
     admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    receiver = await acting_user(
+        guild_role=CommunityRole.admin,
+        guild=admin.guild,
+        initiative=admin.initiative,
+        initiative_role="project_manager",
+    )
+    member = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=admin.guild,
+        initiative=admin.initiative,
+        initiative_role="member",
+    )
+    elsewhere = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    assert elsewhere.guild.id != admin.guild.id
+    frozen = await acting_user(guild_role=CommunityRole.admin, guild=admin.guild)
+    frozen.user.status = UserStatus.suspended
+    session.add(frozen.user)
+    await session.commit()
     project = await _released_project(session, admin)
+    claim = f"/api/v1/c/{admin.guild.id}/users/unowned-content/claim"
+
+    for refused in (member, elsewhere, frozen):
+        response = await client.post(
+            claim, headers=admin.headers, json={"new_owner_id": refused.user.id}
+        )
+        assert response.status_code == 400, response.text
+        assert response.json()["detail"] == "OWNER_MUST_BE_COMMUNITY_ADMIN"
 
     response = await client.post(
-        f"/api/v1/c/{admin.guild.id}/users/unowned-content/claim",
-        headers=admin.headers,
-        json={"new_owner_id": admin.user.id},
+        claim, headers=admin.headers, json={"new_owner_id": admin.user.id}
     )
     assert response.status_code == 200, response.text
     assert response.json()["total"] >= 1, response.text
@@ -54,44 +84,9 @@ async def test_a_guild_admin_can_claim_unowned_content(
     )
     assert (Tool.project, project.id) not in {(i.tool.kind, i.id) for i in owners}
 
-
-async def test_content_cannot_be_handed_to_an_ordinary_member(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The recipient check is the same query, from the other side."""
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    member = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=admin.guild,
-        initiative=admin.initiative,
-        initiative_role="member",
-    )
-    await _released_project(session, admin)
-
     response = await client.post(
-        f"/api/v1/c/{admin.guild.id}/users/unowned-content/claim",
+        f"/api/v1/c/{admin.guild.id}/users/{admin.user.id}/transfer-ownership",
         headers=admin.headers,
-        json={"new_owner_id": member.user.id},
-    )
-    assert response.status_code == 400, response.text
-    assert response.json()["detail"] == "OWNER_MUST_BE_COMMUNITY_ADMIN"
-
-
-async def test_ownership_transfers_between_guild_admins(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    receiver = await acting_user(
-        guild_role=CommunityRole.admin,
-        guild=owner.guild,
-        initiative=owner.initiative,
-        initiative_role="project_manager",
-    )
-    await TOOL_FACTORIES[Tool.project](session, owner.initiative, owner.user)
-
-    response = await client.post(
-        f"/api/v1/c/{owner.guild.id}/users/{owner.user.id}/transfer-ownership",
-        headers=owner.headers,
         json={"new_owner_id": receiver.user.id},
     )
     assert response.status_code == 200, response.text
@@ -142,47 +137,3 @@ async def test_ownership_moves_on_archived_tools(
     )
     assert response.status_code == 200, response.text
     assert response.json()["total"] == len(Tool), response.text
-
-
-async def test_content_cannot_be_handed_outside_the_guild(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The roster view is a column boundary, not a row one: it publishes those
-    nine columns for every account. What confines the recipient to this guild
-    is the membership row the check joins to — scoped to the current guild by
-    that table's own policy, and named again by the query. An admin of some
-    other guild is refused exactly like a stranger.
-    """
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    elsewhere = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    assert elsewhere.guild.id != admin.guild.id
-    await _released_project(session, admin)
-
-    response = await client.post(
-        f"/api/v1/c/{admin.guild.id}/users/unowned-content/claim",
-        headers=admin.headers,
-        json={"new_owner_id": elsewhere.user.id},
-    )
-    assert response.status_code == 400, response.text
-    assert response.json()["detail"] == "OWNER_MUST_BE_COMMUNITY_ADMIN"
-
-
-async def test_content_cannot_be_handed_to_a_suspended_admin(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """``status`` is the one thing the roster view supplies that the
-    membership row cannot, and it is why the check reads the view at all."""
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    frozen = await acting_user(guild_role=CommunityRole.admin, guild=admin.guild)
-    frozen.user.status = UserStatus.suspended
-    session.add(frozen.user)
-    await session.commit()
-    await _released_project(session, admin)
-
-    response = await client.post(
-        f"/api/v1/c/{admin.guild.id}/users/unowned-content/claim",
-        headers=admin.headers,
-        json={"new_owner_id": frozen.user.id},
-    )
-    assert response.status_code == 400, response.text
-    assert response.json()["detail"] == "OWNER_MUST_BE_COMMUNITY_ADMIN"

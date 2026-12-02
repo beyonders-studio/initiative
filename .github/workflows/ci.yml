@@ -328,11 +328,20 @@ jobs:
         if: steps.diff.outputs.tooling == 'true'
         run: python3 scripts/ci/monthly_report_test.py
 
-  backend-tests:
-    name: Backend Lint & Tests
+  backend-shards:
+    name: Backend Tests (${{ matrix.shard }} of 2)
     needs: changes
     # A failed change detection leaves the outputs empty, which runs the job.
     if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
+    # Half the suite on each runner: one runner holding every worker's Python
+    # and Postgres for the whole suite ran out of memory. A test's half comes
+    # from its id (app/testing/run_options.py, --shard), and each half records
+    # and reads its own test selection data. Lint, types and the seam suite
+    # run in the first.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -388,7 +397,7 @@ jobs:
 
       - name: No merged migration edited, one Alembic head
         # scripts/ci/check runs the same checks locally (and before a push).
-        if: github.event_name == 'pull_request'
+        if: matrix.shard == 1 && github.event_name == 'pull_request'
         env:
           BASE_REF: origin/${{ github.base_ref }}
         run: scripts/ci/check migrations
@@ -401,21 +410,24 @@ jobs:
         # conftest.py auto-applies migrations before tests run, so this
         # explicit step is only valuable as an early-fail signal on PRs
         # that actually touch alembic/.
-        if: needs.changes.outputs.alembic != 'false'
+        if: matrix.shard == 1 && needs.changes.outputs.alembic != 'false'
         run: |
           cd backend
           uv run alembic upgrade head
 
       - name: Lint with Ruff
+        if: matrix.shard == 1
         run: scripts/ci/check ruff
 
       - name: Check formatting with Ruff
+        if: matrix.shard == 1
         run: scripts/ci/check format
 
       - name: Type-check with ty
         # Full default rule set; the only exclusions are the SQLModel/ORM
         # false-positive rules disabled in backend/pyproject.toml
         # ([tool.ty.rules]), which is the single source of truth for the gate.
+        if: matrix.shard == 1
         run: scripts/ci/check ty
 
       - name: Fetch the test selection data dev last recorded
@@ -426,16 +438,18 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          name: test-selection-data-${{ matrix.shard }}
         run: |
-          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=test-selection-data&per_page=20" \
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=20" \
             --jq '[.artifacts[] | select(.workflow_run.head_branch == "dev" and (.expired | not))][0].workflow_run.id')
-          gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n test-selection-data -D backend
+          gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n "$name" -D backend
           echo "Selecting from dev run $run_id"
 
       - name: Run tests (through the pooler)
         id: tests
         env:
           MODE: ${{ needs.changes.outputs.backend_mode || 'full' }}
+          SHARD: ${{ matrix.shard }}/2
           # Per-test recording needs the tracer that reports every line each
           # test runs. The sys.monitoring core reports a line only the first
           # time a process runs it, which credits it to one test.
@@ -462,7 +476,7 @@ jobs:
             # Every test, recording which code each ran. dev's recording is
             # the one published for pull requests to select from.
             status=0
-            uv run python -m pytest app/ alembic/ -n auto --tb=short --durations=15 --testmon-noselect \
+            uv run python -m pytest app/ alembic/ -n auto --shard="$SHARD" --tb=short --durations=15 --testmon-noselect \
               | tee "$RUNNER_TEMP/pytest.log" || status=$?
             # 0 every test passed, 1 some failed: either way each one ran, so
             # the recording is complete.
@@ -472,10 +486,10 @@ jobs:
           # The core runs on every pull request; then the tests the change
           # reaches, by the code each ran on dev. Both run even if one fails.
           status=0
-          uv run python -m pytest app/ alembic/ -n auto --tb=short --durations=15 -m always \
+          uv run python -m pytest app/ alembic/ -n auto --shard="$SHARD" --tb=short --durations=15 -m always \
             | tee "$RUNNER_TEMP/pytest-core.log" || status=1
           [[ "$MODE" == "core" ]] && exit $status
-          uv run python -m pytest app/ alembic/ -n auto --tb=short --durations=15 \
+          uv run python -m pytest app/ alembic/ -n auto --shard="$SHARD" --tb=short --durations=15 \
             -m "not always and not seam and not budget" --testmon-nocollect --testmon-forceselect \
             | tee "$RUNNER_TEMP/pytest.log" || [[ $? -eq 5 ]] || status=1
           exit $status
@@ -488,14 +502,14 @@ jobs:
           && github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-selection-data
+          name: test-selection-data-${{ matrix.shard }}
           path: backend/.testmondata
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
 
       - name: Prove the request-context seam
-        if: needs.changes.outputs.seam == 'true'
+        if: matrix.shard == 1 && needs.changes.outputs.seam == 'true'
         run: |
           cd backend
           set -o pipefail
@@ -512,6 +526,20 @@ jobs:
             python3 scripts/ci/pytest_summary.py "$RUNNER_TEMP/pytest.log" "Backend tests"
             python3 scripts/ci/pytest_summary.py "$RUNNER_TEMP/pytest-seam.log" "Request-context seam"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  backend-tests:
+    name: Backend Lint & Tests
+    # The check branch protection asks for: both halves passed.
+    needs: [changes, backend-shards]
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Both halves passed
+        env:
+          RESULT: ${{ needs.backend-shards.result }}
+        run: '[[ "$RESULT" == success ]]'
 
   record-tested-tree:
     name: Record The Tested Tree

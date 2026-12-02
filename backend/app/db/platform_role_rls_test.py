@@ -27,67 +27,41 @@ from app.testing import as_role, create_guild, create_user
 # --- users ----------------------------------------------------------------
 
 
-async def test_member_sees_only_own_user_row(session):
-    """The member-tier floor: ``platform_base`` own-row only. A member can read
-    their own ``users`` row but not anyone else's."""
-    u1 = await create_user(session)
-    u2 = await create_user(session)
-    async with as_role(session, role_name(platform_tier("member")), u1.id):
+async def test_each_tier_reads_and_writes_the_accounts_it_should(session):
+    """The member-tier floor is ``platform_base`` own-row only; ``users.read``
+    lets support and above SELECT every user row (``users_platform_read``).
+    An account is written by the person it names: every tier writes only its
+    own (``users_platform_self``), so an UPDATE of someone else touches 0 rows
+    — platform user management runs on the system engine instead (0202). And
+    DELETE on ``public.users`` is revoked from every request-path floor
+    (migration 0144), so an owner-tier DELETE is denied at the grant level,
+    not merely filtered to 0 rows."""
+    actor = await create_user(session)
+    target = await create_user(session)
+    async with as_role(session, role_name(platform_tier("member")), actor.id):
         ids = {
             r[0] for r in (await session.exec(text("SELECT id FROM users"))).fetchall()
         }
-    assert u1.id in ids
-    assert u2.id not in ids
-
-
-async def test_support_reads_all_users(session):
-    """``users.read`` — support+ can SELECT every user row (``users_platform_read``)."""
-    u1 = await create_user(session)
-    u2 = await create_user(session)
-    async with as_role(session, role_name(platform_tier("support")), u1.id):
+    assert actor.id in ids
+    assert target.id not in ids
+    async with as_role(session, role_name(platform_tier("support")), actor.id):
         ids = {
             r[0] for r in (await session.exec(text("SELECT id FROM users"))).fetchall()
         }
-    assert {u1.id, u2.id} <= ids
+    assert {actor.id, target.id} <= ids
 
+    wrong = []
+    for tier in ("support", "moderator", "operator", "owner"):
+        async with as_role(session, role_name(platform_tier(tier)), actor.id):
+            for account, rowcount in ((target, 0), (actor, 1)):
+                res = await session.exec(
+                    text("UPDATE users SET timezone = 'UTC' WHERE id = :id"),
+                    params={"id": account.id},
+                )
+                if res.rowcount != rowcount:
+                    wrong.append((tier, account.id, res.rowcount))
+    assert not wrong, wrong
 
-@pytest.mark.parametrize("tier", ["support", "moderator", "operator", "owner"])
-async def test_no_tier_updates_another_account(session, tier):
-    """An account is written by the person it names. Every tier reads every
-    account (``users_platform_read``) and writes only its own
-    (``users_platform_self``), so an UPDATE of someone else touches 0 rows.
-    Platform user management runs on the system engine instead (0202)."""
-    actor = await create_user(session)
-    target = await create_user(session)
-
-    async with as_role(session, role_name(platform_tier(tier)), actor.id):
-        res = await session.exec(
-            text("UPDATE users SET timezone = 'UTC' WHERE id = :id"),
-            params={"id": target.id},
-        )
-    assert res.rowcount == 0
-
-
-@pytest.mark.parametrize("tier", ["support", "moderator", "operator", "owner"])
-async def test_every_tier_updates_its_own_account(session, tier):
-    """The same policy is what lets a moderator edit their own profile."""
-    actor = await create_user(session)
-
-    async with as_role(session, role_name(platform_tier(tier)), actor.id):
-        res = await session.exec(
-            text("UPDATE users SET timezone = 'UTC' WHERE id = :id"),
-            params={"id": actor.id},
-        )
-    assert res.rowcount == 1
-
-
-async def test_no_tier_can_delete_users(session):
-    """DELETE on ``public.users`` is revoked from every request-path floor
-    (migration 0144); user rows are removed only on the system engine.
-    An owner-tier request-path DELETE is therefore denied at the grant level
-    (insufficient-privilege), not merely filtered to 0 rows."""
-    actor = await create_user(session)
-    target = await create_user(session)
     async with as_role(session, role_name(platform_tier("owner")), actor.id):
         with pytest.raises(DBAPIError):
             async with session.begin_nested():
@@ -142,9 +116,13 @@ async def test_access_grants_self_vs_approver(session):
 # --- app_settings (owner-only config) -------------------------------------
 
 
-async def test_app_settings_write_is_owner_only(session):
-    """Config writes are owner-only at the GRANT layer: a member's UPDATE raises
-    insufficient-privilege (42501), the owner's lands."""
+async def test_app_settings_are_read_by_every_tier_and_written_by_the_owner(
+    session,
+):
+    """Everyone may SELECT config (``app_settings_read`` TO PUBLIC) — public
+    reads like interface colors must work for any tier. Writes are owner-only
+    at the GRANT layer: a member's UPDATE raises insufficient-privilege
+    (42501), the owner's lands."""
     owner = await create_user(session, role=UserRole.owner)
     member = await create_user(session, role=UserRole.member)
     await session.exec(
@@ -152,6 +130,10 @@ async def test_app_settings_write_is_owner_only(session):
     )
 
     async with as_role(session, role_name(platform_tier("member")), member.id):
+        rows = (
+            await session.exec(text("SELECT id FROM app_settings WHERE id = 1"))
+        ).fetchall()
+        assert len(rows) == 1
         with pytest.raises(DBAPIError):
             async with session.begin_nested():
                 await session.exec(
@@ -167,20 +149,6 @@ async def test_app_settings_write_is_owner_only(session):
     assert res.rowcount == 1
 
 
-async def test_app_settings_readable_by_every_tier(session):
-    """Everyone may SELECT config (``app_settings_read`` TO PUBLIC) — public reads
-    like interface colors must work for any tier."""
-    await session.exec(
-        text("INSERT INTO app_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING")
-    )
-    member = await create_user(session, role=UserRole.member)
-    async with as_role(session, role_name(platform_tier("member")), member.id):
-        rows = (
-            await session.exec(text("SELECT id FROM app_settings WHERE id = 1"))
-        ).fetchall()
-    assert len(rows) == 1
-
-
 # NOTE: the env-reseed-on-read machinery was OIDC-only and is gone — OIDC env
 # values now seed the platform provider registry row once at boot instead
 # (platform_provider.seed_platform_provider_from_env). Reading the singleton
@@ -191,39 +159,32 @@ async def test_app_settings_readable_by_every_tier(session):
 # --- end-to-end through the real-role request path ------------------------
 
 
-async def test_support_can_list_users_role_scoped(client, acting_user):
-    """The moved ``GET /operator/users`` runs as ``platform_support`` (off the
-    engine) and the cross-user read is authorized by ``users_platform_read``."""
-    a = await acting_user("support")
-    resp = await client.get("/api/v1/operator/users", headers=a.headers)
+async def test_the_moved_endpoints_run_role_scoped(client, acting_user):
+    """``GET /operator/users`` runs as ``platform_support`` and the cross-user
+    read is authorized by ``users_platform_read``; the capability gate still
+    holds above RLS, so a member lacks ``users.read``. A public config read
+    works for a non-owner even when the singleton row is absent: the
+    privilege-tolerant lazy-create degrades to a transient default instead of
+    faulting on the owner-only write. ``PUT /settings/interface`` runs as
+    ``platform_owner``, and the owner-only GRANT + ``app_settings_owner``
+    policy let the write through."""
+    support = await acting_user("support")
+    member = await acting_user("member")
+    owner = await acting_user("owner")
+
+    resp = await client.get("/api/v1/operator/users", headers=support.headers)
     assert resp.status_code == 200
-    assert any(u["id"] == a.user.id for u in resp.json()["items"])
-
-
-async def test_member_cannot_list_users(client, acting_user):
-    """The capability gate still holds above RLS: a member lacks ``users.read``."""
-    a = await acting_user("member")
-    resp = await client.get("/api/v1/operator/users", headers=a.headers)
+    assert any(u["id"] == support.user.id for u in resp.json()["items"])
+    resp = await client.get("/api/v1/operator/users", headers=member.headers)
     assert resp.status_code == 403
 
+    resp = await client.get("/api/v1/config", headers=member.headers)
+    assert resp.status_code == 200
 
-async def test_owner_can_update_interface_settings_role_scoped(client, acting_user):
-    """The moved ``PUT /settings/interface`` runs as ``platform_owner`` and the
-    owner-only GRANT + ``app_settings_owner`` policy let the write through."""
-    a = await acting_user("owner")
     resp = await client.put(
         "/api/v1/settings/interface",
-        headers=a.headers,
+        headers=owner.headers,
         json={"light_accent_color": "#123456", "dark_accent_color": "#654321"},
     )
     assert resp.status_code == 200
     assert resp.json()["light_accent_color"] == "#123456"
-
-
-async def test_public_config_readable_without_write_privilege(client, acting_user):
-    """A public config read works even for a non-owner when the singleton row is
-    absent: the privilege-tolerant lazy-create degrades to a transient default
-    instead of faulting on the owner-only write."""
-    a = await acting_user("member")
-    resp = await client.get("/api/v1/config", headers=a.headers)
-    assert resp.status_code == 200

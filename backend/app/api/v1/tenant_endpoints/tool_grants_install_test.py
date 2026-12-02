@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
 from sqlmodel import select
 
 from app.core.messages import PluginMessages
@@ -78,20 +77,32 @@ async def _grant_rows(session: Any, guild_id: int, project_id: int) -> set[tuple
     }
 
 
-async def test_an_install_shares_what_it_owns(
+async def test_an_install_shares_what_it_owns_with_the_scopes_it_carries(
     client, session, acting_user, role_session
 ):
+    """It shares what it owns, and what it creates as it creates it. Sharing
+    asks ``sharing:write``, the tool's write scope and the roster reads too,
+    and a create naming grants without ``sharing:write`` shares nothing.
+    Writing a project is not the rung to share it: sharing is the owner's, as
+    deleting is. ``sharing:read`` is what shows it a resource's grants; who
+    owns it is reported either way."""
     await lift_person_and_guild_ids(session)
-    installed = await install_plugin(session, acting_user, role_session, granted=SHARE)
+    installed = await install_plugin(
+        session,
+        acting_user,
+        role_session,
+        granted=[*SHARE, "projects:read", "sharing:read"],
+    )
     headers = install_headers(installed, SHARE)
     gid = installed.guild.id
     seat_ref = await _seat_ref(client, session, installed, headers)
     created = await _own_project(client, installed, headers)
     assert created.status_code == 201, created.text
     project_id = created.json()["id"]
+    grants_url = guild_url(gid, f"/projects/{project_id}/grants")
 
     shared = await client.put(
-        guild_url(gid, f"/projects/{project_id}/grants"),
+        grants_url,
         headers=headers,
         json=[
             {"all_initiative_members": True, "level": "write"},
@@ -109,116 +120,65 @@ async def test_an_install_shares_what_it_owns(
         ("read", seat_ref, None, False),
     }
     assert_names_nobody(shared.text, [installed.seat.user.id, gid])
-
     assert await _grant_rows(session, gid, project_id) == {
         (ResourceAccessLevel.owner, None, installed.plugin.id, False),
         (ResourceAccessLevel.write, None, None, True),
         (ResourceAccessLevel.read, installed.seat.user.id, None, False),
     }
 
+    for scopes in (
+        ["projects:write", "members:read", "initiatives:read"],
+        [s for s in SHARE if s != "members:read"],
+        [*(s for s in SHARE if s != "projects:write"), "projects:read"],
+    ):
+        refused = await client.put(
+            grants_url,
+            headers=install_headers(installed, scopes),
+            json=[{"all_initiative_members": True, "level": "read"}],
+        )
+        assert refused.status_code == 403, (scopes, refused.text)
+        assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED, scopes
 
-async def test_without_sharing_write_the_route_refuses(
-    client, session, acting_user, role_session
-):
-    scopes = ["projects:write", "members:read", "initiatives:read"]
-    installed = await install_plugin(session, acting_user, role_session, granted=scopes)
-    headers = install_headers(installed, scopes)
-    created = await _own_project(client, installed, headers)
-    project_id = created.json()["id"]
-
-    refused = await client.put(
-        guild_url(installed.guild.id, f"/projects/{project_id}/grants"),
-        headers=headers,
-        json=[{"all_initiative_members": True, "level": "read"}],
-    )
-    assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
-
-
-@pytest.mark.parametrize("missing", ["members:read", "projects:write"])
-async def test_sharing_asks_the_tool_and_the_roster_too(
-    client, session, acting_user, role_session, missing
-):
-    installed = await install_plugin(session, acting_user, role_session, granted=SHARE)
-    created = await _own_project(client, installed, install_headers(installed, SHARE))
-    project_id = created.json()["id"]
-    scopes = [s for s in SHARE if s != missing]
-    if missing == "projects:write":
-        scopes.append("projects:read")
-
-    refused = await client.put(
-        guild_url(installed.guild.id, f"/projects/{project_id}/grants"),
-        headers=install_headers(installed, scopes),
-        json=[{"all_initiative_members": True, "level": "read"}],
-    )
-    assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
-
-
-async def test_writing_a_project_is_not_the_rung_to_share_it(
-    client, session, acting_user, role_session
-):
-    """Sharing is the owner's, as deleting is."""
-    installed = await install_plugin(session, acting_user, role_session, granted=SHARE)
     project = await _open_project(session, installed, level="write")
-    before = await _grant_rows(session, installed.guild.id, project.id)
-
+    before = await _grant_rows(session, gid, project.id)
     refused = await client.put(
-        guild_url(installed.guild.id, f"/projects/{project.id}/grants"),
-        headers=install_headers(installed, SHARE),
+        guild_url(gid, f"/projects/{project.id}/grants"),
+        headers=headers,
         json=[{"all_initiative_members": True, "level": "write"}],
     )
     assert refused.status_code == 403, refused.text
     assert refused.json() == Tool.project.owner_required().body
-    assert await _grant_rows(session, installed.guild.id, project.id) == before
+    assert await _grant_rows(session, gid, project.id) == before
 
-
-async def test_an_install_shares_what_it_creates_as_it_creates_it(
-    client, session, acting_user, role_session
-):
-    installed = await install_plugin(session, acting_user, role_session, granted=SHARE)
     created = await _own_project(
         client,
         installed,
-        install_headers(installed, SHARE),
+        headers,
         grants=[{"all_initiative_members": True, "level": "read"}],
     )
     assert created.status_code == 201, created.text
-    assert await _grant_rows(session, installed.guild.id, created.json()["id"]) == {
+    assert await _grant_rows(session, gid, created.json()["id"]) == {
         (ResourceAccessLevel.owner, None, installed.plugin.id, False),
         (ResourceAccessLevel.read, None, None, True),
     }
-
-
-async def test_without_sharing_write_a_create_shares_nothing(
-    client, session, acting_user, role_session
-):
-    scopes = ["projects:write"]
-    installed = await install_plugin(session, acting_user, role_session, granted=scopes)
     refused = await _own_project(
         client,
         installed,
-        install_headers(installed, scopes),
+        install_headers(installed, ["projects:write"]),
         grants=[{"all_initiative_members": True, "level": "read"}],
     )
     assert refused.status_code == 403, refused.text
     assert refused.json()["detail"] == PluginMessages.SHARING_NOT_AVAILABLE
 
-
-@pytest.mark.parametrize("sees", [False, True])
-async def test_sharing_read_shows_an_install_the_grants(
-    client, session, acting_user, role_session, sees
-):
-    scopes = ["projects:read", *(["sharing:read"] if sees else [])]
-    installed = await install_plugin(session, acting_user, role_session, granted=scopes)
     project = await _open_project(session, installed)
-
-    read = await client.get(
-        guild_url(installed.guild.id, f"/projects/{project.id}"),
-        headers=install_headers(installed, scopes),
-    )
-    assert read.status_code == 200, read.text
-    body = read.json()
-    assert bool(body["grants"]) is sees
-    # Who owns it is reported either way.
-    assert isinstance(body["owner_id"], str)
+    for sees in (False, True):
+        read = await client.get(
+            guild_url(gid, f"/projects/{project.id}"),
+            headers=install_headers(
+                installed, ["projects:read", *(["sharing:read"] if sees else [])]
+            ),
+        )
+        assert read.status_code == 200, read.text
+        body = read.json()
+        assert bool(body["grants"]) is sees
+        assert isinstance(body["owner_id"], str)

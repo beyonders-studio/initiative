@@ -218,16 +218,13 @@ async def test_each_page_is_rendered_and_the_map_reads_every_pages_items(vendor)
     assert first["headers"]["authorization"] == "Bearer tok-workspace"
     assert result == {"titles": ["A", "B", "C"], "total": 3}
 
-
-async def test_a_range_past_max_pages_is_refused_when_on_limit_says_so(vendor):
+    # A range past max_pages is refused when on_limit says so, and a
+    # truncating one answers the pages it read.
     full = {"body": [{"title": "A"}, {"title": "B"}]}
     vendor.api_answers = [full, full]
     assert await _run("open-issues") == {"unavailable": "range-too-large"}
-
-
-async def test_a_truncating_range_answers_the_pages_it_read(vendor):
-    full = {"body": [{"title": "A"}, {"title": "B"}]}
     vendor.api_answers = [full, full]
+    vendor.api_requests.clear()
     definition = issues_plugin(
         **{
             "open-issues": {
@@ -261,6 +258,28 @@ async def test_steps_run_in_order_each_reading_the_ones_before_it(vendor):
     assert second["body"] == {"labels": ["ui", "bug"]}
     assert second["headers"]["content-type"] == "application/json"
     assert result == {"labels": ["ui", "bug"]}
+
+    # An answer means what its rule or the default says.
+    for answer, answered in [
+        ({"status": 422, "body": {"message": "locked"}}, "locked"),
+        ({"status": 422, "body": {"message": "bad"}}, "invalid"),
+        ({"status": 404}, "not-found"),
+        ({"status": 403}, "not-authorized"),
+        ({"status": 429}, None),
+        ({"status": 502}, None),
+    ]:
+        vendor.api_answers = [answer]
+        vendor.api_requests.clear()
+        if answered is None:
+            with pytest.raises(PluginDataError) as refused:
+                await _run("label", params={"number": 7})
+            assert refused.value.code == PluginDataMessages.SERVICE_UNAVAILABLE
+            assert refused.value.status_code == 502
+        else:
+            assert await _run("label", params={"number": 7}) == {
+                "unavailable": answered
+            }
+        assert [request["method"] for request in vendor.api_requests] == ["GET"], answer
 
 
 #: An after_connect in steps: the installation, then the person's membership
@@ -319,45 +338,34 @@ async def test_after_connect_steps_run_in_order_each_reading_the_ones_before_it(
     assert answer.values == {"owner": "acme"}
     assert answer.account_label == "acme"
 
-
-async def test_after_connect_refuses_by_a_steps_answer(vendor):
+    # It refuses by a step's answer, and a failing step fails the hook.
     vendor.api_answers = [{"body": {"account": "acme"}}, {"body": {"role": "member"}}]
     answer = await _after_connect()
     assert (answer.refused, answer.code) == (True, "not-admin")
-
-
-async def test_a_failing_after_connect_step_fails_the_hook(vendor):
     vendor.api_answers = [{"body": {"account": "acme"}}, {"status": 404}]
     with pytest.raises(HookError, match="not-found"):
         await _after_connect()
 
 
-@pytest.mark.parametrize(
-    "answer,answered",
-    [
-        ({"status": 422, "body": {"message": "locked"}}, "locked"),
-        ({"status": 422, "body": {"message": "bad"}}, "invalid"),
-        ({"status": 404}, "not-found"),
-        ({"status": 403}, "not-authorized"),
-        ({"status": 429}, None),
-        ({"status": 502}, None),
-    ],
-)
-async def test_an_answer_means_what_its_rule_or_the_default_says(
-    vendor, answer, answered
-):
-    vendor.api_answers = [answer]
-    if answered is None:
-        with pytest.raises(PluginDataError) as refused:
-            await _run("label", params={"number": 7})
-        assert refused.value.code == PluginDataMessages.SERVICE_UNAVAILABLE
-        assert refused.value.status_code == 502
-    else:
-        assert await _run("label", params={"number": 7}) == {"unavailable": answered}
-    assert [request["method"] for request in vendor.api_requests] == ["GET"]
+def _label_per_actor() -> dict:
+    """:func:`issues_plugin` with its label write made as the member, setting
+    the labels on their own account, or as the installation, on the
+    community's workspace."""
+    current, put = issues_plugin()["endpoints"][1]["steps"]
+    put["request"].update(
+        body='{"labels": [params.label], "own": connection}',
+        connection={"member": "account", "installation": "workspace"},
+    )
+    return issues_plugin(
+        label={
+            "actors": ["member", "installation"],
+            "requires": {"all_of": ["workspace"]},
+            "steps": [current, put],
+        }
+    )
 
 
-async def test_connections_holds_each_connection_requires_names(vendor):
+async def test_a_request_carries_the_connections_it_names(vendor):
     """A request on the member's connection reads the community's by id; a
     connection ``requires`` does not name is not there."""
     definition = issues_plugin(
@@ -394,58 +402,31 @@ async def test_connections_holds_each_connection_requires_names(vendor):
     }
     assert result == {"id": 9}
 
-
-def _label_per_actor() -> dict:
-    """:func:`issues_plugin` with its label write made as the member, setting
-    the labels on their own account, or as the installation, on the
-    community's workspace."""
-    current, put = issues_plugin()["endpoints"][1]["steps"]
-    put["request"].update(
-        body='{"labels": [params.label], "own": connection}',
-        connection={"member": "account", "installation": "workspace"},
-    )
-    return issues_plugin(
-        label={
-            "actors": ["member", "installation"],
-            "requires": {"all_of": ["workspace"]},
-            "steps": [current, put],
-        }
-    )
-
-
-@pytest.mark.parametrize(
-    "actor,token,own",
-    [
+    # A call carries, and reads as ``connection``, the connection a request
+    # names for the actor it is made as; one named for every call, whoever
+    # makes it.
+    for actor, token, own in [
         ("installation", "tok-workspace", {"owner": "acme"}),
         ("member", "tok-account", {"login": "alice"}),
-    ],
-)
-async def test_a_request_naming_a_connection_per_actor_carries_the_actors(
-    vendor, actor, token, own
-):
-    """A call carries, and reads as ``connection``, the connection a request
-    names for the actor it is made as; one named for every call, whoever
-    makes it."""
-    vendor.api_answers = [{"body": [{"name": "ui"}]}, {"body": [{"name": "bug"}]}]
-    result = await _run(
-        "label",
-        params={"number": 7, "label": "bug"},
-        definition=_label_per_actor(),
-        connections={**WORKSPACE, "account": {"login": "alice"}},
-        actor=actor,
-    )
+    ]:
+        vendor.api_answers = [{"body": [{"name": "ui"}]}, {"body": [{"name": "bug"}]}]
+        vendor.api_requests.clear()
+        result = await _run(
+            "label",
+            params={"number": 7, "label": "bug"},
+            definition=_label_per_actor(),
+            connections={**WORKSPACE, "account": {"login": "alice"}},
+            actor=actor,
+        )
+        current, put = vendor.api_requests
+        assert current["headers"]["authorization"] == "Bearer tok-workspace", actor
+        assert put["headers"]["authorization"] == f"Bearer {token}", actor
+        assert put["body"] == {"labels": ["bug"], "own": own}, actor
+        assert result == {"labels": ["bug"]}, actor
 
-    current, put = vendor.api_requests
-    assert current["headers"]["authorization"] == "Bearer tok-workspace"
-    assert put["headers"]["authorization"] == f"Bearer {token}"
-    assert put["body"] == {"labels": ["bug"], "own": own}
-    assert result == {"labels": ["bug"]}
-
-
-def test_a_call_made_as_no_actor_carries_no_connection_named_per_actor():
-    """A request naming a connection per actor names none for a call made as
-    no actor, which is refused before any token is asked for; a call made as
-    the member needs the handle of the member's own."""
+    # A request naming a connection per actor names none for a call made as
+    # no actor, which is refused before any token is asked for; a call made as
+    # the member needs the handle of the member's own.
     definition = _label_per_actor()
     label = definition["endpoints"][1]
     assert [
@@ -494,7 +475,10 @@ async def test_the_request_and_map_read_the_installs_settings(vendor):
     assert result == {"prefixes": ["acme", "acmeold"]}
 
 
-async def test_a_graphql_cursor_is_sent_in_its_variable_from_the_second_page(vendor):
+async def test_a_cursor_is_sent_where_its_paging_says(vendor):
+    """A GraphQL cursor in its variable from the second page; another in a
+    parameter."""
+
     def page(ids, more):
         return {
             "body": {
@@ -517,62 +501,8 @@ async def test_a_graphql_cursor_is_sent_in_its_variable_from_the_second_page(ven
     assert vendor.api_requests[0]["headers"]["authorization"] == "Bearer tok-account"
     assert result == {"ids": ["a", "b"]}
 
-
-async def test_a_link_header_is_followed_on_the_plugins_hosts_only(vendor):
-    listing = {
-        "request": {
-            "method": "GET",
-            "url": _api("/issues"),
-            "connection": "workspace",
-            "paging": {"kind": "link_header", "max_pages": 3, "on_limit": "truncate"},
-        },
-        "map": '{"titles": response.body.title[], "total": $count(response.body)}',
-    }
-    definition = issues_plugin(**{"open-issues": listing})
-    vendor.api_answers = [
-        {
-            "headers": {"Link": f'<{API}/issues?page=2>; rel="next"'},
-            "body": [{"title": "A"}],
-        },
-        {
-            "headers": {"Link": '<https://elsewhere.example/more>; rel="next"'},
-            "body": [{"title": "B"}],
-        },
-    ]
-    result = await _run("open-issues", definition=definition)
-
-    assert result == {"unavailable": "mapping-failed"}
-    assert [request["url"] for request in vendor.api_requests] == [
-        f"{API}/issues",
-        f"{API}/issues?page=2",
-    ]
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
-        '"https://elsewhere.example/issues"',
-        '"http://api.tracker.example/issues"',
-        '"https://api.tracker.example:8443/issues"',
-        '"https://deep.api.tracker.example/issues"',
-        "42",
-    ],
-)
-async def test_a_request_off_the_plugins_hosts_is_never_sent(vendor, url):
-    definition = issues_plugin(
-        **{
-            "open-issues": {
-                "request": {"method": "GET", "url": url, "connection": "workspace"},
-            }
-        }
-    )
-    assert await _run("open-issues", definition=definition) == {
-        "unavailable": "mapping-failed"
-    }
-    assert vendor.api_requests == []
-
-
-async def test_a_cursor_in_a_parameter_and_the_plugins_own_auth(vendor):
+    # A cursor in a parameter, and the plug-in's own auth.
+    vendor.api_requests.clear()
     definition = issues_plugin(
         **{
             "open-issues": {
@@ -609,22 +539,69 @@ async def test_a_cursor_in_a_parameter_and_the_plugins_own_auth(vendor):
     assert result == {"titles": ["A", "B"], "total": 2}
 
 
-@pytest.mark.parametrize(
-    "mapping,answered",
-    [
+async def test_a_link_header_is_followed_on_the_plugins_hosts_only(vendor):
+    listing = {
+        "request": {
+            "method": "GET",
+            "url": _api("/issues"),
+            "connection": "workspace",
+            "paging": {"kind": "link_header", "max_pages": 3, "on_limit": "truncate"},
+        },
+        "map": '{"titles": response.body.title[], "total": $count(response.body)}',
+    }
+    definition = issues_plugin(**{"open-issues": listing})
+    vendor.api_answers = [
+        {
+            "headers": {"Link": f'<{API}/issues?page=2>; rel="next"'},
+            "body": [{"title": "A"}],
+        },
+        {
+            "headers": {"Link": '<https://elsewhere.example/more>; rel="next"'},
+            "body": [{"title": "B"}],
+        },
+    ]
+    result = await _run("open-issues", definition=definition)
+
+    assert result == {"unavailable": "mapping-failed"}
+    assert [request["url"] for request in vendor.api_requests] == [
+        f"{API}/issues",
+        f"{API}/issues?page=2",
+    ]
+
+    # A request off the plug-in's hosts is never sent.
+    for url in [
+        '"https://elsewhere.example/issues"',
+        '"http://api.tracker.example/issues"',
+        '"https://api.tracker.example:8443/issues"',
+        '"https://deep.api.tracker.example/issues"',
+        "42",
+    ]:
+        vendor.api_requests.clear()
+        definition = issues_plugin(
+            **{
+                "open-issues": {
+                    "request": {"method": "GET", "url": url, "connection": "workspace"},
+                }
+            }
+        )
+        assert await _run("open-issues", definition=definition) == {
+            "unavailable": "mapping-failed"
+        }, url
+        assert vendor.api_requests == [], url
+
+
+async def test_a_map_answers_its_returns_or_a_code_of_its_own(vendor):
+    """A map that does not fit the declared returns, names a code the endpoint
+    does not have, or passes an expression bound answers mapping-failed."""
+    for mapping, answered in [
         ('{"titles": [1]}', "mapping-failed"),
         ('{"stranger": 1}', "mapping-failed"),
         ('{"unavailable": "locked"}', "mapping-failed"),
         ('{"unavailable": "not-found"}', "not-found"),
         ('$pad("", 1048577, "x")', "mapping-failed"),
-    ],
-    ids=["wrong-type", "undeclared", "undeclared-code", "platform-code", "too-large"],
-)
-async def test_a_map_answers_its_returns_or_a_code_of_its_own(
-    vendor, mapping, answered
-):
-    """A map that does not fit the declared returns, names a code the endpoint
-    does not have, or passes an expression bound answers mapping-failed."""
-    vendor.api_answers = [{"body": []}]
-    definition = issues_plugin(**{"open-issues": {"map": mapping}})
-    assert await _run("open-issues", definition=definition) == {"unavailable": answered}
+    ]:
+        vendor.api_answers = [{"body": []}]
+        definition = issues_plugin(**{"open-issues": {"map": mapping}})
+        assert await _run("open-issues", definition=definition) == {
+            "unavailable": answered
+        }, mapping

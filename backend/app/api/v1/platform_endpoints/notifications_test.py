@@ -41,20 +41,6 @@ async def _seed_notification(session: AsyncSession, user_id: int) -> int:
     return notification.id
 
 
-async def test_list_notifications(client: AsyncClient, session: AsyncSession):
-    user = await create_user(session)
-    await _seed_notification(session, user.id)
-
-    response = await client.get(
-        "/api/v1/notifications/", headers=get_auth_headers(user)
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["unread_count"] == 1
-    assert len(body["notifications"]) == 1
-    assert body["notifications"][0]["type"] == "task_assignment"
-
-
 #: A place naming nothing at any level.
 _NOWHERE = dict.fromkeys(
     (
@@ -68,63 +54,28 @@ _NOWHERE = dict.fromkeys(
 )
 
 
-async def test_unread_places(client: AsyncClient, session: AsyncSession):
-    """Where the dots go. A notification with no community is still a place —
-    that is what makes "anything unread at all" the same question."""
+async def test_the_bell_pages_reads_and_dismisses_its_own_lines(
+    client: AsyncClient, session: AsyncSession
+):
+    """A notification with no community is still a place, so "anything unread
+    at all" is the same question. The popover follows the cursor to the end
+    with no cap, and only the first page carries the total. A line is read,
+    unread, dismissed or all read at once by its own account alone, and the
+    bell can be switched off for a category."""
     user = await create_user(session)
-    await _seed_notification(session, user.id)
+    other = await create_user(session)
+    ids = [await _seed_notification(session, user.id) for _ in range(5)]
+    headers = get_auth_headers(user)
 
-    response = await client.get(
-        "/api/v1/notifications/unread", headers=get_auth_headers(user)
-    )
+    response = await client.get("/api/v1/notifications/", headers=headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["unread_count"] == 5
+    assert [n["type"] for n in body["notifications"]] == ["task_assignment"] * 5
+
+    response = await client.get("/api/v1/notifications/unread", headers=headers)
     assert response.status_code == 200
     assert response.json() == {"places": [_NOWHERE]}
-
-
-async def test_unread_places_carries_the_whole_tree(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await create_user(session)
-    guild = await create_guild(session, creator=user)
-    await user_notifications.create_notification(
-        session,
-        user_id=user.id,
-        notification_type=NotificationType.comment_on_task,
-        data={
-            "community_id": guild.id,
-            "initiative_id": 9,
-            "entity_type": "project",
-            "resource_id": 4,
-            "subject_type": "task",
-            "subject_id": 7,
-        },
-    )
-    await session.commit()
-
-    response = await client.get(
-        "/api/v1/notifications/unread", headers=get_auth_headers(user)
-    )
-    assert response.json()["places"] == [
-        {
-            "community_id": guild.id,
-            "initiative_id": 9,
-            "tool": "project",
-            "resource_id": 4,
-            "subject_type": "task",
-            "subject_id": 7,
-        }
-    ]
-
-
-async def test_the_popover_can_take_every_unread_page(
-    client: AsyncClient, session: AsyncSession
-):
-    """No cap: the popover follows the cursor to the end, which is what makes
-    a number on the bell unnecessary."""
-    user = await create_user(session)
-    for _ in range(5):
-        await _seed_notification(session, user.id)
-    headers = get_auth_headers(user)
 
     seen: list[int] = []
     counts: list[int | None] = []
@@ -141,162 +92,137 @@ async def test_the_popover_can_take_every_unread_page(
         cursor = body["next_cursor"]
         if not cursor:
             break
-
     assert cursor is None
-    assert len(seen) == 5
-    assert len(set(seen)) == 5
-    # The total is the first page's; the pages after it do not count again.
+    assert sorted(seen) == sorted(ids)
     assert counts == [5, None, None]
 
+    for request in (
+        client.post(
+            f"/api/v1/notifications/{ids[0]}/read", headers=get_auth_headers(other)
+        ),
+        client.get(
+            f"/api/v1/notifications/{ids[0]}/alert", headers=get_auth_headers(other)
+        ),
+    ):
+        assert (await request).status_code == 404
 
-async def test_dismissing_removes_the_line(client: AsyncClient, session: AsyncSession):
-    user = await create_user(session)
-    notification_id = await _seed_notification(session, user.id)
-    headers = get_auth_headers(user)
-
-    response = await client.delete(
-        f"/api/v1/notifications/{notification_id}", headers=headers
+    response = await client.post(
+        f"/api/v1/notifications/{ids[0]}/read", headers=headers
     )
+    assert response.status_code == 200
+    assert response.json()["read_at"] is not None
+    listed = await client.get("/api/v1/notifications/", headers=headers)
+    assert listed.json()["unread_count"] == 4
+    response = await client.post(
+        f"/api/v1/notifications/{ids[0]}/unread", headers=headers
+    )
+    assert response.status_code == 200
+    assert response.json()["read_at"] is None
+
+    response = await client.delete(f"/api/v1/notifications/{ids[0]}", headers=headers)
     assert response.status_code == 204
-
     body = (await client.get("/api/v1/notifications/", headers=headers)).json()
+    assert {n["id"] for n in body["notifications"]} == set(ids[1:])
+    assert body["unread_count"] == 4
+
+    response = await client.post("/api/v1/notifications/read-all", headers=headers)
+    assert response.status_code == 200
+    assert response.json() == {"unread_count": 0}
+    response = await client.get("/api/v1/notifications/unread", headers=headers)
+    assert response.json() == {"places": []}
+
+    await set_notification_prefs(
+        session, other, {"categories": {"assignments": {"in_app": False}}}
+    )
+    written = await user_notifications.create_notification(
+        session,
+        user_id=other.id,
+        notification_type=NotificationType.task_assignment,
+        data={"task_title": "Ship it"},
+    )
+    await session.commit()
+    assert written is None
+    body = (
+        await client.get("/api/v1/notifications/", headers=get_auth_headers(other))
+    ).json()
     assert body["notifications"] == []
-    assert body["unread_count"] == 0
 
 
-async def test_read_all_can_clear_one_community(
+async def test_unread_places_carry_their_community_and_its_alerts_follow_its_rules(
     client: AsyncClient, session: AsyncSession
 ):
+    """A place carries the whole tree down to the item. Reading all of one
+    community clears its places alone. The desktop alert is the line unless
+    its community redacts notification content."""
     user = await create_user(session)
     cleared = await create_guild(session, creator=user, name="Cleared")
     kept = await create_guild(session, creator=user, name="Kept")
-    for guild in (cleared, kept):
+    for data in (
+        {
+            "community_id": cleared.id,
+            "initiative_id": 9,
+            "entity_type": "project",
+            "resource_id": 4,
+            "subject_type": "task",
+            "subject_id": 7,
+        },
+        {"community_id": kept.id},
+    ):
         await user_notifications.create_notification(
             session,
             user_id=user.id,
             notification_type=NotificationType.comment_on_task,
-            data={"community_id": guild.id},
+            data=data,
         )
     await session.commit()
     headers = get_auth_headers(user)
+
+    places = (await client.get("/api/v1/notifications/unread", headers=headers)).json()[
+        "places"
+    ]
+    assert sorted(places, key=lambda place: place["community_id"]) == [
+        {
+            "community_id": cleared.id,
+            "initiative_id": 9,
+            "tool": "project",
+            "resource_id": 4,
+            "subject_type": "task",
+            "subject_id": 7,
+        },
+        {**_NOWHERE, "community_id": kept.id},
+    ]
+
+    line = await user_notifications.create_notification(
+        session,
+        user_id=user.id,
+        notification_type=NotificationType.mention,
+        data={"community_id": cleared.id, "context": "Q3 budget"},
+    )
+    await session.commit()
+    assert line is not None
+    url = f"/api/v1/notifications/{line.id}/alert"
+
+    body = (await client.get(url, headers=headers)).json()
+    assert body["notification"]["id"] == line.id
+    assert body["redacted"] is None
+
+    await rules.put(session, "redact_notification_content", True, guild_id=cleared.id)
+    await session.commit()
+    body = (await client.get(url, headers=headers)).json()
+    title, text = notification_policy.redacted_line(
+        category_of(NotificationType.mention), "en"
+    )
+    assert body["redacted"] == {"title": title, "body": text}
 
     await client.post(
         "/api/v1/notifications/read-all",
         headers=headers,
         params={"community_id": cleared.id},
     )
-
     places = (await client.get("/api/v1/notifications/unread", headers=headers)).json()[
         "places"
     ]
     assert places == [{**_NOWHERE, "community_id": kept.id}]
-
-
-async def test_the_bell_can_be_switched_off_for_a_category(
-    client: AsyncClient, session: AsyncSession
-):
-    """The whole point of in_app being a channel."""
-    user = await create_user(session)
-    await set_notification_prefs(
-        session, user, {"categories": {"assignments": {"in_app": False}}}
-    )
-    written = await user_notifications.create_notification(
-        session,
-        user_id=user.id,
-        notification_type=NotificationType.task_assignment,
-        data={"task_title": "Ship it"},
-    )
-    await session.commit()
-
-    assert written is None
-    body = (
-        await client.get("/api/v1/notifications/", headers=get_auth_headers(user))
-    ).json()
-    assert body["notifications"] == []
-
-
-async def test_mark_notification_read(client: AsyncClient, session: AsyncSession):
-    user = await create_user(session)
-    notification_id = await _seed_notification(session, user.id)
-    headers = get_auth_headers(user)
-
-    response = await client.post(
-        f"/api/v1/notifications/{notification_id}/read", headers=headers
-    )
-    assert response.status_code == 200
-    assert response.json()["read_at"] is not None
-
-    listed = await client.get("/api/v1/notifications/", headers=headers)
-    assert listed.json()["unread_count"] == 0
-
-    response = await client.post(
-        f"/api/v1/notifications/{notification_id}/unread", headers=headers
-    )
-    assert response.status_code == 200
-    assert response.json()["read_at"] is None
-
-
-async def test_mark_all_notifications_read(client: AsyncClient, session: AsyncSession):
-    user = await create_user(session)
-    await _seed_notification(session, user.id)
-    await _seed_notification(session, user.id)
-
-    headers = get_auth_headers(user)
-
-    response = await client.post("/api/v1/notifications/read-all", headers=headers)
-    assert response.status_code == 200
-    assert response.json() == {"unread_count": 0}
-
-    response = await client.get("/api/v1/notifications/unread", headers=headers)
-    assert response.json() == {"places": []}
-
-
-async def test_cannot_read_other_users_notification(
-    client: AsyncClient, session: AsyncSession
-):
-    owner = await create_user(session)
-    other = await create_user(session)
-    notification_id = await _seed_notification(session, owner.id)
-
-    for request in (
-        client.post(
-            f"/api/v1/notifications/{notification_id}/read",
-            headers=get_auth_headers(other),
-        ),
-        client.get(
-            f"/api/v1/notifications/{notification_id}/alert",
-            headers=get_auth_headers(other),
-        ),
-    ):
-        assert (await request).status_code == 404
-
-
-async def test_the_desktop_alert_is_the_line_unless_its_community_redacts(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await create_user(session)
-    guild = await create_guild(session, creator=user)
-    line = await user_notifications.create_notification(
-        session,
-        user_id=user.id,
-        notification_type=NotificationType.mention,
-        data={"community_id": guild.id, "context": "Q3 budget"},
-    )
-    await session.commit()
-    assert line is not None
-    url = f"/api/v1/notifications/{line.id}/alert"
-
-    body = (await client.get(url, headers=get_auth_headers(user))).json()
-    assert body["notification"]["id"] == line.id
-    assert body["redacted"] is None
-
-    await rules.put(session, "redact_notification_content", True, guild_id=guild.id)
-    await session.commit()
-    body = (await client.get(url, headers=get_auth_headers(user))).json()
-    title, text = notification_policy.redacted_line(
-        category_of(NotificationType.mention), "en"
-    )
-    assert body["redacted"] == {"title": title, "body": text}
 
 
 async def test_the_bell_reads_the_title_back_from_the_community(

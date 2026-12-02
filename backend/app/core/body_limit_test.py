@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
 from starlette.datastructures import Headers
 
 from app.core.body_limit import (
@@ -36,9 +35,12 @@ def _bound(
     return _bound_for(scope, Headers(scope=scope))
 
 
-def test_the_atlassian_routes_are_bounded_where_they_are():
-    """The connect and the import take a handful of strings; the export
-    upload takes a zip as large as a backup."""
+def test_each_route_is_bounded_where_it_is(monkeypatch):
+    """The Atlassian connect and import take a handful of strings; the export
+    upload takes a zip as large as a backup. A route with no bound of its own
+    still has one, and a route's bound is read when the request arrives. A
+    multipart upload gets room for the largest file a route takes, and only
+    the routes that write a file's content take a whiteboard."""
     connect = _bound("/api/v1/c/1/imports/atlassian/connect")
     start = _bound("/api/v1/c/1/imports/atlassian/import")
     export = _bound("/api/v1/c/1/imports/atlassian/export")
@@ -48,27 +50,12 @@ def test_the_atlassian_routes_are_bounded_where_they_are():
     assert export == _bound("/api/v1/c/1/imports/backup")
     assert {connect[1], export[1]} == {ImportEngineMessages.IMPORT_TOO_LARGE}
 
+    for path in ("/api/v1/c/1/tasks/", "/api/v1/auth/token"):
+        assert _bound(path) == (
+            DEFAULT_MAX_REQUEST_BYTES,
+            CommonMessages.REQUEST_TOO_LARGE,
+        ), path
 
-def test_a_routes_bound_is_read_when_the_request_arrives(monkeypatch):
-    monkeypatch.setattr(import_limits, "IMPORT_MAX_ENVELOPE_BYTES", 1024)
-    assert _bound("/api/v1/c/1/imports/envelope") == (
-        1024,
-        ImportEngineMessages.IMPORT_TOO_LARGE,
-    )
-
-
-def test_a_route_with_no_bound_of_its_own_still_has_one():
-    assert _bound("/api/v1/c/1/tasks/") == (
-        DEFAULT_MAX_REQUEST_BYTES,
-        CommonMessages.REQUEST_TOO_LARGE,
-    )
-    assert _bound("/api/v1/auth/token") == (
-        DEFAULT_MAX_REQUEST_BYTES,
-        CommonMessages.REQUEST_TOO_LARGE,
-    )
-
-
-def test_a_multipart_upload_gets_room_for_the_largest_file_a_route_takes():
     limit, _ = _bound(
         "/api/v1/c/1/files/upload",
         content_type="multipart/form-data; boundary=x",
@@ -82,34 +69,34 @@ def test_a_multipart_upload_gets_room_for_the_largest_file_a_route_takes():
     )
     assert limit > listing
 
+    for method, path, bound in (
+        ("POST", "/api/v1/c/1/files/", DOCUMENT_MAX_REQUEST_BYTES),
+        ("PATCH", "/api/v1/c/1/files/42", DOCUMENT_MAX_REQUEST_BYTES),
+        ("POST", "/api/v1/c/1/wikis/3/pages", DOCUMENT_MAX_REQUEST_BYTES),
+        ("PATCH", "/api/v1/c/1/wiki-pages/9", DOCUMENT_MAX_REQUEST_BYTES),
+        (
+            "POST",
+            "/api/v1/c/1/collaboration/files/42/collaborate",
+            DOCUMENT_MAX_REQUEST_BYTES,
+        ),
+        (
+            "POST",
+            "/api/v1/c/1/collaboration/wiki-pages/9/collaborate",
+            DOCUMENT_MAX_REQUEST_BYTES,
+        ),
+        ("POST", "/api/v1/c/1/files/42/comments", DEFAULT_MAX_REQUEST_BYTES),
+        ("POST", "/api/v1/c/1/files/42/duplicate", DEFAULT_MAX_REQUEST_BYTES),
+        ("PATCH", "/api/v1/c/1/wikis/3", DEFAULT_MAX_REQUEST_BYTES),
+        ("POST", "/api/v1/c/1/wiki-pages/9/move", DEFAULT_MAX_REQUEST_BYTES),
+        ("GET", "/api/v1/c/1/files/42", DEFAULT_MAX_REQUEST_BYTES),
+    ):
+        assert _bound(path, method)[0] == bound, (method, path)
 
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
-        ("POST", "/api/v1/c/1/files/"),
-        ("PATCH", "/api/v1/c/1/files/42"),
-        ("POST", "/api/v1/c/1/wikis/3/pages"),
-        ("PATCH", "/api/v1/c/1/wiki-pages/9"),
-        ("POST", "/api/v1/c/1/collaboration/files/42/collaborate"),
-        ("POST", "/api/v1/c/1/collaboration/wiki-pages/9/collaborate"),
-    ],
-)
-def test_the_routes_that_write_a_file_take_a_whiteboard(method, path):
-    assert _bound(path, method)[0] == DOCUMENT_MAX_REQUEST_BYTES
-
-
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
-        ("POST", "/api/v1/c/1/files/42/comments"),
-        ("POST", "/api/v1/c/1/files/42/duplicate"),
-        ("PATCH", "/api/v1/c/1/wikis/3"),
-        ("POST", "/api/v1/c/1/wiki-pages/9/move"),
-        ("GET", "/api/v1/c/1/files/42"),
-    ],
-)
-def test_only_the_routes_that_carry_content_take_a_whiteboard(method, path):
-    assert _bound(path, method)[0] == DEFAULT_MAX_REQUEST_BYTES
+    monkeypatch.setattr(import_limits, "IMPORT_MAX_ENVELOPE_BYTES", 1024)
+    assert _bound("/api/v1/c/1/imports/envelope") == (
+        1024,
+        ImportEngineMessages.IMPORT_TOO_LARGE,
+    )
 
 
 async def _run(
@@ -141,7 +128,9 @@ async def _run(
     return sent[0]["status"], b"".join(m.get("body", b"") for m in sent[1:])
 
 
-async def test_a_declared_length_over_the_default_is_refused_unread():
+async def test_a_body_over_the_default_is_refused():
+    """A declared length over it is refused unread, a chunked body over it is
+    cut off, and a body under it goes through."""
     status, body = await _run(
         [(b"content-length", str(DEFAULT_MAX_REQUEST_BYTES + 1).encode())],
         [b""],
@@ -149,14 +138,10 @@ async def test_a_declared_length_over_the_default_is_refused_unread():
     assert status == 413
     assert json.loads(body)["detail"] == CommonMessages.REQUEST_TOO_LARGE
 
-
-async def test_a_chunked_body_over_the_default_is_cut_off():
     chunk = b"x" * (1024 * 1024)
     status, body = await _run([], [chunk] * 5)
     assert status == 413
     assert json.loads(body)["detail"] == CommonMessages.REQUEST_TOO_LARGE
 
-
-async def test_a_body_under_the_default_goes_through():
     status, body = await _run([], [b"{}"])
     assert (status, body) == (200, b"ok")

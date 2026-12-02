@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from httpx2 import AsyncClient, Response
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -93,7 +92,13 @@ async def _suspend(
 # ── Reading the list ─────────────────────────────────────────────────────────
 
 
-async def test_support_reads_the_list_and_sets_nothing(client, session):
+async def test_staff_read_the_list_and_each_row_offers_their_rung(client, session):
+    """Support reads the list and sets nothing; a member reads no list. Deleted
+    and suspended communities are listed, and a community is found by its
+    number, while what is not an id is searched as a name. An operator is
+    offered everything but suspending, an owner breaks glass rather than
+    asking, and support may open the support billing console but not the
+    operator's."""
     support = await create_user(session, role=UserRole.support)
     guild = await create_guild(session)
 
@@ -109,28 +114,38 @@ async def test_support_reads_the_list_and_sets_nothing(client, session):
     )
     assert refused.status_code == 403, refused.text
 
-
-async def test_a_member_reads_no_list(client, session):
     member = await create_user(session)
     response = await client.get(COMMUNITIES, headers=get_auth_headers(member))
     assert response.status_code == 403, response.text
 
+    for term in (str(guild.id), f"#{guild.id}"):
+        response = await client.get(
+            COMMUNITIES, params={"search": term}, headers=get_auth_headers(support)
+        )
+        assert response.status_code == 200, response.text
+        assert guild.id in [row["id"] for row in response.json()["items"]], term
+    for term in ("²", "#٣", "99999999999999999999"):
+        response = await client.get(
+            COMMUNITIES, params={"search": term}, headers=get_auth_headers(support)
+        )
+        assert response.status_code == 200, (term, response.text)
 
-async def test_deleted_and_suspended_communities_are_listed(client, session):
-    support = await create_user(session, role=UserRole.support)
-    deleted = await create_guild(session)
-    await _set_status(session, deleted, CommunityStatus.deleted)
-    suspended = await create_guild(session)
-    await _set_status(session, suspended, CommunityStatus.suspended)
+    response = await client.post(
+        f"{COMMUNITIES}/{guild.id}/billing/service-handoff",
+        params={"console": "operator"},
+        headers=get_auth_headers(support),
+    )
+    assert response.status_code == 403, response.text
+    assert response.json()["detail"] == AuthMessages.INSUFFICIENT_PRIVILEGES
+    # The support console is theirs; this deployment just has no billing.
+    response = await client.post(
+        f"{COMMUNITIES}/{guild.id}/billing/service-handoff",
+        params={"console": "support"},
+        headers=get_auth_headers(support),
+    )
+    assert response.status_code != 403, response.text
 
-    assert (await _row(client, support, deleted))["status"] == "deleted"
-    assert (await _row(client, support, suspended))["status"] == "suspended"
-
-
-async def test_an_operator_is_offered_everything_but_suspending(client, session):
     operator = await create_user(session, role=UserRole.operator)
-    guild = await create_guild(session)
-
     row = await _row(client, operator, guild)
     assert row["allowed_actions"] == [
         "manage",
@@ -142,39 +157,35 @@ async def test_an_operator_is_offered_everything_but_suspending(client, session)
     ]
     assert row["status_choices"]
 
-
-async def test_an_owner_breaks_glass_rather_than_asking(client, session):
     owner = await create_user(session, role=UserRole.owner)
-    guild = await create_guild(session)
     actions = (await _row(client, owner, guild))["allowed_actions"]
     assert "request_access" not in actions
     assert "break_glass" in actions
 
-
-async def test_support_may_not_open_the_operator_billing_console(client, session):
-    support = await create_user(session, role=UserRole.support)
-    guild = await create_guild(session)
-    response = await client.post(
-        f"{COMMUNITIES}/{guild.id}/billing/service-handoff",
-        params={"console": "operator"},
-        headers=get_auth_headers(support),
-    )
-    assert response.status_code == 403, response.text
-    assert response.json()["detail"] == AuthMessages.INSUFFICIENT_PRIVILEGES
-
-    # The support console is theirs; this deployment just has no billing.
-    response = await client.post(
-        f"{COMMUNITIES}/{guild.id}/billing/service-handoff",
-        params={"console": "support"},
-        headers=get_auth_headers(support),
-    )
-    assert response.status_code != 403, response.text
+    deleted = await create_guild(session)
+    await _set_status(session, deleted, CommunityStatus.deleted)
+    suspended = await create_guild(session)
+    await _set_status(session, suspended, CommunityStatus.suspended)
+    assert (await _row(client, support, deleted))["status"] == "deleted"
+    assert (await _row(client, support, suspended))["status"] == "suspended"
 
 
 # ── Suspending ───────────────────────────────────────────────────────────────
 
 
-async def test_a_moderator_without_a_grant_cannot_suspend(client, session):
+async def test_a_moderator_suspends_and_lifts_only_under_a_grant(
+    client, session, acting_user
+):
+    """Suspending needs a ``moderate`` grant and the capability both, and
+    lifting what is not suspended is refused. A suspension lifts back to the
+    status it began at, an operator's as well. A moderator looks before
+    deciding, whatever the community's status.
+
+    The answer to a community deleting itself to destroy evidence: it is
+    held as suspended, and lifting puts it back into deletion with the whole
+    window ahead of it rather than what was left."""
+    from app.services.platform.guild_purge import purge_due_guilds
+
     moderator = await create_user(session, role=UserRole.moderator)
     guild = await create_guild(session)
 
@@ -183,20 +194,16 @@ async def test_a_moderator_without_a_grant_cannot_suspend(client, session):
     assert refused.status_code == 403, refused.text
     assert refused.json()["detail"] == GuildMessages.COMMUNITY_SUSPENSION_NEEDS_GRANT
 
-
-async def test_a_grant_without_the_capability_cannot_suspend(client, session):
     member = await create_user(session)
-    guild = await create_guild(session)
     await _moderate_grant(session, user=member, guild=guild)
     assert (await _suspend(client, member, guild)).status_code == 403
 
-
-async def test_a_moderator_suspends_and_lifts_under_a_grant(client, session):
-    moderator = await create_user(session, role=UserRole.moderator)
-    guild = await create_guild(session)
-    await _set_status(session, guild, CommunityStatus.read_only)
     await _moderate_grant(session, user=moderator, guild=guild)
+    refused = await _suspend(client, moderator, guild, suspended=False)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"] == GuildMessages.COMMUNITY_NOT_SUSPENDED
 
+    await _set_status(session, guild, CommunityStatus.read_only)
     assert "suspend" in (await _row(client, moderator, guild))["allowed_actions"]
     suspended = await _suspend(client, moderator, guild)
     assert suspended.status_code == 200, suspended.text
@@ -209,43 +216,46 @@ async def test_a_moderator_suspends_and_lifts_under_a_grant(client, session):
     assert lifted.status_code == 200, lifted.text
     assert lifted.json()["status"] == "read_only"
 
+    operator = await create_user(session, role=UserRole.operator)
+    held = await create_guild(session)
+    await _set_status(session, held, CommunityStatus.on_hold)
+    response = await client.patch(
+        f"{COMMUNITIES}/{held.id}",
+        json={"status": "suspended"},
+        headers=get_auth_headers(operator),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["lifts_to"] == "on_hold"
+    await _moderate_grant(session, user=moderator, guild=held)
+    lifted = await _suspend(client, moderator, held, suspended=False)
+    assert lifted.status_code == 200, lifted.text
+    assert lifted.json()["status"] == "on_hold"
 
-async def test_lifting_what_is_not_suspended_is_refused(client, session):
-    moderator = await create_user(session, role=UserRole.moderator)
-    guild = await create_guild(session)
-    await _moderate_grant(session, user=moderator, guild=guild)
-    refused = await _suspend(client, moderator, guild, suspended=False)
-    assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_NOT_SUSPENDED
+    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    await _moderate_grant(session, user=moderator, guild=owner.guild)
+    for status in (CommunityStatus.deleted, CommunityStatus.suspended):
+        await _set_status(session, owner.guild, status)
+        response = await client.get(
+            owner.g("/initiatives/"), headers=get_auth_headers(moderator)
+        )
+        assert response.status_code == 200, (status, response.text)
 
-
-async def test_suspending_a_deleted_community_stops_its_countdown_and_lifting_restarts_it(
-    client, session
-):
-    """The answer to a community deleting itself to destroy evidence: it is
-    held as suspended, and lifting puts it back into deletion with the whole
-    window ahead of it rather than what was left."""
-    from app.db.request_context import Unattributed
-    from app.db.session import set_rls_context
-    from app.services.platform.guild_purge import purge_due_guilds
-
-    moderator = await create_user(session, role=UserRole.moderator)
-    guild = await create_guild(session)
-    guild_id = guild.id
+    deleting = await create_guild(session)
+    deleting_id = deleting.id
     long_ago = datetime.now(UTC) - timedelta(days=3650)
-    await _set_status(session, guild, CommunityStatus.deleted, at=long_ago)
-    await _moderate_grant(session, user=moderator, guild=guild)
+    await _set_status(session, deleting, CommunityStatus.deleted, at=long_ago)
+    await _moderate_grant(session, user=moderator, guild=deleting)
 
-    row = await _row(client, moderator, guild)
+    row = await _row(client, moderator, deleting)
     assert "suspend" in row["allowed_actions"]
-    suspended = await _suspend(client, moderator, guild)
+    suspended = await _suspend(client, moderator, deleting)
     assert suspended.status_code == 200, suspended.text
     assert suspended.json()["lifts_to"] == "deleted"
 
     await set_rls_context(session, Unattributed())
     assert await purge_due_guilds(session, now=datetime.now(UTC)) == 0
     session.expire_all()
-    kept = (await session.exec(select(Guild).where(Guild.id == guild_id))).one()
+    kept = (await session.exec(select(Guild).where(Guild.id == deleting_id))).one()
     assert kept.status == CommunityStatus.suspended.value
     await session.refresh(moderator)
 
@@ -253,66 +263,8 @@ async def test_suspending_a_deleted_community_stops_its_countdown_and_lifting_re
     assert lifted.status_code == 200, lifted.text
     assert lifted.json()["status"] == "deleted"
     session.expire_all()
-    back = (await session.exec(select(Guild).where(Guild.id == guild_id))).one()
+    back = (await session.exec(select(Guild).where(Guild.id == deleting_id))).one()
     assert back.status_changed_at > long_ago + timedelta(days=3000)
-
-
-async def test_an_operator_suspension_is_lifted_back_where_it_began(client, session):
-    operator = await create_user(session, role=UserRole.operator)
-    moderator = await create_user(session, role=UserRole.moderator)
-    guild = await create_guild(session)
-    await _set_status(session, guild, CommunityStatus.on_hold)
-
-    response = await client.patch(
-        f"{COMMUNITIES}/{guild.id}",
-        json={"status": "suspended"},
-        headers=get_auth_headers(operator),
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["lifts_to"] == "on_hold"
-
-    await _moderate_grant(session, user=moderator, guild=guild)
-    lifted = await _suspend(client, moderator, guild, suspended=False)
-    assert lifted.status_code == 200, lifted.text
-    assert lifted.json()["status"] == "on_hold"
-
-
-@pytest.mark.parametrize("status", [CommunityStatus.deleted, CommunityStatus.suspended])
-async def test_a_moderate_grant_reads_a_community_that_is_closed(
-    client, session, acting_user, status
-):
-    """A moderator looks before deciding, whatever the community's status."""
-    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    moderator = await create_user(session, role=UserRole.moderator)
-    await _moderate_grant(session, user=moderator, guild=owner.guild)
-    await _set_status(session, owner.guild, status)
-
-    response = await client.get(
-        owner.g("/initiatives/"), headers=get_auth_headers(moderator)
-    )
-    assert response.status_code == 200, response.text
-
-
-async def test_a_community_is_found_by_its_number(client: AsyncClient, session) -> None:
-    support = await create_user(session, role=UserRole.support)
-    guild = await create_guild(session)
-    for term in (str(guild.id), f"#{guild.id}"):
-        response = await client.get(
-            COMMUNITIES, params={"search": term}, headers=get_auth_headers(support)
-        )
-        assert response.status_code == 200, response.text
-        assert guild.id in [row["id"] for row in response.json()["items"]]
-
-
-@pytest.mark.parametrize("term", ["²", "#٣", "99999999999999999999"])
-async def test_what_is_not_an_id_is_searched_as_a_name(
-    client: AsyncClient, session, term: str
-) -> None:
-    support = await create_user(session, role=UserRole.support)
-    response = await client.get(
-        COMMUNITIES, params={"search": term}, headers=get_auth_headers(support)
-    )
-    assert response.status_code == 200, response.text
 
 
 # ── A community's plug-ins ───────────────────────────────────────────────────
@@ -338,11 +290,23 @@ def _plugin_url(guild: Guild, install_id: int, what: str) -> str:
     return f"{COMMUNITIES}/{guild.id}/plugins/{install_id}/{what}"
 
 
-async def test_a_moderator_suspends_and_lifts_a_plugin_only_under_a_grant(
-    client, session
-):
+async def test_who_sets_a_plugins_state(client, session, monkeypatch):
+    """A moderator suspends and lifts a plug-in only under a grant, and never
+    sets its status: that is the operator's, or billing's where billing sets
+    plans. A suspension placed over a status leaves it as it was, and lifting
+    returns the install to it. One of this build's tools mounted in the
+    community is left out, and neither suspended nor given a status."""
     moderator = await create_user(session, role=UserRole.moderator)
     guild = await create_guild(session)
+    tool = await create_guild_plugin(
+        session,
+        guild,
+        moderator,
+        definition={"plugin_kind": "tool_instance", "tool": Tool.contact.value},
+        listing_uid="TOOLAPP0000001",
+        name="Contacts",
+    )
+    tool_id = tool.id
     install_id = await _plugin(session, guild)
     headers = get_auth_headers(moderator)
 
@@ -396,19 +360,20 @@ async def test_a_moderator_suspends_and_lifts_a_plugin_only_under_a_grant(
     assert lifted.status_code == 200, lifted.text
     assert (lifted.json()["state"], lifted.json()["suspended_at"]) == ("active", None)
 
-
-async def test_an_operator_sets_a_status_under_a_suspension(client, session):
-    """A suspension placed over a status leaves it as it was, and lifting
-    returns the install to it."""
     operator = await create_user(session, role=UserRole.operator)
-    guild = await create_guild(session)
-    install_id = await _plugin(session, guild)
     headers = get_auth_headers(operator)
-
-    [plugin] = (
-        await client.get(f"{COMMUNITIES}/{guild.id}/plugins", headers=headers)
-    ).json()
-    assert plugin["allowed_actions"] == ["suspend", "set_status"]
+    listed = await client.get(f"{COMMUNITIES}/{guild.id}/plugins", headers=headers)
+    assert [plugin["install_id"] for plugin in listed.json()] == [install_id]
+    assert listed.json()[0]["allowed_actions"] == ["suspend", "set_status"]
+    for method, what, body in (
+        ("POST", "suspension", {"suspended": True}),
+        ("PUT", "status", {"status": "on_hold"}),
+    ):
+        refused = await client.request(
+            method, _plugin_url(guild, tool_id, what), json=body, headers=headers
+        )
+        assert refused.status_code == 404, refused.text
+        assert refused.json()["detail"] == PluginServiceMessages.INSTALL_NOT_FOUND
 
     await client.post(
         _plugin_url(guild, install_id, "suspension"),
@@ -422,7 +387,6 @@ async def test_an_operator_sets_a_status_under_a_suspension(client, session):
     )
     assert held.status_code == 200, held.text
     assert (held.json()["status"], held.json()["state"]) == ("read_only", "suspended")
-
     lifted = await client.post(
         _plugin_url(guild, install_id, "suspension"),
         json={"suspended": False},
@@ -430,28 +394,21 @@ async def test_an_operator_sets_a_status_under_a_suspension(client, session):
     )
     assert lifted.json()["state"] == "read_only"
 
-
-async def test_a_plugins_status_is_billings_where_it_sets_plans(
-    client, session, monkeypatch
-):
     from app.core.config import settings
 
-    operator = await create_user(session, role=UserRole.operator)
-    guild = await create_guild(session)
-    install_id = await _plugin(session, guild)
-    headers = get_auth_headers(operator)
+    billed = await create_guild(session)
+    billed_install = await _plugin(session, billed)
     monkeypatch.setattr(settings, "BILLING_URL", "https://billing.example.com")
     monkeypatch.setattr(settings, "BILLING_PUBLIC_KEY_PEM", "test-public-key")
     monkeypatch.setattr(
         settings, "BILLING_STATEMENT_PUBLIC_KEY_PEM", "test-statement-key"
     )
-
     [plugin] = (
-        await client.get(f"{COMMUNITIES}/{guild.id}/plugins", headers=headers)
+        await client.get(f"{COMMUNITIES}/{billed.id}/plugins", headers=headers)
     ).json()
     assert plugin["allowed_actions"] == ["suspend"]
     refused = await client.put(
-        _plugin_url(guild, install_id, "status"),
+        _plugin_url(billed, billed_install, "status"),
         json={"status": "on_hold"},
         headers=headers,
     )
@@ -459,41 +416,11 @@ async def test_a_plugins_status_is_billings_where_it_sets_plans(
     assert refused.json()["detail"] == PluginServiceMessages.STATUS_IS_BILLINGS
     # Suspending stays Initiative's.
     suspended = await client.post(
-        _plugin_url(guild, install_id, "suspension"),
+        _plugin_url(billed, billed_install, "suspension"),
         json={"suspended": True},
         headers=headers,
     )
     assert suspended.status_code == 200, suspended.text
-
-
-async def test_a_mounted_tool_is_not_a_plugin_with_a_state(client, session):
-    """One of this build's tools mounted in the community is left out, and
-    neither suspended nor given a status."""
-    operator = await create_user(session, role=UserRole.operator)
-    guild = await create_guild(session)
-    tool = await create_guild_plugin(
-        session,
-        guild,
-        operator,
-        definition={"plugin_kind": "tool_instance", "tool": Tool.contact.value},
-        listing_uid="TOOLAPP0000001",
-        name="Contacts",
-    )
-    tool_id = tool.id
-    install_id = await _plugin(session, guild)
-    headers = get_auth_headers(operator)
-
-    listed = await client.get(f"{COMMUNITIES}/{guild.id}/plugins", headers=headers)
-    assert [plugin["install_id"] for plugin in listed.json()] == [install_id]
-    for method, what, body in (
-        ("POST", "suspension", {"suspended": True}),
-        ("PUT", "status", {"status": "on_hold"}),
-    ):
-        refused = await client.request(
-            method, _plugin_url(guild, tool_id, what), json=body, headers=headers
-        )
-        assert refused.status_code == 404, refused.text
-        assert refused.json()["detail"] == PluginServiceMessages.INSTALL_NOT_FOUND
 
 
 async def test_a_deleted_plugin_comes_back_within_its_window_and_goes_after(
@@ -501,11 +428,28 @@ async def test_a_deleted_plugin_comes_back_within_its_window_and_goes_after(
 ):
     """Set back within the window, it is as it was. Left deleted past it, the
     hourly sweep uninstalls it in its community, telling the plug-in
-    ``uninstalled`` and never ``erase``."""
+    ``uninstalled`` and never ``erase``. Uninstalled by the sweep while
+    suspended, it is sent nothing: no ``uninstalled``, no revocation, and what
+    waited for it is discarded."""
+    from app.services.marketplace import community_hooks
+
     operator = await create_user(session, role=UserRole.operator)
+    headers = get_auth_headers(operator)
+
+    async def hooks_of(guild: Guild) -> list[str]:
+        await set_rls_context(session, Unattributed())
+        return list(
+            (
+                await session.exec(
+                    select(PluginCommunityHook.hook).where(
+                        PluginCommunityHook.guild_id == guild.id
+                    )
+                )
+            ).all()
+        )
+
     guild = await create_guild(session)
     install_id = await _plugin(session, guild)
-    headers = get_auth_headers(operator)
 
     async def set_status(status: str) -> dict:
         response = await client.put(
@@ -534,49 +478,26 @@ async def test_a_deleted_plugin_comes_back_within_its_window_and_goes_after(
     assert listed.json() == []
     await route_session_to_guild(session, guild.id)
     assert await session.get(GuildPlugin, install_id) is None
-    await set_rls_context(session, Unattributed())
-    hooks = (
-        await session.exec(
-            select(PluginCommunityHook.hook).where(
-                PluginCommunityHook.guild_id == guild.id
-            )
-        )
-    ).all()
-    assert hooks == ["uninstalled"]
+    assert await hooks_of(guild) == ["uninstalled"]
 
-
-async def test_a_deleted_plugin_suspended_there_goes_without_a_word(client, session):
-    """Uninstalled by the sweep while suspended, it is sent nothing: no
-    ``uninstalled``, no revocation, and what waited for it is discarded."""
-    from app.services.marketplace import community_hooks
-
-    operator = await create_user(session, role=UserRole.operator)
-    guild = await create_guild(session)
-    install_id = await _plugin(session, guild)
-    headers = get_auth_headers(operator)
+    quiet = await create_guild(session)
+    quiet_install = await _plugin(session, quiet)
     await community_hooks.deliver_community_hook(
-        guild_id=guild.id, public_id="t.board", hook="installed"
+        guild_id=quiet.id, public_id="t.board", hook="installed"
     )
     for method, what, body in (
         ("POST", "suspension", {"suspended": True}),
         ("PUT", "status", {"status": "deleted"}),
     ):
         response = await client.request(
-            method, _plugin_url(guild, install_id, what), json=body, headers=headers
+            method,
+            _plugin_url(quiet, quiet_install, what),
+            json=body,
+            headers=headers,
         )
         assert response.status_code == 200, response.text
 
-    past = datetime.now(UTC) + timedelta(days=PLUGIN_INSTALL_DELETION_DAYS + 1)
     assert await guild_purge.uninstall_deleted_plugins(session, now=past) == 1
-
-    await route_session_to_guild(session, guild.id)
-    assert await session.get(GuildPlugin, install_id) is None
-    await set_rls_context(session, Unattributed())
-    hooks = (
-        await session.exec(
-            select(PluginCommunityHook.hook).where(
-                PluginCommunityHook.guild_id == guild.id
-            )
-        )
-    ).all()
-    assert hooks == []
+    await route_session_to_guild(session, quiet.id)
+    assert await session.get(GuildPlugin, quiet_install) is None
+    assert await hooks_of(quiet) == []

@@ -6,16 +6,16 @@ community and no tool resource, and an install holds one.
 
 ``user_api_keys`` is read on the system engine alone, so nothing is granted.
 
-Revision ID: 20261202_0636
-Revises: 20261201_0635
+Revision ID: 20261202_0638
+Revises: 20261202_0637
 Create Date: 2026-12-02
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "20261202_0636"
-down_revision = "20261201_0635"
+revision = "20261202_0638"
+down_revision = "20261202_0637"
 branch_labels = None
 depends_on = None
 

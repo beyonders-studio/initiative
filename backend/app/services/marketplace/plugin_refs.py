@@ -63,7 +63,6 @@ __all__ = [
     "PluginNameRefused",
     "current_install_id",
     "drop_guild_plugin_refs",
-    "drop_plugin_refs",
     "ensure_plugin_entity_ref",
     "ensure_plugin_guild_ref",
     "ensure_plugin_guild_refs",
@@ -73,13 +72,10 @@ __all__ = [
     "forget_cached_install_refs",
     "forget_guild",
     "forget_plugin",
-    "guild_for_plugin_ref",
     "install_refs",
     "member_refs",
     "mint_guard",
     "plugins_with_refs",
-    "reissue_plugin_ref",
-    "reissue_plugin_refs",
     "resolve_plugin_guild_ref",
     "resolve_plugin_ref",
 ]
@@ -89,8 +85,8 @@ logger = logging.getLogger(__name__)
 _PURPOSE = IdentityPurpose.plugin
 
 #: How long a process remembers what an install's plug-in calls somebody, for
-#: the install's own requests (:func:`install_refs`). A reference is stable,
-#: and one that has been replaced keeps resolving for its grace window.
+#: the install's own requests (:func:`install_refs`). A reference is stable
+#: until it is dropped.
 #:
 #: Keyed by the install as well as the plug-in. An erase drops a plug-in's
 #: references only once it is uninstalled, when no request of that install is
@@ -134,7 +130,6 @@ minted AS (
   FROM wanted w
   WHERE {gucs.GUILD_ID} IS NOT NULL AND {gucs.TOKEN_CLIENT_ID} IS NOT NULL
   ON CONFLICT (entity_type, entity_id, purpose, sector_guild_id, sector_plugin)
-    WHERE retired_at IS NULL
     DO NOTHING
   RETURNING entity_type, entity_id, ref
 )
@@ -143,7 +138,7 @@ UNION ALL
 SELECT r.entity_type, r.entity_id, r.ref, false AS minted
 FROM public.identity_refs r
 JOIN wanted w ON w.entity_type = r.entity_type AND w.entity_id = r.entity_id
-WHERE {_IN_SECTOR} AND r.retired_at IS NULL
+WHERE {_IN_SECTOR}
 """
 
 #: The live rows for entities the statement above neither minted nor saw: a
@@ -154,7 +149,7 @@ FROM public.identity_refs r
 JOIN unnest(CAST(:entity_types AS text[]), CAST(:entity_ids AS int[]))
   AS w(entity_type, entity_id)
   ON w.entity_type = r.entity_type AND w.entity_id = r.entity_id
-WHERE {_IN_SECTOR} AND r.retired_at IS NULL
+WHERE {_IN_SECTOR}
 """
 
 
@@ -501,58 +496,6 @@ async def current_install_id(*, guild_id: int, public_id: str) -> int | None:
     return None if found is None else int(found)
 
 
-async def reissue_plugin_ref(
-    session: AsyncSession, *, guild_id: int, public_id: str, user_id: int
-) -> str:
-    """Replace what one plug-in calls one member, and return the new value.
-
-    The old value keeps resolving for the grace window, so a call already in
-    flight lands.
-    """
-    return await identity_refs.reissue_ref(
-        session,
-        entity_type=IdentityEntity.user,
-        entity_id=user_id,
-        purpose=_PURPOSE,
-        sector_guild_id=guild_id,
-        sector_plugin=public_id,
-    )
-
-
-async def reissue_plugin_refs(
-    session: AsyncSession, *, guild_id: int, public_id: str
-) -> int:
-    """Replace what one plug-in calls every member in one guild. Returns the
-    count."""
-    return await identity_refs.reissue_all_refs(
-        session,
-        entity_type=IdentityEntity.user,
-        purpose=_PURPOSE,
-        sector_guild_id=guild_id,
-        sector_plugin=public_id,
-    )
-
-
-async def guild_for_plugin_ref(*, ref: str, public_id: str) -> int | None:
-    """Which guild a reference names, if it is ``public_id``'s own and that
-    plug-in is installed there now.
-
-    :func:`resolve_plugin_guild_ref` answers which plug-in a reference belongs to;
-    this adds the question a caller naming one of its own references is really
-    asking — that it IS one of its own, in a guild that has it. A value minted
-    for another plug-in resolves fine and is not an answer to this.
-    """
-    resolved = await resolve_plugin_guild_ref(ref=ref)
-    if resolved is None:
-        return None
-    guild_id, plugin = resolved
-    if plugin != public_id:
-        return None
-    if await current_install_id(guild_id=guild_id, public_id=public_id) is None:
-        return None
-    return guild_id
-
-
 async def plugins_with_refs(*, guild_id: int) -> list[str]:
     """The plug-ins that call anybody anything in one guild, by ``public_id``:
     the ones a purge of the guild tells to erase what they hold."""
@@ -574,9 +517,8 @@ async def plugins_with_refs(*, guild_id: int) -> list[str]:
 
 async def member_refs(*, guild_id: int, public_id: str) -> dict[str, int]:
     """Every reference one plug-in holds for a member of one guild, by the
-    member it names: a re-issued one too, since what the plug-in kept may
-    still name somebody by it. What a backup of the plug-in's own data carries
-    so a restore can name the same people in the guild it is restored into."""
+    member it names. What a backup of the plug-in's own data carries so a
+    restore can name the same people in the guild it is restored into."""
     async with cohorts.system_session(guild_id) as session:
         rows = (
             await session.exec(
@@ -617,15 +559,6 @@ async def forget_plugin(session: AsyncSession, *, guild_id: int, public_id: str)
     return dropped
 
 
-async def drop_plugin_refs(*, guild_id: int, public_id: str) -> int:
-    """:func:`forget_plugin` on a session of its own, like
-    ``ensure_plugin_ref``. Returns the count."""
-    async with cohorts.system_session(guild_id) as session:
-        dropped = await forget_plugin(session, guild_id=guild_id, public_id=public_id)
-        await session.commit()
-    return dropped
-
-
 async def drop_guild_plugin_refs(*, guild_id: int) -> int:
     """Remove every reference minted in one guild. Returns the count.
 
@@ -633,7 +566,7 @@ async def drop_guild_plugin_refs(*, guild_id: int) -> int:
     as its members': the guild is purged, so nothing it appears in has anything
     left to name — see ``identity_refs.drop_guild_refs``.
 
-    Like :func:`drop_plugin_refs` this opens its own session: guild removal
+    This opens its own session: guild removal
     reaches this from call sites holding different sessions, one of them
     routed into the guild role being removed.
     """

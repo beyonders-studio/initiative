@@ -28,22 +28,19 @@ def test_a_superadmin_carries_an_admins_authority_and_a_member_does_not():
     assert not CommunityRole.member.reaches(CommunityRole.admin)
 
 
-@pytest.mark.parametrize(
-    ("by", "assignable"),
-    [
+def test_only_the_seat_hands_out_the_seat():
+    for by, assignable in (
         # Administering a community is not deciding who enters.
         (CommunityRole.admin, GUILD_ASSIGNABLE_ROLES),
         (CommunityRole.member, GUILD_ASSIGNABLE_ROLES),
         # The seat is passed on by whoever holds it.
         (CommunityRole.superadmin, GUILD_ASSIGNABLE_ROLES | {CommunityRole.superadmin}),
-    ],
-)
-def test_only_the_seat_hands_out_the_seat(by, assignable):
-    allowed = assignable_roles(by)
-    assert allowed == assignable
-    assert {CommunityRole.admin, CommunityRole.member} <= allowed
-    # Support is a synthesized PAM identity, never a stored membership role.
-    assert CommunityRole.support not in allowed
+    ):
+        allowed = assignable_roles(by)
+        assert allowed == assignable, by
+        assert {CommunityRole.admin, CommunityRole.member} <= allowed
+        # Support is a synthesized PAM identity, never a stored membership role.
+        assert CommunityRole.support not in allowed
 
 
 def _context(role: CommunityRole) -> GuildContext:

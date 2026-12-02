@@ -41,9 +41,10 @@ class _Model(SanitizedBaseModel):
     color: _Color = _Color.red
 
 
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
+def test_plain_text_keeps_the_text_and_drops_the_markup() -> None:
+    """Decoding happens before stripping, and once — so nothing that arrives
+    encoded (or double-encoded) comes back out live."""
+    for raw, expected in (
         # Markup goes, the text inside it stays.
         ("<script>alert(1)</script>hello", "hello"),
         ("<b>bold</b>", "bold"),
@@ -55,50 +56,35 @@ class _Model(SanitizedBaseModel):
         ("plain text without html", "plain text without html"),
         # Entities decode to their characters, still as text.
         ("5 &lt; 3 &amp; 2 &gt; 1", "5 < 3 & 2 > 1"),
-    ],
-)
-def test_plain_text_keeps_the_text_and_drops_the_markup(
-    raw: str, expected: str
-) -> None:
-    assert _Model(name=raw).name == expected
+    ):
+        assert _Model(name=raw).name == expected, raw
 
-
-@pytest.mark.parametrize(
-    ("raw", "absent"),
-    [
+    for raw, absent in (
         ("before &lt;img src=x onerror=alert(1)&gt; after", ["<img", "onerror"]),
         (
             "&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;",
             ["<script", "alert(1)"],
         ),
         ('<a href="javascript:bad()">link</a>', ["javascript:"]),
-    ],
-)
-def test_encoded_markup_is_not_turned_back_into_markup(
-    raw: str, absent: list[str]
-) -> None:
-    """Decoding happens before stripping, and once — so nothing that arrives
-    encoded (or double-encoded) comes back out live."""
-    cleaned = _Model(name=raw).name
-    for fragment in absent:
-        assert fragment not in cleaned
+    ):
+        cleaned = _Model(name=raw).name
+        for fragment in absent:
+            assert fragment not in cleaned, raw
 
 
-@pytest.mark.parametrize("field", ["rich", "raw", "rich_opt", "raw_opt"])
-def test_opted_out_fields_keep_their_markup(field: str) -> None:
-    """The opt-out marker is honoured on the field itself and when it is nested
-    inside ``Optional[...]``, where field metadata alone does not show it."""
-    raw = "<script>alert(1)</script><b>x</b> & < >"
-    assert getattr(_Model(name="x", **{field: raw}), field) == raw
-
-
-def test_only_text_is_sanitized() -> None:
-    # Enums (as members or values), non-str fields and None are never coerced
-    # through nh3.clean; an optional str is sanitized when present.
+def test_only_text_is_sanitized_and_opted_out_fields_keep_their_markup() -> None:
+    """Enums (as members or values), non-str fields and None are never coerced
+    through nh3.clean; an optional str is sanitized when present. The opt-out
+    marker is honoured on the field itself and when it is nested inside
+    ``Optional[...]``, where field metadata alone does not show it."""
     m = _Model(name="x", color=_Color.blue, count=42, enabled=True, bio=None)
     assert (m.color, m.count, m.enabled, m.bio) == (_Color.blue, 42, True, None)
     assert _Model(name="x", color="red").color is _Color.red
     assert _Model(name="x", bio="<script>x</script>safe").bio == "safe"
+
+    raw = "<script>alert(1)</script><b>x</b> & < >"
+    for field in ("rich", "raw", "rich_opt", "raw_opt"):
+        assert getattr(_Model(name="x", **{field: raw}), field) == raw, field
 
 
 def test_plain_text_stops_at_the_cap_and_raw_text_does_not() -> None:
@@ -109,20 +95,18 @@ def test_plain_text_stops_at_the_cap_and_raw_text_does_not() -> None:
     assert _Model(name="ok", raw=big).raw == big
 
 
-@pytest.mark.parametrize("sigil", sorted(RESERVED_SIGILS))
-def test_title_str_rejects_reserved_sigil(sigil: str) -> None:
-    with pytest.raises(ValidationError) as exc:
-        _Model(name="x", display=f"team {sigil}alpha")
-    assert "RESERVED_SIGIL_IN_NAME" in str(exc.value)
-
-
-def test_title_str_rejects_sigil_revealed_by_stripping() -> None:
-    """The check runs on the stripped value, not the raw one."""
+def test_title_str_refuses_sigils_and_is_trimmed_and_bounded() -> None:
+    """The sigil check runs on the stripped value, not the raw one. A plain str
+    field is held to neither title rule: it is bounded by the plain-text cap,
+    and only TitleStr fields refuse sigils, which ``sigil_free_fields`` sees
+    through Optional."""
+    for sigil in sorted(RESERVED_SIGILS):
+        with pytest.raises(ValidationError) as exc:
+            _Model(name="x", display=f"team {sigil}alpha")
+        assert "RESERVED_SIGIL_IN_NAME" in str(exc.value), sigil
     with pytest.raises(ValidationError):
         _Model(name="x", display="a<b>&#35;</b>b")
 
-
-def test_title_str_is_trimmed_and_bounded() -> None:
     m = _Model(name="  x  ", display="  Q3 Report (final) & notes — v2  ")
     assert m.display == "Q3 Report (final) & notes — v2"
     assert m.name == "  x  "
@@ -135,16 +119,9 @@ def test_title_str_is_trimmed_and_bounded() -> None:
     with pytest.raises(ValidationError):
         _Model(name="x", display=at + "a")
 
-
-def test_a_plain_str_field_is_held_to_neither_title_rule() -> None:
-    """A title is a label; a plain str field is bounded by the plain-text cap,
-    and only TitleStr fields refuse sigils."""
     long = "a" * (MAX_TITLE_LENGTH + 1)
     assert _Model(name=long).name == long
     assert _Model(name="Fix #12 for @alice").name == "Fix #12 for @alice"
-
-
-def test_sigil_free_fields_sees_through_optional() -> None:
     assert sigil_free_fields(_Model) == frozenset({"display"})
 
 
@@ -260,10 +237,12 @@ def test_request_body_names_are_sigil_free() -> None:
     """Lint: a name/title/label on a request body carries TitleStr or is exempt.
 
     The rule travels with the schema rather than with each endpoint, so this
-    reads the route table back and asks every body shape what it enforces.
+    reads the route table back and asks every body shape what it enforces. The
+    exemption list decays into fiction if an entry outlives its field.
     """
+    models = _request_body_models()
     offenders: list[str] = []
-    for model in _request_body_models():
+    for model in models:
         enforced = sigil_free_fields(model)
         for field_name in model.model_fields:
             if field_name not in _NAME_FIELDS or field_name in enforced:
@@ -278,12 +257,9 @@ def test_request_body_names_are_sigil_free() -> None:
         " RESERVED_SIGILS, or add it to _SIGIL_EXEMPT with the reason."
     )
 
-
-def test_sigil_exempt_entries_all_exist() -> None:
-    """The exemption list decays into fiction if an entry outlives its field."""
     live = {
         f"{model.__module__}.{model.__name__}.{field}"
-        for model in _request_body_models()
+        for model in models
         for field in model.model_fields
         if field in _NAME_FIELDS
     }

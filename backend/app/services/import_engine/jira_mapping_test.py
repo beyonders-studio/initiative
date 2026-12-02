@@ -1,13 +1,11 @@
 """Jira's JSON as this app's project envelope.
 
-The load-bearing test here is the last one: whatever the mapping produces has
+The load-bearing test here is the real-envelope one: whatever the mapping produces has
 to validate as a real ``ProjectExportEnvelope``, because the apply path is
 the one that has existed for months and knows nothing about Jira. A mapping
 that produces something almost-right would fail at apply time, inside a
 worker, long after the person who started the import went away.
 """
-
-import pytest
 
 from app.models.tenant.task import TaskPriority, TaskStatusCategory
 from app.services.import_engine import jira_mapping as jm
@@ -30,9 +28,9 @@ def _issue(key, summary, *, status="To Do", **fields):
 # --- priority --------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "name,expected",
-    [
+def test_priority_is_matched_by_name_and_an_unreadable_one_is_medium():
+    """By name, not id — ids are per-site, the five names are Jira's own."""
+    for name, expected in (
         ("Highest", TaskPriority.urgent),
         ("High", TaskPriority.high),
         ("Medium", TaskPriority.medium),
@@ -40,24 +38,17 @@ def _issue(key, summary, *, status="To Do", **fields):
         # Jira has five, we have four: the bottom two collapse.
         ("Lowest", TaskPriority.low),
         ("  hIgH  ", TaskPriority.high),
-    ],
-)
-def test_priority_is_matched_by_name(name, expected):
-    """By name, not id — ids are per-site, the five names are Jira's own."""
-    assert jm.map_priority({"name": name}) is expected
-
-
-@pytest.mark.parametrize("field", [None, {}, {"name": "Blocker"}, "High", 7])
-def test_an_unreadable_priority_is_medium(field):
-    assert jm.map_priority(field) is TaskPriority.medium
+    ):
+        assert jm.map_priority({"name": name}) is expected, name
+    for field in (None, {}, {"name": "Blocker"}, "High", 7):
+        assert jm.map_priority(field) is TaskPriority.medium, field
 
 
 # --- statuses --------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "jira_status,expected",
-    [
+def test_a_status_lands_by_jira_category():
+    for jira_status, expected in (
         (_status("To Do", "new"), TaskStatusCategory.todo),
         (_status("In Progress", "indeterminate"), TaskStatusCategory.in_progress),
         (_status("Done", "done"), TaskStatusCategory.done),
@@ -67,14 +58,12 @@ def test_an_unreadable_priority_is_medium(field):
         (_status("backlog", "new"), TaskStatusCategory.backlog),
         # A "Backlog" that Jira says is in flight is in flight.
         (_status("Backlog", "indeterminate"), TaskStatusCategory.in_progress),
-    ],
-)
-def test_a_status_lands_by_jira_category(jira_status, expected):
-    assert jm.map_status_category(jira_status) is expected
+    ):
+        assert jm.map_status_category(jira_status) is expected, jira_status
 
 
-def test_statuses_are_the_union_over_issue_types():
-    """Jira reports statuses per issue type, so the same one arrives twice."""
+def test_statuses_are_the_union_over_issue_types_in_the_boards_order():
+    # Jira reports statuses per issue type, so the same one arrives twice.
     statuses = jm.collect_statuses(
         [
             {
@@ -89,11 +78,8 @@ def test_statuses_are_the_union_over_issue_types():
     )
     assert [s["name"] for s in statuses] == ["To Do", "Done", "Triage"]
 
-
-def test_the_board_decides_the_order_and_strays_follow():
-    """The board is the order a team arranged; the workflow is the order Jira
-    happens to list. A status the board does not show still has to exist, or
-    the issues in it would have nowhere to land."""
+    # The board is the order a team arranged; a status the board does not show
+    # still has to exist, or the issues in it would have nowhere to land.
     statuses = jm.collect_statuses(
         [
             {
@@ -115,8 +101,7 @@ def test_the_board_decides_the_order_and_strays_follow():
     ]
     assert [s["position"] for s in statuses] == [0, 1, 2, 3]
 
-
-def test_the_default_is_the_first_not_started_column():
+    # The default is the first not-started column ...
     statuses = jm.collect_statuses(
         [
             {
@@ -131,10 +116,7 @@ def test_the_default_is_the_first_not_started_column():
     defaults = [s["name"] for s in statuses if s["is_default"]]
     assert defaults == ["Backlog"]
 
-
-def test_a_workflow_with_nothing_unstarted_still_has_a_default():
-    """Something has to be default, and the first column is the least
-    surprising answer."""
+    # ... and with nothing unstarted, the first column.
     statuses = jm.collect_statuses(
         [
             {
@@ -161,11 +143,9 @@ def test_board_columns_flatten_to_their_status_ids():
         }
     }
     assert jm.board_column_statuses(configuration) == ["1", "2", "3"]
-
-
-@pytest.mark.parametrize("bad", [None, {}, {"columnConfig": None}, "nope"])
-def test_a_board_we_cannot_read_just_has_no_opinion(bad):
-    assert jm.board_column_statuses(bad) == []
+    # A board we cannot read just has no opinion.
+    for bad in (None, {}, {"columnConfig": None}, "nope"):
+        assert jm.board_column_statuses(bad) == [], bad
 
 
 # --- issues ----------------------------------------------------------------
@@ -205,14 +185,11 @@ def test_an_issue_becomes_a_task():
     assert task["created_at"].startswith("2024-03-04")
     assert task["external_ref"] == "jira:ACME-1"
 
-
-def test_an_issue_in_an_unknown_status_lands_in_the_default():
-    """A workflow can change mid-fetch. Inventing a column would be worse."""
+    # An unknown status (a workflow can change mid-fetch) lands in the default.
     task = _map(_issue("ACME-2", "Stray", status="Somewhere Else"))
     assert task["status_name"] == "To Do"
 
-
-def test_a_description_becomes_markdown_and_gives_up_its_checkboxes():
+    # A description becomes markdown and gives up its checkboxes.
     task = _map(
         _issue(
             "ACME-3",
@@ -241,15 +218,11 @@ def test_a_description_becomes_markdown_and_gives_up_its_checkboxes():
     assert task["description"] == "Do it"
     assert task["checklist"] == [{"text": "measured", "done": True}]
 
-
-def test_labels_are_deduplicated_case_insensitively():
+    # Labels are deduplicated case-insensitively.
     task = _map(_issue("ACME-4", "Tagged", labels=["Bug", "bug", " ", "ui"]))
     assert [t["name"] for t in task["tags"]] == ["Bug", "ui"]
 
-
-def test_an_assignee_travels_as_a_name_never_an_address():
-    """Jira nulls emailAddress under the account's own privacy settings, and
-    who somebody is here is the wizard's question anyway."""
+    # An assignee travels as a name, never an address.
     task = _map(
         _issue(
             "ACME-5",
@@ -263,21 +236,15 @@ def test_an_assignee_travels_as_a_name_never_an_address():
     assert task["assignee_handles"] == ["Alice Chen"]
     assert "alice@example.com" not in str(task)
 
-
-@pytest.mark.parametrize(
-    "bad",
-    [
+    # One malformed row is skipped, not fatal.
+    for bad in (
         None,
         "not an issue",
         {"key": "ACME-9"},
         {"key": "ACME-9", "fields": {"summary": "   "}},
         {"key": "ACME-9", "fields": "nope"},
-    ],
-)
-def test_a_malformed_issue_is_skipped_not_fatal(bad):
-    """The search API is somebody else's. One bad row must not take the
-    fetch down with it."""
-    assert _map(bad) is None
+    ):
+        assert _map(bad) is None, bad
 
 
 # --- the whole envelope ----------------------------------------------------
@@ -300,16 +267,56 @@ def _envelope(**kw):
     return _mapped(**kw).envelope
 
 
-def test_rank_order_becomes_position_order():
-    """Jira's rank is an opaque LexoRank string that means nothing here, so
-    the sequence it arrives in is the thing that carries the order."""
+def _blocks(*, inward=None, outward=None, link_id="10"):
+    link = {
+        "id": link_id,
+        "type": {"name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
+    }
+    if inward:
+        link["inwardIssue"] = {"key": inward}
+    if outward:
+        link["outwardIssue"] = {"key": outward}
+    return link
+
+
+def _relates(*, inward=None, outward=None, link_id="20", name="Relates"):
+    link = {
+        "id": link_id,
+        "type": {"name": name, "inward": "relates to", "outward": "relates to"},
+    }
+    if inward:
+        link["inwardIssue"] = {"key": inward}
+    if outward:
+        link["outwardIssue"] = {"key": outward}
+    return link
+
+
+def _adf_text(text):
+    return {
+        "type": "doc",
+        "version": 1,
+        "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}],
+    }
+
+
+def _jira_comment(author, text, created, **extra):
+    return {
+        "author": {"displayName": author, "emailAddress": "hidden@example.com"},
+        "body": _adf_text(text),
+        "created": created,
+        **extra,
+    }
+
+
+def test_the_envelope_keeps_rank_order_declares_tags_and_drops_what_is_malformed():
+    # Jira's rank is an opaque LexoRank string that means nothing here, so the
+    # sequence it arrives in is the thing that carries the order.
     envelope = _envelope()
     positions = [t["position"] for t in envelope["tasks"]]
     assert positions == sorted(positions)
     assert positions[0] < positions[1]
 
-
-def test_the_project_declares_every_tag_its_tasks_use():
+    # The project declares every tag its tasks use.
     envelope = _envelope(
         issues=[
             _issue("ACME-1", "One", labels=["ui"]),
@@ -318,25 +325,21 @@ def test_the_project_declares_every_tag_its_tasks_use():
     )
     assert [t["name"] for t in envelope["tags"]] == ["ui", "api"]
 
-
-def test_a_project_with_no_workflow_still_produces_something_applyable():
-    """The importer refuses an envelope with no statuses, so the fetch must
-    never produce one — even from a site that answers oddly."""
+    # The importer refuses an envelope with no statuses, so a project with no
+    # workflow still produces one.
     envelope = _envelope(issue_type_statuses=[])
     assert len(envelope["task_statuses"]) == 1
     assert envelope["task_statuses"][0]["is_default"] is True
 
-
-def test_malformed_issues_are_dropped_from_the_envelope():
     envelope = _envelope(issues=[_issue("ACME-1", "Good"), None, {"nope": True}])
     assert [t["title"] for t in envelope["tasks"]] == ["Good"]
 
 
 def test_what_the_mapping_produces_is_a_real_envelope():
     """The one that matters. The apply path predates Jira by months and will
-    not bend to it — whatever comes out of here has to validate as the same
-    envelope a project export writes, or the import fails inside a worker
-    long after anybody is watching.
+    not bend to it — whatever comes out of here, links and comments included,
+    has to validate as the same envelope a project export writes, or the
+    import fails inside a worker long after anybody is watching.
     """
     from app.schemas.tenant.project_export import ProjectExportEnvelope
 
@@ -374,123 +377,6 @@ def test_what_the_mapping_produces_is_a_real_envelope():
     assert parsed.tasks[0].external_ref == "jira:ACME-1"
     assert parsed.task_statuses[0].name == "To Do"
 
-
-# --- links and parents -------------------------------------------------------
-
-
-def _blocks(*, inward=None, outward=None, link_id="10"):
-    link = {
-        "id": link_id,
-        "type": {"name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
-    }
-    if inward:
-        link["inwardIssue"] = {"key": inward}
-    if outward:
-        link["outwardIssue"] = {"key": outward}
-    return link
-
-
-def _relates(*, inward=None, outward=None, link_id="20", name="Relates"):
-    link = {
-        "id": link_id,
-        "type": {"name": name, "inward": "relates to", "outward": "relates to"},
-    }
-    if inward:
-        link["inwardIssue"] = {"key": inward}
-    if outward:
-        link["outwardIssue"] = {"key": outward}
-    return link
-
-
-def test_the_blocked_issue_depends_on_its_blocker():
-    """Jira shows a Blocks link on both issues. The blocked one — which sees
-    its blocker as "is blocked by" — says it; the blocker says nothing, or
-    the edge would be written twice."""
-    blocked = _map(_issue("ACME-2", "Hang it", issuelinks=[_blocks(inward="ACME-1")]))
-    blocker = _map(_issue("ACME-1", "Fit it", issuelinks=[_blocks(outward="ACME-2")]))
-    assert blocked["links"] == [
-        {"type": "depends_on", "target_external_ref": "jira:ACME-1"}
-    ]
-    assert blocker["links"] == []
-
-
-def test_a_renamed_blocking_type_still_blocks():
-    """A site can rename the type; the verb is what says it blocks."""
-    link = _blocks(inward="ACME-1")
-    link["type"]["name"] = "Prerequisite"
-    task = _map(_issue("ACME-2", "Hang it", issuelinks=[link]))
-    assert task["links"] == [
-        {"type": "depends_on", "target_external_ref": "jira:ACME-1"}
-    ]
-
-
-@pytest.mark.parametrize("name", ["Relates", "Duplicate", "Cloners", "Causes"])
-def test_every_other_link_is_related_and_said_once(name):
-    """The finer words have no home here, so each is a plain relation — from
-    the outward side only, since the inward side reports the same link."""
-    outward_side = _map(
-        _issue("ACME-1", "One", issuelinks=[_relates(outward="ACME-2", name=name)])
-    )
-    inward_side = _map(
-        _issue("ACME-2", "Two", issuelinks=[_relates(inward="ACME-1", name=name)])
-    )
-    assert outward_side["links"] == [
-        {"type": "related_to", "target_external_ref": "jira:ACME-2"}
-    ]
-    assert inward_side["links"] == []
-
-
-def test_a_sub_task_or_story_is_part_of_its_parent():
-    """A sub-task's parent and a story's epic arrive the same way: only the
-    child names its parent."""
-    task = _map(_issue("ACME-3", "A step", parent={"key": "ACME-1"}))
-    assert task["links"] == [{"type": "part_of", "target_external_ref": "jira:ACME-1"}]
-
-
-def test_the_same_link_twice_is_one_link():
-    task = _map(
-        _issue(
-            "ACME-2",
-            "Hang it",
-            issuelinks=[
-                _blocks(inward="ACME-1", link_id="10"),
-                _blocks(inward="ACME-1", link_id="11"),
-            ],
-        )
-    )
-    assert len(task["links"]) == 1
-
-
-@pytest.mark.parametrize(
-    "bad",
-    [None, "nope", [None], [{"type": None}], [{"type": {"name": "Blocks"}}]],
-)
-def test_links_that_name_nothing_are_ignored(bad):
-    task = _map(_issue("ACME-2", "Hang it", issuelinks=bad, parent="ACME-1"))
-    assert task["links"] == []
-
-
-def test_link_ends_name_each_link_once_by_id():
-    """For counting: both sides report a link, and the id is what makes them
-    one. The parent is keyed by its child, since only the child names it."""
-    issue = _issue(
-        "ACME-2",
-        "Hang it",
-        parent={"key": "ACME-1"},
-        issuelinks=[_blocks(inward="ACME-1", link_id="10"), _relates(outward="OPS-9")],
-    )
-    assert jm.link_far_ends(issue) == [
-        ("parent:ACME-2", "ACME-1"),
-        ("link:10", "ACME-1"),
-        ("link:20", "OPS-9"),
-    ]
-
-
-def test_links_survive_into_a_real_envelope():
-    """The link shape has to validate as the envelope's own, or the apply
-    refuses the whole project."""
-    from app.schemas.tenant.project_export import ProjectExportEnvelope
-
     envelope = _envelope(
         issues=[
             _issue("ACME-1", "Fit it"),
@@ -510,28 +396,107 @@ def test_links_survive_into_a_real_envelope():
         ("depends_on", "jira:ACME-1"),
     ]
 
+    envelope = jm.build_project_envelope(
+        project={"key": "ACME", "name": "Acme"},
+        issue_type_statuses=[{"statuses": [_status("To Do", "new")]}],
+        issues=[
+            _issue(
+                "ACME-1",
+                "One",
+                comment={
+                    "comments": [
+                        _jira_comment("Robin", "Hi", "2024-03-04T09:00:00.000+0000")
+                    ]
+                },
+            )
+        ],
+        app_version="0.78.0-test",
+        include_comments=True,
+    ).envelope
+    parsed = ProjectExportEnvelope.model_validate(envelope)
+    assert parsed.tasks[0].comments[0].author_handle == "Robin"
+
+
+# --- links and parents -------------------------------------------------------
+
+
+def test_links_and_parents_become_dependencies_relations_and_parts():
+    # The blocked issue depends on its blocker; the blocker says nothing, or
+    # the edge would be written twice.
+    blocked = _map(_issue("ACME-2", "Hang it", issuelinks=[_blocks(inward="ACME-1")]))
+    blocker = _map(_issue("ACME-1", "Fit it", issuelinks=[_blocks(outward="ACME-2")]))
+    assert blocked["links"] == [
+        {"type": "depends_on", "target_external_ref": "jira:ACME-1"}
+    ]
+    assert blocker["links"] == []
+
+    # A site can rename the type; the verb is what says it blocks.
+    link = _blocks(inward="ACME-1")
+    link["type"]["name"] = "Prerequisite"
+    task = _map(_issue("ACME-2", "Hang it", issuelinks=[link]))
+    assert task["links"] == [
+        {"type": "depends_on", "target_external_ref": "jira:ACME-1"}
+    ]
+
+    # Every other link is a plain relation, said from the outward side only.
+    for name in ("Relates", "Duplicate", "Cloners", "Causes"):
+        outward_side = _map(
+            _issue("ACME-1", "One", issuelinks=[_relates(outward="ACME-2", name=name)])
+        )
+        inward_side = _map(
+            _issue("ACME-2", "Two", issuelinks=[_relates(inward="ACME-1", name=name)])
+        )
+        assert outward_side["links"] == [
+            {"type": "related_to", "target_external_ref": "jira:ACME-2"}
+        ], name
+        assert inward_side["links"] == [], name
+
+    # A sub-task's parent and a story's epic: only the child names its parent.
+    task = _map(_issue("ACME-3", "A step", parent={"key": "ACME-1"}))
+    assert task["links"] == [{"type": "part_of", "target_external_ref": "jira:ACME-1"}]
+
+    # The same link twice is one link.
+    task = _map(
+        _issue(
+            "ACME-2",
+            "Hang it",
+            issuelinks=[
+                _blocks(inward="ACME-1", link_id="10"),
+                _blocks(inward="ACME-1", link_id="11"),
+            ],
+        )
+    )
+    assert len(task["links"]) == 1
+
+    for bad in (None, "nope", [None], [{"type": None}], [{"type": {"name": "Blocks"}}]):
+        task = _map(_issue("ACME-2", "Hang it", issuelinks=bad, parent="ACME-1"))
+        assert task["links"] == [], bad
+
+
+def test_link_ends_name_each_link_once_by_id():
+    """For counting: both sides report a link, and the id is what makes them
+    one. The parent is keyed by its child, since only the child names it."""
+    issue = _issue(
+        "ACME-2",
+        "Hang it",
+        parent={"key": "ACME-1"},
+        issuelinks=[_blocks(inward="ACME-1", link_id="10"), _relates(outward="OPS-9")],
+    )
+    assert jm.link_far_ends(issue) == [
+        ("parent:ACME-2", "ACME-1"),
+        ("link:10", "ACME-1"),
+        ("link:20", "OPS-9"),
+    ]
+
 
 # --- comments ------------------------------------------------------------------
 
 
-def _adf_text(text):
-    return {
-        "type": "doc",
-        "version": 1,
-        "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}],
-    }
+def _mention(name, account="acc-1"):
+    return {"type": "mention", "attrs": {"id": account, "text": f"@{name}"}}
 
 
-def _jira_comment(author, text, created, **extra):
-    return {
-        "author": {"displayName": author, "emailAddress": "hidden@example.com"},
-        "body": _adf_text(text),
-        "created": created,
-        **extra,
-    }
-
-
-def test_comments_arrive_oldest_first_with_their_author_and_date():
+def test_comments_arrive_oldest_first_threaded_and_open_only():
     mapped = jm.map_comments(
         {
             "comment": {
@@ -549,14 +514,8 @@ def test_comments_arrive_oldest_first_with_their_author_and_date():
     # A display name, never an address.
     assert "hidden@example.com" not in str(mapped.comments)
 
-
-def _mention(name, account="acc-1"):
-    return {"type": "mention", "attrs": {"id": account, "text": f"@{name}"}}
-
-
-def test_a_reply_names_the_comment_it_answers():
-    """Jira's threaded replies carry ``parentId``; the reply arrives under
-    its comment rather than beside it."""
+    # Jira's threaded replies carry ``parentId``; the reply arrives under its
+    # comment rather than beside it.
     mapped = jm.map_comments(
         {
             "comment": {
@@ -584,6 +543,59 @@ def test_a_reply_names_the_comment_it_answers():
     assert answer["reply_to_ref"] == "jira-comment:10"
     # An id that is not one is no thread.
     assert "external_ref" not in aside and "reply_to_ref" not in aside
+
+    # A restricted comment (visible to one role at the source) stays behind
+    # and is counted.
+    fields = {
+        "comment": {
+            "comments": [
+                _jira_comment("Robin", "Open", "2024-03-04T09:00:00.000+0000"),
+                _jira_comment(
+                    "Sam",
+                    "Admins only",
+                    "2024-03-05T09:00:00.000+0000",
+                    visibility={"type": "role", "value": "Administrators"},
+                ),
+            ]
+        }
+    }
+    mapped = jm.map_comments(fields)
+    assert [c["body"] for c in mapped.comments] == ["Open"]
+    assert mapped.restricted == 1
+    assert jm.restricted_comment_count(fields) == 1
+
+    # An empty comment is skipped and plain text is kept.
+    mapped = jm.map_comments(
+        {
+            "comment": {
+                "comments": [
+                    {"author": {"displayName": "A"}, "body": _adf_text("   ")},
+                    {"author": {"displayName": "B"}, "body": "plain words"},
+                    "nonsense",
+                ]
+            }
+        }
+    )
+    assert [c["body"] for c in mapped.comments] == ["plain words"]
+
+    # Comments ride on the task only when asked for.
+    issue = _issue(
+        "ACME-1",
+        "One",
+        comment={
+            "comments": [_jira_comment("Robin", "Hi", "2024-03-04T09:00:00.000+0000")]
+        },
+    )
+    assert _map(issue)["comments"] == []
+    with_comments = jm.map_issue(
+        issue,
+        position=1.0,
+        status_names={"To Do"},
+        default_status_name="To Do",
+        include_comments=True,
+    )
+    assert with_comments is not None
+    assert [c["body"] for c in with_comments[0]["comments"]] == ["Hi"]
 
 
 def test_a_mention_is_rendered_as_the_name_and_listed():
@@ -641,87 +653,6 @@ def test_a_mention_is_rendered_as_the_name_and_listed():
     assert task["mention_handles"] == ["Mel"]
 
 
-def test_a_restricted_comment_stays_behind_and_is_counted():
-    """Visible to one role at the source; bringing it over would show it to
-    everybody in the initiative."""
-    fields = {
-        "comment": {
-            "comments": [
-                _jira_comment("Robin", "Open", "2024-03-04T09:00:00.000+0000"),
-                _jira_comment(
-                    "Sam",
-                    "Admins only",
-                    "2024-03-05T09:00:00.000+0000",
-                    visibility={"type": "role", "value": "Administrators"},
-                ),
-            ]
-        }
-    }
-    mapped = jm.map_comments(fields)
-    assert [c["body"] for c in mapped.comments] == ["Open"]
-    assert mapped.restricted == 1
-    assert jm.restricted_comment_count(fields) == 1
-
-
-def test_an_empty_comment_is_skipped_and_plain_text_is_kept():
-    mapped = jm.map_comments(
-        {
-            "comment": {
-                "comments": [
-                    {"author": {"displayName": "A"}, "body": _adf_text("   ")},
-                    {"author": {"displayName": "B"}, "body": "plain words"},
-                    "nonsense",
-                ]
-            }
-        }
-    )
-    assert [c["body"] for c in mapped.comments] == ["plain words"]
-
-
-def test_comments_ride_on_the_task_only_when_asked_for():
-    issue = _issue(
-        "ACME-1",
-        "One",
-        comment={
-            "comments": [_jira_comment("Robin", "Hi", "2024-03-04T09:00:00.000+0000")]
-        },
-    )
-    assert _map(issue)["comments"] == []
-    with_comments = jm.map_issue(
-        issue,
-        position=1.0,
-        status_names={"To Do"},
-        default_status_name="To Do",
-        include_comments=True,
-    )
-    assert with_comments is not None
-    assert [c["body"] for c in with_comments[0]["comments"]] == ["Hi"]
-
-
-def test_comments_survive_into_a_real_envelope():
-    from app.schemas.tenant.project_export import ProjectExportEnvelope
-
-    envelope = jm.build_project_envelope(
-        project={"key": "ACME", "name": "Acme"},
-        issue_type_statuses=[{"statuses": [_status("To Do", "new")]}],
-        issues=[
-            _issue(
-                "ACME-1",
-                "One",
-                comment={
-                    "comments": [
-                        _jira_comment("Robin", "Hi", "2024-03-04T09:00:00.000+0000")
-                    ]
-                },
-            )
-        ],
-        app_version="0.78.0-test",
-        include_comments=True,
-    ).envelope
-    parsed = ProjectExportEnvelope.model_validate(envelope)
-    assert parsed.tasks[0].comments[0].author_handle == "Robin"
-
-
 # --- images --------------------------------------------------------------------
 
 
@@ -750,7 +681,7 @@ def _stored(filename, key):
     return StoredImage(filename, key, "image/png", 0)
 
 
-def test_an_embedded_image_renders_from_its_upload_where_it_sat():
+def test_an_image_renders_from_its_upload_where_it_sat_or_at_the_foot():
     """Found by the filename Jira puts on the media node's alt — its id is a
     Media Services id with no way back to the attachment."""
     mapped = jm.map_issue(
@@ -767,8 +698,7 @@ def test_an_embedded_image_renders_from_its_upload_where_it_sat():
     # Placed where it was embedded, and not listed again at the foot.
     assert "Attachments" not in description
 
-
-def test_an_image_nobody_embedded_is_listed_at_the_foot():
+    # An image nobody embedded is listed at the foot.
     mapped = jm.map_issue(
         _issue("ACME-1", "One", description=_adf_text("Body")),
         position=1.0,
@@ -782,8 +712,7 @@ def test_an_image_nobody_embedded_is_listed_at_the_foot():
     assert description.startswith("Body")
     assert description.endswith("![hinge.png](/uploads/5/k2.png)")
 
-
-def test_an_image_embedded_in_a_comment_renders_there_too():
+    # An image embedded in a comment renders there too.
     mapped = jm.map_issue(
         _issue(
             "ACME-1",
@@ -811,8 +740,7 @@ def test_an_image_embedded_in_a_comment_renders_there_too():
     # Embedded in a comment counts as placed: not repeated in the description.
     assert not task["description"]
 
-
-def test_without_images_a_media_node_is_its_filename():
+    # Without images a media node is its filename.
     task = _map(_issue("ACME-1", "One", description=_media_doc("door.png")))
     assert "door.png" in task["description"] and "/uploads/" not in task["description"]
 
@@ -891,8 +819,7 @@ def test_each_issue_type_becomes_a_task_type_and_each_task_is_its_own():
         "Bug",
     ]
 
-
-def test_without_a_task_type_the_commonest_is_the_default():
+    # Without a "Task" type the commonest is the default.
     envelope = _envelope(
         issues=[
             _issue("ACME-1", "One", issuetype={"name": "Story"}),
@@ -904,6 +831,13 @@ def test_without_a_task_type_the_commonest_is_the_default():
         ("Story", True),
         ("Spike", False),
     ]
+
+    # Issue types that all fit need no property.
+    envelope = _envelope(issues=[_issue("ACME-1", "One", issuetype={"name": "Bug"})])
+    assert "Issue type" not in {d["name"] for d in envelope["property_definitions"]}
+
+    # Issues naming no type leave the starting types.
+    assert "task_types" not in _envelope()
 
 
 def test_more_issue_types_than_a_project_holds_keep_the_commonest_and_every_name():
@@ -939,12 +873,3 @@ def test_more_issue_types_than_a_project_holds_keep_the_commonest_and_every_name
     assert values[rare[-1]] == rare[-1]
     # The review counts the tasks it fills, as any other property's.
     assert mapped.properties["Issue type"] == ("select", 2 + len(rare))
-
-
-def test_issue_types_that_all_fit_need_no_property():
-    envelope = _envelope(issues=[_issue("ACME-1", "One", issuetype={"name": "Bug"})])
-    assert "Issue type" not in {d["name"] for d in envelope["property_definitions"]}
-
-
-def test_issues_naming_no_type_leave_the_starting_types():
-    assert "task_types" not in _envelope()

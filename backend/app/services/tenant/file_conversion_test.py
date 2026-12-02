@@ -21,11 +21,13 @@ from app.services.tenant import attachments, file_conversion
 from app.testing import route_session_to_guild
 
 
-async def _upload(client: AsyncClient, actor, filename: str, body: bytes) -> dict:
+async def _upload(
+    client: AsyncClient, actor, filename: str, body: bytes, name: str = "Budget"
+) -> dict:
     uploaded = await client.post(
         actor.g("/files/upload"),
         headers=actor.headers,
-        data={"name": "Budget", "initiative_id": str(actor.initiative.id)},
+        data={"name": name, "initiative_id": str(actor.initiative.id)},
         files={"file": (filename, body, "application/octet-stream")},
     )
     assert uploaded.status_code == 201, uploaded.text
@@ -39,11 +41,33 @@ async def _convert(client: AsyncClient, actor, file_id: int):
 
 
 async def test_a_csv_becomes_a_spreadsheet_and_lets_its_upload_go(
-    client: AsyncClient, acting_user, session
+    client: AsyncClient, acting_user, session, monkeypatch
 ):
+    """Only somebody who may edit the file converts it, and one too large to
+    convert stays as it was. A file that converts to nothing is refused, and
+    a Word file that does not read stays as it was."""
     owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    reader = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=owner.guild,
+        initiative=owner.initiative,
+        initiative_role="member",
+    )
     uploaded = await _upload(client, owner, "budget.csv", b"Item,Cost\nTea,3\n")
     assert uploaded["converts_to"] == "sheet"
+
+    refused = await _convert(client, reader, uploaded["id"])
+    assert refused.status_code in (403, 404)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(file_conversion, "MAX_CONVERT_BYTES", 4)
+        refused = await _convert(client, owner, uploaded["id"])
+        assert refused.status_code == 413
+        assert refused.json()["detail"] == "FILE_TOO_LARGE_TO_CONVERT"
+        kept = await client.get(
+            owner.g(f"/files/{uploaded['id']}"), headers=owner.headers
+        )
+        assert kept.json()["file_type"] == "csv"
 
     converted = await _convert(client, owner, uploaded["id"])
 
@@ -63,30 +87,25 @@ async def test_a_csv_becomes_a_spreadsheet_and_lets_its_upload_go(
     assert (await session.exec(select(Upload))).first() is None
     assert await attachments.get_guild_storage_usage(owner.guild.id) == 0
 
+    uploaded = await _upload(
+        client, owner, "report.pdf", b"%PDF-1.4 a report", name="Report"
+    )
+    assert uploaded["converts_to"] is None
+    refused = await _convert(client, owner, uploaded["id"])
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == "FILE_NOT_CONVERTIBLE"
 
-@pytest.mark.parametrize(
-    ("filename", "body", "first"),
-    [
-        ("notes.md", b"# Minutes\n\nTea was **late**.\n", "heading"),
-        ("notes.txt", b"# not a heading\nsecond line\n", "paragraph"),
-        ("notes.txt", "caf\u00e9 au lait\n".encode("cp1252"), "paragraph"),
-    ],
-    ids=["markdown", "plain-text", "windows-1252"],
-)
-async def test_text_becomes_a_document(
-    client: AsyncClient, acting_user, filename, body, first
-):
-    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    uploaded = await _upload(client, owner, filename, body)
-
-    converted = await _convert(client, owner, uploaded["id"])
-
-    assert converted.status_code == 200, converted.text
-    document = converted.json()
-    assert document["file_type"] == "lexical"
-    (top, *_) = document["content"]["root"]["children"]
-    assert top["type"] == first
-    assert "\ufffd" not in str(top)
+    broken = io.BytesIO()
+    with zipfile.ZipFile(broken, "w") as package:
+        package.writestr("word/document.xml", "<w:document")
+    uploaded = await _upload(
+        client, owner, "minutes.docx", broken.getvalue(), name="Minutes"
+    )
+    refused = await _convert(client, owner, uploaded["id"])
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == "FILE_INVALID_FILE"
+    kept = await client.get(owner.g(f"/files/{uploaded['id']}"), headers=owner.headers)
+    assert kept.json()["file_type"] == "docx"
 
 
 def _png() -> bytes:
@@ -108,8 +127,10 @@ def _word_with_a_picture() -> bytes:
 
 
 async def test_a_word_file_becomes_a_document_and_its_pictures_uploads(
-    client: AsyncClient, acting_user, session
+    client: AsyncClient, acting_user, session, monkeypatch
 ):
+    """Text becomes a document too, in whatever encoding it came. The pictures
+    a failed conversion stored are taken back."""
     owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     uploaded = await _upload(client, owner, "minutes.docx", _word_with_a_picture())
     assert uploaded["converts_to"] == "lexical"
@@ -129,26 +150,41 @@ async def test_a_word_file_becomes_a_document_and_its_pictures_uploads(
     )
     assert await attachments.get_guild_storage_usage(owner.guild.id) == len(_PNG)
 
+    for index, (filename, body, first) in enumerate(
+        (
+            ("notes.md", b"# Minutes\n\nTea was **late**.\n", "heading"),
+            ("notes.txt", b"# not a heading\nsecond line\n", "paragraph"),
+            ("notes.txt", "caf\u00e9 au lait\n".encode("cp1252"), "paragraph"),
+        )
+    ):
+        text = await _upload(client, owner, filename, body, name=f"Notes {index}")
 
-async def test_pictures_a_failed_conversion_stored_are_taken_back(
-    client: AsyncClient, acting_user, monkeypatch
-):
-    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    uploaded = await _upload(client, owner, "minutes.docx", _word_with_a_picture())
+        converted = await _convert(client, owner, text["id"])
+
+        assert converted.status_code == 200, converted.text
+        document = converted.json()
+        assert document["file_type"] == "lexical", body
+        (top, *_) = document["content"]["root"]["children"]
+        assert top["type"] == first, body
+        assert "\ufffd" not in str(top), body
+
+    uploaded = await _upload(
+        client, owner, "minutes.docx", _word_with_a_picture(), name="Minutes"
+    )
     removed: list[str] = []
     monkeypatch.setattr(
         attachments, "delete_blobs", lambda _guild, names: removed.extend(names)
     )
 
-    converted: list[bool] = []
+    converting_now: list[bool] = []
     convert, commit = file_conversion.convert, AsyncSession.commit
 
     async def converting(*args, **kwargs):
-        converted.append(True)
+        converting_now.append(True)
         return await convert(*args, **kwargs)
 
     async def refuse_once_converted(self):
-        if converted:
+        if converting_now:
             raise IntegrityError("COMMIT", None, Exception("refused"))
         await commit(self)
 
@@ -160,65 +196,3 @@ async def test_pictures_a_failed_conversion_stored_are_taken_back(
 
     (name,) = removed
     assert name.endswith(".png")
-
-
-async def test_a_word_file_that_does_not_read_stays_as_it_was(
-    client: AsyncClient, acting_user
-):
-    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    broken = io.BytesIO()
-    with zipfile.ZipFile(broken, "w") as package:
-        package.writestr("word/document.xml", "<w:document")
-    uploaded = await _upload(client, owner, "minutes.docx", broken.getvalue())
-
-    refused = await _convert(client, owner, uploaded["id"])
-
-    assert refused.status_code == 400
-    assert refused.json()["detail"] == "FILE_INVALID_FILE"
-    kept = await client.get(owner.g(f"/files/{uploaded['id']}"), headers=owner.headers)
-    assert kept.json()["file_type"] == "docx"
-
-
-async def test_a_file_that_converts_to_nothing_is_refused(
-    client: AsyncClient, acting_user
-):
-    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    uploaded = await _upload(client, owner, "report.pdf", b"%PDF-1.4 a report")
-    assert uploaded["converts_to"] is None
-
-    refused = await _convert(client, owner, uploaded["id"])
-
-    assert refused.status_code == 400
-    assert refused.json()["detail"] == "FILE_NOT_CONVERTIBLE"
-
-
-async def test_a_file_too_large_to_convert_stays_as_it_was(
-    client: AsyncClient, acting_user, monkeypatch
-):
-    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    uploaded = await _upload(client, owner, "budget.csv", b"Item,Cost\nTea,3\n")
-    monkeypatch.setattr(file_conversion, "MAX_CONVERT_BYTES", 4)
-
-    refused = await _convert(client, owner, uploaded["id"])
-
-    assert refused.status_code == 413
-    assert refused.json()["detail"] == "FILE_TOO_LARGE_TO_CONVERT"
-    kept = await client.get(owner.g(f"/files/{uploaded['id']}"), headers=owner.headers)
-    assert kept.json()["file_type"] == "csv"
-
-
-async def test_only_somebody_who_may_edit_the_file_converts_it(
-    client: AsyncClient, acting_user
-):
-    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    reader = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=owner.guild,
-        initiative=owner.initiative,
-        initiative_role="member",
-    )
-    uploaded = await _upload(client, owner, "budget.csv", b"Item,Cost\nTea,3\n")
-
-    refused = await _convert(client, reader, uploaded["id"])
-
-    assert refused.status_code in (403, 404)

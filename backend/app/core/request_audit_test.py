@@ -2,7 +2,6 @@
 
 import logging
 
-import pytest
 from fastapi import FastAPI
 from httpx2 import ASGITransport, AsyncClient
 from prometheus_client import REGISTRY
@@ -23,46 +22,64 @@ VERSION = "/api/v1/version"
 SIGN_IN = "/api/v1/auth/token"
 
 
-async def test_each_response_carries_the_id_of_its_own_request(client: AsyncClient):
+async def test_each_response_carries_the_id_of_its_own_request(
+    client: AsyncClient, monkeypatch
+):
+    """Reached directly, nothing upstream has named this request, so what
+    arrives claiming to be its name is not. Behind a proxy its id is kept so
+    both logs say the same name, unless it is unusable. The request is counted
+    by the route it matched: the label is the route as written, so every
+    community's list is one series rather than one per community."""
     answered = await client.get(VERSION)
     assert answered.status_code == 200
     assert audit_context.clean_request_id(answered.headers[REQUEST_ID_HEADER])
     second = await client.get(VERSION)
     assert answered.headers[REQUEST_ID_HEADER] != second.headers[REQUEST_ID_HEADER]
 
-
-async def test_a_supplied_id_is_ignored_where_nothing_sits_in_front(
-    client: AsyncClient, monkeypatch
-):
-    """Reached directly, nothing upstream has named this request, so what
-    arrives claiming to be its name is not."""
     monkeypatch.setattr(settings, "BEHIND_PROXY", False)
     answered = await client.get(VERSION, headers={REQUEST_ID_HEADER: "from-outside"})
     assert answered.headers[REQUEST_ID_HEADER] != "from-outside"
 
-
-async def test_a_proxys_id_is_kept_so_both_logs_say_the_same_name(
-    client: AsyncClient, monkeypatch
-):
     monkeypatch.setattr(settings, "BEHIND_PROXY", True)
     answered = await client.get(VERSION, headers={REQUEST_ID_HEADER: "edge-abc-123"})
     assert answered.headers[REQUEST_ID_HEADER] == "edge-abc-123"
-
-
-async def test_an_unusable_id_is_replaced_rather_than_passed_on(
-    client: AsyncClient, monkeypatch
-):
-    monkeypatch.setattr(settings, "BEHIND_PROXY", True)
     answered = await client.get(VERSION, headers={REQUEST_ID_HEADER: "two words"})
     assert answered.headers[REQUEST_ID_HEADER] != "two words"
     assert audit_context.clean_request_id(answered.headers[REQUEST_ID_HEADER])
 
+    route = "/api/v1/c/{community_id}/initiatives/"
+    before = _requests_counted(route, "401")
+    answered = await client.get("/api/v1/c/424242/initiatives/")
+    assert answered.status_code == 401
+    assert _requests_counted(route, "401") == before + 1
+    assert (
+        REGISTRY.get_sample_value(
+            "initiative_http_request_duration_seconds_count",
+            {"method": "GET", "route": route},
+        )
+        or 0
+    ) >= 1
+    assert (
+        REGISTRY.get_sample_value(
+            "initiative_http_requests_in_progress", {"method": "GET"}
+        )
+        == 0
+    )
+    # An unknown method is labelled other.
+    assert metrics.method_label("GET") == "GET"
+    assert metrics.method_label("BREW") == "other"
+    assert metrics.method_label(None) == "other"
 
-async def test_a_line_written_during_a_request_says_which_request(
-    client: AsyncClient, capfd
+
+async def test_a_line_says_which_request_wrote_it_or_that_none_did(
+    client: AsyncClient, session, capfd
 ):
     """The thread between this stream and the deployment's own logs: the id on
-    the response is the id in the record."""
+    the response is the id in the record. A sweep runs outside any request and
+    says so, rather than borrowing the name of one."""
+    from app.services import audit as audit_service
+    from app.testing import create_user
+
     capfd.readouterr()
     answered = await client.post(
         SIGN_IN, data={"username": "nobody@example.com", "password": "wrong-password"}
@@ -73,13 +90,6 @@ async def test_a_line_written_during_a_request_says_which_request(
     assert line["context"]["request_id"] == answered.headers[REQUEST_ID_HEADER]
     assert line["context"]["source_ip"]
     assert "grant_id" not in line["context"]
-
-
-async def test_a_line_written_by_nobody_carries_no_request(session, capfd):
-    """A sweep runs outside any request and says so, rather than borrowing the
-    name of one."""
-    from app.services import audit as audit_service
-    from app.testing import create_user
 
     actor = await create_user(session)
     capfd.readouterr()
@@ -162,17 +172,19 @@ def _ws_scope() -> dict:
     }
 
 
-async def test_a_socket_is_named_for_as_long_as_it_is_open():
+async def test_a_socket_is_named_and_counted_for_as_long_as_it_is_open():
     """A socket has no response to carry an id back on, but every line it
     writes still says which session wrote it, and where it came from: the
     peer the ASGI server resolved, not a header the request carried."""
     seen = {}
+    before = REGISTRY.get_sample_value("initiative_websocket_connections")
 
     def inside():
         context = audit_context.current()
         seen["request_id"] = context.request_id
         seen["source_ip"] = audit_context.client_ip()
         seen["user_agent"] = audit_context.client_user_agent()
+        seen["open"] = REGISTRY.get_sample_value("initiative_websocket_connections")
 
     await _drive_socket(_ws_scope(), inside)
 
@@ -180,6 +192,8 @@ async def test_a_socket_is_named_for_as_long_as_it_is_open():
     assert seen["source_ip"] == "203.0.113.7"
     assert seen["user_agent"] == "Firefox/1"
     assert audit_context.current() is None
+    assert seen["open"] == before + 1
+    assert REGISTRY.get_sample_value("initiative_websocket_connections") == before
 
 
 def _requests_counted(route: str, status: str) -> float:
@@ -192,55 +206,31 @@ def _requests_counted(route: str, status: str) -> float:
     )
 
 
-async def test_a_request_is_counted_by_the_route_it_matched(client: AsyncClient):
-    """The label is the route as written, so every community's list is one
-    series rather than one per community."""
-    route = "/api/v1/c/{community_id}/initiatives/"
-    before = _requests_counted(route, "401")
-
-    answered = await client.get("/api/v1/c/424242/initiatives/")
-
-    assert answered.status_code == 401
-    assert _requests_counted(route, "401") == before + 1
+async def test_only_a_grantees_first_edit_in_a_session_is_written_down(capfd):
+    """One line per session: that they edited it is the fact worth having.
+    This records privileged access; a member editing their community's own
+    file is ordinary work, and an edit outside any session records nothing."""
     assert (
-        REGISTRY.get_sample_value(
-            "initiative_http_request_duration_seconds_count",
-            {"method": "GET", "route": route},
+        record_privileged_edit(
+            guild_id=7, resource_type="file", resource_id=931, actor_user_id=42
         )
-        or 0
-    ) >= 1
-    assert (
-        REGISTRY.get_sample_value(
-            "initiative_http_requests_in_progress", {"method": "GET"}
-        )
-        == 0
+        is False
     )
 
-
-async def test_an_open_socket_is_counted_until_it_closes():
-    seen = {}
-
-    def inside():
-        seen["open"] = REGISTRY.get_sample_value("initiative_websocket_connections")
-
-    before = REGISTRY.get_sample_value("initiative_websocket_connections")
-    await _drive_socket(_ws_scope(), inside)
-
-    assert seen["open"] == before + 1
-    assert REGISTRY.get_sample_value("initiative_websocket_connections") == before
-
-
-def test_an_unknown_method_is_labelled_other():
-    assert metrics.method_label("GET") == "GET"
-    assert metrics.method_label("BREW") == "other"
-    assert metrics.method_label(None) == "other"
-
-
-async def test_a_grantees_first_edit_is_written_down(capfd):
-    """One line per session: that they edited it is the fact worth having."""
     recorded = {}
 
-    def inside():
+    def as_member():
+        capfd.readouterr()
+        recorded["wrote"] = record_privileged_edit(
+            guild_id=7, resource_type="file", resource_id=931, actor_user_id=42
+        )
+        recorded["member_lines"] = emitted(capfd)
+
+    await _drive_socket(_ws_scope(), as_member)
+    assert recorded["wrote"] is False
+    assert recorded["member_lines"] == []
+
+    def as_grantee():
         audit_context.note_grant(
             actor_user_id=42, guild_id=7, grant_id=88, access_level="read_write"
         )
@@ -250,7 +240,7 @@ async def test_a_grantees_first_edit_is_written_down(capfd):
         )
         recorded["lines"] = emitted(capfd, AuditEventType.PAM_CONTENT_EDITED)
 
-    await _drive_socket(_ws_scope(), inside)
+    await _drive_socket(_ws_scope(), as_grantee)
 
     assert recorded["first"] is True
     (line,) = recorded["lines"]
@@ -260,33 +250,6 @@ async def test_a_grantees_first_edit_is_written_down(capfd):
     assert line["is_write"] is True
     assert line["context"]["grant_id"] == 88
     assert line["context"]["source_ip"] == "203.0.113.7"
-
-
-async def test_a_members_own_editing_is_not_written_down(capfd):
-    """This records privileged access. A member editing their community's own
-    file is ordinary work."""
-    recorded = {}
-
-    def inside():
-        capfd.readouterr()
-        recorded["wrote"] = record_privileged_edit(
-            guild_id=7, resource_type="file", resource_id=931, actor_user_id=42
-        )
-        recorded["lines"] = emitted(capfd)
-
-    await _drive_socket(_ws_scope(), inside)
-
-    assert recorded["wrote"] is False
-    assert recorded["lines"] == []
-
-
-async def test_an_edit_outside_any_session_records_nothing():
-    assert (
-        record_privileged_edit(
-            guild_id=7, resource_type="file", resource_id=931, actor_user_id=42
-        )
-        is False
-    )
 
 
 async def test_every_429_is_counted_and_nothing_else():
@@ -338,38 +301,54 @@ def test_a_proxy_not_trusted_is_pointed_out_where_one_is_expected(monkeypatch, c
     assert "Set FORWARDED_ALLOW_IPS to the proxy's address" in hint
 
 
-@pytest.mark.parametrize(
-    ("behind_proxy", "client", "connecting", "seen"),
-    [
-        (True, "162.158.1.2", "2001:4860:0:0:0:0:0:8888", "2001:4860::8888"),
-        (True, "162.158.1.2", "198.51.100.20", "198.51.100.20"),
-        (True, "162.158.1.2", "not an address", "162.158.1.2"),
-        (True, "203.0.113.7", "198.51.100.20", "203.0.113.7"),
-        (False, "162.158.1.2", "198.51.100.20", "162.158.1.2"),
-    ],
-    ids=[
-        "cloudflare names the visitor, in its own spelling",
-        "cloudflare names the visitor",
-        "cloudflare names no address",
-        "a client that is not cloudflare's",
-        "no proxy in front",
-    ],
-)
-async def test_a_request_through_cloudflare_comes_from_its_visitor(
-    monkeypatch, behind_proxy, client, connecting, seen
-):
+async def test_a_request_through_cloudflare_comes_from_its_visitor(monkeypatch):
     """Behind Cloudflare's proxy and the deployment's own, the server
     resolves Cloudflare's edge; the visitor CF-Connecting-IP names is the
     client every reader sees, the scope's included."""
-    monkeypatch.setattr(settings, "BEHIND_PROXY", behind_proxy)
-    scope = {**_ws_scope(), "client": (client, 443)}
-    scope["headers"] = [*scope["headers"], (b"cf-connecting-ip", connecting.encode())]
     found = {}
 
     def inside():
         found["source_ip"] = audit_context.client_ip()
 
-    await _drive_socket(scope, inside)
+    for case, behind_proxy, client, connecting, seen in (
+        (
+            "cloudflare names the visitor, in its own spelling",
+            True,
+            "162.158.1.2",
+            "2001:4860:0:0:0:0:0:8888",
+            "2001:4860::8888",
+        ),
+        (
+            "cloudflare names the visitor",
+            True,
+            "162.158.1.2",
+            "198.51.100.20",
+            "198.51.100.20",
+        ),
+        (
+            "cloudflare names no address",
+            True,
+            "162.158.1.2",
+            "not an address",
+            "162.158.1.2",
+        ),
+        (
+            "a client that is not cloudflare's",
+            True,
+            "203.0.113.7",
+            "198.51.100.20",
+            "203.0.113.7",
+        ),
+        ("no proxy in front", False, "162.158.1.2", "198.51.100.20", "162.158.1.2"),
+    ):
+        monkeypatch.setattr(settings, "BEHIND_PROXY", behind_proxy)
+        scope = {**_ws_scope(), "client": (client, 443)}
+        scope["headers"] = [
+            *scope["headers"],
+            (b"cf-connecting-ip", connecting.encode()),
+        ]
+        found.clear()
+        await _drive_socket(scope, inside)
 
-    assert found["source_ip"] == seen
-    assert scope["client"][0] == seen
+        assert found["source_ip"] == seen, case
+        assert scope["client"][0] == seen, case

@@ -51,6 +51,9 @@ async def _report(client, actor, **body):
 async def test_anyone_signed_in_can_report_and_is_its_filer(
     client, session, acting_user, security_desk
 ):
+    """With security reports bound, the filing surfaces offer the form and the
+    reporter files the case. A report says what it is about. security.txt is
+    absent until an address is set, then names the address and the form."""
     reporter = await acting_user()
     offered = await tickets_test._offered(client, reporter)
     assert offered["security"]["mode"] == "form"
@@ -72,33 +75,10 @@ async def test_anyone_signed_in_can_report_and_is_its_filer(
     assert opening.content == "On the sign-in response, over https."
     await set_rls_context(session, Unattributed())
 
-
-async def test_with_nothing_bound_the_address_is_offered_and_filing_says_so(
-    client, session, acting_user
-):
-    reporter = await acting_user()
-    await tickets_test._set_contacts(session, security="security@example.org")
-    offered = await tickets_test._offered(client, reporter)
-    assert tickets_test._offer(offered["security"]) == {
-        "mode": "email",
-        "contact": "security@example.org",
-    }
-    filed = await _report(client, reporter)
-    assert filed.status_code == 503
-    assert filed.json()["detail"] == SecurityMessages.NOWHERE_TO_SEND
-
-
-async def test_a_report_says_what_it_is_about(client, acting_user, security_desk):
-    reporter = await acting_user()
     assert (await _report(client, reporter, type="gossip")).status_code == 422
     assert (await _report(client, reporter, subject="   ")).status_code == 422
 
-
-async def test_security_txt_names_the_address_and_the_form(
-    client, session, security_desk
-):
     assert (await client.get("/.well-known/security.txt")).status_code == 404
-
     await tickets_test._set_contacts(session, security="security@example.org")
     served = await client.get("/.well-known/security.txt")
     assert served.status_code == 200, served.text
@@ -112,10 +92,25 @@ async def test_security_txt_names_the_address_and_the_form(
     assert "Preferred-Languages: en" in lines
 
 
-async def test_security_txt_falls_back_to_the_general_address(client, session):
+async def test_with_nothing_bound_the_address_is_offered_and_filing_says_so(
+    client, session, acting_user
+):
+    """security.txt falls back to the general address, and names no form
+    where nothing is bound to receive it. The filing surfaces offer the
+    security address, and filing says there is nowhere to send it."""
     await tickets_test._set_contacts(session, general="ops@example.org")
     served = await client.get("/.well-known/security.txt")
     assert served.status_code == 200
     assert served.text.splitlines()[0] == "Contact: mailto:ops@example.org"
-    # No form where nothing is bound to receive it.
     assert "my-tickets" not in served.text
+
+    reporter = await acting_user()
+    await tickets_test._set_contacts(session, security="security@example.org")
+    offered = await tickets_test._offered(client, reporter)
+    assert tickets_test._offer(offered["security"]) == {
+        "mode": "email",
+        "contact": "security@example.org",
+    }
+    filed = await _report(client, reporter)
+    assert filed.status_code == 503
+    assert filed.json()["detail"] == SecurityMessages.NOWHERE_TO_SEND
