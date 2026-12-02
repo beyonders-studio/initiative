@@ -9,6 +9,18 @@ matter and can be deleted.
 
 ## After 0.80.2
 
+### Branding
+
+The plan rule `banner_image` is `branding`, which covers a community's banner
+picture, brand colors and fonts, so the field that reports it is
+`branding_enabled`.
+
+- GET /api/v1/communities/{community_id}/entitlements removed the required property `banner_image_enabled` from the response with the `200` status
+- GET /api/v1/settings/communities removed the required property `items/items/banner_image_enabled` from the response with the `200` status
+- PATCH /api/v1/settings/communities/{community_id} removed the required property `banner_image_enabled` from the response with the `200` status
+- POST /api/v1/settings/communities/{community_id}/restore removed the required property `banner_image_enabled` from the response with the `200` status
+- POST /api/v1/settings/communities/{community_id}/suspension removed the required property `banner_image_enabled` from the response with the `200` status
+
 ### Forms
 
 Forms is a new tool, so `form` and `form_response` are new values wherever a

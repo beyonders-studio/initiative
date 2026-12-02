@@ -136,8 +136,9 @@ def test_hidden_rows_and_columns_export_hidden() -> None:
 # ── per-cell formatting, in both shapes a file has had ───────────────────
 
 
-def _rendered(content: dict):
-    return load_workbook(io.BytesIO(render_xlsx(content, title="B"))).active
+def _rendered(content: dict, brand_fonts: dict[str, str] | None = None):
+    data = {"brand_fonts": brand_fonts or {}}
+    return load_workbook(io.BytesIO(render_xlsx(content, title="B", data=data))).active
 
 
 def test_a_cells_own_look_reaches_the_workbook() -> None:
@@ -183,3 +184,22 @@ def test_a_column_look_still_reaches_the_workbook() -> None:
     )
 
     assert sheet.cell(row=1, column=1).font.italic is True
+
+
+def test_a_brand_font_reaches_the_workbook_by_its_name() -> None:
+    """A cell set in a brand font names its role; Excel is given the font."""
+    styles = {
+        "0:0": {"style": {"fontFamily": "brand:heading"}},
+        "0:1": {"style": {"fontFamily": "brand:body", "bold": True}},
+    }
+    sheet = _rendered(
+        {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [_sheet("S", {"0:0": 1, "0:1": 2}, cellStyles=styles)],
+        },
+        {"heading": "Acme Grotesk"},
+    )
+
+    assert sheet.cell(row=1, column=1).font.name == "Acme Grotesk"
+    assert sheet.cell(row=1, column=2).font.name != "brand:body"

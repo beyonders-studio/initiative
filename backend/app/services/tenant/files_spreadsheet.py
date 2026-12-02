@@ -42,6 +42,7 @@ import re
 from typing import Any
 
 from app.core.messages import FileMessages
+from app.schemas.tenant.brand import is_font_name
 from app.services.tenant.files import FileContentError
 
 SCHEMA_VERSION = 3
@@ -72,7 +73,6 @@ MAX_DECIMALS = 10
 MAX_FROZEN = 8
 MIN_FONT_SIZE = 6
 MAX_FONT_SIZE = 96
-MAX_FONT_NAME = 64
 
 _CELL_KEY_RE = re.compile(r"^(\d+):(\d+)$")
 _INDEX_KEY_RE = re.compile(r"^\d+$")
@@ -345,13 +345,7 @@ def _normalize_style(value: Any) -> dict[str, Any] | None:
     if font_size is not None:
         out["fontSize"] = font_size
     font = value.get("fontFamily")
-    if (
-        isinstance(font, str)
-        and font.strip()
-        and len(font) <= MAX_FONT_NAME
-        # Nothing that would end the name where the grid quotes it.
-        and not any(ch < " " or ch in '"\\\x7f' for ch in font)
-    ):
+    if isinstance(font, str) and is_font_name(font):
         out["fontFamily"] = font
     border = _normalize_border(value.get("border"))
     if border is not None:

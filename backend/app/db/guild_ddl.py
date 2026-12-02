@@ -412,6 +412,7 @@ COMMUNITY_COLUMNS: dict[str, tuple[str, dict[str, AdminSurface], bool]] = {
         "fn_guild_settings_community_columns",
         {
             "retention_days": AdminSurface.profile,
+            "brand": AdminSurface.profile,
             "entry_form_id": AdminSurface.members,
             "entry_form_window_hours": AdminSurface.members,
             "entry_form_set_at": AdminSurface.members,

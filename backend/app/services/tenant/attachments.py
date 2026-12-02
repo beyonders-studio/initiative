@@ -221,10 +221,11 @@ UNCLAIMED_PASTED_IMAGE_GRACE = timedelta(hours=24)
 
 def _upload_columns() -> tuple[tuple[type, str], ...]:
     """Every column a stored upload can be shown from: every column somebody
-    writes in, a file's featured image, and the files and thumbnails of every
-    version of an uploaded file."""
+    writes in, a file's featured image, the files and thumbnails of every
+    version of an uploaded file, and the community's brand fonts."""
     from app.db.search_index import written_columns
     from app.models.tenant.file import File, FileVersion
+    from app.models.tenant.guild_setting import GuildSetting
 
     return (
         *(
@@ -235,6 +236,7 @@ def _upload_columns() -> tuple[tuple[type, str], ...]:
         (File, "featured_image_url"),
         (FileVersion, "file_url"),
         (FileVersion, "thumbnail_url"),
+        (GuildSetting, "brand"),
     )
 
 
@@ -639,15 +641,19 @@ async def claim_uploads(
         if not shown:
             continue
         relation = type(row).__table__
+        # A guild-level table (the settings row) belongs to no initiative.
+        path = INITIATIVE_PATHS.get(relation.name)
         initiative_id = (
-            await session.exec(
-                sa_select(
-                    text(INITIATIVE_PATHS[relation.name].initiative_expr(relation.name))
+            None
+            if path is None
+            else (
+                await session.exec(
+                    sa_select(text(path.initiative_expr(relation.name)))
+                    .select_from(relation)
+                    .where(relation.c["id"] == row.id)
                 )
-                .select_from(relation)
-                .where(relation.c["id"] == row.id)
-            )
-        ).scalar()
+            ).scalar()
+        )
         showing.append((row, columns, initiative_id, shown))
     if not showing:
         return

@@ -238,16 +238,16 @@ async def test_a_community_takes_billings_newer_state_whole_and_billing_reads_it
         assert refused.json()["results"][0]["error"] == "BILLING_INVALID_PAYLOAD"
     assert await credits() == (None, 0)
 
-    every = ["banner_image", "help_requests", "community_sign_in", "security_standards"]
+    every = ["branding", "help_requests", "community_sign_in", "security_standards"]
     await _sync(client, (guild_id, 13, _fields(feature_keys=every)))
     plan = await community_plan(session, guild_id)
     assert all(plan[key] is True for key in every)
     await _sync(
-        client, (guild_id, 14, _fields(feature_keys=["banner_image", "teleportation"]))
+        client, (guild_id, 14, _fields(feature_keys=["branding", "teleportation"]))
     )
     plan = await community_plan(session, guild_id)
-    assert plan["banner_image"] is True
-    assert not any(plan[key] for key in every if key != "banner_image")
+    assert plan["branding"] is True
+    assert not any(plan[key] for key in every if key != "branding")
 
     response = await billing_boundary.post(
         client,

@@ -426,11 +426,16 @@ def test_a_chosen_font_reaches_word():
     import docx
 
     serif = {**_text("Serif"), "style": 'font-family: "Times New Roman", Tinos, serif;'}
-    state = _state([{"type": "paragraph", "children": [serif, _text(" plain")]}])
-    out = render_docx(
-        {"title": "", "blocks": blocks_from_editor_state(state, guild_id=GUILD)[0]},
-        lambda key: b"",
+    # A brand font by its role: the community's font, or none it has not set.
+    heading = {**_text("Brand"), "style": "font-family: var(--brand-heading);"}
+    body = {**_text("Unset"), "style": "font-family: var(--brand-body);"}
+    state = _state(
+        [{"type": "paragraph", "children": [serif, _text(" plain"), heading, body]}]
     )
+    blocks = blocks_from_editor_state(
+        state, guild_id=GUILD, brand_fonts={"heading": "Acme Grotesk"}
+    )[0]
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
     runs = {
         run.text: run.font.name
         for paragraph in docx.Document(io.BytesIO(out)).paragraphs
@@ -438,6 +443,8 @@ def test_a_chosen_font_reaches_word():
     }
     assert runs["Serif"] == "Times New Roman"
     assert runs[" plain"] is None
+    assert runs["Brand"] == "Acme Grotesk"
+    assert runs["Unset"] is None
 
 
 CALLOUT = _state(

@@ -244,7 +244,9 @@ def build_wiki_file_item(
     assets: dict[str, dict[str, Any]] = {}
     for page, depth in _reading_order([page for page in pages if not page.is_draft]):
         page_blocks, page_assets = blocks_from_editor_state(
-            _page_state(page, depth), guild_id=ctx.guild_id
+            _page_state(page, depth),
+            guild_id=ctx.guild_id,
+            brand_fonts=ctx.brand_fonts,
         )
         if blocks:
             blocks.append({"type": "pagebreak"})
@@ -293,6 +295,7 @@ def filed_file_item(file: File, ctx: BuildContext) -> RenderItem:
         guild_id=ctx.guild_id,
         date=ctx.date,
         loc=export_locale(ctx.user),
+        brand_fonts=ctx.brand_fonts,
     )
     if format == "file":
         name = str(item.data.get("filename") or item.key)
@@ -358,7 +361,12 @@ def filed_file_records(
             uploads.append(asset)
         else:
             filed["envelope"] = build_file_item(
-                file, "json", guild_id=ctx.guild_id, date=ctx.date, loc=loc
+                file,
+                "json",
+                guild_id=ctx.guild_id,
+                date=ctx.date,
+                loc=loc,
+                brand_fonts=ctx.brand_fonts,
             ).data
         records.append(filed)
     return records, uploads

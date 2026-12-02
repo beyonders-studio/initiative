@@ -119,7 +119,7 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
             _sheet_title(name if isinstance(name, str) and name else title),
             used_titles,
         )
-        _render_sheet(worksheet, sheet_content)
+        _render_sheet(worksheet, sheet_content, (data or {}).get("brand_fonts") or {})
 
     # xlsx has no way to express a workbook with nothing on show, and
     # openpyxl refuses to write one. The normalizer keeps a sheet visible on
@@ -133,7 +133,7 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     return out.getvalue()
 
 
-def _render_sheet(sheet: Worksheet, content: dict) -> None:
+def _render_sheet(sheet: Worksheet, content: dict, brand_fonts: dict[str, str]) -> None:
     rows, cols = _grid_size(content)
     cells = content.get("cells") or {}
     columns = content.get("columns") or {}
@@ -151,7 +151,7 @@ def _render_sheet(sheet: Worksheet, content: dict) -> None:
                 cell.value = value
             style = _effective_style(columns, row_fmts, cell_styles, r, c)
             if style:
-                _apply_style(cell, style)
+                _apply_style(cell, style, brand_fonts)
 
     for key, entry in columns.items():
         if not isinstance(entry, dict):
@@ -229,7 +229,7 @@ def _effective_style(
     return merged
 
 
-def _apply_style(cell, style: dict[str, Any]) -> None:
+def _apply_style(cell, style: dict[str, Any], brand_fonts: dict[str, str]) -> None:
     font_kwargs: dict[str, Any] = {}
     if style.get("bold"):
         font_kwargs["bold"] = True
@@ -246,6 +246,9 @@ def _apply_style(cell, style: dict[str, Any]) -> None:
     if isinstance(font_size, (int, float)):
         font_kwargs["size"] = round(font_size * _PX_TO_POINTS, 1)
     font_name = style.get("fontFamily")
+    if isinstance(font_name, str) and font_name.startswith("brand:"):
+        # A brand font is named by its role.
+        font_name = brand_fonts.get(font_name.removeprefix("brand:"))
     if isinstance(font_name, str):
         font_kwargs["name"] = font_name
     if font_kwargs:

@@ -32,6 +32,7 @@ import base64
 import binascii
 import logging
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -45,6 +46,7 @@ from app.core.tools import Tool
 from app.db import gucs
 from app.db.session import raise_flag, routed_guild_id, routed_tools
 from app.models.platform.user import User
+from app.schemas.tenant.brand import Brand
 from app.schemas.tenant.project_export import (
     ProjectExportComment,
     ProjectExportPropertyDefinition,
@@ -620,12 +622,14 @@ async def apply_guild_sections(
 async def _apply_settings(
     session: AsyncSession, payload: dict[str, Any], *, user: User, guild_id: int
 ) -> int:
-    """The community's description, banner, location and trash retention,
-    held to what its settings page would accept, written on the seat's
+    """The community's description, banner, location, trash retention and
+    brand, held to what its settings page would accept, written on the seat's
     settings standing and handed back after."""
     from app.api.deps import establish_guild_access
     from app.schemas.platform.guild import CommunityUpdate
     from app.services.platform import guilds as guilds_service
+    from app.services.platform import rules
+    from app.services.tenant import brand as brand_service
 
     wanted = {
         key: payload[key]
@@ -659,10 +663,31 @@ async def _apply_settings(
             ),
             location_provided="location" in given,
         )
+        brand = _restored_brand(payload.get("brand"), guild_id=guild_id)
+        if brand is not None and await rules.community_value(
+            session, guild_id, "branding"
+        ):
+            settings = await brand_service.settings_row(session)
+            await brand_service.write(session, settings, brand)
         await session.flush()
     finally:
         await establish_guild_access(session, user, guild_id, on_behalf=True)
     return 1
+
+
+def _restored_brand(raw: Any, *, guild_id: int) -> Brand | None:
+    """The backup's brand, its font files addressed in this community, whose
+    uploads the restore keeps under the names they had."""
+    from app.services.tenant.attachments import UPLOADS_URL_PREFIX
+
+    try:
+        brand = Brand.model_validate(raw)
+    except ValidationError:
+        return None
+    for font in brand.fonts.values():
+        if font.url:
+            font.url = f"{UPLOADS_URL_PREFIX}{guild_id}/{Path(font.url).name}"
+    return brand
 
 
 async def _apply_images(payload: dict[str, Any], *, guild_id: int) -> int:
@@ -698,7 +723,7 @@ async def _apply_images(payload: dict[str, Any], *, guild_id: int) -> int:
         # A banner's two renditions go together or not at all, and only
         # where the community may show a banner picture, as an upload is.
         if not all(v in renditions for v in BANNER_VARIANTS) or not (
-            await rules.community_value(platform, guild_id, "banner_image")
+            await rules.community_value(platform, guild_id, "branding")
         ):
             for variant in BANNER_VARIANTS:
                 renditions.pop(variant, None)

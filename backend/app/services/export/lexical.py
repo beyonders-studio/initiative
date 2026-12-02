@@ -36,6 +36,8 @@ _ITALIC = 2
 _STRIKE = 4
 _UNDERLINE = 8
 _CODE = 16
+#: How a document names a brand font: its role, in the page's variable.
+BRAND_VAR = "var(--brand-"
 
 ReadBlob = Callable[[str], bytes]
 
@@ -45,14 +47,16 @@ ReadBlob = Callable[[str], bytes]
 
 
 def blocks_from_editor_state(
-    content: dict, *, guild_id: int
+    content: dict, *, guild_id: int, brand_fonts: dict[str, str] | None = None
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
 
     ``assets`` lists the same-guild upload blobs the document references:
     ``{"key": <storage key>, "name": <archive-safe file name>}``.
+    ``brand_fonts`` names the community's brand fonts by role, for text set
+    in one.
     """
-    parser = _Parser(guild_id)
+    parser = _Parser(guild_id, brand_fonts or {})
     root = (content or {}).get("root") or {}
     parser.walk_children(root.get("children") or [])
     parser.flush_paragraph()
@@ -60,8 +64,9 @@ def blocks_from_editor_state(
 
 
 class _Parser:
-    def __init__(self, guild_id: int) -> None:
+    def __init__(self, guild_id: int, brand_fonts: dict[str, str]) -> None:
         self.guild_id = guild_id
+        self.brand_fonts = brand_fonts
         self.blocks: list[dict] = []
         self.assets: dict[str, dict] = {}
         self._pending_runs: list[dict] = []
@@ -124,11 +129,16 @@ class _Parser:
                 if link:
                     run["link"] = link
                 # The font the text is set in: the first family its style
-                # names, which Word draws where it has the font.
+                # names, which Word draws where it has the font. A brand font
+                # is named by its role.
                 for declaration in str(node.get("style") or "").split(";"):
                     prop, _, value = declaration.partition(":")
                     if prop.strip() == "font-family" and value.strip():
-                        run["font"] = value.split(",")[0].strip().strip("\"'")
+                        font = value.split(",")[0].strip().strip("\"'")
+                        if font.startswith(BRAND_VAR) and font.endswith(")"):
+                            font = self.brand_fonts.get(font[len(BRAND_VAR) : -1], "")
+                        if font:
+                            run["font"] = font
                 runs.append(run)
                 continue
             # Unknown node: recurse if it has children, else drop.
@@ -233,7 +243,7 @@ class _Parser:
     def nested(self, children: list) -> list[dict]:
         """Blocks inside a block — a callout's, a column's — sharing this
         document's one asset list, however deep an image sits."""
-        inner = _Parser(self.guild_id)
+        inner = _Parser(self.guild_id, self.brand_fonts)
         inner.assets = self.assets
         inner.walk_children(children)
         inner.flush_paragraph()

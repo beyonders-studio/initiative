@@ -1356,7 +1356,7 @@ async def update_guild(
     history_days: int | None = None,
     history_days_provided: bool = False,
     auth_options: list[CommunityAuthOption] | None = None,
-    banner_image_enabled: bool | None = None,
+    branding_enabled: bool | None = None,
     support_enabled: bool | None = None,
     ai_connections_open: bool | None = None,
     plugins_open: bool | None = None,
@@ -1440,7 +1440,7 @@ async def update_guild(
         or max_guests_provided
         or history_days_provided
         or auth_options is not None
-        or banner_image_enabled is not None
+        or branding_enabled is not None
         or support_enabled is not None
         or ai_connections_open is not None
         or plugins_open is not None
@@ -1469,8 +1469,8 @@ async def update_guild(
         if auth_options is not None:
             for option, key in OPTION_RULES.items():
                 changes[key] = option in auth_options
-        if banner_image_enabled is not None:
-            changes["banner_image"] = banner_image_enabled
+        if branding_enabled is not None:
+            changes["branding"] = branding_enabled
         if support_enabled is not None:
             # Switching it on offers the community's members a form. Where the
             # deployment has bound no support stream, that form has nowhere to
