@@ -177,6 +177,32 @@ async def test_an_applied_edit_reads_back_as_written():
     assert _without_defaults(rendered) == _without_defaults(edited)
 
 
+def _list(*words: str) -> dict:
+    return {
+        "type": "list",
+        "listType": "bullet",
+        "start": 1,
+        "tag": "ul",
+        "children": [
+            {"type": "listitem", "value": n, "children": [_text(w)], **_ELEMENT}
+            for n, w in enumerate(words, start=1)
+        ],
+        **_ELEMENT,
+    }
+
+
+async def test_a_list_whose_items_all_change_reads_back_as_written():
+    """No item is kept and one is added, so the list is emptied on the way to
+    its new items."""
+    state = await editor_engine.bootstrap(_document(_list("a", "b")))
+    rewritten = _document(_list("x", "y", "z"))
+
+    update = await editor_engine.apply(state, rewritten)
+
+    rendered = await editor_engine.render(_merged(state, update))
+    assert _without_defaults(rendered) == _without_defaults(rewritten)
+
+
 async def test_an_edited_caption_reads_back_as_written():
     """A caption is part of the image, not a document of its own: written into
     a state, it is there when the state is read."""
