@@ -10,6 +10,7 @@ Tests the initiative API endpoints at /api/v1/initiatives including:
 """
 
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx2 import AsyncClient
@@ -31,7 +32,6 @@ from app.models.tenant.initiative import (
 from app.models.tenant.resource_grant import ResourceGrant
 from app.services import email as email_service
 from app.services.content_sockets import sockets as content_sockets
-from app.services.platform import email_outbox
 from app.services.tenant import initiatives as initiatives_service
 from app.services.tenant.guild_plugins import set_placed_initiatives
 from app.services.tenant.initiative_tools import tool_on_sql
@@ -110,13 +110,15 @@ async def _notifications_for(
     return list(result.all())
 
 
-async def _pending_mail_for(session: AsyncSession, user_id: int) -> int:
-    """How much notification mail is waiting for this account."""
+async def _pending_mail_for(
+    session: AsyncSession, user_id: int
+) -> list[EmailOutboxItem]:
+    """The notification mail waiting for this account."""
     await drain_notices()
     result = await session.exec(
         select(EmailOutboxItem).where(EmailOutboxItem.user_id == user_id)
     )
-    return len(list(result.all()))
+    return list(result.all())
 
 
 async def _requestable(session: AsyncSession, actor, **overrides):
@@ -152,40 +154,6 @@ async def _knocked_on(
         assert created.status_code == 201, created.text
         knocks.append((asker, created.json()["id"]))
     return owner, initiative, knocks
-
-
-def _capture_join_request_emails(monkeypatch) -> list[dict]:
-    """Record every join-request email as it is written to the outbox.
-
-    Notification mail is a row the worker drains rather than a send inside the
-    request, so what a test reads is the composed message the notifier handed
-    over — subject and body, not the arguments that built them.
-    """
-    sent: list[dict] = []
-
-    async def _fake_enqueue(
-        _session,
-        recipient,
-        *,
-        category,
-        pieces,
-        guild_id=None,
-        **_rest,
-    ):
-        sent.append(
-            {
-                "recipient_id": recipient.id,
-                "category": category,
-                "guild_id": guild_id,
-                "subject": pieces.subject,
-                "body": pieces.body,
-                "link": pieces.link,
-            }
-        )
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _fake_enqueue)
-    return sent
 
 
 async def _joiner(acting_user, session: AsyncSession, kind: str, owner, initiative):
@@ -1363,7 +1331,7 @@ async def test_a_knock_and_its_answer_reach_whoever_must_hear_on_both_channels(
 
     The outcome goes back to the person who asked — and only to them.
     """
-    sent = _capture_join_request_emails(monkeypatch)
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
 
     manager = await acting_user(guild_role=CommunityRole.member)
     initiative = await _requestable(session, manager, name="Knockable")
@@ -1403,17 +1371,18 @@ async def test_a_knock_and_its_answer_reach_whoever_must_hear_on_both_channels(
     # initiative's front page. Only managers ever receive one.
     assert notes[0].data["target_path"] == f"/i/{initiative.id}/settings/members"
 
-    assert [m["recipient_id"] for m in sent] == [manager.user.id]
+    (mail,) = (await session.exec(select(EmailOutboxItem))).all()
+    assert mail.user_id == manager.user.id
     # Waiting on a decision, so it is filed under the category for things
     # somebody has to act on.
-    assert sent[0]["category"] is NotificationCategory.approvals
-    assert sent[0]["guild_id"] == manager.guild.id
-    assert sent[0]["subject"] == "Request to join Knockable"
-    assert "Ada Lovelace" in sent[0]["body"]
-    assert "I maintain the parser" in sent[0]["body"]
+    assert mail.category == NotificationCategory.approvals.value
+    assert mail.guild_id == manager.guild.id
+    assert mail.subject == "Request to join Knockable"
+    assert "Ada Lovelace" in mail.body
+    assert "I maintain the parser" in mail.body
     # Guild-scoped news, so the link carries the guild rather than being a bare
     # frontend path.
-    assert f"community_id={manager.guild.id}" in sent[0]["link"]
+    assert mail.link is not None and f"community_id={manager.guild.id}" in mail.link
 
     assert (
         await _notifications_for(
@@ -1421,13 +1390,13 @@ async def test_a_knock_and_its_answer_reach_whoever_must_hear_on_both_channels(
         )
         == []
     )
-    assert bystander.user.id not in {m["recipient_id"] for m in sent}
+    assert await _pending_mail_for(session, bystander.user.id) == []
 
     second = await client.post(requests, headers=other.headers, json={})
     assert second.status_code == 201
     # Only the answers from here on: the queue mail is out of the way.
     await drain_notices()
-    sent.clear()
+    queued = len((await session.exec(select(EmailOutboxItem))).all())
 
     answers = (
         (
@@ -1456,12 +1425,15 @@ async def test_a_knock_and_its_answer_reach_whoever_must_hear_on_both_channels(
         assert notes[0].data["initiative_id"] == initiative.id
         assert "initiative_name" not in notes[0].data
         assert notes[0].data["request_id"] == request_id
-        (mail,) = [m for m in sent if m["recipient_id"] == requester.user.id]
+        (mail,) = await _pending_mail_for(session, requester.user.id)
         # Being told the answer is membership news, not something to act on.
-        assert mail["category"] is NotificationCategory.news
-        assert mail["subject"] == subject
-        assert f"community_id={manager.guild.id}" in mail["link"]
-    assert len(sent) == len(answers)
+        assert mail.category == NotificationCategory.news.value
+        assert mail.subject == subject
+        assert mail.link is not None
+        assert f"community_id={manager.guild.id}" in mail.link
+    assert len((await session.exec(select(EmailOutboxItem))).all()) == queued + len(
+        answers
+    )
 
 
 async def test_a_knock_lands_and_writes_its_mail_down_where_mail_can_go(
@@ -1510,7 +1482,7 @@ async def test_a_knock_lands_and_writes_its_mail_down_where_mail_can_go(
             json={"message": "I maintain the parser"},
         )
         assert response.status_code == 201, response.text
-        assert await _pending_mail_for(session, manager.user.id) == pending_mail
+        assert len(await _pending_mail_for(session, manager.user.id)) == pending_mail
         notes = await _notifications_for(
             session, manager.user.id, NotificationType.initiative_join_requested
         )

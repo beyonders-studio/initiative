@@ -13,6 +13,7 @@ import json
 import secrets
 import uuid
 from datetime import date, timedelta
+from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
 import httpx2
@@ -40,16 +41,18 @@ from app.core.security import (
 )
 from app.models.platform.auth_provider import AuthProvider
 from app.models.platform.auth_session import AuthSession
+from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.federated_identity import FederatedIdentity
 from app.models.platform.federated_identity_secret import FederatedIdentitySecret
 from app.models.platform.user import User, UserStatus
 from app.models.platform.user_email import UserEmail
+from app.services import email as email_service
 from app.services.auth import addresses
 from app.services.auth.oidc.flow_state import s256
 from app.services.auth.oidc.provider import OidcClientConfig, OidcProvider
 from app.services.auth.platform_provider import PLATFORM_OIDC_SLUG
 from app.services.platform import app_settings as app_settings_service
-from app.services.platform import email_outbox, rules
+from app.services.platform import rules
 from app.testing.audit import emitted
 from app.testing.captcha import captcha_switched_on
 from app.testing.factories import (
@@ -382,7 +385,6 @@ async def test_register_with_a_bound_invite_joins_on_confirming(
     from app.models.platform.guild import GuildMembership
     from app.models.platform.user import UserRole
     from app.models.platform.user_token import UserTokenPurpose
-    from app.services import email as email_service
     from app.services.platform import guilds as guild_service
     from app.services.platform import user_tokens
     from app.testing.factories import create_guild
@@ -1720,12 +1722,7 @@ async def test_oidc_callback_links_existing_account_when_email_verified(
         rechecked.append(user_id)
 
     monkeypatch.setattr(content_sockets.sockets, "revoke_user_everywhere", _recheck)
-    letters: list[str] = []
-
-    async def _letter(user, pieces, **_) -> None:
-        letters.append(pieces.subject)
-
-    monkeypatch.setattr(email_outbox, "enqueue_account_letter", _letter)
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
     await _enable_platform_oidc(session)
     idp = FakeIdp()
     _wire_fake_idp(monkeypatch, idp)
@@ -1778,7 +1775,13 @@ async def test_oidc_callback_links_existing_account_when_email_verified(
         assert [r["actor_user_id"] for r in rows] == [existing_id]
         assert rows[0]["detail"]["matched_by"] == "verified_email"
         # Its holder is told of the new way in, with the way to say it wasn't them.
-        assert email_t("identity.linked.subject", "en", escape=False) in letters
+        letters = await session.exec(
+            select(EmailOutboxItem.subject).where(
+                EmailOutboxItem.user_id == existing_id,
+                EmailOutboxItem.security.is_(True),
+            )
+        )
+        assert email_t("identity.linked.subject", "en", escape=False) in letters.all()
         retired = [r for r in events if r["event_type"] == "auth.credentials_retired"]
         assert len(retired) == (0 if proved else 1), label
         assert (existing_id in rechecked) is not proved
@@ -1806,7 +1809,6 @@ async def test_oidc_callback_links_existing_account_when_email_verified(
         again = await _run_oidc_flow(client, idp, id_token_claims=claims)
         assert SESSION_COOKIE_NAME in again.cookies
         assert len(await _links(existing_id)) == 1
-        letters.clear()
 
 
 async def test_a_provider_proving_an_address_tells_the_account(
@@ -1830,12 +1832,17 @@ async def test_a_provider_proving_an_address_tells_the_account(
     ).one()
     idp = FakeIdp()
     _wire_fake_idp(monkeypatch, idp)
-    told: list[str] = []
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
 
-    async def _capture(user_, pieces, **_):
-        told.append(pieces.subject)
-
-    monkeypatch.setattr(email_outbox, "enqueue_account_letter", _capture)
+    async def _told() -> list[str]:
+        """The subject of each account letter written down so far. A letter is
+        one row per address, all written at the same moment."""
+        rows = await session.exec(
+            select(EmailOutboxItem.created_at, EmailOutboxItem.subject)
+            .where(EmailOutboxItem.security.is_(True))
+            .order_by(EmailOutboxItem.id)
+        )
+        return list({at: subject for at, subject in rows.all()}.values())
 
     async def _sign_in_as(email: str, verified: bool = True, **claims):
         response = await _run_oidc_flow(
@@ -1846,11 +1853,11 @@ async def test_a_provider_proving_an_address_tells_the_account(
         assert SESSION_COOKIE_NAME in response.cookies, email
 
     await _sign_in_as("made-here@example.com")
-    assert told == []
+    assert await _told() == []
 
     proved = email_t("address.proved.subject", "en", escape=False)
     await _sign_in_as("asserted@example.com")
-    assert told == [proved]
+    assert await _told() == [proved]
     claim = (
         await session.exec(
             select(UserEmailAssertion)
@@ -1862,7 +1869,7 @@ async def test_a_provider_proving_an_address_tells_the_account(
 
     for verified, expected in ((False, [proved]), (True, [proved, proved])):
         await _sign_in_as("later@example.com", verified)
-        assert told == expected
+        assert await _told() == expected
 
     user = await create_user(session, email="linked@example.com")
     user_id = user.id
@@ -1877,9 +1884,9 @@ async def test_a_provider_proving_an_address_tells_the_account(
         is_primary=False,
     )
     await session.commit()
-    told.clear()
+    before = len(await _told())
     await _sign_in_as("work@example.com", sub="idp-subject-2")
-    assert told == [proved]
+    assert (await _told())[before:] == [proved]
 
 
 async def test_oidc_callback_mobile_flow_hands_back_a_code(
@@ -2124,12 +2131,7 @@ async def test_a_new_password_ends_every_session(
     token = await user_tokens.create_token(
         session, user_id=user_id, purpose=UserTokenPurpose.password_reset
     )
-    told: list[int] = []
-
-    async def _capture(user_, pieces, **_):
-        told.append(user_.id)
-
-    monkeypatch.setattr(email_outbox, "enqueue_account_letter", _capture)
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
 
     response = await client.post(
         "/api/v1/auth/password/reset",
@@ -2151,7 +2153,13 @@ async def test_a_new_password_ends_every_session(
         json={"token": token, "password": "brand-new-secret-123"},
     )
     assert response.status_code == 200, response.text
-    assert told == [user_id]
+    # One letter, to the account's one address.
+    letters = (
+        await session.exec(
+            select(EmailOutboxItem).where(EmailOutboxItem.security.is_(True))
+        )
+    ).all()
+    assert [letter.user_id for letter in letters] == [user_id]
     rows = emitted(capfd, AuditEventType.AUTH_PASSWORD_CHANGED)
     assert [r["detail"]["via"] for r in rows] == ["reset"]
     post_jwt = await client.get(

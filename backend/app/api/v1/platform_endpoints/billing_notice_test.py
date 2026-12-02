@@ -11,6 +11,7 @@ in each recipient's own language.
 from __future__ import annotations
 
 import secrets
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx2 import AsyncClient
@@ -20,10 +21,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.notification_categories import NotificationCategory
 from app.models.platform.billing import BillingEventLog
+from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.guild import CommunityRole, CommunityStatus
 from app.models.platform.identity_ref import IdentityEntity
 from app.models.platform.notification import Notification, NotificationType
-from app.services.platform import email_outbox, identity_refs, notice_outbox
+from app.services import email as email_service
+from app.services.platform import identity_refs, notice_outbox
 from app.testing import (
     billing_boundary,
     billing_guild_ref,
@@ -61,16 +64,17 @@ async def _post(client, _verb: str, payload: dict, **claims) -> _Answer:
 
 
 @pytest.fixture
-def letters(monkeypatch) -> list[dict]:
-    """The letters the notice worker hands the email outbox, by recipient."""
-    sent: list[dict] = []
+def mail_on(monkeypatch) -> None:
+    """A deployment that can send mail, so the notice worker writes its letters
+    down."""
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
 
-    async def _enqueue(_session, recipient, *, category, pieces, **kwargs):
-        sent.append({"user_id": recipient.id, "category": category, "pieces": pieces})
-        return True
 
-    monkeypatch.setattr(email_outbox, "enqueue", _enqueue)
-    return sent
+async def _letters(session: AsyncSession) -> list[EmailOutboxItem]:
+    """The letters the notice worker wrote down, oldest first."""
+    return list(
+        (await session.exec(select(EmailOutboxItem).order_by(EmailOutboxItem.id))).all()
+    )
 
 
 async def _community(session: AsyncSession):
@@ -127,7 +131,7 @@ async def _told(session: AsyncSession, user_id: int) -> list[Notification]:
 
 
 async def test_the_owner_billing_names_is_told_or_else_the_seats(
-    client: AsyncClient, session: AsyncSession, letters
+    client: AsyncClient, session: AsyncSession, mail_on
 ):
     """The owner billing names is told while they hold the seat. Moved off it,
     gone from the community, or nobody named, and the plan is not theirs to act
@@ -154,18 +158,18 @@ async def test_the_owner_billing_names_is_told_or_else_the_seats(
     }
     assert await _told(session, other_seat_id) == []
     assert await _told(session, admin_id) == []
-    (letter,) = letters
-    assert letter["user_id"] == owner_id
+    (letter,) = await _letters(session)
+    assert (letter.user_id, letter.notification_id) == (owner_id, line.id)
     # An account letter, filed under no community.
-    assert letter["category"] is NotificationCategory.account
-    pieces = letter["pieces"]
-    assert pieces.subject == "Acme's trial ends on 8 October 2026"
+    assert letter.category == NotificationCategory.account.value
+    assert letter.guild_id is None
+    assert letter.subject == "Acme's trial ends on 8 October 2026"
     # Already subscribed through Paddle's trial: the letter leads to the plan
     # they have, and says it carries on.
-    assert pieces.link is not None and pieces.link.endswith(
+    assert letter.link is not None and letter.link.endswith(
         f"/c/{guild_id}/billing?page=manage"
     )
-    assert "billed to the payment method on file" in pieces.body
+    assert "billed to the payment method on file" in letter.body
 
     # A pause reminder names the day the community goes on hold, and its
     # button leads to the plan, where it is resumed.
@@ -186,12 +190,12 @@ async def test_the_owner_billing_names_is_told_or_else_the_seats(
         if line.type == NotificationType.community_pause_reminder
     ]
     assert line.data["holds_on"] == "2027-04-17"
-    _, letter = letters
-    assert letter["user_id"] == owner_id
-    pieces = letter["pieces"]
-    assert pieces.subject == "Acme's plan is paused until you resume it"
-    assert "17 April 2027" in pieces.body
-    assert pieces.link.endswith(f"/c/{guild_id}/billing?page=manage")
+    _, letter = await _letters(session)
+    assert (letter.user_id, letter.notification_id) == (owner_id, line.id)
+    assert letter.subject == "Acme's plan is paused until you resume it"
+    assert "17 April 2027" in letter.body
+    assert letter.link is not None
+    assert letter.link.endswith(f"/c/{guild_id}/billing?page=manage")
 
     told = {owner_id: 2, other_seat_id: 0}
     admin_ref = await identity_refs.billing_ref(IdentityEntity.user, admin_id)
@@ -220,11 +224,11 @@ async def test_the_owner_billing_names_is_told_or_else_the_seats(
         assert await _told(session, gone_id) == []
         if kind == "trial_ended":
             by_recipient = {
-                letter["user_id"]: letter["pieces"] for letter in letters[-2:]
+                letter.user_id: letter for letter in (await _letters(session))[-2:]
             }
             assert set(by_recipient) == {owner_id, other_seat_id}
             assert by_recipient[owner_id].subject == "Acme's trial has ended"
-            assert by_recipient[owner_id].link.endswith(
+            assert str(by_recipient[owner_id].link).endswith(
                 f"/c/{guild_id}/billing?page=upgrade"
             )
             german = by_recipient[other_seat_id]
@@ -233,7 +237,7 @@ async def test_the_owner_billing_names_is_told_or_else_the_seats(
 
 
 async def test_a_notice_is_recorded_once_written_and_told_once(
-    client: AsyncClient, session: AsyncSession, letters, monkeypatch
+    client: AsyncClient, session: AsyncSession, mail_on, monkeypatch
 ):
     """The envelope is every verb's. Only the fixed notices are taken, and an
     unknown field carries nothing anywhere: the words are ours. Nothing is
@@ -303,7 +307,7 @@ async def test_a_notice_is_recorded_once_written_and_told_once(
     assert len(await _told(session, owner_id)) == 2
 
     monkeypatch.setattr(notice_outbox, "enqueue", real_enqueue)
-    sent = len(letters)
+    sent = len(await _letters(session))
     retried = await _post(client, "community-notice", retry)
     assert retried.json() == {"delivered": True}
     assert len(await _told(session, owner_id)) == 3
@@ -311,7 +315,7 @@ async def test_a_notice_is_recorded_once_written_and_told_once(
     assert again.status_code == 200, again.text
     assert again.json() == {"delivered": False}
     assert len(await _told(session, owner_id)) == 3
-    assert len(letters) == sent + 2  # one letter for each seat, once
+    assert len(await _letters(session)) == sent + 2  # one letter for each seat, once
     rows = (
         await session.exec(
             select(BillingEventLog).where(BillingEventLog.event_id == "evt-retry")
@@ -337,7 +341,7 @@ async def test_a_notice_is_recorded_once_written_and_told_once(
     ]
     assert len(await _told(session, owner_id)) == 4
 
-    sent = len(letters)
+    sent = len(await _letters(session))
     for status in (CommunityStatus.suspended, CommunityStatus.deleted):
         await session.exec(
             text("UPDATE public.guilds SET status = :s WHERE id = :g").bindparams(
@@ -354,5 +358,5 @@ async def test_a_notice_is_recorded_once_written_and_told_once(
         assert response.status_code == 200, response.text
         assert response.json() == {"delivered": False}, status
         assert len(await _told(session, owner_id)) == 4
-        assert len(letters) == sent
+        assert len(await _letters(session)) == sent
         assert await logged(key) == [key]

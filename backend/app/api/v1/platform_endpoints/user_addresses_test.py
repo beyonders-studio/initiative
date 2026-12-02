@@ -8,18 +8,19 @@ holds it, and an account always keeps a proven address and a primary.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 
 from httpx2 import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.email_i18n import email_t
-from app.core.encryption import hash_email, normalize_email
+from app.core.encryption import SALT_EMAIL, decrypt_field, hash_email, normalize_email
+from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.user_email import UserEmail
 from app.models.platform.user_token import UserToken, UserTokenPurpose
 from app.services import email as email_service
 from app.services.auth import addresses, held_changes
-from app.services.platform import email_outbox
 from app.testing.factories import create_user, get_auth_headers, signed_in_headers
 
 #: What ``create_user`` hashes, and so what every change here is confirmed with.
@@ -47,25 +48,25 @@ async def _listing(client: AsyncClient, user) -> list[dict]:
     return response.json()["items"]
 
 
-def _record_letters(monkeypatch) -> tuple[list[str], list[list[str]]]:
-    """The subjects queued to the account, and the addresses each named
-    beside the account's own. What each letter could undo is kept in
-    ``undone``."""
-    queued: list[str] = []
-    also: list[list[str]] = []
-    undone.clear()
-
-    async def queue(user, pieces, *, change=None, also_to=()) -> None:
-        queued.append(pieces.subject)
-        also.append(list(also_to))
-        undone.append(((change or {}).get("undo") or {}).get("kind"))
-
-    monkeypatch.setattr(email_outbox, "enqueue_account_letter", queue)
-    return queued, also
-
-
-#: What each letter recorded could be undone, in the order they were queued.
-undone: list[str | None] = []
+async def _letters(session: AsyncSession) -> list[tuple[str, set[str], str | None]]:
+    """The account letters written down, oldest first: each one's subject, the
+    addresses its copies go to, and what it could undo. A letter is one row per
+    address, all written at the same moment."""
+    rows = (
+        await session.exec(
+            select(EmailOutboxItem)
+            .where(EmailOutboxItem.security.is_(True))
+            .order_by(EmailOutboxItem.id)
+        )
+    ).all()
+    letters: dict[datetime, tuple[str, set[str], str | None]] = {}
+    for row in rows:
+        undo = ((row.change or {}).get("undo") or {}).get("kind")
+        _subject, to, _undo = letters.setdefault(
+            row.created_at, (row.subject, set(), undo)
+        )
+        to.add(decrypt_field(str(row.recipient_encrypted), SALT_EMAIL))
+    return list(letters.values())
 
 
 def _subject(change: str) -> str:
@@ -147,7 +148,6 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
         tokens[(user.id, address)] = token
 
     monkeypatch.setattr(email_service, "send_address_verification_email", capture)
-    queued, _also = _record_letters(monkeypatch)
 
     taken = await client.post(
         "/api/v1/me/emails",
@@ -224,14 +224,15 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
     )
     assert theirs.status_code == 202
     assert "untaken@example.com" in {i["email"] for i in await _listing(client, holder)}
-    assert queued == []
+    assert await _letters(session) == []
 
     confirmed = await client.post(
         "/api/v1/auth/verification/confirm",
         json={"token": tokens[(asker_id, "untaken@example.com")]},
     )
     assert confirmed.status_code == 200, confirmed.text
-    assert queued == [_subject("proved")]
+    [(subject, _to, _undo)] = await _letters(session)
+    assert subject == _subject("proved")
 
     digest = hash_email("untaken@example.com")
     session.expire_all()
@@ -247,7 +248,7 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
 
 
 async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told(
-    client: AsyncClient, session: AsyncSession, monkeypatch
+    client: AsyncClient, session: AsyncSession
 ):
     """Changing the addresses asks for the password, and an address on
     another account is not found. The primary moves only to a proven address,
@@ -282,7 +283,6 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         for i in await _listing(client, user)
         if i["email"] == "first@example.com"
     )
-    queued, also = _record_letters(monkeypatch)
     headers = get_auth_headers(user)
 
     listed = await client.get("/api/v1/me/emails", headers=headers)
@@ -344,8 +344,8 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         assert moved.json()["is_primary"] is True
     primaries = [i["email"] for i in await _listing(client, user) if i["is_primary"]]
     assert primaries == ["spare@example.com"]
-    assert queued == [_subject("primary")]
-    assert undone == ["primary"]
+    told = {"first@example.com", "spare@example.com"}
+    assert await _letters(session) == [(_subject("primary"), told, "primary")]
 
     for address_id in (unproven_id, first_id):
         gone = await client.post(
@@ -354,9 +354,12 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
             headers=await signed_in_headers(session, user, amr=PASSKEY),
         )
         assert gone.status_code == 200, gone.text
-    assert queued == [_subject("primary"), _subject("removed")]
-    assert undone == ["primary", "removed"]
-    assert also == [[], ["first@example.com"]]
+    # The removal goes to the address it took as well as to the one the
+    # account still holds.
+    assert await _letters(session) == [
+        (_subject("primary"), told, "primary"),
+        (_subject("removed"), {"spare@example.com", "first@example.com"}, "removed"),
+    ]
 
     # The spare is now the only proven address, so it stays.
     refused = await client.post(
@@ -386,7 +389,7 @@ async def test_a_primary_move_from_a_new_sign_in_waits_until_it_is_due(
     await session.commit()
     spare_id = spare.id
     headers = await signed_in_headers(session, user)
-    queued, _also = _record_letters(monkeypatch)
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
 
     held = await client.put(
         f"/api/v1/me/emails/{spare_id}/primary", json=CONFIRM, headers=headers
@@ -394,8 +397,9 @@ async def test_a_primary_move_from_a_new_sign_in_waits_until_it_is_due(
     assert held.status_code == 202, held.text
     assert held.json()["kind"] == "primary"
     assert held.json()["subject"] == "later-primary@example.com"
-    assert queued == [email_t("address.primaryHeld.subject", "en", escape=False)]
-    assert undone == ["hold"]
+    [(subject, _to, undo)] = await _letters(session)
+    assert subject == email_t("address.primaryHeld.subject", "en", escape=False)
+    assert undo == "hold"
 
     second = await client.post(
         f"/api/v1/me/emails/{spare_id}/remove", json=CONFIRM, headers=headers
@@ -411,5 +415,5 @@ async def test_a_primary_move_from_a_new_sign_in_waits_until_it_is_due(
     assert await held_changes.apply_due(session, now=now + held_changes.HOLD_FOR) == 1
     primaries = [i["email"] for i in await _listing(client, user) if i["is_primary"]]
     assert primaries == ["later-primary@example.com"]
-    assert queued[-1] == _subject("primary")
-    assert undone[-1] == "primary"
+    *_, (subject, _to, undo) = await _letters(session)
+    assert (subject, undo) == (_subject("primary"), "primary")

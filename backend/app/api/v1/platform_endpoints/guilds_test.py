@@ -383,16 +383,13 @@ async def test_creating_a_guild_for_another_account_seats_them_and_records_both(
     nobody is. Naming another owner takes a capability and is refused rather
     than ignored, and an owner who does not exist or cannot sign in is refused:
     this never creates an account."""
+    from unittest.mock import AsyncMock
+
     from app.core.config import settings as app_settings
-    from app.services.platform import email_outbox
+    from app.models.platform.email_outbox import EmailOutboxItem
+    from app.services import email as email_service
 
-    letters: list = []
-
-    async def _letter(_session, recipient, *, pieces, **_kwargs):
-        letters.append((recipient.id, pieces))
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _letter)
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
     staff = await acting_user(UserRole.owner)
     customer = await acting_user("member")
 
@@ -419,7 +416,6 @@ async def test_creating_a_guild_for_another_account_seats_them_and_records_both(
 
     for billing_url in (None, "https://billing.example.com"):
         monkeypatch.setattr(app_settings, "BILLING_URL", billing_url)
-        letters.clear()
 
         response = await client.post(
             "/api/v1/communities/",
@@ -454,6 +450,7 @@ async def test_creating_a_guild_for_another_account_seats_them_and_records_both(
             ).all()
             if n.data.get("community_id") == guild.id
         ]
+        letters = (await session.exec(select(EmailOutboxItem))).all()
         if billing_url is None:
             assert welcomed == [] and letters == []
             continue
@@ -464,10 +461,11 @@ async def test_creating_a_guild_for_another_account_seats_them_and_records_both(
             "community_id": guild.id,
             "target_path": "/settings/usage",
         }
-        ((recipient_id, pieces),) = letters
-        assert recipient_id == customer.user.id
-        assert pieces.subject == "Acme is ready"
-        assert pieces.link.endswith(f"/c/{guild.id}/billing?page=upgrade")
+        (letter,) = letters
+        assert (letter.user_id, letter.notification_id) == (customer.user.id, line.id)
+        assert letter.subject == "Acme is ready"
+        assert letter.link is not None
+        assert letter.link.endswith(f"/c/{guild.id}/billing?page=upgrade")
 
 
 async def test_an_admin_edits_the_profile_but_only_the_seat_deletes_the_community(

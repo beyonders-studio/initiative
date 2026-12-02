@@ -8,6 +8,7 @@ records about how it was opened.
 """
 
 import secrets
+from unittest.mock import AsyncMock
 from urllib.parse import urlsplit
 
 import pytest
@@ -24,8 +25,10 @@ from app.core.security import (
 )
 from app.models.platform.auth_challenge import AuthChallenge
 from app.models.platform.auth_session import AuthSession
+from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.user import User, UserStatus
 from app.models.platform.user_passkey import UserPasskey
+from app.services import email as email_service
 from app.services.auth import passkeys as passkey_service
 from app.services.platform import email_outbox
 from app.testing import (
@@ -437,22 +440,16 @@ async def test_removing_asks_for_the_password_and_tells_the_account(
     """The account is told about both changes. A letter that cannot go does
     not undo the change: a deployment with no mail configured still registers
     the credential."""
-    sent: list[dict] = []
-
-    async def record(user, pieces, **_) -> None:
-        sent.append(
-            {"user_id": user.id, "subject": pieces.subject, "body": pieces.body}
-        )
-
-    monkeypatch.setattr(email_outbox, "enqueue_account_letter", record)
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
 
     user = await _account(session, "pk-letter@example.com")
     user_id = user.id
     body = await _register(client, user, name="Phone")
-    [added] = sent
-    assert added["user_id"] == user_id
-    assert added["subject"] == email_t("passkey.added.subject", "en", escape=False)
-    assert "Phone" in added["body"]
+    letters = select(EmailOutboxItem).where(EmailOutboxItem.security.is_(True))
+    [added] = (await session.exec(letters)).all()
+    assert added.user_id == user_id
+    assert added.subject == email_t("passkey.added.subject", "en", escape=False)
+    assert "Phone" in added.body
 
     unasked = await client.post(
         f"/api/v1/auth/passkeys/{body['id']}/remove",
@@ -482,8 +479,10 @@ async def test_removing_asks_for_the_password_and_tells_the_account(
     ]
     assert len(events) == 1
     assert events[0]["detail"]["passkey_id"] == body["id"]
-    assert sent[-1]["subject"] == email_t("passkey.removed.subject", "en", escape=False)
-    assert "Phone" in sent[-1]["body"]
+    *_, removed = (await session.exec(letters.order_by(EmailOutboxItem.id))).all()
+    assert removed.user_id == user_id
+    assert removed.subject == email_t("passkey.removed.subject", "en", escape=False)
+    assert "Phone" in removed.body
 
     async def fail(*args, **kwargs) -> None:
         raise RuntimeError("no mail")

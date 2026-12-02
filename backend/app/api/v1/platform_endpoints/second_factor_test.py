@@ -370,8 +370,13 @@ async def test_the_recovery_set_is_re_issued_where_it_answers_for_the_account(
     authenticator is enrolled; with no password to re-check, what it answers
     with is the sign-in. Re-issuing retires the previous codes, and their
     holder is told, with the way to say it wasn't them."""
+    from unittest.mock import AsyncMock
+
+    from sqlmodel import select
+
     from app.core.email_i18n import email_t
-    from app.services.platform import email_outbox
+    from app.models.platform.email_outbox import EmailOutboxItem
+    from app.services import email as email_service
 
     plain = await _account(session, "sf-regenerate-none@example.com")
     response = await client.post(
@@ -406,12 +411,7 @@ async def test_the_recovery_set_is_re_issued_where_it_answers_for_the_account(
     assert set(codes).isdisjoint(first)
 
     user, _secret, codes = await _enrol(client, session, "regen@example.com")
-    letters: list[str] = []
-
-    async def _letter(user, pieces, **_) -> None:
-        letters.append(pieces.subject)
-
-    monkeypatch.setattr(email_outbox, "enqueue_account_letter", _letter)
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
 
     fresh = await client.post(
         "/api/v1/auth/recovery-codes/regenerate",
@@ -420,8 +420,17 @@ async def test_the_recovery_set_is_re_issued_where_it_answers_for_the_account(
     )
     assert fresh.status_code == 200
     assert set(fresh.json()["codes"]).isdisjoint(codes)
-    assert letters == [
-        email_t("secondFactor.recoveryRegenerated.subject", "en", escape=False)
+    # One letter, to the account's one address.
+    letters = (
+        await session.exec(
+            select(EmailOutboxItem).where(EmailOutboxItem.security.is_(True))
+        )
+    ).all()
+    assert [(letter.user_id, letter.subject) for letter in letters] == [
+        (
+            user.id,
+            email_t("secondFactor.recoveryRegenerated.subject", "en", escape=False),
+        )
     ]
 
     challenge = (await _sign_in(client, "regen@example.com")).json()["challenge"]

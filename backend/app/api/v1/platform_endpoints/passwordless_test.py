@@ -6,6 +6,7 @@ device it was done from, and the one answer every refused recovery gets.
 """
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 from httpx2 import AsyncClient, Response
 from sqlmodel import select
@@ -20,17 +21,19 @@ from app.core.security import (
     get_password_hash,
 )
 from app.models.platform.auth_session import AuthSession
+from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.guild import CommunityRole
 from app.models.platform.mfa_recovery_code import MfaRecoveryCode
 from app.models.platform.sign_in_lock import SignInLock
 from app.models.platform.user import User, UserStatus
 from app.models.platform.user_email import UserEmail
 from app.models.platform.user_passkey import UserPasskey
+from app.services import email as email_service
 from app.services.auth import addresses, sign_in_locks
 from app.services.auth import sessions as session_service
 from app.services.auth import totp as totp_service
 from app.services.platform import app_settings as app_settings_service
-from app.services.platform import email_outbox, rules, user_tokens
+from app.services.platform import rules, user_tokens
 from app.testing import (
     create_guild,
     create_guild_membership,
@@ -382,12 +385,7 @@ async def test_removing_leaves_a_full_set_and_keeps_this_device_signed_in(
         == totp_service.RECOVERY_CODE_COUNT
     )
 
-    sent: list[int] = []
-
-    async def record(user, pieces, **_) -> None:
-        sent.append(user.id)
-
-    monkeypatch.setattr(email_outbox, "enqueue_account_letter", record)
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
     client.cookies.clear()
     user = await _account(session, "pl-remove@example.com")
     user_id = user.id
@@ -431,7 +429,13 @@ async def test_removing_leaves_a_full_set_and_keeps_this_device_signed_in(
     assert (
         len(_events(written, user_id, AuditEventType.AUTH_RECOVERY_CODES_ISSUED)) == 1
     )
-    assert sent == [user_id]
+    # One letter, to the account's one address.
+    letters = (
+        await session.exec(
+            select(EmailOutboxItem).where(EmailOutboxItem.security.is_(True))
+        )
+    ).all()
+    assert [letter.user_id for letter in letters] == [user_id]
 
 
 # ---------------------------------------------------------------------------
