@@ -101,6 +101,7 @@ final class PhoneWidgetStore {
                 removeScenes(editor);
             }
             editor.putString(SERVER, server).putString(ENTRIES, entries.toString()).putBoolean(OFF, off);
+            outdate();
             if (key != null) {
                 editor.putString(KEY, key).remove(SIGNED_OUT);
             }
@@ -116,6 +117,7 @@ final class PhoneWidgetStore {
         synchronized (LOCK) {
             SharedPreferences.Editor editor = prefs.edit().remove(SERVER).remove(KEY).remove(ENTRIES).remove(OFF).putBoolean(SIGNED_OUT, true);
             removeScenes(editor);
+            outdate();
             editor.commit();
         }
     }
@@ -161,7 +163,10 @@ final class PhoneWidgetStore {
     }
 
     void choose(int widgetId, Entry entry) {
-        prefs.edit().putString(WIDGET + widgetId + VIEW, entry.view).putString(WIDGET + widgetId + ID, entry.id).remove(WIDGET + widgetId + SCENE).commit();
+        synchronized (LOCK) {
+            prefs.edit().putString(WIDGET + widgetId + VIEW, entry.view).putString(WIDGET + widgetId + ID, entry.id).remove(WIDGET + widgetId + SCENE).commit();
+            number(widgetId);
+        }
     }
 
     JSONObject scene(int widgetId) {
@@ -176,14 +181,47 @@ final class PhoneWidgetStore {
         }
     }
 
-    /** Numbers a request for the widget's scene, newest last. */
-    int ask(int widgetId) {
-        synchronized (LOCK) {
-            Integer last = ASKED.get(widgetId);
-            int asked = last == null ? 1 : last + 1;
-            ASKED.put(widgetId, asked);
-            return asked;
+    /** A new choice, new Home widgets or a sign-out leave every request already made out of date. */
+    private static void outdate() {
+        for (Map.Entry<Integer, Integer> asked : ASKED.entrySet()) {
+            asked.setValue(asked.getValue() + 1);
         }
+    }
+
+    /** What one request for a widget's scene is made with, read and numbered together. */
+    static final class Ask {
+        final String server;
+        final String key;
+        final Entry entry;
+        final int number;
+
+        private Ask(String server, String key, Entry entry, int number) {
+            this.server = server;
+            this.key = key;
+            this.entry = entry;
+            this.number = number;
+        }
+    }
+
+    /**
+     * The server, key and chosen Home widget a request for the widget's scene is made with, and its
+     * number, newest last, all read in one step; null when there is nothing to ask.
+     */
+    Ask ask(int widgetId) {
+        synchronized (LOCK) {
+            String server = server();
+            String key = key();
+            Entry entry = entry(widgetId);
+            return server == null || key == null || entry == null ? null : new Ask(server, key, entry, number(widgetId));
+        }
+    }
+
+    /** The widget's next request number; choosing another Home widget takes one too, so a reply already on its way is not kept. */
+    private static int number(int widgetId) {
+        Integer last = ASKED.get(widgetId);
+        int number = last == null ? 1 : last + 1;
+        ASKED.put(widgetId, number);
+        return number;
     }
 
     /**
