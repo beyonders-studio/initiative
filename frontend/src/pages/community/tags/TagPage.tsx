@@ -17,6 +17,7 @@ import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { Input } from "@/ui/input";
+import { colorCss } from "@/ui/lib/colors";
 import { TableSkeleton, TagDetailSkeleton } from "@/ui/page-skeletons";
 import { StatusMessage } from "@/ui/status-message";
 import { Tabs, TabsBar, TabsContent, TabsTrigger } from "@/ui/tabs";
@@ -72,7 +73,7 @@ export const TagPage = () => {
 
   const handleStartEdit = () => {
     setEditName(tag.name);
-    setEditColor(tag.color);
+    setEditColor(tag.color ?? "");
     setIsEditing(true);
   };
 
@@ -123,7 +124,7 @@ export const TagPage = () => {
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
-          <TagIcon className="h-8 w-8 shrink-0" style={{ color: tag.color }} />
+          <TagIcon className="h-8 w-8 shrink-0" style={{ color: colorCss(tag.color) }} />
           <div>
             {isEditing ? (
               <div className="flex items-center gap-2">

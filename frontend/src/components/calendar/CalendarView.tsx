@@ -34,6 +34,7 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
+import { colorCss } from "@/ui/lib/colors";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { parseLocalCalendarDate, resolveLocalDateTime } from "@/ui/lib/localDateTime";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
@@ -493,7 +494,7 @@ export const CalendarView = ({
             {activeEntry ? (
               <div
                 className="pointer-events-none flex items-center gap-1 rounded px-2 py-1 font-medium text-2xs text-white shadow-lg"
-                style={{ backgroundColor: activeEntry.color || "var(--primary)" }}
+                style={{ backgroundColor: colorCss(activeEntry.color) ?? "var(--primary)" }}
               >
                 <span className="truncate">{activeEntry.title}</span>
               </div>

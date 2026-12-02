@@ -32,7 +32,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 interface Definition {
   id: number;
   name: string;
-  color: string;
+  color: string | null;
   icon: string;
   position: number;
   is_default: boolean;
@@ -262,7 +262,7 @@ export const DefinitionTable = <T extends Definition>({
                           </TableCell>
                           <TableCell>
                             <ColorPickerPopover
-                              value={draft.color ?? row.color}
+                              value={draft.color ?? row.color ?? ""}
                               onChangeComplete={(color) => edit({ color })}
                               disabled={!canManage}
                               triggerLabel={t(`${keys}.colorPlaceholder`)}

@@ -47,6 +47,7 @@ import {
   renderField,
   tinted,
 } from "@/ui/layouts/tree";
+import { colorHex, colorInk } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { CounterView } from "@/ui/properties/CounterView";
 import { useSteppedCount } from "@/ui/properties/PropertyValueCell";
@@ -226,7 +227,8 @@ export const ItemCard = ({
   });
   const colors = tinted(tint);
   const fg = colors.color;
-  const light = fg === "#0F172A";
+  // A tinted card is light where its words are not white.
+  const light = Boolean(tint) && colorInk(colorHex(tint))?.toUpperCase() !== "#FFFFFF";
   const drawnMenu = menu(fg, light);
   const grip = (
     <button

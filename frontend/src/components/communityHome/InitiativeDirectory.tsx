@@ -55,7 +55,7 @@ import {
 } from "@/hooks/useInitiatives";
 import { useToolCountsByInitiative } from "@/hooks/useToolCounts";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { hexToRgba, InitiativeColorDot, resolveInitiativeColor } from "@/lib/initiativeColors";
+import { InitiativeColorDot, resolveInitiativeColor } from "@/lib/initiativeColors";
 import { toast } from "@/lib/mascotToast";
 import { getItem, setItem } from "@/lib/storage";
 import { initiativeRoute, TOOL_ICONS, TOOLS, toolNavLabelKey } from "@/lib/tools";
@@ -64,6 +64,7 @@ import { Button } from "@/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
 import { brandFamily } from "@/ui/host";
+import { colorTint } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 export const DIRECTORY_SECTION_ID = "initiative-directory";
@@ -86,12 +87,9 @@ const POLICY_HINT_KEY: Record<InitiativeJoinPolicy, string> = {
   [InitiativeJoinPolicy.open]: "directory.policy.open",
 };
 
-const buildCardTint = (hexColor: string): CSSProperties => ({
-  borderColor: hexToRgba(hexColor, 0.35),
-  backgroundImage: `linear-gradient(150deg, ${hexToRgba(hexColor, 0.14)} 0%, ${hexToRgba(
-    hexColor,
-    0.04
-  )} 40%, transparent 75%)`,
+const buildCardTint = (color: string): CSSProperties => ({
+  borderColor: colorTint(color, 35),
+  backgroundImage: `linear-gradient(150deg, ${colorTint(color, 14)} 0%, ${colorTint(color, 4)} 40%, transparent 75%)`,
 });
 
 export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryProps) => {

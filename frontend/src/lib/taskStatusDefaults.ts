@@ -20,15 +20,15 @@ const equalsIgnoreCase = (a: string, b: string) => a.toLowerCase() === b.toLower
 export const maybeSwapDefaultsOnCategoryChange = (
   previousCategory: TaskStatusCategory,
   nextCategory: TaskStatusCategory,
-  currentColor: string,
+  currentColor: string | null,
   currentIcon: string
 ): { color: string; icon: IconName } => {
   const previousDefaults = TASK_STATUS_CATEGORY_DEFAULTS[previousCategory];
   const nextDefaults = TASK_STATUS_CATEGORY_DEFAULTS[nextCategory];
   return {
-    color: equalsIgnoreCase(currentColor, previousDefaults.color)
+    color: equalsIgnoreCase(currentColor ?? "", previousDefaults.color)
       ? nextDefaults.color
-      : currentColor,
+      : (currentColor ?? ""),
     icon: currentIcon === previousDefaults.icon ? nextDefaults.icon : (currentIcon as IconName),
   };
 };

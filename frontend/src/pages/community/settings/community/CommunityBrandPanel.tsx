@@ -39,11 +39,10 @@ import {
 } from "@/ui/host";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
+import { colorHex } from "@/ui/lib/colors";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { Skeleton } from "@/ui/skeleton";
 
-/** Where an unset color's picker opens. */
-const START_COLOR = "#808080";
 /** The Select's value for a role's uploaded font. */
 const UPLOADED = "uploaded";
 const FONT_FILES = ".woff2,.woff,.ttf,.otf";
@@ -185,22 +184,16 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
             return (
               <div key={role} className="space-y-1.5">
                 <Label htmlFor={`brand-color-${role}`}>{label}</Label>
-                <div className="flex items-center gap-1">
-                  <ColorPickerPopover
-                    id={`brand-color-${role}`}
-                    value={color ?? START_COLOR}
-                    opaque
-                    disabled={save.isPending}
-                    onChangeComplete={(next) => setColor(role, next)}
-                    triggerLabel={label}
-                    className={color ? undefined : "text-muted-foreground"}
-                  />
-                  {color
-                    ? removeButton(t("communities:settings.brand.remove", { role: label }), () =>
-                        setColor(role, null)
-                      )
-                    : null}
-                </div>
+                {/* A brand color is kept as a hex: a preset picked here is
+                    its light value, and No color removes the brand color. */}
+                <ColorPickerPopover
+                  id={`brand-color-${role}`}
+                  value={color ?? ""}
+                  disabled={save.isPending}
+                  onChangeComplete={(next) => setColor(role, colorHex(next) ?? null)}
+                  triggerLabel={label}
+                  className={color ? undefined : "text-muted-foreground"}
+                />
               </div>
             );
           })}

@@ -9,6 +9,7 @@ import { getInitials } from "@/lib/initials";
 import { resolveUploadUrl } from "@/lib/uploadUrl";
 import { Avatar, AvatarFallback, AvatarImage } from "@/ui/avatar";
 import { Checkbox } from "@/ui/checkbox";
+import { colorCss } from "@/ui/lib/colors";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { formatCompactTime as formatTime } from "@/ui/lib/timeFormat";
 import { cn } from "@/ui/lib/utils";
@@ -154,7 +155,7 @@ export function ListView({
               {/* Color dot */}
               <span
                 className="mt-1.5 h-3 w-3 shrink-0 rounded-full bg-muted-foreground"
-                style={{ backgroundColor: entry.color || undefined }}
+                style={{ backgroundColor: colorCss(entry.color) ?? "var(--primary)" }}
                 aria-hidden="true"
               />
 

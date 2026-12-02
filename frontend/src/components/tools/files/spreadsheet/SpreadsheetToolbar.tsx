@@ -54,6 +54,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { FONTS, fontOf } from "@/ui/fonts";
 import { brandFamily, useBrand } from "@/ui/host";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import {
   OverflowMenuItem,
@@ -519,22 +520,19 @@ export const SpreadsheetToolbar = ({
       <ColorTrigger
         icon={<Baseline className="h-4 w-4" />}
         label={t("files:spreadsheet.format.textColor")}
-        value={scopeStyle.color ?? "#111111"}
+        value={scopeStyle.color ?? ""}
         active={Boolean(scopeStyle.color)}
         disabled={readOnly}
-        onPick={(hex) => applyStyle({ color: hex })}
-        onClear={() => applyStyle({ color: undefined })}
-        clearLabel={t("files:spreadsheet.format.clearColor")}
+        onPick={(color) => applyStyle({ color: color || undefined })}
       />
       <ColorTrigger
         icon={<PaintBucket className="h-4 w-4" />}
         label={t("files:spreadsheet.format.fill")}
-        value={scopeStyle.fill ?? "#fff7cc"}
+        value={scopeStyle.fill ?? ""}
         active={Boolean(scopeStyle.fill)}
+        alpha
         disabled={readOnly}
-        onPick={(hex) => applyStyle({ fill: hex })}
-        onClear={() => applyStyle({ fill: undefined })}
-        clearLabel={t("files:spreadsheet.format.clearFill")}
+        onPick={(fill) => applyStyle({ fill: fill || undefined })}
       />
     </div>
   );
@@ -609,7 +607,8 @@ export const SpreadsheetToolbar = ({
           value={borderColor}
           active
           disabled={readOnly}
-          onPick={setBorderColor}
+          // A border always has a color: No color leaves it as it was.
+          onPick={(color) => color && setBorderColor(color)}
         />
       </div>
       <div className="grid grid-cols-2 gap-1">
@@ -976,12 +975,11 @@ interface ColorTriggerProps {
   label: string;
   value: string;
   active: boolean;
+  /** Offers transparency. */
+  alpha?: boolean;
   disabled: boolean;
-  onPick: (hex: string) => void;
-  /** Clear affordance is shown only when ``onClear`` is provided (it's
-   *  meaningless for the border-color selector, which has no "unset"). */
-  onClear?: () => void;
-  clearLabel?: string;
+  /** The stored color picked, or "" for No color. */
+  onPick: (color: string) => void;
 }
 
 // Live ticks only move the swatch here; the colour is applied once, when the
@@ -990,12 +988,11 @@ interface ColorTriggerProps {
 const ColorTrigger = ({
   icon,
   label,
-  clearLabel,
   value,
   active,
+  alpha,
   disabled,
   onPick,
-  onClear,
 }: ColorTriggerProps) => {
   const [draft, setDraft] = useState(value);
 
@@ -1015,7 +1012,7 @@ const ColorTrigger = ({
         onChangeComplete={onPick}
         disabled={disabled}
         triggerLabel={label}
-        opaque
+        alpha={alpha}
       >
         <button
           type="button"
@@ -1032,22 +1029,10 @@ const ColorTrigger = ({
           <span
             aria-hidden
             className="h-4 w-4 rounded-sm border border-border"
-            style={{ backgroundColor: active ? draft : "transparent" }}
+            style={{ backgroundColor: active ? colorCss(draft) : "transparent" }}
           />
         </button>
       </ColorPickerPopover>
-      {onClear && active && !disabled && (
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          className="h-8"
-          onClick={onClear}
-          aria-label={clearLabel}
-        >
-          <Eraser className="h-3.5 w-3.5" />
-        </Button>
-      )}
     </div>
   );
 };

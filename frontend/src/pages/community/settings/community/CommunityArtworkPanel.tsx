@@ -66,6 +66,7 @@ import { Field } from "@/ui/field";
 import { brandFamily } from "@/ui/host";
 import { ImagePicker } from "@/ui/image-picker";
 import { Label } from "@/ui/label";
+import { colorCss, colorHex } from "@/ui/lib/colors";
 
 /**
  * How much of the preview each fade eats, as a share of its height.
@@ -151,7 +152,7 @@ export const CommunityArtworkPanel = ({ community }: { community: CommunityRead 
   // but it means the common case is right without anyone thinking about it.
   const withReadableText = (color: string) => ({
     color,
-    text_color: readableTextColor(color),
+    text_color: readableTextColor(colorHex(color) ?? ""),
   });
 
   const pickIcon = (file: File) => {
@@ -223,7 +224,7 @@ export const CommunityArtworkPanel = ({ community }: { community: CommunityRead 
           <div
             className="absolute inset-0"
             style={{
-              backgroundColor: draft.color,
+              backgroundColor: colorCss(draft.color),
               maskImage: PREVIEW_FADE[draft.fade],
               WebkitMaskImage: PREVIEW_FADE[draft.fade],
             }}
@@ -281,6 +282,7 @@ export const CommunityArtworkPanel = ({ community }: { community: CommunityRead 
           <Field label={t("communities:settings.artwork.bannerColorLabel")}>
             <ColorPickerPopover
               value={draft.color}
+              alpha
               disabled={save.isPending}
               onChange={(next) => draftLook(withReadableText(next))}
               onChangeComplete={(next) => commitLook(withReadableText(next))}

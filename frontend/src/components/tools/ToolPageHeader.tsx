@@ -21,10 +21,11 @@ import { SendButton } from "@/components/access/SendTo";
 import { useFullBleed } from "@/components/banners/PageBanner";
 import { useListedInitiative } from "@/hooks/useInitiatives";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { hexToRgba, resolveInitiativeColor } from "@/lib/initiativeColors";
+import { resolveInitiativeColor } from "@/lib/initiativeColors";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { useFieldDraft } from "@/ui/layouts/editing";
+import { colorTint } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 import { BookmarkButton } from "./BookmarkButton";
@@ -90,7 +91,11 @@ export const ToolPageHeader = ({
   const { t } = useTranslation("common");
   const gp = useCommunityPath();
   const box = useFullBleed<HTMLElement>();
-  const color = resolveInitiativeColor(useListedInitiative(initiativeId)?.color);
+  const initiative = useListedInitiative(initiativeId);
+  // An initiative's tool wears its color; a community's tool, a neutral one.
+  const color = initiativeId
+    ? resolveInitiativeColor(initiative?.color)
+    : "var(--muted-foreground)";
   const builtIn = typeof tool === "string" ? tool : null;
   const kind = typeof tool === "string" ? tool : tool.kind;
 
@@ -102,7 +107,7 @@ export const ToolPageHeader = ({
         // Up behind the sticky bar, and back down by as much inside, so the
         // colour runs to the top of the page and the words stay put.
         ...(box.header ? { marginTop: -box.header, paddingTop: box.header } : null),
-        backgroundImage: `linear-gradient(to bottom, ${hexToRgba(color, 0.28)} 0%, ${hexToRgba(color, 0.12)} 55%, transparent 100%)`,
+        backgroundImage: `linear-gradient(to bottom, ${colorTint(color, 28)} 0%, ${colorTint(color, 12)} 55%, transparent 100%)`,
       }}
       className="-mx-4 -mt-4 md:-mx-8 md:-mt-8"
     >

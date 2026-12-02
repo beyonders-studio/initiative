@@ -36,7 +36,7 @@ export const CalendarColorCard = () => {
       <CardContent>
         <ColorPickerPopover
           id="calendar-color"
-          value={shown}
+          value={shown ?? ""}
           onChangeComplete={(next) => updateCalendar.mutate({ color: next })}
           disabled={!entity.can.edit}
         />

@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { Combobox } from "@/ui/combobox";
 import { Input } from "@/ui/input";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 import { TagBadge } from "./TagBadge";
@@ -89,7 +90,12 @@ export function TagPicker({
       items={allTags.map((tag) => ({
         value: String(tag.id),
         label: tag.name,
-        icon: <span className="h-3 w-3 rounded-full" style={{ backgroundColor: tag.color }} />,
+        icon: (
+          <span
+            className="h-3 w-3 rounded-full"
+            style={{ backgroundColor: colorCss(tag.color) ?? "var(--muted-foreground)" }}
+          />
+        ),
       }))}
       value={selectedTags.map((tag) => String(tag.id))}
       onValueChange={(ids) =>
@@ -168,7 +174,11 @@ export function TagPicker({
             }}
             autoFocus
           />
-          <ColorPickerPopover value={newTagColor} onChange={setNewTagColor} triggerLabel="Color" />
+          <ColorPickerPopover
+            value={newTagColor}
+            onChange={setNewTagColor}
+            triggerLabel={t("manage.color")}
+          />
           <div className="flex gap-2">
             <Button
               size="sm"

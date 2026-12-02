@@ -76,7 +76,6 @@
     "widthComfortableHint": "Garde le texte à une longueur de ligne confortable.",
     "accent": "Couleur d’accent",
     "accentHint": "Marque ce wiki pour distinguer deux wikis ouverts en même temps.",
-    "accentNone": "Aucun accent",
     "template": "Les nouvelles pages partent de",
     "templateDescription": "Copie le contenu d’une page dans chaque nouvelle page. Pratique pour garder des entrées de même forme.",
     "templateNone": "Une page vide",

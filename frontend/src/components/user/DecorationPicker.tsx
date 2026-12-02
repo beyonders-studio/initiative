@@ -12,6 +12,7 @@ import {
 } from "@/lib/profileDecorations";
 import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
+import { colorHex } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 /**
@@ -151,20 +152,17 @@ const TintPicker = ({
       defaults.length > 1
         ? t(index === 0 ? "decorationPicker.colour1" : "decorationPicker.colour2")
         : t("decorationPicker.colour"),
+    // A frame is drawn in hex, a preset as its light value; No color is the
+    // frame's own.
     replace: (next: string) =>
-      onChange(defaults.map((f, i) => (i === index ? next : value[i] || f))),
+      onChange(defaults.map((f, i) => (i === index ? (colorHex(next) ?? f) : value[i] || f))),
   }));
 
   return (
     <div className="flex items-center gap-3">
       {wells.map((well) => (
         <div key={well.slot} className="flex items-center gap-2 text-muted-foreground text-xs">
-          <ColorPickerPopover
-            value={well.colour}
-            onChange={well.replace}
-            triggerLabel={well.label}
-            opaque
-          >
+          <ColorPickerPopover value={well.colour} onChange={well.replace} triggerLabel={well.label}>
             <button
               type="button"
               className="size-7 cursor-pointer rounded-md border border-input bg-transparent p-0.5"

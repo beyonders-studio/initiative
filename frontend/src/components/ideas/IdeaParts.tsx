@@ -12,6 +12,7 @@ import { ReactionChip } from "@/components/reactions/ReactionChip";
 import { useAuth } from "@/hooks/useAuth";
 import { useVoteForIdea } from "@/hooks/useIdeas";
 import { Icon, type IconName } from "@/ui/icon-picker";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 /** What an upvote is drawn with. */
@@ -32,13 +33,13 @@ export const IdeaStatusBadge = ({
         name={status.icon as IconName}
         aria-hidden
         className="size-4 shrink-0 text-muted-foreground"
-        style={status.color ? { color: status.color } : undefined}
+        style={{ color: colorCss(status.color) }}
       />
     ) : (
       <span
         aria-hidden
         className="size-2 rounded-full bg-muted-foreground"
-        style={status.color ? { backgroundColor: status.color } : undefined}
+        style={{ backgroundColor: colorCss(status.color) }}
       />
     )}
     {status.name}
