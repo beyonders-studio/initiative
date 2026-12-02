@@ -7,8 +7,8 @@ The paid rule ``banner_image`` becomes ``branding``, which covers the banner
 picture, the brand colors and the fonts together: its writer, and every row a
 deployment or billing wrote for it, under the new key.
 
-Revision ID: 20261202_0638
-Revises: 20261202_0637
+Revision ID: 20261202_0639
+Revises: 20261202_0638
 Create Date: 2026-12-02
 """
 
@@ -21,8 +21,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261202_0638"
-down_revision = "20261202_0637"
+revision = "20261202_0639"
+down_revision = "20261202_0638"
 branch_labels = None
 depends_on = None
 
