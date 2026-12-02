@@ -82,13 +82,23 @@ async def _item(guild_id: int, listing_uid: str = PAID_UID) -> dict[str, str]:
     }
 
 
-async def test_a_community_is_named_before_the_install_and_the_install_keeps_it(
+async def test_each_install_is_named_once_whether_billing_asks_before_or_after(
     client: AsyncClient, session: AsyncSession
 ):
+    """A community named before its install keeps the name, and an installed
+    plug-in's name is the one its tokens carry; every plug-in and community has
+    a name of its own."""
     user = await create_user(session)
     guild = await create_guild(session, creator=user)
-    guild_id = guild.id
+    installed = await create_guild(session, creator=user)
+    guild_id, installed_id = guild.id, installed.id
     await _paid_listing(session)
+    await _paid_listing(session, uid=OTHER_UID, public_id=OTHER_ID)
+    definition = {"plugin_kind": "service", "service": {"public_id": PAID_ID}}
+    await create_guild_plugin(
+        session, installed, user, definition=definition, listing_uid=PAID_UID
+    )
+    carried = await ensure_plugin_guild_ref(guild_id=installed_id, public_id=PAID_ID)
     item = await _item(guild_id)
 
     (first,) = await _read(client, item)
@@ -99,65 +109,38 @@ async def test_a_community_is_named_before_the_install_and_the_install_keeps_it(
     assert again == first
     assert named != item["community_ref"]
 
+    answers = await _read(
+        client, await _item(installed_id), await _item(guild_id, OTHER_UID)
+    )
+    assert answers[0]["plugin_community_ref"] == carried
+    names = [named, *(answer["plugin_community_ref"] for answer in answers)]
+    assert len(set(names)) == 3
+    assert names[2] == await existing_plugin_guild_ref(
+        guild_id=guild_id, public_id=OTHER_ID
+    )
+
     # The plug-in installed later: what its tokens carry is the name billing
     # was given.
     await create_guild_plugin(
-        session,
-        guild,
-        user,
-        definition={"plugin_kind": "service", "service": {"public_id": PAID_ID}},
-        listing_uid=PAID_UID,
+        session, guild, user, definition=definition, listing_uid=PAID_UID
     )
     assert await ensure_plugin_guild_ref(guild_id=guild_id, public_id=PAID_ID) == named
-
-
-async def test_an_installed_plugins_name_is_the_one_its_tokens_carry(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await create_user(session)
-    guild = await create_guild(session, creator=user)
-    guild_id = guild.id
-    await _paid_listing(session)
-    await create_guild_plugin(
-        session,
-        guild,
-        user,
-        definition={"plugin_kind": "service", "service": {"public_id": PAID_ID}},
-        listing_uid=PAID_UID,
-    )
-    carried = await ensure_plugin_guild_ref(guild_id=guild_id, public_id=PAID_ID)
-
-    (answer,) = await _read(client, await _item(guild_id))
-
-    assert answer["plugin_community_ref"] == carried
-
-
-async def test_each_plugin_and_community_has_a_name_of_its_own(
-    client: AsyncClient, session: AsyncSession
-):
-    first_guild = (await create_guild(session)).id
-    second_guild = (await create_guild(session)).id
-    await _paid_listing(session)
-    await _paid_listing(session, uid=OTHER_UID, public_id=OTHER_ID)
-
-    answers = await _read(
-        client,
-        await _item(first_guild),
-        await _item(second_guild),
-        await _item(first_guild, OTHER_UID),
-    )
-
-    names = [answer["plugin_community_ref"] for answer in answers]
-    assert len(set(names)) == 3
-    assert names[2] == await existing_plugin_guild_ref(
-        guild_id=first_guild, public_id=OTHER_ID
-    )
 
 
 async def test_each_item_is_answered_on_its_own(
     client: AsyncClient, session: AsyncSession
 ):
+    """A malformed body is refused whole; within one, an unknown community, a
+    listing no registration speaks for, a listing that takes no statements and
+    a community being purged are each answered with an error beside the rest,
+    and a name already given is answered as it stands."""
+    for body in ({}, {"items": []}, {"items": [{}], "version": 2}):
+        response = await billing_boundary.post(client, "plugin-refs/read", body)
+        assert response.status_code == 422, body
+        assert response.json()["detail"] == BillingMessages.INVALID_PAYLOAD
+
     guild_id = (await create_guild(session)).id
+    unnamed_id = (await create_guild(session)).id
     await _paid_listing(session)
     # Terms, and no registration speaking for the listing.
     await create_listing_with_terms(
@@ -206,45 +189,22 @@ async def test_each_item_is_answered_on_its_own(
         "listing_uid": PAID_UID,
         "error": BillingMessages.COMMUNITY_NOT_FOUND,
     }
-    assert "plugin_community_ref" in answers[-1]
+    named = answers[-1]["plugin_community_ref"]
     assert (
         await existing_plugin_guild_ref(guild_id=guild_id, public_id=OTHER_ID) is None
     )
 
-
-async def test_a_community_being_purged_is_given_no_new_name(
-    client: AsyncClient, session: AsyncSession
-):
-    named_id = (await create_guild(session)).id
-    unnamed_id = (await create_guild(session)).id
-    await _paid_listing(session)
-    (named,) = await _read(client, await _item(named_id))
-    for guild_id in (named_id, unnamed_id):
-        guild = await session.get(Guild, guild_id)
+    for purged_id in (guild_id, unnamed_id):
+        guild = await session.get(Guild, purged_id)
         assert guild is not None
         guild.purge_started_at = datetime.now(UTC)
         session.add(guild)
     await session.commit()
 
-    answers = await _read(client, await _item(named_id), await _item(unnamed_id))
+    answers = await _read(client, good, await _item(unnamed_id))
 
-    assert answers[0]["plugin_community_ref"] == named["plugin_community_ref"]
+    assert answers[0]["plugin_community_ref"] == named
     assert answers[1]["error"] == BillingMessages.PLUGIN_REF_REFUSED
     assert (
         await existing_plugin_guild_ref(guild_id=unnamed_id, public_id=PAID_ID) is None
     )
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        pytest.param({}, id="no-items"),
-        pytest.param({"items": []}, id="none-sent"),
-        pytest.param({"items": [{}], "version": 2}, id="extra-field"),
-    ],
-)
-async def test_a_malformed_body_is_refused(client: AsyncClient, body):
-    response = await billing_boundary.post(client, "plugin-refs/read", body)
-
-    assert response.status_code == 422
-    assert response.json()["detail"] == BillingMessages.INVALID_PAYLOAD
