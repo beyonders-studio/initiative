@@ -127,6 +127,18 @@ async def test_task_tags_are_set_and_bulk_edited_by_whoever_may_write(
     )
     assert renamed.status_code == 200
     assert renamed.json()["name"] == "Folk Tag Renamed"
+    # A preset is kept by its name and a null is no colour; nothing else is one.
+    for color, kept in (("Purple", "purple"), (None, None)):
+        recolored = await client.patch(
+            member.g(f"/tags/{trashed_id}"),
+            headers=member.headers,
+            json={"color": color},
+        )
+        assert recolored.json()["color"] == kept
+    refused = await client.patch(
+        member.g(f"/tags/{trashed_id}"), headers=member.headers, json={"color": "puce"}
+    )
+    assert refused.status_code == 422
     trashed = await client.delete(
         member.g(f"/tags/{trashed_id}"), headers=member.headers
     )

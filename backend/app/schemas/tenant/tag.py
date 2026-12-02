@@ -4,6 +4,7 @@ from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_val
 
 from app.core.identity_boundary import GuildId
 from app.schemas.base import SanitizedBaseModel, TitleStr
+from app.schemas.color import ColorStr
 from app.schemas.kinds import BULK_IDS_MAX
 from app.schemas.query import PageMeta
 from app.schemas.tenant.search import SearchHit
@@ -11,7 +12,7 @@ from app.schemas.tenant.search import SearchHit
 
 class TagBase(SanitizedBaseModel):
     name: str = Field(..., min_length=1, max_length=100)
-    color: str = Field(default="#6366F1", pattern=r"^#[0-9A-Fa-f]{6}$")
+    color: ColorStr = "#6366F1"
 
     @field_validator("name")
     def validate_name(cls, v: str) -> str:
@@ -27,7 +28,8 @@ class TagCreate(TagBase):
 
 class TagUpdate(SanitizedBaseModel):
     name: TitleStr | None = Field(default=None, min_length=1, max_length=100)
-    color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    #: Null or empty takes the color off.
+    color: ColorStr = None
 
     @field_validator("name")
     def validate_name(cls, v: str | None) -> str | None:
@@ -47,7 +49,7 @@ class TagSummary(SanitizedBaseModel):
 
     id: int
     name: str
-    color: str
+    color: str | None = None
 
 
 def tag_summaries(tags) -> list[TagSummary]:
@@ -73,6 +75,7 @@ class TagRead(TagBase):
     )
 
     id: int
+    color: str | None = None
     community_id: GuildId = Field(
         validation_alias=AliasChoices("community_id", "guild_id")
     )

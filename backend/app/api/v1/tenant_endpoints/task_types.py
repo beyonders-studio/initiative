@@ -181,11 +181,14 @@ async def create_task_type(
         ),
     )
     look = source or entry
+    color = look.color if look else "#94A3B8"
+    if "color" in type_in.model_fields_set:
+        color = type_in.color
     created = TaskType(
         project_id=project.id,
         name=name,
         is_default=type_in.is_default,
-        color=type_in.color or (look.color if look else "#94A3B8"),
+        color=color,
         icon=type_in.icon or (look.icon if look else "square-check"),
         layout_preset=type_in.layout_preset
         or (source.layout_preset if source else entry.shape if entry else "plain"),
@@ -311,7 +314,9 @@ async def update_task_type(
         name = changes["name"].strip()
         await _require_free_name(session, project_id, name, excluding=target.id)
         target.name = name
-    for field in ("color", "icon", "layout_preset"):
+    if "color" in changes:
+        target.color = changes["color"]
+    for field in ("icon", "layout_preset"):
         if changes.get(field) is not None:
             setattr(target, field, changes[field])
     if "starting_values" in changes:

@@ -343,6 +343,490 @@ carries it.
 - GET /api/v1/c/{community_id}/comments/{comment_id} added the new `editors` enum value to the `audience` response property for the response status `200`
 - PATCH /api/v1/c/{community_id}/comments/{comment_id} added the new `editors` enum value to the `audience` response property for the response status `200`
 
+### Colors may be empty
+
+A color may be a preset's name, and no color, which every color picker offers
+first: a tag's, a task status's, a task type's, a calendar's and a tint of a
+profile's frame read as `null` when there is none.
+
+- POST /api/v1/auth/register response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `events/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `polls/items/author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `polls/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `projects/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `projects/items/task_statuses/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `projects/items/task_types/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `task_occurrences/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `task_occurrences/items/task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `task_occurrences/items/task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `tasks/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `tasks/items/task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ response property `tasks/items/task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `projects/items/task_statuses/items/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `task_occurrences/items/task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `tasks/items/task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `projects/items/task_statuses/items/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `task_occurrences/items/task_status/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `tasks/items/task_status/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `events/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `polls/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `projects/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `projects/items/task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `task_occurrences/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `task_occurrences/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `tasks/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `tasks/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-events/ response property `items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-events/ the `items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/calendar-events/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/calendar-events/{event_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendar-events/{event_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/calendar-events/{event_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/calendar-events/{event_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/calendar-events/{event_id}/attendees response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/calendar-events/{event_id}/attendees the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/add response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/add the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/detach response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/detach the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/restore response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/restore the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/skip response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/skip the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/calendar-events/{event_id}/rsvp response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/calendar-events/{event_id}/rsvp the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendars/ response property `items/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendars/ response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendars/ the `items/items/color` response property's maxLength was unset from `32` for the response status `200`
+- GET /api/v1/c/{community_id}/calendars/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendars/ response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/calendars/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/calendars/ the `color` response property's maxLength was unset from `32` for the response status `201`
+- POST /api/v1/c/{community_id}/calendars/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/calendars/{calendar_id} response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendars/{calendar_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/calendars/{calendar_id} the `color` response property's maxLength was unset from `32` for the response status `200`
+- GET /api/v1/c/{community_id}/calendars/{calendar_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/calendars/{calendar_id} response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/calendars/{calendar_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/calendars/{calendar_id} the `color` response property's maxLength was unset from `32` for the response status `200`
+- PATCH /api/v1/c/{community_id}/calendars/{calendar_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendars/{calendar_id}/duplicate response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/calendars/{calendar_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/calendars/{calendar_id}/duplicate the `color` response property's maxLength was unset from `32` for the response status `201`
+- POST /api/v1/c/{community_id}/calendars/{calendar_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/calendars/{calendar_id}/grants response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/calendars/{calendar_id}/grants response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/calendars/{calendar_id}/grants the `color` response property's maxLength was unset from `32` for the response status `200`
+- PUT /api/v1/c/{community_id}/calendars/{calendar_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/ response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/collections/ the `items/items/metadata/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/ the `items/items/metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/collections/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/collections/ the `metadata/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/collections/ the `metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/collections/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/collections/{collection_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} the `metadata/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} the `metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} the `metadata/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} the `metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files the `items/items/metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files the `metadata/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files the `metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata the `items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata the `items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/comments/ response property `comments/items/author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/comments/ response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- GET /api/v1/c/{community_id}/comments/recent response property `items/author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/comments/{comment_id} response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/comments/{comment_id} response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/contacts/ response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/contacts/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/contacts/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/contacts/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/contacts/{contact_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/contacts/{contact_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/contacts/{contact_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/contacts/{contact_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/contacts/{contact_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/contacts/{contact_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/contacts/{contact_id}/grants response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/contacts/{contact_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/contacts/{contact_id}/move response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/contacts/{contact_id}/move the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/dashboards/ response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/dashboards/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/dashboards/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/dashboards/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/dashboards/{dashboard_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/dashboards/{dashboard_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/dashboards/{dashboard_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/dashboards/{dashboard_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/grants response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/upgrade response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/upgrade the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/view-mode response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/view-mode the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/files/ response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/files/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/files/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/files/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/files/upload response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/files/upload the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/files/{file_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/files/{file_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/initiatives/ the `items/color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/initiatives/ the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id} the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/initiatives/{initiative_id} the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests response property `items/user/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests response property `user/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests/{request_id}/approve response property `user/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests/{request_id}/deny response property `user/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/members response property `items/items/user/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/members the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/members/search response property `items/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/initiatives/{initiative_id}/members/{user_id} the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/task-statuses/ response property `items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/plugin-tools/{kind}/ response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- GET /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/actions/{action_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/step response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/posts/ response property `items/items/author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/posts/ response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/posts/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/posts/ response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/posts/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/posts/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/posts/{post_id} response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/posts/{post_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/posts/{post_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/posts/{post_id} response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/posts/{post_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/posts/{post_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/posts/{post_id}/duplicate response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/posts/{post_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/posts/{post_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/grants response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/grants response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/pin response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/pin response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/pin the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll/vote response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll/vote response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll/vote the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll/vote response property `author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll/vote response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll/vote the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/posts/{post_id}/poll/voters response property `not_voted/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/posts/{post_id}/poll/voters response property `options/items/voters/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/posts/{post_id}/reads response property `read/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/posts/{post_id}/reads response property `unread/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/projects/ response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/projects/ response property `items/items/task_statuses/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/projects/ response property `items/items/task_types/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/projects/ the `items/items/task_statuses/items/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/c/{community_id}/projects/ the `items/items/task_statuses/items/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/c/{community_id}/projects/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/projects/ the `items/items/task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/projects/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/projects/ response property `task_statuses/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/projects/ response property `task_types/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/projects/ the `task_statuses/items/color` response property's maxLength was unset from `9` for the response status `201`
+- POST /api/v1/c/{community_id}/projects/ the `task_statuses/items/color` response property's minLength was unset from `4` for the response status `201`
+- POST /api/v1/c/{community_id}/projects/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/projects/ the `task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/projects/{project_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/projects/{project_id} response property `task_statuses/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/projects/{project_id} response property `task_types/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/projects/{project_id} the `task_statuses/items/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id} the `task_statuses/items/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id} the `task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id} response property `task_statuses/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id} response property `task_types/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id} the `task_statuses/items/color` response property's maxLength was unset from `9` for the response status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id} the `task_statuses/items/color` response property's minLength was unset from `4` for the response status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id} the `task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate response property `task_statuses/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate response property `task_types/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate the `task_statuses/items/color` response property's maxLength was unset from `9` for the response status `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate the `task_statuses/items/color` response property's minLength was unset from `4` for the response status `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate the `task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants response property `task_statuses/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants response property `task_types/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants the `task_statuses/items/color` response property's maxLength was unset from `9` for the response status `200`
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants the `task_statuses/items/color` response property's minLength was unset from `4` for the response status `200`
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants the `task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ response property `items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ the `items/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ the `items/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ the `items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ the `color` response property's maxLength was unset from `9` for the response status `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ the `color` response property's minLength was unset from `4` for the response status `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ the `color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/reorder response property `items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/reorder the `items/color` response property's maxLength was unset from `9` for the response status `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/reorder the `items/color` response property's minLength was unset from `4` for the response status `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/reorder the `items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id}/task-statuses/{status_id} response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id}/task-statuses/{status_id} the `color` response property's maxLength was unset from `9` for the response status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id}/task-statuses/{status_id} the `color` response property's minLength was unset from `4` for the response status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id}/task-statuses/{status_id} the `color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id}/task-types/ response property `items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-types/ response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-types/copy response property `items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-types/reorder response property `items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id}/task-types/{type_id} response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/properties/{target}/{entity_id} the `items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/property-definitions/ the `items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/property-definitions/ the `items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/property-definitions/ the `color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/property-definitions/ the `options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/property-definitions/by-owner the `groups/items/definitions/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/property-definitions/by-owner the `groups/items/definitions/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/property-definitions/promote the `color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/property-definitions/promote the `options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/property-definitions/{definition_id} the `definition/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/property-definitions/{definition_id} the `definition/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/share-requests/ response property `items/user/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/tags/ response property `items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/tags/ the `items/color` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tags/ response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/tags/ the `color` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/tags/{tag_id} response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/tags/{tag_id} the `color` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/tags/{tag_id} response property `color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/tags/{tag_id} the `color` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/tasks/ response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/tasks/ response property `items/items/task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/tasks/ response property `items/items/task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/tasks/ the `items/items/task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/c/{community_id}/tasks/ the `items/items/task_status/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/c/{community_id}/tasks/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/tasks/ the `items/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/tasks/ response property `task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/tasks/ response property `task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/tasks/ the `task_status/color` response property's maxLength was unset from `9` for the response status `201`
+- POST /api/v1/c/{community_id}/tasks/ the `task_status/color` response property's minLength was unset from `4` for the response status `201`
+- POST /api/v1/c/{community_id}/tasks/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/ the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/reorder response property `items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/reorder response property `items/task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/reorder response property `items/task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/reorder the `items/task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/reorder the `items/task_status/color` response property's minLength was unset from `4` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/reorder the `items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/reorder the `items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/tasks/{task_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/tasks/{task_id} response property `task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/tasks/{task_id} response property `task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/tasks/{task_id} the `task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/c/{community_id}/tasks/{task_id} the `task_status/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/c/{community_id}/tasks/{task_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/tasks/{task_id} the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} response property `task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} response property `task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} the `task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} the `task_status/color` response property's minLength was unset from `4` for the response status `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take response property `task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take response property `task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take the `task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take the `task_status/color` response property's minLength was unset from `4` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote response property `task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote response property `task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote the `task_status/color` response property's maxLength was unset from `9` for the response status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote the `task_status/color` response property's minLength was unset from `4` for the response status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate response property `task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate response property `task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate the `task_status/color` response property's maxLength was unset from `9` for the response status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate the `task_status/color` response property's minLength was unset from `4` for the response status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move response property `task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move response property `task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move the `task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move the `task_status/color` response property's minLength was unset from `4` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip response property `task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip response property `task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip the `task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip the `task_status/color` response property's minLength was unset from `4` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/tools/{tool}/{tool_id}/tags response property `items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/users/bans response property `items/user/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/users/roster response property `items/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/users/search response property `items/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/wiki-pages/{page_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/wiki-pages/{page_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/wiki-pages/{page_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/wiki-pages/{page_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/wiki-pages/{page_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/wiki-pages/{page_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/wiki-pages/{page_id}/move response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/wiki-pages/{page_id}/move the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/wikis/ response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/wikis/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/wikis/ response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/wikis/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/wikis/{wiki_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/wikis/{wiki_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/wikis/{wiki_id} response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/c/{community_id}/wikis/{wiki_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/wikis/{wiki_id}/duplicate response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/wikis/{wiki_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/wikis/{wiki_id}/grants response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/c/{community_id}/wikis/{wiki_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/wikis/{wiki_id}/pages response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/c/{community_id}/wikis/{wiki_id}/pages the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/wikis/{wiki_id}/pages response property `tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/c/{community_id}/wikis/{wiki_id}/pages the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/me response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/me response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/me/age-confirmation response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PUT /api/v1/me/avatar response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `events/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `polls/items/author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `polls/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `projects/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `projects/items/task_statuses/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `projects/items/task_types/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `task_occurrences/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `task_occurrences/items/task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `task_occurrences/items/task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `tasks/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `tasks/items/task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries response property `tasks/items/task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendar-entries the `projects/items/task_statuses/items/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/me/calendar-entries the `task_occurrences/items/task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/me/calendar-entries the `tasks/items/task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/me/calendar-entries the `projects/items/task_statuses/items/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/me/calendar-entries the `task_occurrences/items/task_status/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/me/calendar-entries the `tasks/items/task_status/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/me/calendar-entries the `events/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `polls/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `projects/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `projects/items/task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `task_occurrences/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `task_occurrences/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `tasks/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `tasks/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/me/calendars response property `items/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendars response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/calendars the `items/items/color` response property's maxLength was unset from `32` for the response status `200`
+- GET /api/v1/me/calendars the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/connections response property `accepted/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/connections response property `incoming/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/connections response property `outgoing/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/me/connections response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `202`
+- POST /api/v1/me/connections/{user_id}/accept response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/contacts response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/contacts the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/dashboards response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/dashboards the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/dm/conversations response property `conversations/items/members/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/me/dm/conversations response property `members/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- POST /api/v1/me/dm/conversations/group response property `members/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `201`
+- GET /api/v1/me/files response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/files the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/me/legal-acceptance response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/message-requests response property `accepted/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/message-requests response property `incoming/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/message-requests response property `outgoing/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/me/message-requests response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `202`
+- POST /api/v1/me/message-requests/{user_id}/accept response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/people response property `sections/items/items/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/posts response property `items/items/author/anyOf[subschema #1: CommentAuthor]/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/posts response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/posts the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/projects response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/projects response property `items/items/task_statuses/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/projects response property `items/items/task_types/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/projects the `items/items/task_statuses/items/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/me/projects the `items/items/task_statuses/items/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/me/projects the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/projects the `items/items/task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/me/tasks response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/tasks response property `items/items/task_status/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/tasks response property `items/items/task_type/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/tasks the `items/items/task_status/color` response property's maxLength was unset from `9` for the response status `200`
+- GET /api/v1/me/tasks the `items/items/task_status/color` response property's minLength was unset from `4` for the response status `200`
+- GET /api/v1/me/tasks the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/tasks the `items/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- PATCH /api/v1/me/username response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/wikis response property `items/items/tags/items/color` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/me/wikis the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/operator/users response property `items/items/profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- DELETE /api/v1/operator/users/{user_id}/age-block response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- DELETE /api/v1/operator/users/{user_id}/api-keys response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/operator/users/{user_id}/platform-role response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- DELETE /api/v1/operator/users/{user_id}/profile/{field} response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/operator/users/{user_id}/reactivate response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/operator/users/{user_id}/restore response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- DELETE /api/v1/operator/users/{user_id}/sessions response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- DELETE /api/v1/operator/users/{user_id}/sign-in-lock response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/operator/users/{user_id}/suspension response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- PATCH /api/v1/operator/users/{user_id}/username response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- GET /api/v1/users/{handle}/profile response property `profile_decorations/frame_tint/items/` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+
 ## After 0.79.2
 
 ### A universal route takes any kind its community has

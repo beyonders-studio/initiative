@@ -7,12 +7,12 @@ stores the role, not the font, so changing the font restyles it.
 
 from __future__ import annotations
 
-from string import hexdigits
 from typing import Literal
 
 from pydantic import field_validator
 
 from app.schemas.base import SanitizedBaseModel
+from app.schemas.color import HexColorStr
 
 BrandColorRole = Literal["primary", "secondary", "accent", "text", "background"]
 BrandFontRole = Literal["heading", "body"]
@@ -52,17 +52,6 @@ class Brand(SanitizedBaseModel):
     """The colors and fonts the community set, by role; a role it left
     unset is absent. Replaced whole."""
 
-    colors: dict[BrandColorRole, str] = {}
+    #: Hex alone: a brand color is offered as itself in every theme.
+    colors: dict[BrandColorRole, HexColorStr] = {}
     fonts: dict[BrandFontRole, BrandFont] = {}
-
-    @field_validator("colors")
-    @classmethod
-    def _colors(cls, value: dict[str, str]) -> dict[str, str]:
-        for color in value.values():
-            if not (
-                len(color) == 7
-                and color[0] == "#"
-                and all(ch in hexdigits for ch in color[1:])
-            ):
-                raise ValueError("a color is #RRGGBB")
-        return {role: color.lower() for role, color in value.items()}

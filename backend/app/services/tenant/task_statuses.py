@@ -206,7 +206,7 @@ async def clone_statuses(
 class _StatusGroup:
     """One ``(name, category)`` column being collected across projects."""
 
-    color: str
+    color: str | None
     icon: str
     project_ids: set[int] = field(default_factory=set)
 

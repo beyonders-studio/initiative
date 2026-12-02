@@ -679,8 +679,8 @@ async def update_interface_settings(
         actor_user_id=actor_user_id,
         commit=False,
     ) as settings_row:
-        settings_row.light_accent_color = light_accent_color.strip() or "#2563eb"
-        settings_row.dark_accent_color = dark_accent_color.strip() or "#60a5fa"
+        settings_row.light_accent_color = light_accent_color
+        settings_row.dark_accent_color = dark_accent_color
 
 
 async def registration_open(session: AsyncSession) -> bool:

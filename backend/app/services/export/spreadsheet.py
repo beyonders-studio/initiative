@@ -36,6 +36,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from app.schemas.color import hex_on_white
 from app.services.export.stamp import stamp_workbook
 from app.services.platform.csv_export import neutralize_cell
 
@@ -284,17 +285,12 @@ def _apply_style(cell, style: dict[str, Any], brand_fonts: dict[str, str]) -> No
 
 
 def _argb(value: Any) -> str | None:
-    """``#rrggbb`` (or ``#rgb`` shorthand) -> openpyxl's 8-char ARGB, else
-    None. openpyxl raises on any other length, and a renderer must not 500
-    over one bad formatting entry — invalid colors are simply dropped."""
-    if not isinstance(value, str) or not value.startswith("#"):
-        return None
-    hex_part = value[1:]
-    if len(hex_part) == 3:
-        hex_part = "".join(ch * 2 for ch in hex_part)
-    if len(hex_part) != 6 or any(c not in "0123456789abcdefABCDEF" for c in hex_part):
-        return None
-    return f"FF{hex_part.upper()}"
+    """A kept color as openpyxl's 8-char ARGB, as it looks on a white sheet
+    (:func:`~app.schemas.color.hex_on_white`), else None. openpyxl raises on
+    any other length, and a renderer must not 500 over one bad formatting
+    entry — invalid colors are simply dropped."""
+    color = hex_on_white(value) if isinstance(value, str) else None
+    return None if color is None else f"FF{color[1:].upper()}"
 
 
 def _number_format(fmt: dict[str, Any]) -> str | None:

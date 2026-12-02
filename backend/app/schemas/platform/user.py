@@ -35,11 +35,11 @@ from app.core.profile_decorations import (
     TROPHY,
     max_grad_year,
     validate_decoration_id,
-    validate_tint,
 )
 from app.models.platform.account_change_hold import HeldChangeKind
 from app.models.platform.user import Presence, UserRole, UserStatus
 from app.schemas.base import RawTextStr, SanitizedBaseModel
+from app.schemas.color import ColorStr
 from app.schemas.platform.guild import NewCommunity
 from app.schemas.query import PageMeta
 from app.services.platform import user_avatars
@@ -382,11 +382,12 @@ class ProfileDecorations(SanitizedBaseModel):
 
     banner: str | None = None
     frame: str | None = None
-    #: The colours the wearer picked for a frame that takes them. Kept beside
-    #: the frame rather than folded into its id, because the id names a catalog
-    #: entry and a colour is not part of what was granted. Ignored — and
-    #: dropped on write — for any frame that is not tintable.
-    frame_tint: list[str] = Field(default_factory=list, max_length=MAX_FRAME_TINTS)
+    #: The colours the wearer picked for a frame that takes them, in order; a
+    #: null one is the frame's own. Kept beside the frame rather than folded
+    #: into its id, because the id names a catalog entry and a colour is not
+    #: part of what was granted. Ignored — and dropped on write — for any frame
+    #: that is not tintable.
+    frame_tint: list[ColorStr] = Field(default_factory=list, max_length=MAX_FRAME_TINTS)
     trophies: list[str] = Field(default_factory=list, max_length=MAX_PROFILE_TROPHIES)
     #: The year on a decoration that carries one. Kept beside them for the same
     #: reason a tint is kept beside its frame: the id names what was granted,
@@ -398,11 +399,6 @@ class ProfileDecorations(SanitizedBaseModel):
     @classmethod
     def _check_single(cls, value: str | None) -> str | None:
         return None if value is None else validate_decoration_id(value)
-
-    @field_validator("frame_tint")
-    @classmethod
-    def _check_tints(cls, value: list[str]) -> list[str]:
-        return [validate_tint(colour) for colour in value]
 
     @model_validator(mode="after")
     def _tint_only_what_takes_it(self) -> ProfileDecorations:

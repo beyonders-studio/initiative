@@ -270,7 +270,7 @@ async def update_tag(
         )
         tag.name = update_data["name"].strip()
 
-    if "color" in update_data and update_data["color"] is not None:
+    if "color" in update_data:
         tag.color = update_data["color"]
 
     tag.updated_at = datetime.now(UTC)

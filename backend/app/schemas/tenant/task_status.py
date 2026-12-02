@@ -2,11 +2,7 @@ from pydantic import ConfigDict, Field
 
 from app.models.tenant.task import TaskStatusCategory
 from app.schemas.base import SanitizedBaseModel
-
-# Accepts #RGB, #RRGGBB, and #RRGGBBAA — matching the 4/7/9 char lengths the
-# model column allows. Keeps arbitrary strings ("red", "notcolor", …) out of
-# the database so the swatch renderer never receives garbage.
-HEX_COLOR_PATTERN = r"^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+from app.schemas.color import ColorStr
 
 
 class TaskStatusBase(SanitizedBaseModel):
@@ -14,7 +10,7 @@ class TaskStatusBase(SanitizedBaseModel):
     category: TaskStatusCategory
     position: int = Field(ge=0)
     is_default: bool = False
-    color: str = Field(min_length=4, max_length=9, pattern=HEX_COLOR_PATTERN)
+    color: str | None = None
     icon: str = Field(min_length=1, max_length=64)
 
 
@@ -23,9 +19,8 @@ class TaskStatusCreate(SanitizedBaseModel):
     category: TaskStatusCategory
     position: int | None = Field(default=None, ge=0)
     is_default: bool = False
-    color: str | None = Field(
-        default=None, min_length=4, max_length=9, pattern=HEX_COLOR_PATTERN
-    )
+    #: Left out, the category's own; null or empty, none.
+    color: ColorStr = None
     icon: str | None = Field(default=None, min_length=1, max_length=64)
 
 
@@ -34,9 +29,8 @@ class TaskStatusUpdate(SanitizedBaseModel):
     category: TaskStatusCategory | None = None
     position: int | None = Field(default=None, ge=0)
     is_default: bool | None = None
-    color: str | None = Field(
-        default=None, min_length=4, max_length=9, pattern=HEX_COLOR_PATTERN
-    )
+    #: Null or empty takes the color off.
+    color: ColorStr = None
     icon: str | None = Field(default=None, min_length=1, max_length=64)
 
 
@@ -76,7 +70,7 @@ class InitiativeTaskStatusRead(SanitizedBaseModel):
 
     name: str
     category: TaskStatusCategory
-    color: str
+    color: str | None = None
     icon: str
     project_count: int
     projects_total: int

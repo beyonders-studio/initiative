@@ -42,6 +42,7 @@ import re
 from typing import Any
 
 from app.core.messages import FileMessages
+from app.schemas.color import stored_color
 from app.schemas.tenant.brand import is_font_name
 from app.services.tenant.files import FileContentError
 
@@ -76,7 +77,6 @@ MAX_FONT_SIZE = 96
 
 _CELL_KEY_RE = re.compile(r"^(\d+):(\d+)$")
 _INDEX_KEY_RE = re.compile(r"^\d+$")
-_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _CURRENCY_RE = re.compile(r"^[A-Za-z]{3}$")
 _SCALAR_TYPES = (str, int, float, bool, type(None))
 
@@ -331,10 +331,11 @@ def _normalize_style(value: Any) -> dict[str, Any] | None:
         flag = value.get(key)
         if isinstance(flag, bool):
             out[key] = flag
-    for key in ("color", "fill"):
-        hexv = value.get(key)
-        if isinstance(hexv, str) and _HEX_COLOR_RE.match(hexv):
-            out[key] = hexv.lower()
+    # Text in a color, and a fill that may be see-through.
+    for key, alpha in (("color", False), ("fill", True)):
+        color = _style_color(value.get(key), alpha=alpha)
+        if color is not None:
+            out[key] = color
     align = value.get("align")
     if isinstance(align, str) and align in _ALIGN_VALUES:
         out["align"] = align
@@ -364,13 +365,22 @@ def _normalize_border(value: Any) -> dict[str, Any] | None:
         if not isinstance(spec, dict):
             continue
         style = spec.get("style")
-        color = spec.get("color")
-        if style not in _BORDER_STYLES:
+        color = _style_color(spec.get("color"))
+        if style not in _BORDER_STYLES or color is None:
             continue
-        if not isinstance(color, str) or not _HEX_COLOR_RE.match(color):
-            continue
-        out[edge] = {"style": style, "color": color.lower()}
+        out[edge] = {"style": style, "color": color}
     return out or None
+
+
+def _style_color(value: Any, *, alpha: bool = False) -> str | None:
+    """``value`` as a color is kept, or ``None`` for no color and for a value
+    that is not one."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return stored_color(value, alpha=alpha)
+    except ValueError:
+        return None
 
 
 def _normalize_format(value: Any) -> dict[str, Any] | None:

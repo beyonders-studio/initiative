@@ -444,15 +444,20 @@ async def test_an_admin_lays_out_the_banner_within_what_one_may_be(
     client: AsyncClient, acting_user
 ):
     """No artwork to find: the banner can be a colour, and it costs no request.
-    The shared colour picker emits ``#rrggbbaa``; a banner is a fill with
-    nothing behind it, so the alpha is dropped rather than refused. A banner is
-    never colourless and never without a layout, so a null puts the whole
-    default back rather than clearing it. A member lays out nothing."""
+    Its fill is a colour as the app keeps one, see-through or a preset's name
+    among them; no colour is the default fill. A banner is never colourless
+    and never without a layout, so a null puts the whole default back rather
+    than clearing it. A member lays out nothing."""
     a = await acting_user(guild_role=CommunityRole.admin)
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     url = f"/api/v1/communities/{a.guild.id}"
 
-    for sent, stored in (("#3F6FB5", "#3f6fb5"), ("#2A9D8FFF", "#2a9d8f")):
+    for sent, stored in (
+        ("#3F6FB5", "#3f6fb5"),
+        ("#2A9D8F80", "#2a9d8f80"),
+        ("teal", "teal"),
+        ("", DEFAULT_BANNER["color"]),
+    ):
         response = await client.patch(
             url, headers=a.headers, json={"banner": _banner(color=sent)}
         )

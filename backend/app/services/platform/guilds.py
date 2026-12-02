@@ -41,6 +41,7 @@ from app.models.platform.access_grant import AccessGrant, AccessGrantPurpose
 from app.models.platform.guild import (
     BANNER_TEXT_COLORS,
     DEFAULT_BANNER,
+    DEFAULT_BANNER_COLOR,
     DEFAULT_BANNER_TEXT_COLOR,
     GUILD_ADMIN_ROLES,
     LIVE_STATUS_VALUES,
@@ -64,6 +65,7 @@ from app.models.tenant.custom_role import CustomRole, CustomRoleMember
 from app.models.tenant.guest_invite_grant import GuestInviteGrant
 from app.models.tenant.guild_setting import GuildSetting
 from app.models.tenant.resource_grant import ResourceAccessLevel
+from app.schemas.color import stored_color
 from app.schemas.platform.guild import CommunityInviteGrant
 from app.services import audit as audit_service
 from app.services.auth import addresses
@@ -167,7 +169,7 @@ ADMISSION_REFUSALS: tuple[type[CodedError], ...] = (
 
 
 class BannerColorError(CodedError):
-    """Raised when a banner colour is not a ``#rrggbb`` value."""
+    """Raised when a banner colour is not one the app keeps."""
 
 
 class SupportIntakeMissingError(CodedError):
@@ -1267,63 +1269,46 @@ async def provision_new_guild(
     return guild
 
 
-#: The characters a hex colour is made of, checked one at a time. An explicit
-#: set rather than a pattern: the value ends up inside a style attribute, and
-#: "which characters are allowed" should be readable as exactly that.
-_HEX_DIGITS = frozenset("0123456789abcdef")
-
-
 def normalize_banner_text_color(value: str | None) -> str:
-    """One of :data:`BANNER_TEXT_COLORS`. Anything else raises.
+    """One of :data:`BANNER_TEXT_COLORS`; ``None`` or empty, the default.
+    Anything else raises.
 
     Banner text is not a free choice, here or in the UI that sets it: the fill
     behind it is the guild's to pick and its artwork can be anything, so the
     words stay readable only by sitting at one end of the scale or the other.
     """
-    candidate = normalize_banner_color(value, fallback=DEFAULT_BANNER_TEXT_COLOR)
+    candidate = (value or "").strip().lower() or DEFAULT_BANNER_TEXT_COLOR
     if candidate not in BANNER_TEXT_COLORS:
         raise BannerColorError(GuildMessages.BANNER_TEXT_COLOR_INVALID)
     return candidate
 
 
-def normalize_banner_color(value: str | None, *, fallback: str) -> str:
-    """``#rrggbb`` lowercased. Never None — a banner always has its colours.
+def normalize_banner_color(value: str | None) -> str:
+    """The banner's fill as a color is kept, which may be see-through
+    (:func:`~app.schemas.color.stored_color`). Anything else raises.
 
-    ``None`` and an empty string both mean "back to the default", which is what
-    a reset sends. A trailing alpha byte is dropped rather than refused: the
-    shared colour picker can emit ``#rrggbbaa``, and a banner is a fill with
-    nothing behind it for alpha to mean anything against.
+    A banner always has a fill: no color, which is what a reset sends, is the
+    default one.
     """
-    if value is None:
-        return fallback
-    candidate = value.strip().lower()
-    if not candidate:
-        return fallback
-    if len(candidate) == 9:
-        candidate = candidate[:7]
-    if (
-        len(candidate) != 7
-        or candidate[0] != "#"
-        or any(character not in _HEX_DIGITS for character in candidate[1:])
-    ):
-        raise BannerColorError(GuildMessages.BANNER_COLOR_INVALID)
-    return candidate
+    try:
+        color = stored_color(value, alpha=True)
+    except ValueError:
+        raise BannerColorError(GuildMessages.BANNER_COLOR_INVALID) from None
+    return color or DEFAULT_BANNER_COLOR
 
 
 def normalize_banner(values: Mapping[str, str] | None) -> dict[str, str]:
     """The whole banner, canonical. ``None`` is a reset to the default.
 
-    A banner is never colourless and never without a layout, so there is
-    nothing here for "empty" to mean — every key comes back. The layout values
+    A banner is never colourless and never without a layout: an empty colour
+    is the default one, and every key comes back. The layout values
     arrive already inside their vocabularies (the request schema types them as
     the enums), leaving the colours to normalize.
     """
     if values is None:
         return dict(DEFAULT_BANNER)
     return {
-        "color": normalize_banner_color(
-            values.get("color"), fallback=DEFAULT_BANNER["color"]
-        ),
+        "color": normalize_banner_color(values.get("color")),
         "text_color": normalize_banner_text_color(values.get("text_color")),
         "text_align": values.get("text_align") or DEFAULT_BANNER["text_align"],
         "fade": values.get("fade") or DEFAULT_BANNER["fade"],

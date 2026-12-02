@@ -103,13 +103,17 @@ async def test_a_wiki_is_shared_with_its_initiative_and_drafts_with_its_writers(
     )
     assert refused.status_code == 400
     assert refused.json()["detail"] == "WIKI_HOME_NOT_IN_WIKI"
-    # A setting is saved, and the change dates the wiki.
+    # A setting is saved, and the change dates the wiki. An accent is a
+    # colour as the app keeps one.
     before = (await client.get(a.g(f"/wikis/{wiki.id}"), headers=a.headers)).json()
     saved = await client.patch(
-        a.g(f"/wikis/{wiki.id}"), headers=a.headers, json={"show_updated_at": False}
+        a.g(f"/wikis/{wiki.id}"),
+        headers=a.headers,
+        json={"show_updated_at": False, "accent_color": "Pink"},
     )
     assert saved.status_code == 200, saved.text
     assert saved.json()["show_updated_at"] is False
+    assert saved.json()["accent_color"] == "pink"
     assert datetime.fromisoformat(saved.json()["updated_at"]) > datetime.fromisoformat(
         before["updated_at"]
     )

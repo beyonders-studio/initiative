@@ -67,7 +67,7 @@ async def ensure_tag(
     session: AsyncSession,
     *,
     name: str,
-    color: str,
+    color: str | None,
 ) -> TagResolved:
     """Find a tag by name in the routed guild's schema, or create it there.
 
