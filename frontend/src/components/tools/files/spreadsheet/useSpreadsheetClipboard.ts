@@ -22,6 +22,7 @@ import {
   cellRange,
   keyOf,
   parseKey,
+  rangeContains,
 } from "@/lib/spreadsheet/coords";
 import { type CellInput, clipboardToCells, parseCellInput } from "@/lib/spreadsheet/csv";
 import { type Evaluator, isFormula } from "@/lib/spreadsheet/formula";
@@ -255,11 +256,30 @@ export const useSpreadsheetClipboard = ({
           );
         }
         if (styles) {
-          const target = grid.clampRange(styles.range);
-          formatting.setMerged(target, false);
-          for (let r = target.r1; r <= target.r2; r++) {
-            for (let c = target.c1; c <= target.c2; c++) formatting.updateCell(r, c, null);
-          }
+          // What the block lands on gives way to it: a value it leaves blank,
+          // every look and every merge. Only the cells holding one are
+          // visited, however much the block covers.
+          const under = (key: string) => {
+            const at = parseKey(key);
+            return at !== null && rangeContains(styles.range, at[0], at[1]);
+          };
+          writeCells(
+            doc,
+            activeSheet.id,
+            [...cells.keys()]
+              .filter((key) => under(key) && !(key in block.inputs))
+              .map((key) => [key, null]),
+            SPREADSHEET_ORIGINS.PASTE
+          );
+          writeFormats(
+            doc,
+            activeSheet.id,
+            "cellStyles",
+            Object.keys(formatting.cellStyles).filter(under),
+            () => undefined,
+            SPREADSHEET_ORIGINS.PASTE
+          );
+          formatting.setMerged(styles.range, false);
           for (const [key, fmt] of Object.entries(styles.values)) {
             const at = parseKey(key);
             if (!at || !fits(key)) continue;
@@ -270,7 +290,7 @@ export const useSpreadsheetClipboard = ({
       }, SPREADSHEET_ORIGINS.PASTE);
       if (dropped > 0) toast.info(t("spreadsheet.pasteClipped", { count: dropped }));
     },
-    [doc, activeSheet, setInputsOn, formatting, grid, t]
+    [doc, activeSheet, setInputsOn, cells, formatting, t]
   );
 
   const paste = useCallback(
@@ -332,13 +352,6 @@ export const useSpreadsheetClipboard = ({
         const inputs: Record<string, CellInput> = {};
         const values: Record<string, CellFmt> = {};
         const merges: CellRange[] = [];
-        // Blanks only as far as the sheet goes; what lies past it is counted
-        // as dropped where the block is written.
-        for (let r = 0; r < Math.min(table.rows, CEILING.rows - row); r++) {
-          for (let c = 0; c < Math.min(table.cols, CEILING.cols - col); c++) {
-            inputs[keyOf(row + r, col + c)] = { value: null };
-          }
-        }
         for (const cell of table.cells) {
           const key = keyOf(row + cell.row, col + cell.col);
           const { value, format } = parseCellInput(cell.text);

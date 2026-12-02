@@ -223,19 +223,20 @@ export const readHtmlTable = (
     }
   }
   const cells: HtmlCell[] = [];
-  // Which grid cells a span from an earlier row already covers.
-  const taken = new Set<string>();
+  // For each column, the first row below the spans from earlier rows that
+  // cover it.
+  const coveredTo: number[] = [];
   let rows = 0;
   let cols = 0;
   const trs = Array.from(table.rows);
   trs.forEach((tr, row) => {
     let col = 0;
     for (const td of Array.from(tr.cells)) {
-      while (taken.has(keyOf(row, col))) col++;
+      while ((coveredTo[col] ?? 0) > row) col++;
       const rowSpan = Math.max(1, Math.min(td.rowSpan || 1, trs.length - row));
       const colSpan = Math.max(1, Math.min(td.colSpan || 1, MAX_COLS - col));
-      for (let r = row; r < row + rowSpan; r++) {
-        for (let c = col; c < col + colSpan; c++) taken.add(keyOf(r, c));
+      for (let c = col; c < col + colSpan; c++) {
+        coveredTo[c] = Math.max(coveredTo[c] ?? 0, row + rowSpan);
       }
       const fromClasses = Array.from(td.classList)
         .map((name) => classes.get(name) ?? "")
