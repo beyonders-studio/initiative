@@ -47,17 +47,17 @@ TABS = "/api/v1/me/personal-items?mark=view"
 MY_BOOKMARKS = "/api/v1/me/personal-items?mark=bookmark"
 BOOKMARKS = "/personal-items?mark=bookmark"
 
-#: Every tool, as its own test case.
-TOOLS = pytest.mark.parametrize("tool", list(Tool), ids=[t.value for t in Tool])
 
-
-async def test_recents_are_cross_guild_names_only(
-    client: AsyncClient, session: AsyncSession, acting_user
+async def test_recents_are_cross_guild_and_their_owners_alone(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session
 ):
     """The tabs bar shows entities from ANY of the user's guilds, from any
     context — render metadata only, tagged with the owning guild, latest open
-    first. Another user never sees them, and closing a tab works from any
-    context via the guild path segment."""
+    first. Neither another member who can edit the same project nor the
+    community's admin reads or writes someone's recent view of it, and closing
+    a tab works from any context via the guild path segment. A guild-level
+    calendar reports ``initiative_id: None``, which the tabs bar reads as
+    "address me at the guild route"."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     project_a = await create_project(session, a.initiative, a.user, name="A's project")
     wiki = await create_wiki(session, a.initiative, a.user, name="Newer wiki")
@@ -67,13 +67,17 @@ async def test_recents_are_cross_guild_names_only(
     await create_guild_membership(session, user=a.user, guild=guild_b)
     assert guild_b.id != a.guild.id
 
-    # A different member of guild A.
+    # A different member of guild A, who can edit the project, and its admin.
     other = await acting_user(
         guild_role=CommunityRole.member,
         guild=a.guild,
         initiative=a.initiative,
         initiative_role="member",
     )
+    await create_resource_grant(
+        session, project_a, user=other.user, level=ResourceAccessLevel.write
+    )
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
 
     # Record the view while in guild A...
     r = await client.put(
@@ -100,6 +104,23 @@ async def test_recents_are_cross_guild_names_only(
     assert r.status_code == 200
     assert r.json() == []
 
+    # Nor do they, or the admin, read or write the row in the database.
+    for outsider in (other, admin):
+        asking = await role_session("app_user")
+        await route_as(asking, user_id=outsider.user.id, guild_id=a.guild.id)
+        assert (await asking.exec(select(Project.id))).all() == [project_a.id]
+        assert (await asking.exec(select(PersonalItem))).all() == []
+        asking.add(
+            PersonalItem(
+                user_id=a.user.id,
+                entity_type="project",
+                entity_id=project_a.id,
+                bookmarked_at=datetime.now(UTC),
+            )
+        )
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await asking.flush()
+
     # Close guild A's tabs while in guild B — addressed by the guild path.
     for kind, row in (("project", project_a), ("wiki", wiki)):
         r = await client.delete(
@@ -109,45 +130,19 @@ async def test_recents_are_cross_guild_names_only(
         assert r.status_code == 204
     assert (await client.get(TABS, headers=a.headers)).json() == []
 
-
-async def test_a_recent_view_is_its_owners_row(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    """Neither another member who can edit the same project nor the
-    community's admin reads or writes someone's recent view of it in the
-    database."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    project = await create_project(session, a.initiative, a.user)
-    other = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    await create_resource_grant(
-        session, project, user=other.user, level=ResourceAccessLevel.write
-    )
-    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    await switch_tools(session, a.initiative, {Tool.calendar: True})
+    calendar = await create_calendar(session, a.initiative, a.user, name="GuildCal")
+    calendar.initiative_id = None
+    session.add(calendar)
+    await session.commit()
     r = await client.put(
-        a.g(f"/personal-items/view/project/{project.id}"), headers=a.headers
+        admin.g(f"/personal-items/view/calendar/{calendar.id}"), headers=admin.headers
     )
+    assert r.status_code == 200, r.text
+    r = await client.get(TABS, headers=admin.headers)
     assert r.status_code == 200
-
-    for outsider in (other, admin):
-        asking = await role_session("app_user")
-        await route_as(asking, user_id=outsider.user.id, guild_id=a.guild.id)
-        assert (await asking.exec(select(Project.id))).all() == [project.id]
-        assert (await asking.exec(select(PersonalItem))).all() == []
-        asking.add(
-            PersonalItem(
-                user_id=a.user.id,
-                entity_type="project",
-                entity_id=project.id,
-                bookmarked_at=datetime.now(UTC),
-            )
-        )
-        with pytest.raises(DBAPIError, match="row-level security"):
-            await asking.flush()
+    row = next(i for i in r.json() if i["entity_id"] == calendar.id)
+    assert row["initiative_id"] is None
 
 
 async def test_recent_tabs_limit_caps_list_and_prune(
@@ -277,149 +272,128 @@ async def test_recent_tabs_limit_caps_list_and_prune(
     )
 
 
-async def test_recent_guild_level_calendar_has_no_initiative(
+async def test_opening_a_tool_or_something_inside_one(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A guild-level calendar reports ``initiative_id: None`` — the tabs bar
-    reads that as "address me at the guild route", not as missing data."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await switch_tools(session, a.initiative, {Tool.calendar: True})
-    calendar = await create_calendar(session, a.initiative, a.user, name="GuildCal")
-    calendar.initiative_id = None
-    session.add(calendar)
-    await session.commit()
-
-    r = await client.put(
-        a.g(f"/personal-items/view/calendar/{calendar.id}"), headers=a.headers
-    )
-    assert r.status_code == 200, r.text
-
-    r = await client.get(TABS, headers=a.headers)
-    assert r.status_code == 200
-    row = next(i for i in r.json() if i["entity_id"] == calendar.id)
-    assert row["initiative_id"] is None
-
-
-@TOOLS
-async def test_opening_a_tab_puts_the_tool_in_the_tabs_bar(
-    client: AsyncClient, session: AsyncSession, acting_user, tool: Tool
-):
-    """Recording a view reads the entity as its own page does, and a guild
-    member outside the initiative is refused in the tool's own words."""
+    """Recording a view reads the entity as its own page does, over every tool
+    and every kind inside one. A tool goes in the tabs bar; something inside a
+    tool is recorded with where the open came from, never becomes a tab and is
+    never bookmarked. Viewing, bookmarking and subscribing all take read
+    access, so a guild member outside the initiative is refused in the tool's
+    own words."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     await enable_all_tools(session, a.initiative)
-    entity = await create_tool_entity(session, tool, a.initiative, a.user)
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
 
-    response = await client.put(
-        a.g(f"/personal-items/view/{tool.value}/{entity.id}"), headers=a.headers
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert (body["entity_type"], body["entity_id"]) == (tool.value, entity.id)
-    assert body["viewed_at"]
+    for kind in CHILD_KINDS:
+        parent = KINDS[kind].parent
+        assert parent is not None
+        holder = await create_tool_entity(session, parent, a.initiative, a.user)
+        entity = await create_child_entity(session, kind, holder, a.user)
+
+        response = await client.put(
+            a.g(f"/personal-items/view/{kind}/{entity.id}?source=search"),
+            headers=a.headers,
+        )
+        assert response.status_code == 200, (kind, response.text)
+        body = response.json()
+        assert (body["entity_type"], body["entity_id"], body["view_source"]) == (
+            kind,
+            entity.id,
+            "search",
+        )
+        row = (
+            await session.exec(
+                select(PersonalItem).where(
+                    PersonalItem.user_id == a.user.id, PersonalItem.entity_type == kind
+                )
+            )
+        ).one()
+        assert (row.entity_id, row.view_source) == (entity.id, "search")
+        assert (await client.get(TABS, headers=a.headers)).json() == [], kind
+
+        refused = await client.put(
+            outsider.g(f"/personal-items/view/{kind}/{entity.id}"),
+            headers=outsider.headers,
+        )
+        assert refused.status_code == 404, (kind, refused.text)
+        assert refused.json() == KINDS[kind].not_found().body, kind
+
+        # Subscribed too, and the subscription comes off leaving the open.
+        subscribed = await client.put(
+            a.g(f"/personal-items/subscribe/{kind}/{entity.id}"), headers=a.headers
+        )
+        assert subscribed.status_code == 200, (kind, subscribed.text)
+        assert subscribed.json()["subscribed_at"]
+        unsubscribed = await client.delete(
+            a.g(f"/personal-items/subscribe/{kind}/{entity.id}"), headers=a.headers
+        )
+        assert unsubscribed.status_code == 204
+        state = await client.get(
+            a.g(f"/personal-items/{kind}/{entity.id}"), headers=a.headers
+        )
+        assert (
+            state.json()["subscribed_at"],
+            state.json()["subscribed"],
+            state.json()["view_source"],
+        ) == (None, False, "search"), kind
+        refused = await client.put(
+            outsider.g(f"/personal-items/subscribe/{kind}/{entity.id}"),
+            headers=outsider.headers,
+        )
+        assert refused.status_code == 404, (kind, refused.text)
+        # Only a tool is bookmarked.
+        bookmark = await client.put(
+            a.g(f"/personal-items/bookmark/{kind}/{entity.id}"), headers=a.headers
+        )
+        assert bookmark.status_code == 404, (kind, bookmark.text)
+        assert bookmark.json()["detail"] == KindMessages.NOT_FOUND
+
+    opened = []
+    for tool in Tool:
+        entity = await create_tool_entity(session, tool, a.initiative, a.user)
+        response = await client.put(
+            a.g(f"/personal-items/view/{tool.value}/{entity.id}"), headers=a.headers
+        )
+        assert response.status_code == 200, (tool, response.text)
+        body = response.json()
+        assert (body["entity_type"], body["entity_id"]) == (tool.value, entity.id)
+        assert body["viewed_at"]
+        opened.append((tool.value, entity.id))
+
+        for mark in ("view", "bookmark", "subscribe"):
+            refused = await client.put(
+                outsider.g(f"/personal-items/{mark}/{tool.value}/{entity.id}"),
+                headers=outsider.headers,
+            )
+            assert refused.status_code == 404, (tool, mark, refused.text)
+            assert refused.json() == tool.not_found().body, (tool, mark)
 
     listed = await client.get(TABS, headers=a.headers)
     assert listed.status_code == 200, listed.text
-    assert [(i["entity_type"], i["entity_id"]) for i in listed.json()] == [
-        (tool.value, entity.id)
-    ]
-
-    # Viewing, bookmarking and subscribing all take read access, as the
-    # tool's own page does.
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    for mark in ("view", "bookmark", "subscribe"):
-        refused = await client.put(
-            outsider.g(f"/personal-items/{mark}/{tool.value}/{entity.id}"),
-            headers=outsider.headers,
-        )
-        assert refused.status_code == 404, refused.text
-        assert refused.json() == tool.not_found().body, mark
+    assert sorted((i["entity_type"], i["entity_id"]) for i in listed.json()) == sorted(
+        opened
+    )
     assert (await client.get(TABS, headers=outsider.headers)).json() == []
     assert (
         await client.get(outsider.g(BOOKMARKS), headers=outsider.headers)
     ).json() == []
 
 
-@pytest.mark.parametrize("kind", CHILD_KINDS)
-async def test_opening_something_inside_a_tool_is_recorded_and_never_a_tab(
-    client: AsyncClient, session: AsyncSession, acting_user, kind: str
-):
-    """Something inside a tool is recorded with where the open came from, is
-    read as its own page reads it, and never becomes a tab. A guild member
-    outside the initiative is refused in its tool's own words."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    await enable_all_tools(session, a.initiative)
-    parent = KINDS[kind].parent
-    assert parent is not None
-    tool = await create_tool_entity(session, parent, a.initiative, a.user)
-    entity = await create_child_entity(session, kind, tool, a.user)
-
-    response = await client.put(
-        a.g(f"/personal-items/view/{kind}/{entity.id}?source=search"), headers=a.headers
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert (body["entity_type"], body["entity_id"], body["view_source"]) == (
-        kind,
-        entity.id,
-        "search",
-    )
-    row = (
-        await session.exec(
-            select(PersonalItem).where(
-                PersonalItem.user_id == a.user.id, PersonalItem.entity_type == kind
-            )
-        )
-    ).one()
-    assert (row.entity_id, row.view_source) == (entity.id, "search")
-    assert (await client.get(TABS, headers=a.headers)).json() == []
-
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    refused = await client.put(
-        outsider.g(f"/personal-items/view/{kind}/{entity.id}"), headers=outsider.headers
-    )
-    assert refused.status_code == 404, refused.text
-    assert refused.json() == KINDS[kind].not_found().body
-
-    # Subscribed too, and the subscription comes off leaving the open.
-    subscribed = await client.put(
-        a.g(f"/personal-items/subscribe/{kind}/{entity.id}"), headers=a.headers
-    )
-    assert subscribed.status_code == 200, subscribed.text
-    assert subscribed.json()["subscribed_at"]
-    unsubscribed = await client.delete(
-        a.g(f"/personal-items/subscribe/{kind}/{entity.id}"), headers=a.headers
-    )
-    assert unsubscribed.status_code == 204
-    state = await client.get(
-        a.g(f"/personal-items/{kind}/{entity.id}"), headers=a.headers
-    )
-    assert (
-        state.json()["subscribed_at"],
-        state.json()["subscribed"],
-        state.json()["view_source"],
-    ) == (None, False, "search")
-    refused = await client.put(
-        outsider.g(f"/personal-items/subscribe/{kind}/{entity.id}"),
-        headers=outsider.headers,
-    )
-    assert refused.status_code == 404, refused.text
-    # Only a tool is bookmarked.
-    bookmark = await client.put(
-        a.g(f"/personal-items/bookmark/{kind}/{entity.id}"), headers=a.headers
-    )
-    assert bookmark.status_code == 404, bookmark.text
-    assert bookmark.json()["detail"] == KindMessages.NOT_FOUND
-
-
-async def test_any_tool_can_be_bookmarked_and_listed_newest_first(
+async def test_bookmarks_and_subscriptions_are_kept_until_they_come_off(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """Any tool can be bookmarked; a community lists its own newest first, and
+    the reader's own list gathers every community. One item's state says what
+    the reader keeps; each mark comes off on its own, idempotently.
+    Unsubscribing is kept: they made it, which subscribes them, until they say
+    otherwise. Leaving the community takes everything they kept there."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     project = await create_project(
         session, a.initiative, a.user, name="Fete", icon="🎪"
     )
     group = await create_wiki(session, a.initiative, a.user, name="Tally")
+    state_path = a.g(f"/personal-items/project/{project.id}")
 
     first = await client.put(
         a.g(f"/personal-items/bookmark/project/{project.id}"), headers=a.headers
@@ -447,22 +421,28 @@ async def test_any_tool_can_be_bookmarked_and_listed_newest_first(
     assert items[1]["initiative_id"] == a.initiative.id
     assert items[1]["community_id"] == a.guild.id
 
+    # A second community, which the same person then joins.
+    elsewhere = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    await create_guild_membership(session, user=a.user, guild=elsewhere.guild)
+    await create_initiative_member(session, elsewhere.initiative, a.user)
+    there = await create_wiki(session, elsewhere.initiative, a.user, name="There")
+    bookmarked = await client.put(
+        f"/api/v1/c/{elsewhere.guild.id}/personal-items/bookmark/wiki/{there.id}",
+        headers=a.headers,
+    )
+    assert bookmarked.status_code == 200, bookmarked.text
+    mine = await client.get(MY_BOOKMARKS, headers=a.headers)
+    assert mine.status_code == 200, mine.text
+    assert [(i["community_id"], i["name"]) for i in mine.json()] == [
+        (elsewhere.guild.id, "There"),
+        (a.guild.id, "Tally"),
+        (a.guild.id, "Fete"),
+    ]
 
-async def test_a_bookmark_and_a_subscription_come_off(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """One item's state says what the reader keeps; each mark comes off on its
-    own, idempotently. Unsubscribing is kept: they made it, which subscribes
-    them, until they say otherwise."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    project = await create_project(session, a.initiative, a.user)
-    state_path = a.g(f"/personal-items/project/{project.id}")
-
-    for mark in ("bookmark", "subscribe"):
-        response = await client.put(
-            a.g(f"/personal-items/{mark}/project/{project.id}"), headers=a.headers
-        )
-        assert response.status_code == 200, response.text
+    subscribed = await client.put(
+        a.g(f"/personal-items/subscribe/project/{project.id}"), headers=a.headers
+    )
+    assert subscribed.status_code == 200, subscribed.text
     state = (await client.get(state_path, headers=a.headers)).json()
     assert (
         state["bookmarked_at"] and state["subscribed_at"] and state["viewed_at"] is None
@@ -473,7 +453,10 @@ async def test_a_bookmark_and_a_subscription_come_off(
             a.g(f"/personal-items/bookmark/project/{project.id}"), headers=a.headers
         )
         assert removed.status_code == 204
-    assert (await client.get(a.g(BOOKMARKS), headers=a.headers)).json() == []
+    assert [
+        i["entity_id"]
+        for i in (await client.get(a.g(BOOKMARKS), headers=a.headers)).json()
+    ] == [group.id]
     state = (await client.get(state_path, headers=a.headers)).json()
     assert state["bookmarked_at"] is None and state["subscribed_at"]
 
@@ -483,17 +466,40 @@ async def test_a_bookmark_and_a_subscription_come_off(
     state = (await client.get(state_path, headers=a.headers)).json()
     assert (state["subscribed_at"], state["subscribed"]) == (None, False)
     await route_session_to_guild(session, a.guild.id)
-    (row,) = (await session.exec(select(PersonalItem))).all()
+    row = (
+        await session.exec(
+            select(PersonalItem).where(PersonalItem.entity_type == "project")
+        )
+    ).one()
     assert (row.subscribed_at, row.bookmarked_at) == (None, None)
     assert row.unsubscribed_at is not None
 
+    for mark in ("bookmark", "subscribe", "view"):
+        await client.put(
+            a.g(f"/personal-items/{mark}/project/{project.id}"), headers=a.headers
+        )
+    left = await client.delete(
+        f"/api/v1/communities/{a.guild.id}/leave", headers=a.headers
+    )
+    assert left.status_code == 204, left.text
 
-async def test_making_or_being_named_on_something_subscribes(
+    # Back in, nothing is waiting for them.
+    await create_guild_membership(session, user=a.user, guild=a.guild)
+    await create_initiative_member(session, a.initiative, a.user)
+    state = await client.get(state_path, headers=a.headers)
+    assert [
+        state.json()[k] for k in ("viewed_at", "bookmarked_at", "subscribed_at")
+    ] == [None, None, None]
+
+
+async def test_making_or_being_named_subscribes_and_marks_outlive_access(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Nobody subscribed by hand: the maker of a project, and the assignee of
     a task in it, are subscribed to the task, and an unsubscription from it
-    holds whatever ties them."""
+    holds whatever ties them. Out of the initiative, a bookmark and a
+    subscription still come off rather than waiting for them to be let back
+    in."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     b = await acting_user(
         guild_role=CommunityRole.member,
@@ -522,81 +528,10 @@ async def test_making_or_being_named_on_something_subscribes(
     )
     assert on.json()["subscribed"] is True
 
-
-async def test_my_bookmarks_gather_every_community(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    # A second community, which the same person then joins.
-    second = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    first_project = await create_project(session, a.initiative, a.user, name="Here")
-    await client.put(
-        a.g(f"/personal-items/bookmark/project/{first_project.id}"), headers=a.headers
-    )
-
-    await create_guild_membership(session, user=a.user, guild=second.guild)
-    await create_initiative_member(session, second.initiative, a.user)
-    there = await create_wiki(session, second.initiative, a.user, name="There")
-    bookmarked = await client.put(
-        f"/api/v1/c/{second.guild.id}/personal-items/bookmark/wiki/{there.id}",
-        headers=a.headers,
-    )
-    assert bookmarked.status_code == 200, bookmarked.text
-
-    mine = await client.get(MY_BOOKMARKS, headers=a.headers)
-    assert mine.status_code == 200, mine.text
-    assert [(i["community_id"], i["name"]) for i in mine.json()] == [
-        (second.guild.id, "There"),
-        (a.guild.id, "Here"),
-    ]
-
-
-async def test_leaving_a_community_takes_what_they_kept(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    project = await create_project(session, a.initiative, a.user)
-    for mark in ("bookmark", "subscribe", "view"):
-        await client.put(
-            a.g(f"/personal-items/{mark}/project/{project.id}"), headers=a.headers
-        )
-
-    left = await client.delete(
-        f"/api/v1/communities/{a.guild.id}/leave", headers=a.headers
-    )
-    assert left.status_code == 204, left.text
-
-    # Back in, nothing is waiting for them.
-    await create_guild_membership(session, user=a.user, guild=a.guild)
-    await create_initiative_member(session, a.initiative, a.user)
-    state = await client.get(
-        a.g(f"/personal-items/project/{project.id}"), headers=a.headers
-    )
-    assert [
-        state.json()[k] for k in ("viewed_at", "bookmarked_at", "subscribed_at")
-    ] == [
-        None,
-        None,
-        None,
-    ]
-
-
-async def test_marks_come_off_a_tool_the_reader_has_lost(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Out of the initiative, a bookmark and a subscription still come off rather than
-    waiting for them to be let back in."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    b = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    project = await create_project(session, a.initiative, b.user)
+    own = await create_project(session, a.initiative, b.user)
     for mark in ("bookmark", "subscribe"):
         response = await client.put(
-            b.g(f"/personal-items/{mark}/project/{project.id}"), headers=b.headers
+            b.g(f"/personal-items/{mark}/project/{own.id}"), headers=b.headers
         )
         assert response.status_code == 200, response.text
 
@@ -609,17 +544,23 @@ async def test_marks_come_off_a_tool_the_reader_has_lost(
     await session.commit()
 
     # Out of reach now.
-    gone = await client.get(b.g(f"/projects/{project.id}"), headers=b.headers)
+    gone = await client.get(b.g(f"/projects/{own.id}"), headers=b.headers)
     assert gone.status_code == 404, gone.text
 
     for mark in ("bookmark", "subscribe"):
         removed = await client.delete(
-            b.g(f"/personal-items/{mark}/project/{project.id}"), headers=b.headers
+            b.g(f"/personal-items/{mark}/project/{own.id}"), headers=b.headers
         )
         assert removed.status_code == 204
 
     session.expunge_all()
     await route_session_to_guild(session, a.guild.id)
-    (row,) = (await session.exec(select(PersonalItem))).all()
+    row = (
+        await session.exec(
+            select(PersonalItem).where(
+                PersonalItem.entity_type == "project", PersonalItem.entity_id == own.id
+            )
+        )
+    ).one()
     assert (row.bookmarked_at, row.subscribed_at) == (None, None)
     assert row.unsubscribed_at is not None
