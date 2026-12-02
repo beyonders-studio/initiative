@@ -17,6 +17,7 @@ from app.core.messages import ImportEngineMessages
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool
 from app.core.user_display import handle_of
+from app.db.session import clear_rls_context
 from app.models.platform.guild import CommunityRole, Guild
 from app.models.platform.guild_image import GuildImage, GuildImageVariant
 from app.models.platform.user import User
@@ -902,6 +903,10 @@ async def test_a_restore_elsewhere_names_what_is_here_and_never_widens_sharing(
     )
     assert seated == {a, cook}
 
+    # _readers routed the session as the community; the shared tables below
+    # are read unrouted.
+    await session.commit()
+    clear_rls_context(session)
     await route_session_to_guild(session, guild)
     unused = await _one(session, Tag, Tag.name == "Unused")
     assert unused.color == "#00ff00"
