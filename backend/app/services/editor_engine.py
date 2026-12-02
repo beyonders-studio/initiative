@@ -95,23 +95,34 @@ async def _ask(request: dict[str, Any]) -> dict[str, Any]:
     return reply
 
 
-async def bootstrap(content: dict | None) -> bytes:
+async def bootstrap(content: dict | None, *, sheet: bool = False) -> bytes:
     """A document's Yjs state, from its editor JSON, or the state of an empty
-    document when it has none. Written as a Yjs client of its own."""
+    document when it has none; with ``sheet``, a spreadsheet's, from its saved
+    content. Written as a Yjs client of its own."""
     reply = await _ask(
-        {"op": "bootstrap", "content": content, "client": secrets.randbits(32)}
+        {
+            "op": "bootstrap",
+            "content": content,
+            "client": secrets.randbits(32),
+            "sheet": sheet,
+        }
     )
     return base64.b64decode(reply["state"])
 
 
-async def render(state: bytes, *, suggestions: bool = False) -> dict:
+async def render(
+    state: bytes, *, suggestions: bool = False, sheet: bool = False
+) -> Any:
     """The editor JSON a Yjs state reads as: as it stands, every suggestion in
-    it left out, or, with ``suggestions``, as the live editor holds it."""
+    it left out, or, with ``suggestions``, as the live editor holds it. With
+    ``sheet``, a spreadsheet's saved content, or ``None`` where the state
+    holds no workbook."""
     reply = await _ask(
         {
             "op": "render",
             "state": base64.b64encode(state).decode("ascii"),
             "suggestions": suggestions,
+            "sheet": sheet,
         }
     )
     return reply["content"]
@@ -125,12 +136,17 @@ async def from_markdown(text: str, *, plain: bool = False) -> dict:
 
 
 async def apply(
-    state: bytes, content: dict, *, replaces_suggestions: bool = False
+    state: bytes,
+    content: dict,
+    *,
+    replaces_suggestions: bool = False,
+    sheet: bool = False,
 ) -> bytes:
     """The Yjs update that makes ``state`` read as ``content``, rewriting only
     what changed. Written as a Yjs client of its own. A block ``content``
     leaves alone keeps the suggestions in it, unless it
-    ``replaces_suggestions``, as a version put back from history does."""
+    ``replaces_suggestions``, as a version put back from history does. With
+    ``sheet``, a spreadsheet's state and saved content."""
     reply = await _ask(
         {
             "op": "apply",
@@ -138,6 +154,7 @@ async def apply(
             "content": content,
             "client": secrets.randbits(32),
             "replaces": replaces_suggestions,
+            "sheet": sheet,
         }
     )
     return base64.b64decode(reply["update"])

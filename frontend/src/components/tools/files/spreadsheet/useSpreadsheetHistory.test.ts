@@ -5,20 +5,19 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 
 import { createYjsUndoManager } from "@/hooks/useYjsHistory";
-import { DEFAULT_SHEET_ID } from "@/lib/spreadsheet/sheets";
-
 import {
   SPREADSHEET_ORIGINS,
   SPREADSHEET_SEED_ORIGINS,
   UNDOABLE_SPREADSHEET_ORIGINS,
-} from "./origins";
+} from "@/lib/spreadsheet/origins";
+import { DEFAULT_SHEET_ID } from "@/lib/spreadsheet/sheets";
 import {
   ensureSheetContainer,
   SHEET_CELLS,
   sheetContainer,
   sheetPart,
   Y_SHEETS_KEY,
-} from "./workbookDoc";
+} from "@/lib/spreadsheet/workbookDoc";
 
 /** The scope `useSpreadsheetHistory` uses, so these exercise the real wiring. */
 const scope = (doc: Y.Doc) => [doc.getMap(Y_SHEETS_KEY)];

@@ -3,19 +3,18 @@ import { useTranslation } from "react-i18next";
 import type * as Y from "yjs";
 
 import { toast } from "@/lib/mascotToast";
-import { MAX_COLS, MAX_ROWS, type SheetBounds, type SheetGrid } from "@/lib/spreadsheet/bounds";
+import type { LineAxis } from "@/lib/spreadsheet/axis";
+import type { SheetGrid } from "@/lib/spreadsheet/bounds";
 import type { CellValue } from "@/lib/spreadsheet/coords";
-import type { SheetId, SheetMeta } from "@/lib/spreadsheet/sheets";
+import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
+import type { SheetMeta } from "@/lib/spreadsheet/sheets";
 import { type SortDirection, sortSheetByColumn } from "@/lib/spreadsheet/sort";
 import {
-  type LineAxis,
-  type LineOp,
-  rewriteReferencesToSheet,
-  transformSheet,
-} from "@/lib/spreadsheet/transform";
+  deleteLines as deleteDocLines,
+  insertLines as insertDocLines,
+  reorderLines,
+} from "@/lib/spreadsheet/workbookDoc";
 
-import { SPREADSHEET_ORIGINS } from "./origins";
-import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
 import type { SpreadsheetSelection } from "./useSpreadsheetSelection";
 
@@ -25,219 +24,86 @@ export interface LineBand {
   count: number;
 }
 
-const EMPTY_CELLS: ReadonlyMap<string, CellValue> = new Map();
-
 interface UseSpreadsheetStructureArgs {
   readOnly: boolean;
   doc: Y.Doc;
-  sheets: SheetMeta[];
-  cellsBySheet: Map<SheetId, Map<string, CellValue>>;
   activeSheet: SheetMeta | undefined;
   cells: ReadonlyMap<string, CellValue>;
-  dimensions: SheetBounds;
   formatting: SpreadsheetFormattingStore;
-  replaceAll: SpreadsheetCellsStore["replaceAll"];
-  bulkUpdate: SpreadsheetCellsStore["bulkUpdate"];
-  bulkUpdateOn: SpreadsheetCellsStore["bulkUpdateOn"];
   grid: SheetGrid;
   setSel: Dispatch<SetStateAction<SpreadsheetSelection>>;
-  /** Called before rows move: a pending copy or cut would point at the
-   *  wrong cells afterwards. */
+  /** Called before a sort: a pending copy's block would be scattered by it. */
   dropClip: () => void;
 }
 
-/** What the header menus do to whole lines: insert, delete, hide, sort. */
+/**
+ * What the header menus do to whole lines: insert, delete, hide, sort. Rows
+ * and columns are ids in the document, so each of these writes only the
+ * entries of the lines it adds, deletes or moves; the cursor, an open edit
+ * and every formula follow their lines by id (``SpreadsheetFileEditor``).
+ */
 export const useSpreadsheetStructure = ({
   readOnly,
   doc,
-  sheets,
-  cellsBySheet,
   activeSheet,
   cells,
-  dimensions,
   formatting,
-  replaceAll,
-  bulkUpdate,
-  bulkUpdateOn,
   grid,
   setSel,
   dropClip,
 }: UseSpreadsheetStructureArgs) => {
   const { t } = useTranslation("files");
+  const sheetId = activeSheet?.id ?? null;
 
-  // Sort the whole sheet by a column. Rows are reordered as records, keeping
-  // every other column aligned; cell values, per-cell styles, and per-row
-  // formatting all travel with the row. Frozen header rows stay pinned (the
-  // sort starts below them).
+  // Sort the whole sheet by a column. Rows are reordered as records: their
+  // cells, styles, row formatting and the formulas pointing at them all
+  // travel with the row. Frozen header rows stay pinned (the sort starts
+  // below them).
   const sortColumn = useCallback(
     (col: number, direction: SortDirection) => {
-      if (readOnly) return;
+      if (readOnly || !sheetId) return;
+      // Moving the rows of a merged block one by one would tear it apart.
+      const torn = Object.entries(formatting.merges).some(
+        ([key, span]) =>
+          span.rows > 1 && Number(key.split(":")[0]) + span.rows > formatting.frozen.rows
+      );
+      if (torn) {
+        toast.info(t("spreadsheet.sortMergedBlocked"));
+        return;
+      }
       dropClip();
-      const result = sortSheetByColumn(cells, formatting.cellStyles, formatting.rows, {
+      const order = sortSheetByColumn(cells, formatting.cellStyles, formatting.rows, {
         column: col,
         direction,
         startRow: formatting.frozen.rows,
       });
-      if (!result.changed) return;
-      // One transaction so peers see the reorder atomically and undo
-      // rolls the whole sort back in a single step. The inner store
-      // transacts flatten into this outer one (same pattern as import).
-      doc.transact(() => {
-        bulkUpdate((draft) => {
-          draft.clear();
-          for (const [key, value] of Object.entries(result.cells)) draft.set(key, value);
-        });
-        formatting.replaceAll({
-          columns: formatting.columns,
-          rows: result.rows,
-          cellStyles: result.cellStyles,
-          frozen: formatting.frozen,
-        });
-      }, SPREADSHEET_ORIGINS.SORT);
+      if (order) reorderLines(doc, sheetId, "row", order, SPREADSHEET_ORIGINS.SORT);
     },
-    [readOnly, cells, formatting, bulkUpdate, doc, dropClip]
-  );
-
-  // Insert / delete whole rows or columns. The pure ``transformSheet``
-  // shifts every downstream line and remaps all four index-keyed structures
-  // plus frozen + dimensions; the result is applied in one transaction so
-  // peers see the structural change atomically and undo rolls it back in a
-  // single step. ``replaceAll`` broadcasts the new dimensions alongside the
-  // cells so a delete actually shrinks the canvas for everyone instead of
-  // relying on the local-only auto-grow.
-  const applyLineTransform = useCallback(
-    (op: Pick<LineOp, "axis" | "mode" | "at" | "count">) => {
-      if (readOnly) return;
-      dropClip();
-      if (!activeSheet) return;
-      const result = transformSheet(
-        {
-          cells,
-          cellStyles: formatting.cellStyles,
-          columns: formatting.columns,
-          rows: formatting.rows,
-          frozen: formatting.frozen,
-          dimensions,
-        },
-        { ...op, maxRows: MAX_ROWS, maxCols: MAX_COLS, sheetName: activeSheet.name }
-      );
-      if (!result) {
-        // The op was blocked by a guard (deleting the last remaining
-        // line, or inserting into a grid already at MAX). Surface why so
-        // the silent no-op is discoverable.
-        const blockedKey =
-          op.mode === "delete"
-            ? op.axis === "row"
-              ? "spreadsheet.deleteLastRowBlocked"
-              : "spreadsheet.deleteLastColumnBlocked"
-            : op.axis === "row"
-              ? "spreadsheet.maxRowsReached"
-              : "spreadsheet.maxColumnsReached";
-        toast.info(t(`${blockedKey}`));
-        return;
-      }
-      doc.transact(() => {
-        replaceAll(result.cells, result.dimensions);
-        formatting.replaceAll({
-          columns: result.columns,
-          rows: result.rows,
-          cellStyles: result.cellStyles,
-          frozen: result.frozen,
-        });
-        // A formula on another sheet that reaches into this one has to move
-        // with the lines it points at, exactly like a local reference does.
-        for (const other of sheets) {
-          if (other.id === activeSheet.id) continue;
-          const rewritten = rewriteReferencesToSheet(cellsBySheet.get(other.id) ?? EMPTY_CELLS, {
-            sheetName: activeSheet.name,
-            axis: op.axis,
-            mapIndex: result.mapIndex,
-          });
-          if (!rewritten) continue;
-          bulkUpdateOn(other.id, (draft) => {
-            for (const [key, value] of Object.entries(rewritten)) draft.set(key, value);
-          });
-        }
-      }, SPREADSHEET_ORIGINS.STRUCTURE);
-
-      // Remap the selection along the shifted axis so it tracks the same
-      // content — otherwise an insert-above leaves the stale band straddling
-      // the freshly inserted blank lines, and a later right-click would
-      // delete more than intended. ``delta`` is signed and respects capping:
-      // > 0 inserted, < 0 deleted.
-      const axisIsRow = op.axis === "row";
-      const at = Math.max(0, Math.trunc(op.at));
-      const delta =
-        (axisIsRow ? result.dimensions.rows : result.dimensions.cols) -
-        (axisIsRow ? dimensions.rows : dimensions.cols);
-      const newDim = axisIsRow ? result.dimensions.rows : result.dimensions.cols;
-      const remapIdx = (i: number): number => {
-        if (delta >= 0) return i >= at ? i + delta : i; // insert
-        const removed = -delta;
-        if (i < at) return i;
-        if (i >= at + removed) return i - removed;
-        return Math.min(at, newDim - 1); // line was inside the deleted band
-      };
-      setSel((p) => ({
-        mode: p.mode,
-        anchor: axisIsRow
-          ? { row: remapIdx(p.anchor.row), col: p.anchor.col }
-          : { row: p.anchor.row, col: remapIdx(p.anchor.col) },
-        focus: axisIsRow
-          ? { row: remapIdx(p.focus.row), col: p.focus.col }
-          : { row: p.focus.row, col: remapIdx(p.focus.col) },
-      }));
-
-      if (result.capped) {
-        // Fewer lines than requested were applied — a guard kept the last
-        // line (delete) or the grid cap left room for only some (insert).
-        // Hint so the leftover/missing line isn't a silent mystery.
-        const cappedKey =
-          op.mode === "delete"
-            ? op.axis === "row"
-              ? "spreadsheet.deleteLastRowKept"
-              : "spreadsheet.deleteLastColumnKept"
-            : op.axis === "row"
-              ? "spreadsheet.insertRowsCapped"
-              : "spreadsheet.insertColumnsCapped";
-        toast.info(t(`${cappedKey}`));
-      }
-    },
-    [
-      readOnly,
-      cells,
-      formatting,
-      dimensions,
-      replaceAll,
-      doc,
-      t,
-      activeSheet,
-      sheets,
-      cellsBySheet,
-      bulkUpdateOn,
-      setSel,
-      dropClip,
-    ]
+    [readOnly, sheetId, cells, formatting, doc, dropClip, t]
   );
 
   // Insert ``count`` lines before (left/above, at the band start) or after
   // (right/below, just past the band end) the band.
   const insertLines = useCallback(
     (axis: LineAxis, band: LineBand, count: number, after: boolean) => {
-      applyLineTransform({
-        axis,
-        mode: "insert",
-        at: after ? band.start + band.count : band.start,
-        count,
-      });
+      if (readOnly || !sheetId) return;
+      const at = after ? band.start + band.count : band.start;
+      if (!insertDocLines(doc, sheetId, axis, at, count, SPREADSHEET_ORIGINS.STRUCTURE)) {
+        // Something would be pushed past the last row or column there can be.
+        toast.info(
+          t(axis === "row" ? "spreadsheet.maxRowsReached" : "spreadsheet.maxColumnsReached")
+        );
+      }
     },
-    [applyLineTransform]
+    [readOnly, sheetId, doc, t]
   );
+
   const deleteLines = useCallback(
     (axis: LineAxis, band: LineBand) => {
-      applyLineTransform({ axis, mode: "delete", at: band.start, count: band.count });
+      if (readOnly || !sheetId) return;
+      deleteDocLines(doc, sheetId, axis, band.start, band.count, SPREADSHEET_ORIGINS.STRUCTURE);
     },
-    [applyLineTransform]
+    [readOnly, sheetId, doc]
   );
 
   // Hiding is formatting, not deletion: the cells keep their values, keep

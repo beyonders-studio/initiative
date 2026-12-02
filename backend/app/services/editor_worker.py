@@ -23,6 +23,10 @@ A request is one of:
   dashboard statement reads it, or ``{"refused", "sheets"}`` naming what the
   range got wrong.
 
+``bootstrap``, ``render`` and ``apply`` with ``"sheet": true`` do the same for
+a spreadsheet: its Yjs state and its saved content (``render`` answers
+``{"content": null}`` for a state holding no workbook).
+
 A request the editor refuses is answered ``{"error"}``; one that runs out of
 heap also carries ``"replace": true``, and the worker exits.
 """
@@ -41,6 +45,22 @@ from py_mini_racer import JSEvalException, JSOOMException, MiniRacer
 def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
     """What one request answers: a state, a document, or an error."""
     try:
+        if request.get("sheet") and request["op"] in ("bootstrap", "apply"):
+            written = engine.call(
+                "serverEditor.sheetWrite",
+                base64.b64decode(request["state"]).hex()
+                if "state" in request
+                else None,
+                json.dumps(request["content"]),
+                request["client"],
+            )
+            key = "update" if "state" in request else "state"
+            return {key: base64.b64encode(bytes.fromhex(written)).decode("ascii")}
+        if request.get("sheet") and request["op"] == "render":
+            rendered = engine.call(
+                "serverEditor.sheetRender", base64.b64decode(request["state"]).hex()
+            )
+            return {"content": json.loads(rendered)}
         if request["op"] == "bootstrap":
             content = request.get("content")
             state = engine.call(

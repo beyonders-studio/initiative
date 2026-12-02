@@ -30,7 +30,7 @@ describe("a cell's history", () => {
       <CellHistoryDialog
         kind="file"
         itemId={7}
-        cell={{ sheet: "s1", cell: "1:1", label: "B2" }}
+        cell={{ sheet: "s1", cell: "1:1", label: "B2", show: String }}
         onClose={() => {}}
       />
     );

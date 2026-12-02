@@ -23,7 +23,15 @@
  * one object rather than as loops written out at each call site.
  */
 
-import { type CellRange, type CellValue, keyOf, normalizeRange, parseKey } from "./coords";
+import type { CellSpan } from "./content";
+import {
+  type CellRange,
+  type CellValue,
+  keyOf,
+  normalizeRange,
+  parseKey,
+  rangeContains,
+} from "./coords";
 
 export const DEFAULT_ROWS = 100;
 export const DEFAULT_COLS = 26;
@@ -93,53 +101,39 @@ export const clipToCeiling = (
   return { kept, dropped };
 };
 
-/** What a sheet's grid is shaped like: how far it extends, and which lines
- *  it draws at zero size. Merged cells join this when they land — which is
- *  why every traversal below goes through {@link sheetGrid} rather than
- *  being written out at its call site. */
+/** What a sheet's grid is shaped like: how far it extends, which lines it
+ *  draws at zero size, and which cells are merged into one — which is why
+ *  every traversal below goes through {@link sheetGrid} rather than being
+ *  written out at its call site. */
 export interface SheetShape {
   bounds: SheetBounds;
   isRowHidden?: (row: number) => boolean;
   isColHidden?: (col: number) => boolean;
-}
-
-/** One rendered cell's position and size within the grid body. */
-export interface PlacedCell extends CellPos {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-/** A virtualized line: its index and its offset along the axis. */
-export interface WindowLine {
-  index: number;
-  start: number;
+  /** Merged blocks, by their top-left cell. */
+  merges?: Record<string, CellSpan>;
 }
 
 export interface SheetGrid {
   bounds: SheetBounds;
   /** Pull a coordinate inside the canvas. */
   clampCell: (pos: CellPos) => CellPos;
-  /** Pull a range's corners inside the canvas. When a cell can span more
-   *  than one coordinate this is also where "never cut one in half" lands. */
+  /** Pull a range's corners inside the canvas. */
   clampRange: (range: CellRange) => CellRange;
-  /** The effective selection for a drag from ``anchor`` to ``focus``. The
-   *  identity of the two corners today; a superset once a partly-covered
-   *  span has to be swallowed whole. */
+  /** The effective selection for a drag from ``anchor`` to ``focus``: the
+   *  rectangle of the two corners, grown until it cuts no merged block in
+   *  half. */
   normalizeSelection: (anchor: CellPos, focus: CellPos) => CellRange;
-  /** Visit every cell of a range that holds a value in its own right. */
+  /** Visit every cell of a range that holds a value in its own right: not
+   *  the cells a merged block covers beyond its top-left one. */
   forEachCell: (range: CellRange, visit: (row: number, col: number) => void) => void;
-  /** One step from ``pos``, skipping over lines that aren't drawn. A step
-   *  that would leave the canvas stays put. */
+  /** One step from ``pos``, skipping over lines that aren't drawn and over
+   *  merged blocks, landing on a block's top-left cell. A step that would
+   *  leave the canvas stays put. */
   step: (pos: CellPos, dRow: number, dCol: number) => CellPos;
-  /** What to paint for a visible window, given each axis's virtualized
-   *  lines and the size of a line. */
-  cellsInWindow: (
-    rows: readonly WindowLine[],
-    cols: readonly WindowLine[],
-    size: { width: (col: number) => number; height: (row: number) => number }
-  ) => PlacedCell[];
+  /** The merged block covering a cell, or ``null``. */
+  blockAt: (row: number, col: number) => CellRange | null;
+  /** Every merged block. */
+  blocks: readonly CellRange[];
 }
 
 const clampIndex = (value: number, limit: number): number =>
@@ -149,6 +143,22 @@ export const sheetGrid = (shape: SheetShape): SheetGrid => {
   const { bounds } = shape;
   const rowHidden = shape.isRowHidden ?? (() => false);
   const colHidden = shape.isColHidden ?? (() => false);
+  const blocks = Object.entries(shape.merges ?? {}).map(([key, span]) => {
+    const [r1, c1] = parseKey(key) as [number, number];
+    return { r1, c1, r2: r1 + span.rows - 1, c2: c1 + span.cols - 1 };
+  });
+  // Each row's blocks, found the first time the row is asked about: a range
+  // visits every cell of a row, and the grid draws a row at a time.
+  const byRow = new Map<number, CellRange[]>();
+  const blockAt = (row: number, col: number): CellRange | null => {
+    if (blocks.length === 0) return null;
+    let inRow = byRow.get(row);
+    if (!inRow) {
+      inRow = blocks.filter((block) => block.r1 <= row && row <= block.r2);
+      byRow.set(row, inRow);
+    }
+    return inRow.find((block) => rangeContains(block, row, col)) ?? null;
+  };
 
   const clampCell = ({ row, col }: CellPos): CellPos => ({
     row: clampIndex(row, bounds.rows),
@@ -190,34 +200,55 @@ export const sheetGrid = (shape: SheetShape): SheetGrid => {
     bounds,
     clampCell,
     clampRange,
-    normalizeSelection: (anchor, focus) => clampRange(normalizeRange(anchor, focus)),
+    normalizeSelection: (anchor, focus) => {
+      let range = clampRange(normalizeRange(anchor, focus));
+      // A block the range only partly covers pulls the range out to cover it,
+      // which can reach another block; repeat until nothing changes.
+      for (let grown = true; grown; ) {
+        grown = false;
+        for (const b of blocks) {
+          if (b.r1 > range.r2 || b.r2 < range.r1 || b.c1 > range.c2 || b.c2 < range.c1) continue;
+          const next = {
+            r1: Math.min(range.r1, b.r1),
+            c1: Math.min(range.c1, b.c1),
+            r2: Math.max(range.r2, b.r2),
+            c2: Math.max(range.c2, b.c2),
+          };
+          if (
+            next.r1 !== range.r1 ||
+            next.c1 !== range.c1 ||
+            next.r2 !== range.r2 ||
+            next.c2 !== range.c2
+          ) {
+            range = next;
+            grown = true;
+          }
+        }
+      }
+      return range;
+    },
     forEachCell: (range, visit) => {
       const { r1, c1, r2, c2 } = range;
       for (let r = r1; r <= r2; r++) {
-        for (let c = c1; c <= c2; c++) visit(r, c);
-      }
-    },
-    step: ({ row, col }, dRow, dCol) => ({
-      row: stepAxis(clampIndex(row, bounds.rows), dRow, bounds.rows, rowHidden),
-      col: stepAxis(clampIndex(col, bounds.cols), dCol, bounds.cols, colHidden),
-    }),
-    cellsInWindow: (rows, cols, size) => {
-      const out: PlacedCell[] = [];
-      for (const row of rows) {
-        if (rowHidden(row.index)) continue;
-        for (const col of cols) {
-          if (colHidden(col.index)) continue;
-          out.push({
-            row: row.index,
-            col: col.index,
-            left: col.start,
-            top: row.start,
-            width: size.width(col.index),
-            height: size.height(row.index),
-          });
+        for (let c = c1; c <= c2; c++) {
+          const block = blockAt(r, c);
+          if (!block || (block.r1 === r && block.c1 === c)) visit(r, c);
         }
       }
-      return out;
     },
+    step: (pos, dRow, dCol) => {
+      // Leave a block from its far side, and land on a block's top-left.
+      const from = blockAt(pos.row, pos.col);
+      const row = from ? (dRow > 0 ? from.r2 : from.r1) : pos.row;
+      const col = from ? (dCol > 0 ? from.c2 : from.c1) : pos.col;
+      const next = {
+        row: stepAxis(clampIndex(row, bounds.rows), dRow, bounds.rows, rowHidden),
+        col: stepAxis(clampIndex(col, bounds.cols), dCol, bounds.cols, colHidden),
+      };
+      const into = blockAt(next.row, next.col);
+      return into ? { row: into.r1, col: into.c1 } : next;
+    },
+    blockAt,
+    blocks,
   };
 };

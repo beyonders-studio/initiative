@@ -160,11 +160,11 @@ export const GettingStartedWidget = ({ options, onOptionsChange, onRemove }: Hom
       done: layout.preset === undefined || views.views.length > 1,
       title: t("widgets.gettingStarted.home.title"),
       hint: t("widgets.gettingStarted.home.hint"),
-      action: (
+      action: customize ? (
         <Button type="button" size="sm" variant="outline" onClick={customize}>
           {t("widgets.gettingStarted.home.action")}
         </Button>
-      ),
+      ) : null,
     },
   ];
 

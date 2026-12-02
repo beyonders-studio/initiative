@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { SheetBounds } from "@/lib/spreadsheet/bounds";
+import type { CellPos, SheetBounds } from "@/lib/spreadsheet/bounds";
 import { type CellRange, type CellValue, keyOf } from "@/lib/spreadsheet/coords";
 import { computeAutofillTarget, computeFillWrites } from "@/lib/spreadsheet/fill";
 
@@ -114,5 +114,20 @@ export const useSpreadsheetFill = ({
     return () => window.removeEventListener("mouseup", onUp);
   }, []);
 
-  return { preview, start, extend, autofillDown };
+  // A drag in progress keeps hold of the cells it started on when lines
+  // around them are added, moved or deleted.
+  const follow = useCallback((move: (pos: CellPos) => CellPos) => {
+    const moved = (range: CellRange | null): CellRange | null => {
+      if (!range) return null;
+      const a = move({ row: range.r1, col: range.c1 });
+      const b = move({ row: range.r2, col: range.c2 });
+      return { r1: a.row, c1: a.col, r2: b.row, c2: b.col };
+    };
+    if (!sourceRef.current) return;
+    sourceRef.current = moved(sourceRef.current);
+    targetRef.current = moved(targetRef.current);
+    setPreview(targetRef.current);
+  }, []);
+
+  return { preview, start, extend, autofillDown, follow };
 };
