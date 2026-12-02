@@ -40,36 +40,21 @@ async def _workspace(
     return user, guild, membership, initiative
 
 
-class TestExportEnumeration:
-    async def test_a_disabled_initiative_exports_nothing(self, session):
-        """Narrowing to an initiative must not sidestep its tool switch — the
-        same initiative lists no calendars anywhere else."""
-        user, guild, _, initiative = await _workspace(session, calendars_enabled=False)
-        await create_calendar(session, initiative, user)
+async def test_export_answers_with_the_calendars_the_list_endpoints_show(session):
+    """Narrowing to an initiative must not sidestep its tool switch. A guild
+    calendar belongs to no initiative, so it rides the unfiltered export and
+    stays out of every narrowed one, the same NULL read the list queries make."""
+    user, guild, _, enabled = await _workspace(session, calendars_enabled=True)
+    disabled = await create_initiative(
+        session, guild, user, tools={Tool.calendar: False}
+    )
+    await create_calendar(session, disabled, user)
+    calendar = await create_calendar(session, enabled, user)
+    guild_calendar = await create_guild_calendar(session, guild, user)
 
-        await route_session_to_guild(session, guild.id)
-        ids = await list_calendar_ids_for_export(session, initiative_id=initiative.id)
-        assert ids == []
-
-    async def test_an_enabled_initiative_exports_its_calendars(self, session):
-        user, guild, _, initiative = await _workspace(session, calendars_enabled=True)
-        calendar = await create_calendar(session, initiative, user)
-
-        await route_session_to_guild(session, guild.id)
-        ids = await list_calendar_ids_for_export(session, initiative_id=initiative.id)
-        assert ids == [calendar.id]
-
-    async def test_a_guild_calendar_is_exportable_at_guild_scope_only(self, session):
-        """No initiative owns it, so it rides the unfiltered export and stays
-        out of every narrowed one — the same NULL read the list queries make."""
-        user, guild, _, initiative = await _workspace(session, calendars_enabled=True)
-        guild_calendar = await create_guild_calendar(session, guild, user)
-
-        await route_session_to_guild(session, guild.id)
-        everything = await list_calendar_ids_for_export(session)
-        assert guild_calendar.id in everything
-
-        narrowed = await list_calendar_ids_for_export(
-            session, initiative_id=initiative.id
-        )
-        assert guild_calendar.id not in narrowed
+    await route_session_to_guild(session, guild.id)
+    assert await list_calendar_ids_for_export(session, initiative_id=disabled.id) == []
+    assert await list_calendar_ids_for_export(session, initiative_id=enabled.id) == [
+        calendar.id
+    ]
+    assert guild_calendar.id in await list_calendar_ids_for_export(session)

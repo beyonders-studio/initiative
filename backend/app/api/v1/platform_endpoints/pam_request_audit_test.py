@@ -5,46 +5,36 @@ line per request served through it, so "an operator held this community for an
 hour" and "an operator opened four hundred files" read differently.
 """
 
-import pytest
 from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
-from app.models.platform.guild import CommunityRole, Guild
-from app.testing import Actor, create_guild, emitted
+from app.models.platform.guild import CommunityRole
+from app.testing import create_guild, emitted
 
-BREAK_GLASS = "/api/v1/access-grants/break-glass"
 PAM = AuditEventType.PAM_REQUEST
 
 
-@pytest.fixture
-async def outsider(acting_user, session: AsyncSession):
-    """An operator, and a community they do not belong to."""
-
-    async def _make(tier: str = "operator") -> tuple[Actor, Guild]:
-        return await acting_user(tier), await create_guild(session)
-
-    return _make
-
-
-async def _break_glass(client: AsyncClient, actor: Actor, guild: Guild) -> None:
-    issued = await client.post(
-        BREAK_GLASS,
-        json={"community_id": guild.id, "reason": "prod incident #42"},
-        headers=actor.headers,
-    )
-    assert issued.status_code == 201, issued.text
-
-
 async def test_each_request_through_a_grant_is_written_down(
-    client: AsyncClient, acting_user, outsider, capfd
+    client: AsyncClient, session: AsyncSession, acting_user, capfd
 ):
     """One line per request, naming the grant that served it: which grant, at
     what level, and whether somebody let themselves in. A grantee reaching past
-    what the grant allows is recorded with what it was refused."""
-    a, guild = await outsider()
-    await acting_user(guild_role=CommunityRole.admin, guild=guild, initiative=True)
-    await _break_glass(client, a, guild)
+    what the grant allows is recorded with what it was refused, and a request
+    that reached nothing is still part of the window's record. A member
+    reaching their own community is not recorded: this log is about
+    privileged access."""
+    a = await acting_user("operator")
+    guild = await create_guild(session)
+    member = await acting_user(
+        guild_role=CommunityRole.admin, guild=guild, initiative=True
+    )
+    issued = await client.post(
+        "/api/v1/access-grants/break-glass",
+        json={"community_id": guild.id, "reason": "prod incident #42"},
+        headers=a.headers,
+    )
+    assert issued.status_code == 201, issued.text
     capfd.readouterr()
 
     reached = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=a.headers)
@@ -81,40 +71,19 @@ async def test_each_request_through_a_grant_is_written_down(
     assert line["detail"]["method"] == "POST"
     assert line["detail"]["status"] == refused.status_code
 
-
-async def test_a_member_reaching_their_own_community_is_not_recorded(
-    client: AsyncClient, acting_user, capfd
-):
-    """This log is about privileged access. Every member's every request would
-    be a different feature, and a far larger one."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    capfd.readouterr()
-
-    reached = await client.get(
-        f"/api/v1/c/{a.guild.id}/initiatives/", headers=a.headers
-    )
-    assert reached.status_code == 200
-
-    assert emitted(capfd, PAM) == []
-
-
-async def test_reaching_nothing_still_records_the_attempt(
-    client: AsyncClient, acting_user, outsider, capfd
-):
-    """A grant that reaches one community does not reach another, and the
-    request that tried is still part of the window's record."""
-    a, guild = await outsider()
-    await _break_glass(client, a, guild)
-    capfd.readouterr()
-
     missing = await client.get(
         f"/api/v1/c/{guild.id}/initiatives/9999", headers=a.headers
     )
     assert missing.status_code == 404
-
     (line,) = emitted(capfd, PAM)
     assert line["detail"]["status"] == 404
     assert line["detail"]["reached"] == {
         "community_id": guild.id,
         "initiative_id": 9999,
     }
+
+    reached = await client.get(
+        f"/api/v1/c/{guild.id}/initiatives/", headers=member.headers
+    )
+    assert reached.status_code == 200
+    assert emitted(capfd, PAM) == []

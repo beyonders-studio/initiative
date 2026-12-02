@@ -66,18 +66,27 @@ def _catalogue(locale: str, namespace: str = "errors") -> dict:
     return json.loads((locales / locale / f"{namespace}.json").read_text())
 
 
-@pytest.mark.parametrize("locale", LOCALES)
-def test_every_user_facing_code_has_wording(locale: str):
-    catalogue = _catalogue(locale)
-    missing = sorted(
-        f"{code} (from {source})"
-        for code, source in _user_facing_codes().items()
-        if code not in catalogue
-    )
-    assert not missing, (
-        f"{locale}/errors.json has no wording for {len(missing)} code(s):\n  "
-        + "\n  ".join(missing)
-    )
+def test_every_user_facing_code_has_wording_in_every_locale():
+    """A code is either worded everywhere or nowhere."""
+    codes = _user_facing_codes()
+    reference = set(_catalogue("en"))
+    problems = []
+    for locale in LOCALES:
+        catalogue = _catalogue(locale)
+        missing = sorted(
+            f"{code} (from {source})"
+            for code, source in codes.items()
+            if code not in catalogue
+        )
+        if missing:
+            problems.append(f"{locale}/errors.json has no wording for: {missing}")
+        keys = set(catalogue)
+        if keys != reference:
+            problems.append(
+                f"{locale}/errors.json differs from en: "
+                f"missing {sorted(reference - keys)}, extra {sorted(keys - reference)}"
+            )
+    assert not problems, "\n".join(problems)
 
 
 def test_no_two_codes_say_the_same_thing():
@@ -107,29 +116,23 @@ def test_no_two_codes_say_the_same_thing():
     )
 
 
-def test_locales_agree_on_which_codes_exist():
-    """A code is either worded everywhere or nowhere."""
-    per_locale = {loc: set(_catalogue(loc)) for loc in LOCALES}
-    reference = per_locale["en"]
-    for locale, keys in per_locale.items():
-        assert keys == reference, (
-            f"{locale}/errors.json differs from en: "
-            f"missing {sorted(reference - keys)}, extra {sorted(keys - reference)}"
-        )
-
-
-@pytest.mark.parametrize("locale", LOCALES)
-def test_every_kind_is_named(locale: str):
+def test_every_kind_is_named_in_every_locale():
     """Each kind's name, in every form a refusal about it is worded with."""
-    names = _catalogue(locale, "common").get("kinds", {})
-    unnamed = sorted(
-        kind
-        for kind in KINDS
-        if not isinstance(names.get(kind), dict)
-        or set(names[kind]) != KIND_NAME_FORMS
-        or not all(isinstance(v, str) and v for v in names[kind].values())
-    )
-    assert not unnamed, f"{locale}/common.json has no full name for {unnamed}"
-    assert set(names) == set(KINDS), (
-        f"{locale}/common.json names kinds that are not: {sorted(set(names) - set(KINDS))}"
-    )
+    problems = []
+    for locale in LOCALES:
+        names = _catalogue(locale, "common").get("kinds", {})
+        unnamed = sorted(
+            kind
+            for kind in KINDS
+            if not isinstance(names.get(kind), dict)
+            or set(names[kind]) != KIND_NAME_FORMS
+            or not all(isinstance(v, str) and v for v in names[kind].values())
+        )
+        if unnamed:
+            problems.append(f"{locale}/common.json has no full name for {unnamed}")
+        if set(names) != set(KINDS):
+            problems.append(
+                f"{locale}/common.json names kinds that are not: "
+                f"{sorted(set(names) - set(KINDS))}"
+            )
+    assert not problems, "\n".join(problems)

@@ -33,21 +33,13 @@ from app.db.schema_provisioning import (
 from app.db.tenancy import GUILD_SCOPED_TABLES, OPERATIONS_TABLES
 
 # Synthetic ids well above any real guild; each test uses its own.
-_GID_COMPLETE = 990_101
 _GID_ROLE_A = 990_104
 _GID_ROLE_B = 990_105
-_GID_ROLE_DROP = 990_106
-_GID_ROLE_WRITE = 990_107
-_GID_BACKFILL = 990_108
-_GID_SUPPORT = 990_120
-_GID_READ_FLOOR = 990_121
-_GID_SEAT = 990_122
-_GID_PLUGIN = 990_125
-_GID_PLUGIN_DENIED = 990_126
+_GID_LIFECYCLE = 990_106
 _GID_VACUUM = 990_127
+_GID_DRIFT = 990_120
 # Back-fill sweep (each pair: one provisioned, one only a public row).
 _GID_BACKFILL_DONE = 990_111
-_GID_BACKFILL_MISSING = 990_112
 _GID_BACKFILL_DRIFT = 990_113
 _GID_BACKFILL_OK_A = 990_114
 _GID_BACKFILL_OK_B = 990_115
@@ -65,27 +57,6 @@ async def _insert_public_guild(conn, gid: int, name: str) -> None:
         ),
         {"id": gid, "n": name},
     )
-
-
-async def test_provision_creates_every_guild_scoped_table(engine):
-    schema = guild_schema_name(_GID_COMPLETE)
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, _GID_COMPLETE)
-            await provision_guild_schema(conn, _GID_COMPLETE)  # idempotent
-        async with engine.connect() as conn:
-            res = await conn.execute(
-                text(
-                    "SELECT table_name FROM information_schema.tables "
-                    "WHERE table_schema = :s AND table_type = 'BASE TABLE'"
-                ),
-                {"s": schema},
-            )
-            created = {row[0] for row in res}
-        assert created == GUILD_SCOPED_TABLES - OPERATIONS_TABLES
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, _GID_COMPLETE)
 
 
 async def test_reprovisioning_and_a_vacuum_wait_for_each_other_in_turn(
@@ -142,414 +113,7 @@ async def test_reprovisioning_and_a_vacuum_wait_for_each_other_in_turn(
             await drop_guild_schema(conn, gid)
 
 
-async def test_guild_role_is_scoped_to_its_own_schema(engine):
-    """The per-guild role can reach its own schema but is denied another's.
-
-    This is the fail-closed boundary: Postgres denies a role access to any
-    schema it lacks USAGE on, *before* any RLS evaluates.
-    """
-    a, b = _GID_ROLE_A, _GID_ROLE_B
-    role_a = guild_role_name(a)
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, a)
-            await provision_guild_schema(conn, b)
-
-        # Assuming guild A's role, its own schema is readable.
-        async with engine.connect() as conn:
-            await conn.exec_driver_sql(f'SET ROLE "{role_a}"')
-            own = await conn.scalar(
-                text(f'SELECT count(*) FROM "{guild_schema_name(a)}".tags')
-            )
-            await conn.exec_driver_sql("RESET ROLE")
-        assert own == 0
-
-        # ...but guild B's schema is denied at the catalog layer.
-        async with engine.connect() as conn:
-            await conn.exec_driver_sql(f'SET ROLE "{role_a}"')
-            with pytest.raises(ProgrammingError) as exc:
-                await conn.scalar(
-                    text(f'SELECT count(*) FROM "{guild_schema_name(b)}".tags')
-                )
-            assert "permission denied" in str(exc.value).lower()
-            await conn.rollback()  # clear the aborted txn before resetting role
-            await conn.exec_driver_sql("RESET ROLE")
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, a)
-            await drop_guild_schema(conn, b)
-
-
-async def test_drop_guild_schema_removes_role(engine):
-    """Tearing down a guild drops ALL its roles too, not just the schema."""
-    gid = _GID_ROLE_DROP
-    roles = tuple(guild_role_name(gid, kind) for kind in GuildRoleKind)
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, gid)
-        async with engine.connect() as conn:
-            before = [
-                await conn.scalar(
-                    text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": r}
-                )
-                for r in roles
-            ]
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, gid)
-        async with engine.connect() as conn:
-            after = [
-                await conn.scalar(
-                    text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": r}
-                )
-                for r in roles
-            ]
-        assert all(before), "every role should exist after provisioning"
-        assert not any(after), "every role should be gone after drop"
-    finally:
-        # Defensive: ensure no leftover role/schema if an assertion failed early.
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, gid)
-
-
-async def test_the_seat_role_is_the_guild_role_plus_the_communitys_own_settings(
-    engine,
-):
-    """``guild_<id>_superadmin`` is what the four configuration routes assume.
-
-    Everything the community's own role reaches, and beside it the one shared
-    floor carrying its sign-in configuration — which the guild role itself no
-    longer writes.
-    """
-    gid = _GID_SEAT
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, gid)
-        schema = guild_schema_name(gid)
-        seat = guild_role_name(gid, GuildRoleKind.seat)
-        role = guild_role_name(gid)
-        async with engine.connect() as conn:
-            for verb in ("SELECT", "INSERT", "UPDATE", "DELETE"):
-                assert (
-                    await conn.scalar(
-                        text("SELECT has_table_privilege(:r, :t, :p)"),
-                        {"r": seat, "t": "public.community_rules", "p": verb},
-                    )
-                    is True
-                ), f"the seat role must hold {verb} on community_rules"
-                # The community's own role reaches its content as before, and
-                # the seat role inherits that reach.
-                assert (
-                    await conn.scalar(
-                        text("SELECT has_table_privilege(:r, :t, :p)"),
-                        {"r": seat, "t": f"{schema}.projects", "p": verb},
-                    )
-                    is True
-                ), f"the seat role must hold {verb} on the community's content"
-            # And the writes it adds are the ones the guild role gave up.
-            for verb in ("INSERT", "UPDATE", "DELETE"):
-                assert (
-                    await conn.scalar(
-                        text("SELECT has_table_privilege(:r, :t, :p)"),
-                        {"r": role, "t": "public.community_rules", "p": verb},
-                    )
-                    is False
-                ), f"the guild role must not hold {verb} on community_rules"
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, gid)
-
-
-async def test_the_plugin_role_holds_only_what_a_plugin_reaches(engine):
-    """``guild_<id>_plugin`` writes content, reads the initiative structure, and
-    holds nothing on the community's configuration or its plug-in setup beyond
-    the columns its own standing reads."""
-    gid = _GID_PLUGIN
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, gid)
-        schema = guild_schema_name(gid)
-        plugin_role = guild_role_name(gid, GuildRoleKind.plugin)
-
-        async def held(conn, table: str, verb: str) -> bool:
-            return await conn.scalar(
-                text("SELECT has_table_privilege(:r, :t, :p)"),
-                {"r": plugin_role, "t": f"{schema}.{table}", "p": verb},
-            )
-
-        async with engine.connect() as conn:
-            assert await conn.scalar(
-                text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": plugin_role}
-            )
-            for verb in ("SELECT", "INSERT", "UPDATE", "DELETE"):
-                assert await held(conn, "tasks", verb) is True, f"tasks {verb}"
-            assert await held(conn, "initiatives", "SELECT") is True
-            for verb in ("INSERT", "UPDATE", "DELETE"):
-                assert await held(conn, "initiatives", verb) is False, (
-                    f"initiatives {verb}"
-                )
-            for table in (
-                "guild_settings",
-                "guild_plugins",
-                "guild_plugin_secrets",
-                "plugin_placements",
-                "initiative_rules",
-            ):
-                for verb in ("SELECT", "INSERT", "UPDATE", "DELETE"):
-                    assert await held(conn, table, verb) is False, f"{table} {verb}"
-            # The install standing statement reads these columns and no others.
-            for table, columns in PLUGIN_ROLE_MACHINERY_READS.items():
-                if not columns:
-                    continue
-                readable = {
-                    row[0]
-                    for row in (
-                        await conn.execute(
-                            text(
-                                "SELECT column_name, has_column_privilege("
-                                ":r, CAST(:t AS text), column_name, 'SELECT') "
-                                "FROM information_schema.columns "
-                                "WHERE table_schema = :s AND table_name = :n"
-                            ),
-                            {
-                                "r": plugin_role,
-                                "t": f"{schema}.{table}",
-                                "s": schema,
-                                "n": table,
-                            },
-                        )
-                    ).all()
-                    if row[1]
-                }
-                assert readable == set(columns), table
-            assert await held(conn, "resource_grants", "SELECT") is True
-            # The owner grant on what it creates, and the shares it rewrites
-            # with sharing:write; the row policies decide which rows.
-            assert await held(conn, "resource_grants", "INSERT") is True
-            assert await held(conn, "resource_grants", "DELETE") is True
-            assert await held(conn, "resource_grants", "UPDATE") is False
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, gid)
-
-
-async def test_the_plugin_role_reads_only_the_settings_retention(engine):
-    """A session assuming ``guild_<id>_plugin`` reads the community's trash
-    retention, which dates a row it bins, and nothing else of its settings."""
-    gid = _GID_PLUGIN_DENIED
-    schema = guild_schema_name(gid)
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, gid)
-        async with engine.connect() as conn:
-            await conn.exec_driver_sql(
-                f'SET ROLE "{guild_role_name(gid, GuildRoleKind.plugin)}"'
-            )
-            await conn.execute(
-                text(f'SELECT id, retention_days FROM "{schema}".guild_settings')
-            )
-            with pytest.raises(ProgrammingError) as exc:
-                await conn.execute(text(f'SELECT * FROM "{schema}".guild_settings'))
-            assert "permission denied" in str(exc.value).lower()
-            await conn.rollback()
-            await conn.exec_driver_sql("RESET ROLE")
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, gid)
-
-
-async def test_the_read_roles_cannot_write_shared_tables(engine):
-    """The two per-guild roles that only read write nothing in ``public``.
-
-    ``guild_<id>_ro`` serves PAM read grants and read-only members, over the
-    read-only shared floor; ``guild_<id>_q`` serves the query surface and holds
-    no floor at all. The writable floor the other roles carry would arrive by
-    inheritance, which cannot be revoked back off.
-    """
-    gid = _GID_READ_FLOOR
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, gid)
-        async with engine.connect() as conn:
-            for role in (
-                guild_role_name(gid, GuildRoleKind.read_only),
-                guild_role_name(gid, GuildRoleKind.query),
-            ):
-                for table in (
-                    "public.user_view_preferences",
-                    "public.user_tokens",
-                    "public.guilds",
-                ):
-                    for verb in ("INSERT", "UPDATE", "DELETE"):
-                        assert (
-                            await conn.scalar(
-                                text("SELECT has_table_privilege(:r, :t, :p)"),
-                                {"r": role, "t": table, "p": verb},
-                            )
-                            is False
-                        ), f"{role} {verb} {table}"
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, gid)
-
-
-async def test_support_role_write_capped_on_protected_tables(engine):
-    """The restricted ``support`` role reads everything and writes content;
-    the permission tables are SELECT-only, checked via has_table_privilege.
-    The initiative's own structure is writable at the privilege level — the
-    ``managed_*`` policies decide those writes from the standing, and a settings
-    rung beside a read_write grant is among what they admit."""
-    gid = _GID_SUPPORT
-    schema = guild_schema_name(gid)
-    support = guild_role_name(gid, GuildRoleKind.support)
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, gid)
-        async with engine.connect() as conn:
-
-            async def priv(table: str, verb: str) -> bool:
-                return await conn.scalar(
-                    text("SELECT has_table_privilege(:r, :t, :p)"),
-                    {"r": support, "t": f"{schema}.{table}", "p": verb},
-                )
-
-            # Protected tables: readable, but no writes.
-            for table in SUPPORT_WRITE_PROTECTED_TABLES:
-                assert await priv(table, "SELECT") is True, f"{table} SELECT"
-                for verb in ("INSERT", "UPDATE", "DELETE"):
-                    assert await priv(table, verb) is False, f"{table} {verb}"
-
-            # Every table that decides who may reach what is on the list. Stated
-            # as a set rather than left to the loop above, because that list is
-            # opt-in: a new access-management table silently gets full support
-            # DML until somebody remembers it, which has happened twice.
-            for table in (
-                "resource_grants",
-                "guild_plugin_user_connections",
-                "plugin_member_consents",
-            ):
-                assert table in SUPPORT_WRITE_PROTECTED_TABLES, table
-
-            # Content, guild settings and the initiative's structure: full DML
-            # at the privilege level; the policies decide the structure's writes.
-            for table in (
-                "tasks",
-                "guild_settings",
-                "initiative_members",
-                "initiative_roles",
-                "initiative_rules",
-            ):
-                for verb in ("SELECT", "INSERT", "UPDATE", "DELETE"):
-                    assert await priv(table, verb) is True, f"{table} {verb}"
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, gid)
-
-
-async def test_guild_role_can_write_in_its_own_schema(engine):
-    """The role's DML grant actually works — it can INSERT, not just SELECT —
-    and a second provision keeps the row it wrote."""
-    gid = _GID_ROLE_WRITE
-    schema = guild_schema_name(gid)
-    role = guild_role_name(gid)
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, gid)
-            await _insert_public_guild(conn, gid, "role-write")
-        async with engine.begin() as conn:
-            await conn.exec_driver_sql(f'SET ROLE "{role}"')
-            await conn.exec_driver_sql(f'SET search_path TO "{schema}", public')
-            # A 9-character colour, with its alpha.
-            await conn.execute(
-                text(
-                    "INSERT INTO tags (name, color, created_at, updated_at) "
-                    "VALUES (:n, '#abcdef80', now(), now())"
-                ),
-                {"n": "written-by-role"},
-            )
-            written = await conn.scalar(text("SELECT count(*) FROM tags"))
-            await conn.exec_driver_sql("SET search_path TO public")
-            await conn.exec_driver_sql("RESET ROLE")
-        assert written == 1
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, gid)
-        async with engine.connect() as conn:
-            kept = await conn.scalar(text(f'SELECT count(*) FROM "{schema}".tags'))
-        assert kept == 1, "existing row must survive a re-provision"
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, gid)
-            await conn.execute(
-                text("DELETE FROM public.guilds WHERE id = :id"), {"id": gid}
-            )
-
-
-async def test_reprovision_backfills_missing_tables_with_grants(engine):
-    """Re-provisioning recreates a table missing from the schema and grants it.
-
-    Stands in for "a new guild-scoped table was added to the manifest": the
-    table is absent from an existing schema, and a re-provision must create it
-    *and* extend the role's access to it. The system login's grants are brought
-    to the registry too: one an earlier release gave and the registry no longer
-    names — table-wide ``UPDATE`` on ``comments``, which is column-scoped now —
-    is gone afterwards, and the column grant is not.
-    """
-    gid = _GID_BACKFILL
-    schema = guild_schema_name(gid)
-    role = guild_role_name(gid)
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, gid)
-            # Simulate a table that didn't exist when the schema was first made.
-            await conn.exec_driver_sql(f'DROP TABLE "{schema}".task_assignees CASCADE')
-            await conn.exec_driver_sql(
-                f'GRANT UPDATE ON "{schema}".comments TO "{SYSTEM_LOGIN_ROLE}"'
-            )
-
-        async with engine.connect() as conn:
-            gone = await conn.scalar(
-                text(f"SELECT to_regclass('{schema}.task_assignees')")
-            )
-        assert gone is None, "precondition: task_assignees dropped"
-
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, gid)  # back-fill
-
-        async with engine.connect() as conn:
-            recreated = await conn.scalar(
-                text(f"SELECT to_regclass('{schema}.task_assignees')")
-            )
-            # and the role's grant reaches the back-filled table. Route the
-            # search_path into the guild schema first: the table's
-            # initiative-member RLS policy references
-            # tasks/projects/initiative_members unqualified, and those live only
-            # in the guild schema.
-            await conn.exec_driver_sql(f'SET search_path TO "{schema}", public')
-            await conn.exec_driver_sql(f'SET ROLE "{role}"')
-            readable = await conn.scalar(text("SELECT count(*) FROM task_assignees"))
-            await conn.exec_driver_sql("RESET ROLE")
-            await conn.exec_driver_sql("SET search_path TO public")
-            table_wide, on_content = (
-                await conn.execute(
-                    text(
-                        "SELECT has_table_privilege(:r, :t, 'UPDATE'), "
-                        "has_column_privilege(:r, :t, 'content', 'UPDATE')"
-                    ).bindparams(r=SYSTEM_LOGIN_ROLE, t=f"{schema}.comments")
-                )
-            ).one()
-        assert recreated is not None, "task_assignees should be back-filled"
-        assert readable == 0, "role should be able to read the back-filled table"
-        assert not table_wide, "a grant the registry no longer names survived"
-        assert on_content, "the registry's column grant was not restored"
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, gid)
-
-
 # --- drift guard: the provisioned guild schema must equal guild_template --------
-
-_GID_DRIFT = 990_120
-_GID_NO_GUILD_COLUMN = 990_122
-_GID_NO_CROSS_SCHEMA_FK = 990_123
 
 # The Alembic-maintained canonical guild schema (created by migration
 # 20260701_0126 by running guild_schema.sql + guild_rls.sql). Post-squash there
@@ -713,22 +277,186 @@ _CROSS_SCHEMA_FKS = text(
 )
 
 
-async def test_no_key_reaches_out_of_a_guild_schema(engine):
-    """A guild schema holds no foreign key to a table outside it.
-
-    Provisioning renders intra-schema keys only, so one written into a
-    migration reaches ``guild_template`` and no guild — a rule the database
-    states in the one place it is never enforced. 20260922_0349 removed the
-    twenty-three that had collected that way, and
-    ``migration_filters.strip_cross_schema_foreign_keys`` keeps autogenerate
-    from writing the next one; this is the catalog saying so.
-    """
-    schema = guild_schema_name(_GID_NO_CROSS_SCHEMA_FK)
+async def test_a_provisioned_schema_s_roles_reach_what_each_should(engine):
+    """Provisioning creates every guild-scoped table, twice over as once; each
+    of the guild's roles reaches what it serves and no more; no key reaches
+    out of the schema, no table in it names its community, and ``public``
+    holds no copy of a tenant table."""
+    a, b = _GID_ROLE_A, _GID_ROLE_B
+    schema = guild_schema_name(a)
     try:
         async with engine.begin() as conn:
-            await provision_guild_schema(conn, _GID_NO_CROSS_SCHEMA_FK)
+            await provision_guild_schema(conn, a)
+            await provision_guild_schema(conn, a)  # idempotent
+            await provision_guild_schema(conn, b)
+        async with engine.connect() as conn:
+            created = {
+                row[0]
+                for row in await conn.execute(
+                    text(
+                        "SELECT table_name FROM information_schema.tables "
+                        "WHERE table_schema = :s AND table_type = 'BASE TABLE'"
+                    ),
+                    {"s": schema},
+                )
+            }
+        assert created == GUILD_SCOPED_TABLES - OPERATIONS_TABLES
+
+        # The per-guild role can reach its own schema but is denied another's:
+        # Postgres denies a role access to any schema it lacks USAGE on,
+        # *before* any RLS evaluates.
+        role = guild_role_name(a)
+        async with engine.connect() as conn:
+            await conn.exec_driver_sql(f'SET ROLE "{role}"')
+            own = await conn.scalar(text(f'SELECT count(*) FROM "{schema}".tags'))
+            assert own == 0
+            with pytest.raises(ProgrammingError) as exc:
+                await conn.scalar(
+                    text(f'SELECT count(*) FROM "{guild_schema_name(b)}".tags')
+                )
+            assert "permission denied" in str(exc.value).lower()
+            await conn.rollback()  # clear the aborted txn before resetting role
+            await conn.exec_driver_sql("RESET ROLE")
+
+        # A session assuming ``guild_<id>_plugin`` reads the community's trash
+        # retention, which dates a row it bins, and nothing else of its
+        # settings.
+        plugin_role = guild_role_name(a, GuildRoleKind.plugin)
+        async with engine.connect() as conn:
+            await conn.exec_driver_sql(f'SET ROLE "{plugin_role}"')
+            await conn.execute(
+                text(f'SELECT id, retention_days FROM "{schema}".guild_settings')
+            )
+            with pytest.raises(ProgrammingError) as exc:
+                await conn.execute(text(f'SELECT * FROM "{schema}".guild_settings'))
+            assert "permission denied" in str(exc.value).lower()
+            await conn.rollback()
+            await conn.exec_driver_sql("RESET ROLE")
 
         async with engine.connect() as conn:
+
+            async def held(role: str, table: str, verb: str) -> bool:
+                if "." not in table:
+                    table = f"{schema}.{table}"
+                return await conn.scalar(
+                    text("SELECT has_table_privilege(:r, :t, :p)"),
+                    {"r": role, "t": table, "p": verb},
+                )
+
+            wrong = []
+
+            async def check(role: str, table: str, verbs, want: bool) -> None:
+                for verb in verbs:
+                    got = await held(role, table, verb)
+                    if got is not want:
+                        wrong.append((role, table, verb, got))
+
+            every = ("SELECT", "INSERT", "UPDATE", "DELETE")
+            writes = ("INSERT", "UPDATE", "DELETE")
+
+            # ``guild_<id>_superadmin`` is what the configuration routes
+            # assume: everything the community's own role reaches, and beside
+            # it the one shared floor carrying its sign-in configuration —
+            # which the guild role itself no longer writes.
+            seat = guild_role_name(a, GuildRoleKind.seat)
+            await check(seat, "public.community_rules", every, True)
+            await check(seat, "projects", every, True)
+            await check(role, "public.community_rules", writes, False)
+
+            # ``guild_<id>_plugin`` writes content, reads the initiative
+            # structure, and holds nothing on the community's configuration or
+            # its plug-in setup beyond the columns its own standing reads.
+            assert await conn.scalar(
+                text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": plugin_role}
+            )
+            await check(plugin_role, "tasks", every, True)
+            await check(plugin_role, "initiatives", ("SELECT",), True)
+            await check(plugin_role, "initiatives", writes, False)
+            for table in (
+                "guild_settings",
+                "guild_plugins",
+                "guild_plugin_secrets",
+                "plugin_placements",
+                "initiative_rules",
+            ):
+                await check(plugin_role, table, every, False)
+            for table, columns in PLUGIN_ROLE_MACHINERY_READS.items():
+                if not columns:
+                    continue
+                readable = {
+                    row[0]
+                    for row in (
+                        await conn.execute(
+                            text(
+                                "SELECT column_name, has_column_privilege("
+                                ":r, CAST(:t AS text), column_name, 'SELECT') "
+                                "FROM information_schema.columns "
+                                "WHERE table_schema = :s AND table_name = :n"
+                            ),
+                            {
+                                "r": plugin_role,
+                                "t": f"{schema}.{table}",
+                                "s": schema,
+                                "n": table,
+                            },
+                        )
+                    ).all()
+                    if row[1]
+                }
+                assert readable == set(columns), table
+            # The owner grant on what it creates, and the shares it rewrites
+            # with sharing:write; the row policies decide which rows.
+            await check(
+                plugin_role, "resource_grants", ("SELECT", "INSERT", "DELETE"), True
+            )
+            await check(plugin_role, "resource_grants", ("UPDATE",), False)
+
+            # The two per-guild roles that only read write nothing in
+            # ``public``: ``guild_<id>_ro`` inherits the read-only shared
+            # floor and ``guild_<id>_q`` no floor at all.
+            for reader in (
+                guild_role_name(a, GuildRoleKind.read_only),
+                guild_role_name(a, GuildRoleKind.query),
+            ):
+                for table in (
+                    "public.user_view_preferences",
+                    "public.user_tokens",
+                    "public.guilds",
+                ):
+                    await check(reader, table, writes, False)
+
+            # The restricted ``support`` role reads everything and writes
+            # content; the permission tables are SELECT-only. The initiative's
+            # own structure is writable at the privilege level — the
+            # ``managed_*`` policies decide those writes from the standing.
+            support = guild_role_name(a, GuildRoleKind.support)
+            for table in SUPPORT_WRITE_PROTECTED_TABLES:
+                await check(support, table, ("SELECT",), True)
+                await check(support, table, writes, False)
+            for table in (
+                "tasks",
+                "guild_settings",
+                "initiative_members",
+                "initiative_roles",
+                "initiative_rules",
+            ):
+                await check(support, table, every, True)
+            assert not wrong, wrong
+
+            # Every table that decides who may reach what is on the list,
+            # which is opt-in, so they are named here.
+            for table in (
+                "resource_grants",
+                "guild_plugin_user_connections",
+                "plugin_member_consents",
+            ):
+                assert table in SUPPORT_WRITE_PROTECTED_TABLES, table
+
+            # A guild schema holds no foreign key to a table outside it.
+            # Provisioning renders intra-schema keys only, so one written into
+            # a migration reaches ``guild_template`` and no guild;
+            # ``migration_filters.strip_cross_schema_foreign_keys`` keeps
+            # autogenerate from writing the next one.
             for ns in (_TEMPLATE_SCHEMA, schema):
                 found = [
                     f"{ns}.{r.tbl}.{r.name} -> {r.tgt}"
@@ -738,9 +466,146 @@ async def test_no_key_reaches_out_of_a_guild_schema(engine):
                     "foreign keys point out of the guild schema, where no guild "
                     f"would ever enforce them: {found}"
                 )
+
+            # A guild schema is what says which community it is, so no table
+            # in one carries a ``guild_id`` column. Read from the catalog, so
+            # a table added later with the column fails here.
+            named = (
+                await conn.execute(
+                    text(
+                        "SELECT c.relname, a.attname FROM pg_attribute a "
+                        "JOIN pg_class c ON c.oid = a.attrelid "
+                        "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                        "WHERE n.nspname = :ns AND c.relkind = 'r' "
+                        "AND a.attnum > 0 AND NOT a.attisdropped "
+                        "AND a.attname = 'guild_id' ORDER BY c.relname"
+                    ),
+                    {"ns": schema},
+                )
+            ).all()
+            assert named == [], (
+                "these tables still name their community in a column: "
+                f"{[row[0] for row in named]}"
+            )
+
+            # Tenant content lives ONLY in ``guild_<id>`` (and
+            # ``guild_template``), so no public copy of a tenant table.
+            in_public = {
+                row[0]
+                for row in (
+                    await conn.execute(
+                        text(
+                            "SELECT table_name FROM information_schema.tables "
+                            "WHERE table_schema = 'public' AND table_name = ANY(:t)"
+                        ),
+                        {"t": list(GUILD_SCOPED_TABLES)},
+                    )
+                )
+            }
+            assert in_public == set(), sorted(in_public)
     finally:
         async with engine.begin() as conn:
-            await drop_guild_schema(conn, _GID_NO_CROSS_SCHEMA_FK)
+            await drop_guild_schema(conn, a)
+            await drop_guild_schema(conn, b)
+
+
+async def test_reprovisioning_keeps_rows_restores_tables_and_drop_removes_roles(
+    engine,
+):
+    """The role's DML grant works and a second provision keeps the row it
+    wrote. Re-provisioning recreates a table missing from the schema and
+    grants it — standing in for "a new guild-scoped table was added" — and
+    brings the system login's grants to the registry: one an earlier release
+    gave and the registry no longer names (table-wide ``UPDATE`` on
+    ``comments``, column-scoped now) is gone, and the column grant is not.
+    Tearing down a guild drops all its roles too, not just the schema."""
+    gid = _GID_LIFECYCLE
+    schema = guild_schema_name(gid)
+    role = guild_role_name(gid)
+    roles = tuple(guild_role_name(gid, kind) for kind in GuildRoleKind)
+
+    async def roles_present() -> list:
+        async with engine.connect() as conn:
+            return [
+                await conn.scalar(
+                    text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": r}
+                )
+                for r in roles
+            ]
+
+    try:
+        async with engine.begin() as conn:
+            await provision_guild_schema(conn, gid)
+            await _insert_public_guild(conn, gid, "lifecycle")
+        assert all(await roles_present()), "every role exists after provisioning"
+        async with engine.begin() as conn:
+            await conn.exec_driver_sql(f'SET ROLE "{role}"')
+            await conn.exec_driver_sql(f'SET search_path TO "{schema}", public')
+            # A 9-character colour, with its alpha.
+            await conn.execute(
+                text(
+                    "INSERT INTO tags (name, color, created_at, updated_at) "
+                    "VALUES (:n, '#abcdef80', now(), now())"
+                ),
+                {"n": "written-by-role"},
+            )
+            written = await conn.scalar(text("SELECT count(*) FROM tags"))
+            await conn.exec_driver_sql("SET search_path TO public")
+            await conn.exec_driver_sql("RESET ROLE")
+        assert written == 1
+
+        async with engine.begin() as conn:
+            # Simulate a table that didn't exist when the schema was first made.
+            await conn.exec_driver_sql(f'DROP TABLE "{schema}".task_assignees CASCADE')
+            await conn.exec_driver_sql(
+                f'GRANT UPDATE ON "{schema}".comments TO "{SYSTEM_LOGIN_ROLE}"'
+            )
+        async with engine.connect() as conn:
+            gone = await conn.scalar(
+                text(f"SELECT to_regclass('{schema}.task_assignees')")
+            )
+        assert gone is None, "precondition: task_assignees dropped"
+
+        async with engine.begin() as conn:
+            await provision_guild_schema(conn, gid)  # back-fill
+
+        async with engine.connect() as conn:
+            kept = await conn.scalar(text(f'SELECT count(*) FROM "{schema}".tags'))
+            recreated = await conn.scalar(
+                text(f"SELECT to_regclass('{schema}.task_assignees')")
+            )
+            # The role's grant reaches the back-filled table. Route the
+            # search_path into the guild schema first: the table's
+            # initiative-member RLS policy references
+            # tasks/projects/initiative_members unqualified.
+            await conn.exec_driver_sql(f'SET search_path TO "{schema}", public')
+            await conn.exec_driver_sql(f'SET ROLE "{role}"')
+            readable = await conn.scalar(text("SELECT count(*) FROM task_assignees"))
+            await conn.exec_driver_sql("RESET ROLE")
+            await conn.exec_driver_sql("SET search_path TO public")
+            table_wide, on_content = (
+                await conn.execute(
+                    text(
+                        "SELECT has_table_privilege(:r, :t, 'UPDATE'), "
+                        "has_column_privilege(:r, :t, 'content', 'UPDATE')"
+                    ).bindparams(r=SYSTEM_LOGIN_ROLE, t=f"{schema}.comments")
+                )
+            ).one()
+        assert kept == 1, "existing row must survive a re-provision"
+        assert recreated is not None, "task_assignees should be back-filled"
+        assert readable == 0, "role should be able to read the back-filled table"
+        assert not table_wide, "a grant the registry no longer names survived"
+        assert on_content, "the registry's column grant was not restored"
+
+        async with engine.begin() as conn:
+            await drop_guild_schema(conn, gid)
+        assert not any(await roles_present()), "every role is gone after drop"
+    finally:
+        async with engine.begin() as conn:
+            await drop_guild_schema(conn, gid)
+            await conn.execute(
+                text("DELETE FROM public.guilds WHERE id = :id"), {"id": gid}
+            )
 
 
 async def test_the_template_strip_removes_only_what_a_render_put_there(engine):
@@ -807,140 +672,35 @@ async def test_the_template_strip_removes_only_what_a_render_put_there(engine):
         await conn.execute(text(f"DROP VIEW {view}"))
 
 
-async def test_public_schema_has_no_tenant_tables(engine):
-    """Squash check: on a fresh database the ``public`` schema must contain
-    NO copy of any guild-scoped (tenant) table. Post-v0.53.5-baseline, tenant
-    content lives ONLY in ``guild_<id>`` (and ``guild_template``), so this fails
-    if a public copy reappears."""
-    async with engine.connect() as conn:
-        leaked = {
-            row[0]
-            for row in (
-                await conn.execute(
-                    text(
-                        "SELECT table_name FROM information_schema.tables "
-                        "WHERE table_schema = 'public' AND table_name = ANY(:t)"
-                    ),
-                    {"t": list(GUILD_SCOPED_TABLES)},
-                )
-            )
-        }
-    assert leaked == set(), (
-        f"public must hold NO tenant tables post-squash; found: {sorted(leaked)}"
-    )
-
-
 # --- back-fill sweep: heal half-states and drift for existing guilds -----------
 
 
-async def test_backfill_provisions_a_guild_missing_its_schema(engine):
+async def test_backfill_heals_each_guild_and_continues_past_a_failing_one(
+    engine, monkeypatch
+):
     """A guild row whose schema was never created (e.g. a crash mid-provision)
-    gets its schema + tables on the next back-fill sweep."""
-    done, missing = _GID_BACKFILL_DONE, _GID_BACKFILL_MISSING
-    missing_schema = guild_schema_name(missing)
-    try:
-        async with engine.begin() as conn:
-            await _insert_public_guild(conn, done, "backfill-done")
-            await _insert_public_guild(conn, missing, "backfill-missing")
-            await provision_guild_schema(conn, done)  # only `done` is provisioned
-
-        async with engine.connect() as conn:
-            before = await conn.scalar(
-                text(
-                    "SELECT 1 FROM information_schema.schemata WHERE schema_name = :s"
-                ),
-                {"s": missing_schema},
-            )
-        assert before is None, "precondition: missing guild has no schema yet"
-
-        summary = await backfill_guild_schemas()
-        # Assert about OUR guilds only — the sweep covers every guild row in the
-        # shared test DB, and an unrelated broken guild must not fail this test.
-        assert done not in summary.failed_guild_ids
-        assert missing not in summary.failed_guild_ids
-        # `missing` had no schema, so it must have been provisioned; `done` was
-        # provisioned with the current artifacts, so the stamp skips it.
-        assert summary.provisioned >= 1
-        assert summary.skipped >= 1
-
-        async with engine.connect() as conn:
-            tables = await conn.scalar(
-                text(
-                    "SELECT count(*) FROM information_schema.tables "
-                    "WHERE table_schema = :s AND table_type = 'BASE TABLE'"
-                ),
-                {"s": missing_schema},
-            )
-        assert tables == len(GUILD_SCOPED_TABLES - OPERATIONS_TABLES), (
-            "schema should be fully back-filled"
-        )
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, done)
-            await drop_guild_schema(conn, missing)
-            await conn.execute(
-                text("DELETE FROM public.guilds WHERE id = ANY(:ids)"),
-                {"ids": [done, missing]},
-            )
-
-
-async def test_backfill_repairs_a_dropped_table(engine):
-    """A table missing from an already-provisioned schema (drift: a table added to
-    guild_schema.sql after the guild was made) is recreated by the back-fill.
-
-    In that scenario the guild's schema-comment stamp predates the current
-    artifacts, so the sweep re-provisions it (a schema stamped with the CURRENT
-    artifacts is skipped — out-of-band corruption needs FORCE_GUILD_BACKFILL)."""
-    gid = _GID_BACKFILL_DRIFT
-    schema = guild_schema_name(gid)
-    try:
-        async with engine.begin() as conn:
-            await _insert_public_guild(conn, gid, "backfill-drift")
-            await provision_guild_schema(conn, gid)
-            # Simulate a table that didn't exist when the schema was provisioned:
-            # the table is absent AND the stamp names the older artifact version.
-            await conn.exec_driver_sql(f'DROP TABLE "{schema}".task_assignees CASCADE')
-            await conn.exec_driver_sql(
-                f"COMMENT ON SCHEMA \"{schema}\" IS 'provisioned:pre-task_assignees'"
-            )
-
-        async with engine.connect() as conn:
-            gone = await conn.scalar(
-                text(f"SELECT to_regclass('{schema}.task_assignees')")
-            )
-        assert gone is None, "precondition: task_assignees dropped"
-
-        summary = await backfill_guild_schemas()
-        # Scoped to our guild — unrelated broken guilds in the shared test DB
-        # must not fail this test.
-        assert gid not in summary.failed_guild_ids
-        assert summary.provisioned >= 1
-
-        async with engine.connect() as conn:
-            recreated = await conn.scalar(
-                text(f"SELECT to_regclass('{schema}.task_assignees')")
-            )
-        assert recreated is not None, "back-fill should recreate the dropped table"
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, gid)
-            await conn.execute(
-                text("DELETE FROM public.guilds WHERE id = :id"), {"id": gid}
-            )
-
-
-async def test_backfill_continues_past_a_failing_guild(engine, monkeypatch):
-    """One guild that fails to provision is logged and skipped — the others in the
-    same sweep are still processed."""
+    gets its schema and tables on the next sweep; a table missing from an
+    already-provisioned schema whose stamp predates the current artifacts is
+    recreated; a schema stamped current is skipped. One guild that fails to
+    provision is logged and skipped, and the others are still processed."""
+    done, drift = _GID_BACKFILL_DONE, _GID_BACKFILL_DRIFT
     ok_a, ok_b, bad = _GID_BACKFILL_OK_A, _GID_BACKFILL_OK_B, _GID_BACKFILL_FAIL
+    ours = [done, drift, ok_a, ok_b, bad]
+    drift_schema = guild_schema_name(drift)
     try:
         async with engine.begin() as conn:
-            for gid, name in (
-                (ok_a, "backfill-ok-a"),
-                (ok_b, "backfill-ok-b"),
-                (bad, "backfill-bad"),
-            ):
-                await _insert_public_guild(conn, gid, name)
+            for gid in ours:
+                await _insert_public_guild(conn, gid, f"backfill-{gid}")
+            await provision_guild_schema(conn, done)
+            await provision_guild_schema(conn, drift)
+            # A table that didn't exist when the schema was provisioned: the
+            # table is absent AND the stamp names an older artifact version.
+            await conn.exec_driver_sql(
+                f'DROP TABLE "{drift_schema}".task_assignees CASCADE'
+            )
+            await conn.exec_driver_sql(
+                f"COMMENT ON SCHEMA \"{drift_schema}\" IS 'provisioned:pre-task_assignees'"
+            )
 
         # Force exactly one guild's provisioning to blow up; the real function
         # handles every other id. The sweep calls _apply_parts as a
@@ -956,12 +716,11 @@ async def test_backfill_continues_past_a_failing_guild(engine, monkeypatch):
 
         summary = await backfill_guild_schemas()
 
-        # The bad guild is counted as failed but doesn't abort the sweep; both
-        # healthy guilds (plus any other real guild rows) still get provisioned.
-        assert bad in summary.failed_guild_ids
-        assert ok_a not in summary.failed_guild_ids
-        assert ok_b not in summary.failed_guild_ids
-        assert summary.provisioned >= 2
+        # About OUR guilds only — the sweep covers every guild row in the
+        # shared test DB, and an unrelated broken guild must not fail this.
+        assert [gid for gid in ours if gid in summary.failed_guild_ids] == [bad]
+        assert summary.provisioned >= 3
+        assert summary.skipped >= 1
 
         async with engine.connect() as conn:
             for gid in (ok_a, ok_b):
@@ -973,8 +732,12 @@ async def test_backfill_continues_past_a_failing_guild(engine, monkeypatch):
                     {"s": guild_schema_name(gid)},
                 )
                 assert tables == len(GUILD_SCOPED_TABLES - OPERATIONS_TABLES), (
-                    f"healthy guild {gid} should be provisioned despite a sibling failure"
+                    f"guild {gid} should be provisioned despite a sibling failure"
                 )
+            recreated = await conn.scalar(
+                text(f"SELECT to_regclass('{drift_schema}.task_assignees')")
+            )
+            assert recreated is not None, "back-fill should recreate the table"
             bad_exists = await conn.scalar(
                 text(
                     "SELECT 1 FROM information_schema.schemata WHERE schema_name = :s"
@@ -984,12 +747,10 @@ async def test_backfill_continues_past_a_failing_guild(engine, monkeypatch):
         assert bad_exists is None, "the forced-failure guild's schema must not exist"
     finally:
         async with engine.begin() as conn:
-            await drop_guild_schema(conn, ok_a)
-            await drop_guild_schema(conn, ok_b)
-            await drop_guild_schema(conn, bad)
+            for gid in ours:
+                await drop_guild_schema(conn, gid)
             await conn.execute(
-                text("DELETE FROM public.guilds WHERE id = ANY(:ids)"),
-                {"ids": [ok_a, ok_b, bad]},
+                text("DELETE FROM public.guilds WHERE id = ANY(:ids)"), {"ids": ours}
             )
 
 
@@ -1077,31 +838,24 @@ async def test_backfill_applies_only_stale_parts_and_waits_for_a_held_guild(
             )
 
 
-async def test_rendering_the_bundle_twice_gives_the_same_stamp(engine):
+async def test_the_provisioning_stamp_is_stable_and_tracks_grant_behaviour(engine):
     """Reflection reads the template afresh each time, and the catalog does not
     promise to return a table's constraints in the same order twice. The stamp
     decides whether a guild's schema is stale, so an order that wobbles would
-    re-provision every guild on every boot — and, across replicas, have them
-    undo one another. Several renders, one stamp."""
+    re-provision every guild on every boot: several renders, one stamp.
+
+    The stamp is derived from the RENDERED provisioning bundle — no manual
+    version bump: a behavioral grants change moves the grants digest and no
+    other; a cosmetic rewrite of ``_grant_statements`` moves nothing."""
+    from unittest import mock
+
     from app.db import schema_provisioning as sp
 
     stamps = []
     for _ in range(3):
         sp.reset_provisioning_bundle()
         stamps.append((await sp.get_provisioning_bundle()).stamp)
-    sp.reset_provisioning_bundle()
-
     assert len(set(stamps)) == 1, f"the rendered bundle is not stable: {stamps}"
-
-
-async def test_provisioning_stamp_tracks_grant_behavior_not_cosmetics(engine):
-    """The back-fill stamp is derived from the RENDERED provisioning bundle
-    (live schema DDL + registry RLS + rendered grant statements) — no manual
-    version bump: a behavioral grants change moves the grants digest and no
-    other; a cosmetic rewrite of ``_grant_statements`` moves nothing."""
-    from unittest import mock
-
-    from app.db import schema_provisioning as sp
 
     sp.reset_provisioning_bundle()
     base = await sp.get_provisioning_bundle()
@@ -1173,14 +927,14 @@ async def _drop_login(engine, role: str) -> None:
         await conn.execute(text(f'DROP ROLE IF EXISTS "{role}"'))
 
 
-async def test_system_engine_check_passes_on_healthy_posture():
+async def test_the_system_engine_check_passes_healthy_and_stops_boot_otherwise(
+    engine, monkeypatch
+):
+    import app.db.session as db_session
+
     # The harness routes the system engine to the real app_admin (BYPASSRLS)
     # against the test DB — the check must be a silent no-op.
     await schema_provisioning.ensure_system_engine_bypassrls()
-
-
-async def test_system_engine_check_stops_boot_without_bypassrls(engine, monkeypatch):
-    import app.db.session as db_session
 
     if not await _login_can_alter_bypassrls(engine):
         pytest.skip("test login may not alter BYPASSRLS roles")
@@ -1258,16 +1012,31 @@ def _point_registry_at_probe(monkeypatch, *, sys_verbs, user_verbs):
         )
 
 
-async def test_shared_grants_heal_restores_missing_table_and_sequence(
+async def test_the_shared_grants_heal_restores_only_what_is_missing(
     engine, monkeypatch
 ):
-    # A restored role: the table exists but app_admin/app_user hold no grants —
-    # exactly issue #835's second report ("permission denied for table guilds").
-    await _make_probe_table(engine, admin_grants=None, user_grants=None)
+    """The probe reports a partial grant, so a partially-restored role still
+    triggers the heal; the heal restores the table grant and, where the role
+    inserts, the row-id sequence; once intact it is a single-probe no-op; and
+    a table not created yet is nothing to check."""
+    import app.db.session as db_session
+    from app.db import system_grants
+
+    # SELECT present but INSERT missing, and app_user's grant intact.
+    await _make_probe_table(engine, admin_grants="SELECT", user_grants="SELECT")
     _point_registry_at_probe(
         monkeypatch, sys_verbs={"SELECT", "INSERT"}, user_verbs={"SELECT"}
     )
     try:
+        async with db_session.provisioning_engine.connect() as conn:
+            assert await system_grants.missing_grants(conn, "app_admin") == [
+                (_PROBE_TABLE, "INSERT")
+            ]
+            assert await system_grants.missing_grants(conn, "app_user") == []
+
+        # A restored role: the table exists but app_admin/app_user hold no
+        # grants — issue #835's second report.
+        await _make_probe_table(engine, admin_grants=None, user_grants=None)
         await schema_provisioning.ensure_shared_table_grants()
         async with engine.connect() as conn:
             admin_insert, user_select, admin_seq, user_seq = (
@@ -1287,79 +1056,43 @@ async def test_shared_grants_heal_restores_missing_table_and_sequence(
         assert admin_insert, "system engine INSERT grant must be restored"
         assert user_select, "bare login SELECT grant must be restored"
         assert admin_seq, "INSERT needs the row-id sequence — must be restored too"
-        # app_user is SELECT-only on this table, so it needs NO sequence grant:
-        # the heal grants a sequence only where the role actually holds INSERT
-        # (least privilege), matching each role's real per-table need.
+        # app_user is SELECT-only on this table, so it needs NO sequence grant
+        # (least privilege, matching each role's real per-table need).
         assert not user_seq, "a SELECT-only role must not receive a sequence grant"
-    finally:
-        await _drop_probe_table(engine)
 
-
-async def test_shared_grants_heal_is_noop_when_intact(engine, monkeypatch):
-    # Already fully granted (table + sequence) — the heal must not re-assert.
-    await _make_probe_table(engine, admin_grants="SELECT, INSERT", user_grants="SELECT")
-    async with engine.begin() as conn:
-        await conn.execute(
-            text(f"GRANT ALL ON SEQUENCE public.{_PROBE_TABLE}_id_seq TO app_admin")
+        # Already fully granted (table + sequence): the heal must not
+        # re-assert.
+        await _make_probe_table(
+            engine, admin_grants="SELECT, INSERT", user_grants="SELECT"
         )
-        await conn.execute(
-            text(
-                f"GRANT SELECT, USAGE ON SEQUENCE public.{_PROBE_TABLE}_id_seq "
-                "TO app_user"
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(f"GRANT ALL ON SEQUENCE public.{_PROBE_TABLE}_id_seq TO app_admin")
             )
-        )
-    _point_registry_at_probe(
-        monkeypatch, sys_verbs={"SELECT", "INSERT"}, user_verbs={"SELECT"}
-    )
-    reasserted = False
+            await conn.execute(
+                text(
+                    f"GRANT SELECT, USAGE ON SEQUENCE public.{_PROBE_TABLE}_id_seq "
+                    "TO app_user"
+                )
+            )
+        reasserted = False
 
-    async def _spy(*args, **kwargs):
-        nonlocal reasserted
-        reasserted = True
-        return 0
+        async def _spy(*args, **kwargs):
+            nonlocal reasserted
+            reasserted = True
+            return 0
 
-    monkeypatch.setattr(schema_provisioning, "_reassert_shared_grants", _spy)
-    try:
-        await schema_provisioning.ensure_shared_table_grants()
+        with monkeypatch.context() as patched:
+            patched.setattr(schema_provisioning, "_reassert_shared_grants", _spy)
+            await schema_provisioning.ensure_shared_table_grants()
         assert not reasserted, "a healthy grant posture must be a single-probe no-op"
     finally:
         await _drop_probe_table(engine)
 
-
-async def test_shared_grants_probe_detects_partial_grant(engine, monkeypatch):
-    import app.db.session as db_session
-    from app.db import system_grants
-
-    # SELECT present but INSERT missing: the probe reports the INSERT, so a
-    # partially-restored role still triggers the heal.
-    await _make_probe_table(engine, admin_grants="SELECT", user_grants="SELECT")
-    _point_registry_at_probe(
-        monkeypatch, sys_verbs={"SELECT", "INSERT"}, user_verbs={"SELECT"}
-    )
-    try:
-        async with db_session.provisioning_engine.connect() as conn:
-            assert await system_grants.missing_grants(conn, "app_admin") == [
-                (_PROBE_TABLE, "INSERT")
-            ]
-            assert await system_grants.missing_grants(conn, "app_user") == []
-    finally:
-        await _drop_probe_table(engine)
-
-
-async def test_shared_grants_tolerate_lazily_created_table(engine, monkeypatch):
-    import app.db.session as db_session
-    from app.db import system_grants
-
     # A registry entry may name a table that is created lazily at runtime
     # (NON_MODEL_SHARED_TABLES — storage_backfill_state). Before the table
     # first materializes, the boot heal treats it as nothing to check.
-    await _drop_probe_table(engine)
-    _point_registry_at_probe(
-        monkeypatch, sys_verbs={"SELECT", "INSERT"}, user_verbs={"SELECT"}
-    )
-
     await schema_provisioning.ensure_shared_table_grants()  # must not raise
-
     async with db_session.provisioning_engine.connect() as conn:
         assert await system_grants.missing_grants(conn, "app_admin") == []
 
@@ -1428,15 +1161,43 @@ async def test_shared_grants_reach_the_configured_login_or_stop_boot(
 # This boot check pins the wiring itself: which login each URL connects as.
 
 
-async def test_engine_identities_warn_on_shared_app_and_admin_login(
-    monkeypatch, caplog
+async def test_engine_identities_warn_on_wiring_that_weakens_the_boundary(
+    engine, monkeypatch, caplog
 ):
+    """The request login needs no TEMPORARY on the database; only the
+    database owner can revoke it, so the app reports the drift and names the
+    command. Asserted against what the login actually holds: a database that
+    has been handed over draws no notice, and one that has not draws one.
+
+    Then the same login for the app and the system engine, and a privileged
+    app login, each warn loudly and boot; they never stop. Contrast
+    reject_privileged_database_url, which does stop — the difference is a
+    weakened backstop versus no boundary at all."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
     import app.db.session as db_session
 
-    # Point the app engine at the (harness) system engine: same login, same DB.
-    # Working-but-not-recommended wiring warns loudly and boots; it never
-    # stops. Contrast reject_privileged_database_url, which does stop --- the
-    # difference is a weakened backstop versus no boundary at all.
+    async with db_session.engine.connect() as conn:
+        holds_temp = (
+            await conn.execute(
+                text(
+                    "SELECT has_database_privilege("
+                    "  session_user, current_database(), 'TEMP')"
+                )
+            )
+        ).scalar_one()
+    with caplog.at_level("WARNING", logger="app.db.schema_provisioning"):
+        await schema_provisioning.verify_engine_identities()
+    joined = "\n".join(r.getMessage() for r in caplog.records)
+    if holds_temp:
+        assert "PRIVILEGE DRIFT" in joined
+        assert "REVOKE TEMPORARY ON DATABASE" in joined
+        assert "DATABASE_URL_BOOTSTRAP" in joined
+    else:
+        assert "REVOKE TEMPORARY ON DATABASE" not in joined
+
+    # The app engine as the (harness) system engine: same login, same DB.
+    caplog.clear()
     monkeypatch.setattr(db_session, "engine", db_session.system_engine)
     with caplog.at_level("WARNING", logger="app.db.schema_provisioning"):
         await schema_provisioning.verify_engine_identities()
@@ -1444,17 +1205,10 @@ async def test_engine_identities_warn_on_shared_app_and_admin_login(
     assert "DATABASE_URL_APP and DATABASE_URL_ADMIN" in joined
     assert "NOT RECOMMENDED" in joined
 
-
-async def test_engine_identities_warn_on_privileged_app_login(
-    engine, monkeypatch, caplog
-):
-    from sqlalchemy.ext.asyncio import create_async_engine
-
-    import app.db.session as db_session
-
-    # App engine as app_admin (BYPASSRLS) — a swapped-URLs deployment. A
+    # The app engine as app_admin (BYPASSRLS) — a swapped-URLs deployment. A
     # DISTINCT engine from a distinct login must be the admin side so the
     # same-login warning doesn't fire instead.
+    caplog.clear()
     swapped_app = create_async_engine(db_session.system_engine.url, echo=False)
     monkeypatch.setattr(db_session, "engine", swapped_app)
     monkeypatch.setattr(db_session, "system_engine", engine)
@@ -1469,46 +1223,15 @@ async def test_engine_identities_warn_on_privileged_app_login(
         await swapped_app.dispose()
 
 
-async def test_engine_identities_flag_an_unused_temporary_grant(caplog):
-    """The request login needs no TEMPORARY on the database. Only the database
-    owner can revoke it, so the app reports the drift and names the command
-    rather than trying to change it.
-
-    Asserted against what the login actually holds. A database that has been
-    handed over (the bootstrap revokes the grant) must draw no notice, and
-    one that has not must draw one — reading the state first is
-    what makes this a test of the report rather than of whichever database the
-    developer happens to be pointed at.
-    """
-    import app.db.session as db_session
-
-    async with db_session.engine.connect() as conn:
-        holds_temp = (
-            await conn.execute(
-                text(
-                    "SELECT has_database_privilege("
-                    "  session_user, current_database(), 'TEMP')"
-                )
-            )
-        ).scalar_one()
-
-    with caplog.at_level("WARNING", logger="app.db.schema_provisioning"):
-        await schema_provisioning.verify_engine_identities()
-    joined = "\n".join(r.getMessage() for r in caplog.records)
-
-    if holds_temp:
-        assert "PRIVILEGE DRIFT" in joined
-        assert "REVOKE TEMPORARY ON DATABASE" in joined
-        assert "DATABASE_URL_BOOTSTRAP" in joined
-    else:
-        assert "REVOKE TEMPORARY ON DATABASE" not in joined
-
-
 def test_the_temporary_fix_keeps_it_for_the_provisioning_login():
     """Run as printed, the fix leaves a database the app still starts on: the
     provisioning login is granted TEMPORARY before PUBLIC loses it. A database
     whose provisioning login held it only through PUBLIC refused to start
-    after the revoke alone (demo, 26 Nov 2026)."""
+    after the revoke alone (demo, 26 Nov 2026).
+
+    A deployment may name its logins anything. Unquoted, ``app-provisioner``
+    is a syntax error and ``AppProvisioner`` folds to a different role, and
+    either way the grant is lost while the revoke runs."""
     sql = schema_provisioning.temporary_drift_sql("initiative", "app_provisioner")
     assert sql.splitlines() == [
         "  BEGIN;",
@@ -1519,23 +1242,14 @@ def test_the_temporary_fix_keeps_it_for_the_provisioning_login():
         '  REVOKE TEMPORARY ON DATABASE "initiative" FROM PUBLIC;',
         "  COMMIT;",
     ]
-
-
-@pytest.mark.parametrize(
-    ("login", "quoted"),
-    [
+    for login, quoted in [
         ("app-provisioner", '"app-provisioner"'),
         ("AppProvisioner", '"AppProvisioner"'),
         ('odd"name', '"odd""name"'),
-    ],
-)
-def test_the_temporary_fix_names_a_custom_login_exactly(login, quoted):
-    """A deployment may name its logins anything. Unquoted, ``app-provisioner``
-    is a syntax error and ``AppProvisioner`` folds to a different role, and
-    either way the grant is lost while the revoke runs."""
-    sql = schema_provisioning.temporary_drift_sql("my-db", login)
-    assert f'ON DATABASE "my-db" TO {quoted};' in sql
-    assert 'REVOKE TEMPORARY ON DATABASE "my-db" FROM PUBLIC;' in sql
+    ]:
+        sql = schema_provisioning.temporary_drift_sql("my-db", login)
+        assert f'ON DATABASE "my-db" TO {quoted};' in sql, login
+        assert 'REVOKE TEMPORARY ON DATABASE "my-db" FROM PUBLIC;' in sql, login
 
 
 # --- reject_privileged_database_url (T67) ------------------------------------
@@ -1588,84 +1302,37 @@ def _fake_provisioning_engine(monkeypatch, *, rolsuper=False, rolbypassrls=False
     )
 
 
-async def test_unprivileged_database_url_starts(monkeypatch):
+async def test_a_privileged_database_url_refuses_to_start(monkeypatch):
+    """An unprivileged one starts. Either attribute means the connection is
+    more than the app needs, so both stop the boot, and the message names
+    which was found, because the operator has to know which to remove. With
+    DATABASE_URL as the owner the app made app_provisioner itself, so the
+    remedy is the role, not the connection settings."""
+    from app.core.config import Settings
+
     _fake_provisioning_engine(monkeypatch)
     await schema_provisioning.reject_privileged_database_url()
 
-
-@pytest.mark.parametrize(
-    ("attributes", "named"),
-    [
+    for attributes, named in [
         ({"rolsuper": True}, "SUPERUSER"),
         ({"rolbypassrls": True}, "BYPASSRLS"),
-    ],
-)
-async def test_privileged_database_url_refuses_to_start(monkeypatch, attributes, named):
-    """Either attribute means the connection is more than the app needs, so
-    both stop the boot. The message names which was found, because the operator
-    has to know which to remove."""
-    _fake_provisioning_engine(monkeypatch, **attributes)
-
-    with pytest.raises(SystemExit) as exit_info:
-        await schema_provisioning.reject_privileged_database_url()
-
-    message = str(exit_info.value)
-    assert named in message
-    # The refusal carries the way out; without it, it is an outage with no
-    # stated remedy.
-    assert "remove DATABASE_URL_APP" in message
-    assert "app_provisioner" in message
-    # Both ways to make the roles, so neither the operator who wants the app to
-    # do it nor the one who wants the SQL has to go looking for the other.
-    assert "python -m app.db.bootstrap --print-sql" in message
-
-
-async def test_privileged_derived_provisioner_names_the_role_to_fix(monkeypatch):
-    """With DATABASE_URL as the owner the app made app_provisioner itself, so
-    the remedy is the role, not the connection settings."""
-    from app.core.config import Settings
+    ]:
+        _fake_provisioning_engine(monkeypatch, **attributes)
+        with pytest.raises(SystemExit) as exit_info:
+            await schema_provisioning.reject_privileged_database_url()
+        message = str(exit_info.value)
+        assert named in message
+        # The refusal carries the way out; without it, it is an outage with
+        # no stated remedy. Both ways to make the roles, so neither operator
+        # has to go looking for the other.
+        assert "remove DATABASE_URL_APP" in message, named
+        assert "app_provisioner" in message, named
+        assert "python -m app.db.bootstrap --print-sql" in message, named
 
     _fake_provisioning_engine(monkeypatch, rolsuper=True)
     monkeypatch.setattr(Settings, "database_logins_derived", True)
-
     with pytest.raises(SystemExit) as exit_info:
         await schema_provisioning.reject_privileged_database_url()
-
     message = str(exit_info.value)
     assert "ALTER ROLE app_provisioner NOSUPERUSER NOBYPASSRLS" in message
     assert "DATABASE_URL_APP" not in message
-
-
-async def test_a_provisioned_schema_names_no_community(engine):
-    """A guild schema is what says which community it is, so no table in one
-    carries a ``guild_id`` column.
-
-    Read from the catalog rather than compared against a list, so it cannot
-    become a test of the exemptions that produced it: a table added later with
-    the column fails here without anyone remembering to add it anywhere.
-    """
-    schema = guild_schema_name(_GID_NO_GUILD_COLUMN)
-    try:
-        async with engine.begin() as conn:
-            await provision_guild_schema(conn, _GID_NO_GUILD_COLUMN)
-        async with engine.connect() as conn:
-            named = (
-                await conn.execute(
-                    text(
-                        "SELECT c.relname, a.attname FROM pg_attribute a "
-                        "JOIN pg_class c ON c.oid = a.attrelid "
-                        "JOIN pg_namespace n ON n.oid = c.relnamespace "
-                        "WHERE n.nspname = :ns AND c.relkind = 'r' "
-                        "AND a.attnum > 0 AND NOT a.attisdropped "
-                        "AND a.attname = 'guild_id' ORDER BY c.relname"
-                    ),
-                    {"ns": schema},
-                )
-            ).all()
-        assert named == [], (
-            "these tables still name their community in a column: "
-            f"{[row[0] for row in named]}"
-        )
-    finally:
-        async with engine.begin() as conn:
-            await drop_guild_schema(conn, _GID_NO_GUILD_COLUMN)

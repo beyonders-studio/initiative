@@ -163,7 +163,11 @@ async def test_a_report_lands_in_its_initiative_for_its_moderators(
     comment on the card, linked on the thing it was said on, and how many
     distinct people reported it — never who. The reporters are held for dedupe
     and for an escalation to carry, so a second reporter joins the open report
-    and the same person reporting again does not raise the count."""
+    and the same person reporting again does not raise the count. Escalating it
+    with nowhere to send leaves it open, rather than recording a handover that
+    never happened. A report that cannot be filed is refused. The sharing
+    overview is for moderators. A deleted target leaves the report standing,
+    with nothing left to show or link to."""
     response = await _report_comment(
         client, scene, reason="harassment", detail="Nonsense."
     )
@@ -228,59 +232,94 @@ async def test_a_report_lands_in_its_initiative_for_its_moderators(
     assert len(items) == 1, "two people reporting one thing is one thing to decide"
     assert items[0]["reporter_count"] == 2
 
-
-async def test_reporting_identity_goes_to_the_platform(
-    client, session, scene, operations
-):
-    """No community owns a complaint about a username."""
-    response = await _report(
-        client,
-        scene["member"],
-        target_type="username",
-        target_id=scene["member"].user.id,
-        reason="hate",
+    report_id = await _filed_report_id(client, session, scene, reason="harassment")
+    response = await client.post(
+        f"/api/v1/c/{scene['guild'].id}/reports/{report_id}/settle",
+        json={"outcome": "escalated"},
+        headers=scene["mod"].headers,
     )
-    assert response.status_code == 202
-    assert response.json()["venue"] == ReportVenue.platform.value
-
-    # It landed as an ordinary intake case in the operations community.
-    await set_rls_context(session, SystemGuild(operations["guild"].id))
-    task = (
+    assert response.status_code == 503
+    assert response.json()["detail"] == "MODERATION_NOWHERE_TO_SEND"
+    await set_rls_context(session, SystemGuild(scene["guild"].id))
+    still = (
         await session.exec(
-            select(Task).where(Task.project_id == operations["project"].id)
+            select(ModerationReport).where(ModerationReport.id == report_id)
         )
     ).one()
-    assert "username" in task.title
+    await session.refresh(still)
+    assert still.outcome is None
+    assert still.decided_at is None
+    await set_rls_context(session, Unattributed())
 
+    for target_type, target_id, status_code, detail in (
+        ("the_vibes", 1, 400, "MODERATION_UNKNOWN_TARGET_TYPE"),
+        # Every install starts with no moderation project bound.
+        ("username", None, 503, "MODERATION_NOWHERE_TO_SEND"),
+        # Checked before it becomes work, so no task names a row that is not
+        # there.
+        ("username", 999_999, 404, "MODERATION_TARGET_NOT_FOUND"),
+    ):
+        response = await _report(
+            client,
+            scene["member"],
+            target_type=target_type,
+            target_id=target_id or scene["member"].user.id,
+            reason="hate",
+        )
+        assert response.status_code == status_code, (target_type, target_id)
+        assert response.json()["detail"] == detail, (target_type, target_id)
 
-async def test_a_reported_task_is_addressed_by_its_project(client, scene):
-    """Every kind gets the pair, not just a comment."""
-    filed = await _report_comment(
-        client, scene, target_type="task", target_id=scene["task"].id
+    # A listing the catalog holds resolves, and only then does the report go
+    # looking for somewhere to land; one it does not hold is refused first.
+    listing = await create_marketplace_listing(
+        session, uid="RPRTMKT0000002", public_id="acme.real"
     )
-    assert filed.status_code == 202, filed.text
-    listed = await client.get(_reports_url(scene), headers=scene["mod"].headers)
-    (item,) = listed.json()["items"]
+    await set_rls_context(session, Unattributed())
+    real = await _report(
+        client,
+        scene["member"],
+        target_type="marketplace_listing",
+        target_id=listing.id,
+        reason="spam",
+    )
+    missing = await _report(
+        client,
+        scene["member"],
+        target_type="marketplace_listing",
+        target_id=999_999,
+        reason="spam",
+    )
+    assert real.status_code == 503, real.text
+    assert missing.status_code == 404, missing.text
 
-    assert item["target_excerpt"] == scene["task"].title
-    assert item["target_link"] == {
-        "entity_type": "task",
-        "entity_id": scene["task"].id,
-        "tool": Tool.project.value,
-        "tool_id": scene["task"].project_id,
-    }
+    # Grants on every resource is a wider question than grants on one: the
+    # aggregate asks about resources the reader may not reach at all, so it
+    # takes the standing the moderation tables take — which a guild admin
+    # holds without being in the initiative.
+    url = _sharing_url(scene)
+    assert (await client.get(url, headers=scene["member"].headers)).status_code == 404
+    response = await client.get(url, headers=scene["mod"].headers)
+    assert response.status_code == 200
+    # The fixture shares its project with the whole initiative.
+    project = next(
+        i for i in response.json()["items"] if i["resource_type"] == "project"
+    )
+    assert project["all_initiative_members"] is True
+    assert project["name"]
+    admin = await create_user(session)
+    await create_guild_membership(
+        session, user=admin, guild=scene["guild"], role=CommunityRole.admin
+    )
+    await set_rls_context(session, Unattributed())
+    response = await client.get(url, headers=get_auth_headers(admin))
+    assert response.status_code == 200
 
-
-async def test_a_deleted_target_leaves_the_report_without_one(client, session, scene):
-    """The report stands; there is just nothing left to show or link to."""
     await _report_comment(client, scene, reason="harassment")
-
     await set_rls_context(session, SystemGuild(scene["guild"].id))
     comment = await session.get(Comment, scene["comment"].id)
     await session.delete(comment)
     await session.commit()
     await set_rls_context(session, Unattributed())
-
     listed = await client.get(_reports_url(scene), headers=scene["mod"].headers)
     item = listed.json()["items"][0]
     assert item["target_excerpt"] is None
@@ -293,7 +332,8 @@ async def test_settling_closes_it_and_answers_with_the_whole_card(
     """The page replaces the card with this reply, so it carries everything the
     card did — the decision, the reporters behind it, and the reported thing.
     Only a moderator settles it, and only once; to an ordinary member RLS hides
-    the row, so it is not there to settle."""
+    the row, so it is not there to settle. A reported task is addressed by its
+    project, as every kind is."""
     report_id = await _filed_report_id(client, session, scene, detail="Nonsense.")
     url = f"/api/v1/c/{scene['guild'].id}/reports/{report_id}/settle"
 
@@ -323,15 +363,36 @@ async def test_settling_closes_it_and_answers_with_the_whole_card(
     assert second.status_code == 400
     assert second.json()["detail"] == "MODERATION_REPORT_ALREADY_SETTLED"
 
+    filed = await _report_comment(
+        client, scene, target_type="task", target_id=scene["task"].id
+    )
+    assert filed.status_code == 202, filed.text
+    listed = await client.get(_reports_url(scene), headers=scene["mod"].headers)
+    (item,) = listed.json()["items"]
+    assert item["target_excerpt"] == scene["task"].title
+    assert item["target_link"] == {
+        "entity_type": "task",
+        "entity_id": scene["task"].id,
+        "tool": Tool.project.value,
+        "tool_id": scene["task"].project_id,
+    }
 
-async def test_a_community_a_reporter_is_not_in_places_nothing_there(
-    client, session, scene, operations
+
+async def test_what_no_community_owns_goes_to_the_platform(
+    client, session, scene, operations, capfd
 ):
-    """Ids are unique only within a schema, so a named community is checked,
-    and a reporter who cannot see the thing there cannot report it."""
+    """A reporter who cannot see the thing in a named community cannot report
+    it there (ids are unique only within a schema). A community's own
+    moderation decisions are not the platform's record: filing a report and
+    settling it adds nothing to the audit stream — asserted against the stream
+    rather than the event registry, so a decision that started writing one
+    would fail here whichever it chose. What no community owns — a username,
+    any account's profile (everyone's to read, so everyone's to report), a
+    listing in the server's catalog, a community itself — lands as an ordinary
+    intake case in the operations community, naming what it is about. A
+    community the reporter cannot see answers as a missing one does."""
     outsider = await create_user(session)
     await set_rls_context(session, Unattributed())
-
     response = await client.post(
         "/api/v1/me/tickets",
         data={
@@ -349,60 +410,116 @@ async def test_a_community_a_reporter_is_not_in_places_nothing_there(
     )
     assert response.status_code == 404
     assert response.json()["detail"] == "MODERATION_TARGET_NOT_FOUND"
-
     await set_rls_context(session, SystemGuild(scene["guild"].id))
     assert (await session.exec(select(ModerationReport))).all() == []
+    await set_rls_context(session, Unattributed())
 
-
-@pytest.mark.parametrize(
-    ("target_type", "target_id", "status_code", "detail"),
-    [
-        ("the_vibes", 1, 400, "MODERATION_UNKNOWN_TARGET_TYPE"),
-        # Every install starts with no moderation project bound.
-        ("username", None, 503, "MODERATION_NOWHERE_TO_SEND"),
-        # Checked before it becomes work, so no task names a row that is not
-        # there.
-        ("username", 999_999, 404, "MODERATION_TARGET_NOT_FOUND"),
-    ],
-    ids=["not reportable", "reaching nobody", "not there"],
-)
-async def test_a_report_that_cannot_be_filed_is_refused(
-    client, scene, target_type, target_id, status_code, detail
-):
-    response = await _report(
-        client,
-        scene["member"],
-        target_type=target_type,
-        target_id=target_id or scene["member"].user.id,
-        reason="hate",
+    capfd.readouterr()
+    report_id = await _filed_report_id(
+        client, session, scene, reason="harassment", detail="This is abusive."
     )
-    assert response.status_code == status_code
-    assert response.json()["detail"] == detail
-
-
-async def test_escalating_with_nowhere_to_send_leaves_the_report_open(
-    client, session, scene
-):
-    """Closing it as escalated would record a handover that never happened."""
-    report_id = await _filed_report_id(client, session, scene, reason="harassment")
-
-    response = await client.post(
+    settle = await client.post(
         f"/api/v1/c/{scene['guild'].id}/reports/{report_id}/settle",
-        json={"outcome": "escalated"},
+        json={"outcome": "content_removed", "note": "Taken down."},
         headers=scene["mod"].headers,
     )
-    assert response.status_code == 503
-    assert response.json()["detail"] == "MODERATION_NOWHERE_TO_SEND"
+    assert settle.status_code == 200, settle.text
+    added = emitted(capfd)
+    assert added == [], (
+        "a community's moderation wrote to the platform audit log: "
+        f"{[row['event_type'] for row in added]}"
+    )
 
-    await set_rls_context(session, SystemGuild(scene["guild"].id))
-    still = (
+    async def cases() -> dict[int, tuple[str, str]]:
+        await set_rls_context(session, SystemGuild(operations["guild"].id))
+        found = (
+            await session.exec(
+                select(Task.id, Task.title, Task.description).where(
+                    Task.project_id == operations["project"].id
+                )
+            )
+        ).all()
+        await set_rls_context(session, Unattributed())
+        return {key: (title, description or "") for key, title, description in found}
+
+    async def report_to_platform(**body) -> tuple[int, str, str]:
+        """File a report and return the one case it opened."""
+        before = await cases()
+        response = await _report(client, scene["member"], **body)
+        assert response.status_code == 202, response.text
+        assert response.json()["venue"] == ReportVenue.platform.value
+        (opened,) = [
+            (key, *case) for key, case in (await cases()).items() if key not in before
+        ]
+        return opened
+
+    _, title, _ = await report_to_platform(
+        target_type="username", target_id=scene["member"].user.id, reason="hate"
+    )
+    assert "username" in title
+
+    stranger = await create_user(session)
+    await set_rls_context(session, Unattributed())
+    for target in (scene["mod"].user, stranger):
+        await report_to_platform(
+            target_type="user_profile", target_id=target.id, reason="harassment"
+        )
+
+    listing = await create_marketplace_listing(
+        session,
+        uid="RPRTMKT0000001",
+        public_id="acme.reported",
+        publisher="Acme",
+    )
+    await set_rls_context(session, Unattributed())
+    _, title, description = await report_to_platform(
+        target_type="marketplace_listing",
+        target_id=listing.id,
+        reason="spam",
+        detail="Not what it says it is.",
+        community_id=scene["guild"].id,
+    )
+    assert "marketplace_listing" in title
+    assert "acme.reported" in description
+    assert "Acme" in description
+
+    task_id, _, _ = await report_to_platform(
+        target_type="guild", target_id=scene["guild"].id, reason="hate"
+    )
+    await set_rls_context(session, SystemGuild(operations["guild"].id))
+    subject_guild = (
         await session.exec(
-            select(ModerationReport).where(ModerationReport.id == report_id)
+            select(MetadataValue.value_number)
+            .join(
+                MetadataDefinition,
+                MetadataDefinition.id == MetadataValue.property_id,
+            )
+            .where(MetadataValue.entity_type == "task")
+            .where(MetadataValue.entity_id == task_id)
+            .where(MetadataDefinition.name == CaseField.subject_guild.value)
         )
     ).one()
-    await session.refresh(still)
-    assert still.outcome is None
-    assert still.decided_at is None
+    assert int(subject_guild) == scene["guild"].id
+
+    await set_rls_context(session, Unattributed())
+    hidden = await create_guild(session, creator=stranger)
+    await set_rls_context(session, Unattributed())
+    hidden_response = await _report(
+        client,
+        scene["member"],
+        target_type="guild",
+        target_id=hidden.id,
+        reason="hate",
+    )
+    missing_response = await _report(
+        client,
+        scene["member"],
+        target_type="guild",
+        target_id=999_999,
+        reason="hate",
+    )
+    assert hidden_response.status_code == missing_response.status_code == 404
+    assert hidden_response.json() == missing_response.json()
 
 
 async def test_escalating_opens_a_platform_case(client, session, scene, operations):
@@ -435,225 +552,4 @@ async def test_escalating_opens_a_platform_case(client, session, scene, operatio
     case = (await session.exec(select(IntakeCase))).one()
     assert case.dedupe_key == (
         f"report:{scene['guild'].id}:comment:{scene['comment'].id}"
-    )
-
-
-@pytest.mark.parametrize(
-    "stranger_to_the_reporter",
-    [False, True],
-    ids=["somebody in the same community", "somebody they have never met"],
-)
-async def test_any_account_can_be_reported_by_profile(
-    client, session, scene, operations, stranger_to_the_reporter: bool
-):
-    """A profile is everyone's to read, so it is everyone's to report.
-
-    The lookup runs on the reporter's own platform-scoped session, so the
-    identity tables answer for an account they share nothing with just as they
-    do for one they sit beside.
-    """
-    if stranger_to_the_reporter:
-        target = await create_user(session)
-        await set_rls_context(session, Unattributed())
-    else:
-        target = scene["mod"].user
-
-    response = await _report(
-        client,
-        scene["member"],
-        target_type="user_profile",
-        target_id=target.id,
-        reason="harassment",
-    )
-
-    assert response.status_code == 202
-    assert response.json()["venue"] == ReportVenue.platform.value
-
-
-async def test_a_marketplace_listing_is_reported_to_the_platform(
-    client, session, scene, operations
-):
-    """A listing belongs to the server's catalog, so its operators get the
-    report, and the case says which listing it was."""
-    listing = await create_marketplace_listing(
-        session,
-        uid="RPRTMKT0000001",
-        public_id="acme.reported",
-        publisher="Acme",
-    )
-    await set_rls_context(session, Unattributed())
-
-    response = await _report(
-        client,
-        scene["member"],
-        target_type="marketplace_listing",
-        target_id=listing.id,
-        reason="spam",
-        detail="Not what it says it is.",
-        community_id=scene["guild"].id,
-    )
-    assert response.status_code == 202, response.text
-    assert response.json()["venue"] == ReportVenue.platform.value
-
-    await set_rls_context(session, SystemGuild(operations["guild"].id))
-    task = (
-        await session.exec(
-            select(Task).where(Task.project_id == operations["project"].id)
-        )
-    ).one()
-    assert "marketplace_listing" in task.title
-    assert "acme.reported" in (task.description or "")
-    assert "Acme" in (task.description or "")
-
-
-async def test_a_listing_that_does_not_exist_is_not_reportable(client, session, scene):
-    """A listing the catalog holds resolves, and only then does the report go
-    looking for somewhere to land; one it does not hold is refused first."""
-    listing = await create_marketplace_listing(
-        session, uid="RPRTMKT0000002", public_id="acme.real"
-    )
-    await set_rls_context(session, Unattributed())
-
-    real = await _report(
-        client,
-        scene["member"],
-        target_type="marketplace_listing",
-        target_id=listing.id,
-        reason="spam",
-    )
-    missing = await _report(
-        client,
-        scene["member"],
-        target_type="marketplace_listing",
-        target_id=999_999,
-        reason="spam",
-    )
-    # No operations community is bound here, so the real one reaches nobody.
-    assert real.status_code == 503, real.text
-    assert missing.status_code == 404, missing.text
-
-
-async def test_a_reported_community_is_the_cases_subject(
-    client, session, scene, operations
-):
-    """A community reported from the directory or by name is what its case is
-    about, so the case names it the way a community's content does."""
-    response = await _report(
-        client,
-        scene["member"],
-        target_type="guild",
-        target_id=scene["guild"].id,
-        reason="hate",
-    )
-    assert response.status_code == 202, response.text
-
-    await set_rls_context(session, SystemGuild(operations["guild"].id))
-    task = (
-        await session.exec(
-            select(Task).where(Task.project_id == operations["project"].id)
-        )
-    ).one()
-    subject_guild = (
-        await session.exec(
-            select(MetadataValue.value_number)
-            .join(
-                MetadataDefinition,
-                MetadataDefinition.id == MetadataValue.property_id,
-            )
-            .where(MetadataValue.entity_type == "task")
-            .where(MetadataValue.entity_id == task.id)
-            .where(MetadataDefinition.name == CaseField.subject_guild.value)
-        )
-    ).one()
-    assert int(subject_guild) == scene["guild"].id
-
-
-async def test_a_community_the_reporter_cannot_see_is_not_reportable(
-    client, session, scene, operations
-):
-    """Hidden and missing answer the same way: reporting reaches as far as looking."""
-    stranger = await create_user(session)
-    hidden = await create_guild(session, creator=stranger)
-    await set_rls_context(session, Unattributed())
-
-    hidden_response = await _report(
-        client,
-        scene["member"],
-        target_type="guild",
-        target_id=hidden.id,
-        reason="hate",
-    )
-    missing_response = await _report(
-        client,
-        scene["member"],
-        target_type="guild",
-        target_id=999_999,
-        reason="hate",
-    )
-    assert hidden_response.status_code == missing_response.status_code == 404
-    assert hidden_response.json() == missing_response.json()
-
-
-async def test_the_sharing_overview_is_for_moderators(client, session, scene):
-    """Grants on every resource is a wider question than grants on one.
-
-    ``resource_grants`` is scoped to initiative membership, which is right for
-    reading the sharing on something you can already reach. The aggregate asks
-    about resources the reader may not reach at all, so it takes the standing
-    the moderation tables take — which a guild admin holds without being in
-    the initiative.
-    """
-    url = _sharing_url(scene)
-    assert (await client.get(url, headers=scene["member"].headers)).status_code == 404
-
-    response = await client.get(url, headers=scene["mod"].headers)
-    assert response.status_code == 200
-    # The fixture shares its project with the whole initiative.
-    project = next(
-        i for i in response.json()["items"] if i["resource_type"] == "project"
-    )
-    assert project["all_initiative_members"] is True
-    assert project["name"]
-
-    admin = await create_user(session)
-    await create_guild_membership(
-        session, user=admin, guild=scene["guild"], role=CommunityRole.admin
-    )
-    await set_rls_context(session, Unattributed())
-    response = await client.get(url, headers=get_auth_headers(admin))
-    assert response.status_code == 200
-
-
-async def test_a_communitys_moderation_leaves_no_trace_in_the_platform_log(
-    client, session, scene, operations, capfd
-):
-    """A community's own moderation decisions are not the platform's record.
-
-    The audit stream is the deployment operator's log, and what it holds is the
-    population we have to show we triaged. A community deciding its own
-    business is that community's, kept in its own schema and governed by its
-    own retention — so filing a report and settling it must add nothing there.
-    Escalation is the one crossing, and even it carries no line: what it opens
-    is an intake case, which is work rather than a record.
-
-    Asserted against the stream rather than against the event registry, so a
-    moderation decision that started writing one would fail here whichever
-    member it chose.
-    """
-    capfd.readouterr()
-
-    report_id = await _filed_report_id(
-        client, session, scene, reason="harassment", detail="This is abusive."
-    )
-    settle = await client.post(
-        f"/api/v1/c/{scene['guild'].id}/reports/{report_id}/settle",
-        json={"outcome": "content_removed", "note": "Taken down."},
-        headers=scene["mod"].headers,
-    )
-    assert settle.status_code == 200, settle.text
-
-    added = emitted(capfd)
-    assert added == [], (
-        "a community's moderation wrote to the platform audit log: "
-        f"{[row['event_type'] for row in added]}"
     )

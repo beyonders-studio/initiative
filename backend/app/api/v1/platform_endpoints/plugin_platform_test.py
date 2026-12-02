@@ -8,7 +8,6 @@ cached `{"keys": []}` would refuse every later token from a platform that had
 simply not been wired up yet.
 """
 
-import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from httpx2 import AsyncClient
@@ -27,27 +26,25 @@ _PRIVATE_PEM = _keypair.private_bytes(
 ).decode()
 
 
-@pytest.fixture
-def configured(monkeypatch):
+async def test_the_key_set_is_served_without_any_credential_once_configured(
+    client: AsyncClient, monkeypatch
+):
+    monkeypatch.setattr(settings, "PLUGIN_PLATFORM_SIGNING_PRIVATE_KEY_PEM", None)
+    monkeypatch.setattr(context_jwt, "_jwks_cache", None, raising=False)
+
+    unconfigured = await client.get(JWKS_URL)
+
+    assert unconfigured.status_code == 503
+    assert unconfigured.json()["detail"] == PluginServiceMessages.SIGNING_NOT_CONFIGURED
+
     monkeypatch.setattr(
         settings, "PLUGIN_PLATFORM_SIGNING_PRIVATE_KEY_PEM", _PRIVATE_PEM
     )
     monkeypatch.setattr(settings, "PLUGIN_PLATFORM_SIGNING_KEY_ID", "plugin-platform-1")
-    monkeypatch.setattr(context_jwt, "_jwks_cache", None, raising=False)
 
-
-@pytest.fixture
-def unconfigured(monkeypatch):
-    monkeypatch.setattr(settings, "PLUGIN_PLATFORM_SIGNING_PRIVATE_KEY_PEM", None)
-    monkeypatch.setattr(context_jwt, "_jwks_cache", None, raising=False)
-
-
-async def test_the_key_set_is_served_without_any_credential(
-    client: AsyncClient, configured
-):
     response = await client.get(JWKS_URL)
-    assert response.status_code == 200, response.text
 
+    assert response.status_code == 200, response.text
     keys = response.json()["keys"]
     assert len(keys) == 1
     assert set(keys[0]) <= {"kty", "crv", "use", "alg", "kid", "x"}
@@ -57,11 +54,3 @@ async def test_the_key_set_is_served_without_any_credential(
     assert keys[0]["use"] == "sig"
     assert keys[0]["kid"] == "plugin-platform-1"
     assert keys[0]["x"]
-
-
-async def test_an_unconfigured_deployment_says_so_rather_than_publishing_nothing(
-    client: AsyncClient, unconfigured
-):
-    response = await client.get(JWKS_URL)
-    assert response.status_code == 503
-    assert response.json()["detail"] == PluginServiceMessages.SIGNING_NOT_CONFIGURED

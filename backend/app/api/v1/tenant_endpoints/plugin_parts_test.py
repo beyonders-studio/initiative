@@ -26,7 +26,12 @@ from app.services.tenant.plugin_parts_test import (
     sign_and_resolve,
     visit,
 )
-from app.testing import create_guild, create_import_job, set_install_state
+from app.testing import (
+    create_export_job,
+    create_guild,
+    create_import_job,
+    set_install_state,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -46,35 +51,30 @@ def _upload_headers(token: str | None, **extra: str) -> dict[str, str]:
     return headers
 
 
-async def _asked(session, monkeypatch, **kwargs):
-    """A backup that asked our plug-in for its part: the part, the address it
-    was given and its token."""
-    _user, guild, install, job = await setup(session)
-    plugins = answering(monkeypatch, backup=[202])
+async def _asked(session, plugins, user, guild, install, **kwargs):
+    """A backup that asked our plug-in for its part: the backup, the part, the
+    address it was given and its token."""
+    job = await create_export_job(
+        session,
+        guild,
+        user,
+        source="community",
+        format="zip",
+        status=DataJobStatus.running,
+    )
     asked = await ask(guild.id, job.id, install.id, **kwargs)
     assert asked is not None
-    ((sent),) = plugins.sent("backup")
-    upload = sent["backup"]["upload"]
-    return (
-        guild,
-        install,
-        job,
-        asked.part_id,
-        httpx2.URL(upload["url"]).path,
-        upload["token"],
-    )
+    upload = plugins.sent("backup")[-1]["backup"]["upload"]
+    return job, asked.part_id, httpx2.URL(upload["url"]).path, upload["token"]
 
 
-async def _restored(session, monkeypatch, tmp_path):
-    """A restore that handed our plug-in its part: the part, and what the
-    ``restore`` hook carried."""
-    user, guild, install, _backup = await setup(session)
+async def _restored(session, plugins, user, guild, install, tmp_path):
+    """A restore that handed our plug-in its part: the restore, the part, and
+    what the ``restore`` hook carried."""
     job = await create_import_job(session, guild, user, status=DataJobStatus.running)
-    plugins = answering(monkeypatch, restore=[202])
     part_id = await queue_restore(guild.id, job.id, install.id, tmp_path)
     await visit(guild.id)
-    ((sent),) = plugins.sent("restore")
-    return guild, install, job, part_id, sent["restore"]
+    return job, part_id, plugins.sent("restore")[-1]["restore"]
 
 
 async def _chunks(body: bytes):
@@ -82,212 +82,182 @@ async def _chunks(body: bytes):
         yield body[at : at + 3]
 
 
-class TestUpload:
-    async def test_an_upload_is_stored_once(self, client, session, monkeypatch):
-        guild, _install, job, part_id, path, token = await _asked(session, monkeypatch)
+async def test_an_upload_is_stored_once_through_its_own_live_token_within_its_limit(
+    client, session, monkeypatch
+):
+    user, guild, install, _backup = await setup(session)
+    plugins = answering(monkeypatch, backup=[202])
+    job, part_id, path, token = await _asked(session, plugins, user, guild, install)
+    other = await create_guild(session)
 
-        response = await client.put(
-            path, content=b"hoard rows", headers=_upload_headers(token)
-        )
-
-        assert response.status_code == 204
-        part = (await parts(session, guild.id, job.id))[part_id]
-        assert (part.state, part.format, part.schema_version, part.size) == (
-            PluginPartState.included,
-            "hoard-dump",
-            3,
-            10,
-        )
-        assert part.file_ref is not None
-        blob = get_guild_storage(guild.id).open_readable(part.file_ref)
-        assert blob is not None and blob.path is not None
-        assert blob.path.read_bytes() == b"hoard rows"
-
-        again = await client.put(path, content=b"other", headers=_upload_headers(token))
-        assert again.status_code == 409
-        assert again.json()["detail"] == PluginPartMessages.ALREADY_UPLOADED
-        assert (await parts(session, guild.id, job.id))[
-            part_id
-        ].file_ref == part.file_ref
-
-    async def test_only_the_parts_own_live_token_opens_it(
-        self, client, session, monkeypatch
+    # An upload says its format and schema version.
+    for headers in (
+        {"Initiative-Part-Format": ""},
+        {"Initiative-Part-Format": "x" * 65},
+        {"Initiative-Part-Schema-Version": "three"},
+        {"Initiative-Part-Schema-Version": "-1"},
     ):
-        guild, install, job, part_id, path, token = await _asked(session, monkeypatch)
-        other = await create_guild(session)
-
-        refused = [
-            await client.put(path, content=b"x", headers=_upload_headers(None)),
-            await client.put(path, content=b"x", headers=_upload_headers("wrong")),
-            await client.put(
-                path.replace(f"/c/{guild.id}/", f"/c/{other.id}/"),
-                content=b"x",
-                headers=_upload_headers(token),
-            ),
-            # A backup part's token opens none of a restore's routes.
-            await client.get(f"{path}/data", headers=_upload_headers(token)),
-            await client.get(f"{path}/id-map", headers=_upload_headers(token)),
-            await client.post(
-                f"{path}/report",
-                json={"status": "done"},
-                headers={"Authorization": f"Bearer {token}"},
-            ),
-        ]
-        await set_install_state(session, guild.id, install.id, suspended=True)
-        refused.append(
-            await client.put(path, content=b"x", headers=_upload_headers(token))
-        )
-        await set_install_state(session, guild.id, install.id, suspended=False)
-        await overdue(session, guild.id, job.id)
-        refused.append(
-            await client.put(path, content=b"x", headers=_upload_headers(token))
-        )
-
-        assert [r.status_code for r in refused] == [404] * len(refused)
-        assert {r.json()["detail"] for r in refused} == {PluginPartMessages.NOT_FOUND}
-        assert token not in "".join(r.text for r in refused)
-        assert (await parts(session, guild.id, job.id))[part_id].state is (
-            PluginPartState.pending
-        )
-
-    @pytest.mark.parametrize(
-        ("streamed", "limit"), [(False, 8), (True, 8), (False, 0), (True, 0)]
-    )
-    async def test_an_upload_over_its_limit_is_refused_and_closes_the_part(
-        self, client, session, monkeypatch, streamed, limit
-    ):
-        guild, _install, job, part_id, path, token = await _asked(
-            session, monkeypatch, upload_limit=limit
-        )
-        body = b"0123456789"
-
-        response = await client.put(
-            path,
-            content=_chunks(body) if streamed else body,
-            headers=_upload_headers(token),
-        )
-
-        assert response.status_code == 413
-        assert response.json()["detail"] == PluginPartMessages.TOO_LARGE
-        part = (await parts(session, guild.id, job.id))[part_id]
-        assert (part.state, part.file_ref) == (PluginPartState.too_large, None)
-        again = await client.put(path, content=b"0", headers=_upload_headers(token))
-        assert again.status_code == 409
-
-    @pytest.mark.parametrize(
-        "headers",
-        [
-            {"Initiative-Part-Format": ""},
-            {"Initiative-Part-Format": "x" * 65},
-            {"Initiative-Part-Schema-Version": "three"},
-            {"Initiative-Part-Schema-Version": "-1"},
-        ],
-    )
-    async def test_an_upload_says_its_format_and_schema_version(
-        self, client, session, monkeypatch, headers
-    ):
-        guild, _install, job, part_id, path, token = await _asked(session, monkeypatch)
-
         response = await client.put(
             path, content=b"rows", headers=_upload_headers(token, **headers)
         )
-
-        assert response.status_code == 422
+        assert response.status_code == 422, headers
         assert response.json()["detail"] == PluginPartMessages.INVALID_HEADERS
-        assert (await parts(session, guild.id, job.id))[part_id].state is (
-            PluginPartState.pending
-        )
 
-
-class TestRestore:
-    async def test_the_plugin_reads_its_part_and_reports_once(
-        self, client, session, monkeypatch, tmp_path
-    ):
-        guild, _install, job, part_id, restore = await _restored(
-            session, monkeypatch, tmp_path
-        )
-        auth = {"Authorization": f"Bearer {restore['download']['token']}"}
-
-        data = await client.get(
-            httpx2.URL(restore["download"]["url"]).path, headers=auth
-        )
-        id_map = await client.get(
-            httpx2.URL(restore["id_map"]["url"]).path, headers=auth
-        )
-        report = httpx2.URL(restore["report"]["url"]).path
-        reported = await client.post(
-            report, json={"status": "done", "detail": "wrote 12 rows"}, headers=auth
-        )
-
-        assert (data.status_code, data.content) == (200, b"hoard rows")
-        assert id_map.status_code == 200
-        assert id_map.json() == {"initiatives": {"7": 70}, "members": {}, "items": {}}
-        assert reported.status_code == 204
-        part = (await parts(session, guild.id, job.id))[part_id]
-        assert (part.state, part.detail) == (PluginPartState.done, "wrote 12 rows")
-        again = await client.post(report, json={"status": "failed"}, headers=auth)
-        assert again.status_code == 409
-        assert again.json()["detail"] == PluginPartMessages.ALREADY_REPORTED
-
-    @pytest.mark.parametrize(
-        "body",
-        [
-            b'{"status": "maybe"}',
-            b'{"status": "done", "detail": "' + b"x" * 501 + b'"}',
-            b'{"status": "done", "detail": 7}',
-            b"not json",
-        ],
+    # Only the part's own live token opens it.
+    refused = [
+        await client.put(path, content=b"x", headers=_upload_headers(None)),
+        await client.put(path, content=b"x", headers=_upload_headers("wrong")),
+        await client.put(
+            path.replace(f"/c/{guild.id}/", f"/c/{other.id}/"),
+            content=b"x",
+            headers=_upload_headers(token),
+        ),
+        # A backup part's token opens none of a restore's routes.
+        await client.get(f"{path}/data", headers=_upload_headers(token)),
+        await client.get(f"{path}/id-map", headers=_upload_headers(token)),
+        await client.post(
+            f"{path}/report",
+            json={"status": "done"},
+            headers={"Authorization": f"Bearer {token}"},
+        ),
+    ]
+    await set_install_state(session, guild.id, install.id, suspended=True)
+    refused.append(await client.put(path, content=b"x", headers=_upload_headers(token)))
+    await set_install_state(session, guild.id, install.id, suspended=False)
+    # Nor once its deadline has passed.
+    late_job, late_part, late_path, late_token = await _asked(
+        session, plugins, user, guild, install
     )
-    async def test_a_report_says_done_or_failed(
-        self, client, session, monkeypatch, tmp_path, body
-    ):
-        guild, _install, job, part_id, restore = await _restored(
-            session, monkeypatch, tmp_path
-        )
+    await overdue(session, guild.id, late_job.id)
+    refused.append(
+        await client.put(late_path, content=b"x", headers=_upload_headers(late_token))
+    )
 
+    assert [r.status_code for r in refused] == [404] * len(refused)
+    assert {r.json()["detail"] for r in refused} == {PluginPartMessages.NOT_FOUND}
+    assert token not in "".join(r.text for r in refused)
+    assert late_token not in "".join(r.text for r in refused)
+    assert (await parts(session, guild.id, job.id))[part_id].state is (
+        PluginPartState.pending
+    )
+    assert (await parts(session, guild.id, late_job.id))[late_part].state is (
+        PluginPartState.pending
+    )
+
+    response = await client.put(
+        path, content=b"hoard rows", headers=_upload_headers(token)
+    )
+    assert response.status_code == 204
+    part = (await parts(session, guild.id, job.id))[part_id]
+    assert (part.state, part.format, part.schema_version, part.size) == (
+        PluginPartState.included,
+        "hoard-dump",
+        3,
+        10,
+    )
+    assert part.file_ref is not None
+    blob = get_guild_storage(guild.id).open_readable(part.file_ref)
+    assert blob is not None and blob.path is not None
+    assert blob.path.read_bytes() == b"hoard rows"
+    again = await client.put(path, content=b"other", headers=_upload_headers(token))
+    assert again.status_code == 409
+    assert again.json()["detail"] == PluginPartMessages.ALREADY_UPLOADED
+    assert (await parts(session, guild.id, job.id))[part_id].file_ref == part.file_ref
+
+    # An upload over its limit, sent whole or streamed, is refused and closes
+    # the part.
+    body = b"0123456789"
+    for streamed, limit in ((False, 8), (True, 8), (False, 0), (True, 0)):
+        over_job, over_part, over_path, over_token = await _asked(
+            session, plugins, user, guild, install, upload_limit=limit
+        )
+        response = await client.put(
+            over_path,
+            content=_chunks(body) if streamed else body,
+            headers=_upload_headers(over_token),
+        )
+        assert response.status_code == 413, (streamed, limit)
+        assert response.json()["detail"] == PluginPartMessages.TOO_LARGE
+        part = (await parts(session, guild.id, over_job.id))[over_part]
+        assert (part.state, part.file_ref) == (PluginPartState.too_large, None)
+        again = await client.put(
+            over_path, content=b"0", headers=_upload_headers(over_token)
+        )
+        assert again.status_code == 409, (streamed, limit)
+
+
+async def test_the_plugin_reads_its_restored_part_and_reports_once(
+    client, session, monkeypatch, tmp_path
+):
+    """A restore token opens its own part before its deadline, and a report
+    says done or failed."""
+    user, guild, install, _backup = await setup(session)
+    plugins = answering(monkeypatch, restore=[202])
+    job, part_id, restore = await _restored(
+        session, plugins, user, guild, install, tmp_path
+    )
+    token = restore["download"]["token"]
+    auth = {"Authorization": f"Bearer {token}"}
+    data = httpx2.URL(restore["download"]["url"]).path
+    id_map = httpx2.URL(restore["id_map"]["url"]).path
+    report = httpx2.URL(restore["report"]["url"]).path
+
+    for body in (
+        b'{"status": "maybe"}',
+        b'{"status": "done", "detail": "' + b"x" * 501 + b'"}',
+        b'{"status": "done", "detail": 7}',
+        b"not json",
+    ):
         response = await client.post(
-            httpx2.URL(restore["report"]["url"]).path,
+            report,
             content=body,
-            headers={
-                "Authorization": f"Bearer {restore['download']['token']}",
-                "Content-Type": "application/json",
-            },
+            headers={**auth, "Content-Type": "application/json"},
         )
-
-        assert response.status_code == 422
+        assert response.status_code == 422, body
         assert response.json()["detail"] == PluginPartMessages.INVALID_REPORT
-        assert (await parts(session, guild.id, job.id))[part_id].state is (
-            PluginPartState.pending
-        )
+    refused = [
+        await client.get(data, headers={"Authorization": "Bearer wrong"}),
+        # A restored part takes no upload.
+        await client.put(
+            data.removesuffix("/data"), content=b"x", headers=_upload_headers(token)
+        ),
+    ]
+    assert [r.status_code for r in refused] == [404] * len(refused)
+    assert (await parts(session, guild.id, job.id))[part_id].state is (
+        PluginPartState.pending
+    )
 
-    async def test_a_restore_token_opens_its_own_part_before_its_deadline(
-        self, client, session, monkeypatch, tmp_path
-    ):
-        guild, _install, job, part_id, restore = await _restored(
-            session, monkeypatch, tmp_path
-        )
-        token = restore["download"]["token"]
-        data = httpx2.URL(restore["download"]["url"]).path
-        upload = data.removesuffix("/data")
+    read = await client.get(data, headers=auth)
+    mapped = await client.get(id_map, headers=auth)
+    reported = await client.post(
+        report, json={"status": "done", "detail": "wrote 12 rows"}, headers=auth
+    )
+    assert (read.status_code, read.content) == (200, b"hoard rows")
+    assert mapped.status_code == 200
+    assert mapped.json() == {"initiatives": {"7": 70}, "members": {}, "items": {}}
+    assert reported.status_code == 204
+    part = (await parts(session, guild.id, job.id))[part_id]
+    assert (part.state, part.detail) == (PluginPartState.done, "wrote 12 rows")
+    again = await client.post(report, json={"status": "failed"}, headers=auth)
+    assert again.status_code == 409
+    assert again.json()["detail"] == PluginPartMessages.ALREADY_REPORTED
 
-        refused = [
-            await client.get(data, headers={"Authorization": "Bearer wrong"}),
-            # A restored part takes no upload.
-            await client.put(upload, content=b"x", headers=_upload_headers(token)),
-        ]
-        await overdue(session, guild.id, job.id)
-        auth = {"Authorization": f"Bearer {token}"}
-        refused += [
-            await client.get(data, headers=auth),
-            await client.get(httpx2.URL(restore["id_map"]["url"]).path, headers=auth),
-            await client.post(
-                httpx2.URL(restore["report"]["url"]).path,
-                json={"status": "done"},
-                headers=auth,
-            ),
-        ]
-
-        assert [r.status_code for r in refused] == [404] * len(refused)
-        assert (await parts(session, guild.id, job.id))[part_id].state is (
-            PluginPartState.pending
-        )
+    # Once its deadline has passed, a restore's token opens none of its routes.
+    late_job, late_part, late = await _restored(
+        session, plugins, user, guild, install, tmp_path
+    )
+    await overdue(session, guild.id, late_job.id)
+    late_auth = {"Authorization": f"Bearer {late['download']['token']}"}
+    refused = [
+        await client.get(httpx2.URL(late["download"]["url"]).path, headers=late_auth),
+        await client.get(httpx2.URL(late["id_map"]["url"]).path, headers=late_auth),
+        await client.post(
+            httpx2.URL(late["report"]["url"]).path,
+            json={"status": "done"},
+            headers=late_auth,
+        ),
+    ]
+    assert [r.status_code for r in refused] == [404] * len(refused)
+    assert (await parts(session, guild.id, late_job.id))[late_part].state is (
+        PluginPartState.pending
+    )

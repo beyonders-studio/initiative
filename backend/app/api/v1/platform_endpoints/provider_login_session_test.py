@@ -87,17 +87,22 @@ async def test_step_up_unions_satisfied_providers(
     client: AsyncClient, session: AsyncSession, monkeypatch
 ):
     """Completing a step-up carries the live session's satisfied set forward
-    and revokes the session it replaces."""
+    and revokes the session it replaces. Each provider's account of its own
+    authentication stands on its own: a step-up into one guild's IdP records
+    that IdP's claims and leaves the other provider's entry exactly as it
+    was."""
     provider = await _a_provider(session)
     user = await create_user(session)
     await create_federated_identity(
         session, user, subject="idp-subject-1", provider=provider
     )
+    elsewhere = {"41414": {"auth_time": 1757000000, "amr": ["pwd"], "acr": "loa1"}}
     issued = await session_service.create_session(
         session,
         user_id=user.id,
         amr=["pwd"],
         satisfied_providers=[41414],
+        provider_auth=elsewhere,
     )
     await session.commit()
     prior_id = issued.session.id
@@ -108,7 +113,11 @@ async def test_step_up_unions_satisfied_providers(
 
     client.cookies.set(REFRESH_COOKIE_NAME, refresh_token)
     try:
-        response = await _run_flow(client, idp)
+        response = await _run_flow(
+            client,
+            idp,
+            id_token_claims={"amr": ["mfa", "hwk"], "auth_time": 1757600000},
+        )
     finally:
         client.cookies.delete(REFRESH_COOKIE_NAME)
     assert response.status_code in (302, 307), response.text
@@ -119,6 +128,10 @@ async def test_step_up_unions_satisfied_providers(
     assert row.id != prior_id
     assert row.satisfied_providers == sorted([41414, provider_id])
     assert set(row.amr) >= {"pwd", f"oidc:{provider_slug}"}
+    assert row.provider_auth == {
+        "41414": {"auth_time": 1757000000, "amr": ["pwd"], "acr": "loa1"},
+        str(provider_id): {"auth_time": 1757600000, "amr": ["mfa", "hwk"]},
+    }
 
     prior = await session.get(AuthSession, prior_id)
     assert prior is not None and prior.revoked_at is not None
@@ -181,50 +194,6 @@ async def test_a_provider_records_the_address_it_asserts(
     assert [(c.user_email_id, c.provider_id) for c in claims] == [
         (work.id, provider_id)
     ]
-
-
-async def test_step_up_rewrites_only_the_stepping_providers_account(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
-    """Each provider's account of its own authentication stands on its own: a
-    step-up into one guild's IdP records that IdP's claims and leaves the
-    other provider's entry exactly as it was."""
-    provider = await _a_provider(session)
-    user = await create_user(session)
-    await create_federated_identity(
-        session, user, subject="idp-subject-1", provider=provider
-    )
-    elsewhere = {"41414": {"auth_time": 1757000000, "amr": ["pwd"], "acr": "loa1"}}
-    issued = await session_service.create_session(
-        session,
-        user_id=user.id,
-        amr=["pwd"],
-        satisfied_providers=[41414],
-        provider_auth=elsewhere,
-    )
-    await session.commit()
-    provider_id = provider.id
-    refresh_token = issued.refresh_token
-    idp = FakeIdp()
-    _wire_fake_idp(monkeypatch, idp)
-
-    client.cookies.set(REFRESH_COOKIE_NAME, refresh_token)
-    try:
-        response = await _run_flow(
-            client,
-            idp,
-            id_token_claims={"amr": ["mfa", "hwk"], "auth_time": 1757600000},
-        )
-    finally:
-        client.cookies.delete(REFRESH_COOKIE_NAME)
-    assert response.status_code in (302, 307), response.text
-
-    row = await _latest_session(session)
-    assert row is not None
-    assert row.provider_auth == {
-        "41414": {"auth_time": 1757000000, "amr": ["pwd"], "acr": "loa1"},
-        str(provider_id): {"auth_time": 1757600000, "amr": ["mfa", "hwk"]},
-    }
 
 
 async def test_step_up_revokes_racing_rotation_child(

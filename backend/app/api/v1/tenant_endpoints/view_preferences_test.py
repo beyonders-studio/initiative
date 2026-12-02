@@ -20,9 +20,15 @@ from app.testing import create_guest, get_auth_headers, route_as
 VIEWS = "/view-preferences"
 
 
-async def test_a_member_reads_and_writes_only_their_own(
-    client: AsyncClient, acting_user
+async def test_each_member_and_guest_reads_and_writes_only_their_own(
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """Through the route and in the database, a member reaches none of
+    another's; a guest keeps their own too. Keys and values are held to the
+    account store's caps."""
+    await app_settings_service.ensure_settings_row(session)
+    await rules.put(session, "guests_enabled", True)
+    await session.commit()
     a = await acting_user(guild_role=CommunityRole.member)
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     project = {"layout": "table", "parts": {"table": {"filters": {"tag_ids": [3]}}}}
@@ -53,31 +59,8 @@ async def test_a_member_reads_and_writes_only_their_own(
     account = await client.get("/api/v1/user-view-preferences", headers=a.headers)
     assert account.json() == {"items": {}}
 
-
-async def test_another_member_reaches_none_of_them(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(guild_role=CommunityRole.member)
-    b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    put = await client.put(
-        a.g(f"{VIEWS}/view:members"), headers=a.headers, json={"value": {}}
-    )
-    assert put.status_code == 204, put.text
-
-    await route_as(session, user_id=b.user.id, guild_id=a.guild.id)
-    assert (await session.exec(select(ViewPreference))).all() == []
-
-
-async def test_a_guest_keeps_their_own(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    await app_settings_service.ensure_settings_row(session)
-    await rules.put(session, "guests_enabled", True)
-    await session.commit()
-    a = await acting_user(guild_role=CommunityRole.admin)
     guest = await create_guest(session, a.guild)
     headers = get_auth_headers(guest)
-
     put = await client.put(
         a.g(f"{VIEWS}/view:calendars"),
         headers=headers,
@@ -86,6 +69,23 @@ async def test_a_guest_keeps_their_own(
     assert put.status_code == 204, put.text
     got = await client.get(a.g(VIEWS), headers=headers)
     assert got.json() == {"items": {"view:calendars": {"mode": "week"}}}
+
+    for key in ("bad@key", "star*key", "x" * 129):
+        put = await client.put(
+            a.g(f"{VIEWS}/{key}"), headers=a.headers, json={"value": {}}
+        )
+        assert put.status_code == 422, key
+    too_big = {"data": "a" * (MAX_VALUE_JSON_BYTES + 1)}
+    put = await client.put(
+        a.g(f"{VIEWS}/view:members"), headers=a.headers, json={"value": too_big}
+    )
+    assert put.status_code == 422
+
+    await route_as(session, user_id=b.user.id, guild_id=a.guild.id)
+    rows = (await session.exec(select(ViewPreference))).all()
+    assert [(row.user_id, row.scope_key) for row in rows] == [
+        (b.user.id, "view:project:12")
+    ]
 
 
 async def test_a_read_only_community_keeps_nothing(
@@ -102,19 +102,3 @@ async def test_a_read_only_community_keeps_nothing(
     assert put.status_code == 204, put.text
     got = await client.get(a.g(VIEWS), headers=a.headers)
     assert got.json() == {"items": {}}
-
-
-async def test_keys_and_values_are_held_to_the_account_store_s_caps(
-    client: AsyncClient, acting_user
-):
-    a = await acting_user(guild_role=CommunityRole.member)
-    for key in ("bad@key", "star*key", "x" * 129):
-        put = await client.put(
-            a.g(f"{VIEWS}/{key}"), headers=a.headers, json={"value": {}}
-        )
-        assert put.status_code == 422, key
-    too_big = {"data": "a" * (MAX_VALUE_JSON_BYTES + 1)}
-    put = await client.put(
-        a.g(f"{VIEWS}/view:members"), headers=a.headers, json={"value": too_big}
-    )
-    assert put.status_code == 422

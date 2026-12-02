@@ -88,8 +88,10 @@ async def _sharing(session: AsyncSession, guild_id: int, contact_id: int) -> set
 
 
 async def test_an_initiative_contact_is_made_read_changed_and_trashed(
-    client: AsyncClient, acting_user
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """It reaches whom it is shared with, and contacts go out as a spreadsheet
+    and come back in."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
 
     made = await client.post(
@@ -178,18 +180,14 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
         "Lakeside Lodge & Gardens": None,
     }
 
-    trashed = await client.delete(a.g(f"/contacts/{body['id']}"), headers=a.headers)
-    assert trashed.status_code == 204, trashed.text
-    gone = await client.get(a.g(f"/contacts/{body['id']}"), headers=a.headers)
-    assert gone.status_code == 404
+    for contact_id in (body["id"], person.json()["id"]):
+        trashed = await client.delete(a.g(f"/contacts/{contact_id}"), headers=a.headers)
+        assert trashed.status_code == 204, trashed.text
+        gone = await client.get(a.g(f"/contacts/{contact_id}"), headers=a.headers)
+        assert gone.status_code == 404
 
-
-async def test_a_contact_reaches_whom_it_is_shared_with(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A member whose role uses contacts still reads only what is shared with
-    them; a guest reads what is shared with them by name, and nothing else."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    # A member whose role uses contacts still reads only what is shared with
+    # them; a guest reads what is shared with them by name, and nothing else.
     member = await acting_user(
         guild_role=CommunityRole.member,
         guild=a.guild,
@@ -225,276 +223,12 @@ async def test_a_contact_reaches_whom_it_is_shared_with(
         await client.get(a.g(f"/contacts/{private.id}"), headers=guest_headers)
     ).status_code == 404
 
-
-async def test_the_communitys_contacts_are_its_surface_holders_to_make(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A community contact needs the surface and the plug-in, whose install
-    owns it. Members read it through the share with everyone; a guest only by
-    a grant naming them. A plain member does not edit it, and one given write
-    on it does."""
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-
-    no_plugin = await client.post(
-        admin.g("/contacts/"), headers=admin.headers, json={"name": "Bloom & Co"}
-    )
-    assert no_plugin.status_code == 403
-    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
-
-    plugin = await _install(session, admin)
-    not_theirs = await client.post(
-        member.g("/contacts/"), headers=member.headers, json={"name": "Bloom & Co"}
-    )
-    assert not_theirs.status_code == 403
-    assert not_theirs.json()["detail"] == "COMMUNITY_ADMIN_REQUIRED"
-
-    made = await client.post(
-        admin.g("/contacts/"),
-        headers=admin.headers,
-        json={"name": "Bloom & Co", "is_organization": True},
-    )
-    assert made.status_code == 201, made.text
-    contact_id = made.json()["id"]
-    assert made.json()["initiative_id"] is None
-    # The install owns it, and the default sharing reads as the whole
-    # community.
-    assert await _sharing(session, admin.guild.id, contact_id) == {
-        (plugin.id, None, "owner", False, None),
-        (None, None, "read", True, None),
-    }
-
-    read = await client.get(member.g(f"/contacts/{contact_id}"), headers=member.headers)
-    assert read.status_code == 200, read.text
-    assert read.json()["can"]["edit"] is False
-    refused = await client.patch(
-        member.g(f"/contacts/{contact_id}"),
-        headers=member.headers,
-        json={"name": "Mine now"},
-    )
-    assert refused.status_code == 403
-    assert refused.json() == Tool.contact.write_required().body
-
-    contact = await session.get(Contact, contact_id)
-    await create_resource_grant(
-        session, contact, level=ResourceAccessLevel.write, user=member.user
-    )
-    edited = await client.patch(
-        member.g(f"/contacts/{contact_id}"),
-        headers=member.headers,
-        json={"phones": [{"label": "Shop", "value": "555 0199"}]},
-    )
-    assert edited.status_code == 200, edited.text
-
-    await app_settings_service.ensure_settings_row(session)
-    await rules.put(session, "guests_enabled", True)
-    await session.commit()
-    guest = await create_guest(session, admin.guild)
-    assert (
-        await client.get(
-            admin.g(f"/contacts/{contact_id}"), headers=get_auth_headers(guest)
-        )
-    ).status_code == 403
-    await create_resource_grant(session, contact, user=guest)
-    assert (
-        await client.get(
-            admin.g(f"/contacts/{contact_id}"), headers=get_auth_headers(guest)
-        )
-    ).status_code == 200
-
-
-async def test_an_installed_plugin_makes_a_community_contact(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    """On a token not narrowed to one initiative, as a person makes one: held
-    by the community contacts plug-in's install and shared with every member,
-    with the plug-in as its author. Not on a narrowed token, and not without
-    the community contacts plug-in."""
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["contacts:write"]
-    )
-    member = await acting_user(guild_role=CommunityRole.member, guild=installed.guild)
-    url = guild_url(installed.guild.id, "/contacts/")
-    headers = install_headers(installed, ["contacts:write"])
-
-    no_plugin = await client.post(url, headers=headers, json={"name": "Bloom & Co"})
-    assert no_plugin.status_code == 403
-    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
-
-    holder = await _install(session, installed.seat)
-    narrowed = await client.post(
-        url,
-        headers=install_headers(
-            installed, ["contacts:write"], initiative_id=installed.placed.id
-        ),
-        json={"name": "Bloom & Co"},
-    )
-    assert narrowed.status_code == 403
-    assert narrowed.json()["detail"] == ContactMessages.PLUGIN_INITIATIVE_REQUIRED
-
-    made = await client.post(
-        url, headers=headers, json={"name": "Bloom & Co", "is_organization": True}
-    )
-    assert made.status_code == 201, made.text
-    contact_id = made.json()["id"]
-    assert made.json()["initiative_id"] is None
-    assert await _sharing(session, installed.guild.id, contact_id) == {
-        (holder.id, None, "owner", False, None),
-        (None, None, "read", True, None),
-    }
-    contact = await session.get(Contact, contact_id)
-    assert contact is not None
-    assert (contact.created_by, contact.created_by_kind) == (
-        installed.plugin.id,
-        ActorKind.plugin,
-    )
-
-    read = await client.get(member.g(f"/contacts/{contact_id}"), headers=member.headers)
-    assert read.status_code == 200, read.text
-    assert read.json()["name"] == "Bloom & Co"
-
-
-async def test_a_member_token_makes_a_community_contact_for_a_surface_holder(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    """A plug-in acting for a member makes a community contact only where the
-    member holds the ``community_contacts`` surface, as the member would."""
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["contacts:write"]
-    )
-    holder = await _install(session, installed.seat)
-    member = await acting_user(guild_role=CommunityRole.member, guild=installed.guild)
-    await route_session_to_guild(session, installed.guild.id)
-    session.add(
-        PluginMemberConsent(
-            install_id=installed.plugin.id,
-            user_id=member.user.id,
-            purpose="sync",
-            label="Keep contacts as you",
-            requested_access=ConsentAccess.read_write.value,
-            granted_access=ConsentAccess.read_write.value,
-            granted_at=datetime.now(UTC),
-        )
-    )
-    await session.commit()
-    url = guild_url(installed.guild.id, "/contacts/")
-    headers = install_headers(
-        installed, ["contacts:write"], user_id=member.user.id, purpose="sync"
-    )
-
-    refused = await client.post(url, headers=headers, json={"name": "Bloom & Co"})
-    assert refused.status_code == 403
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
-
-    await route_session_to_guild(session, installed.guild.id)
-    role = CustomRole(
-        name="Contacts",
-        base_rung=CommunityRole.member.value,
-        surfaces=[AdminSurface.community_contacts.value],
-    )
-    session.add(role)
-    await session.flush()
-    session.add(CustomRoleMember(user_id=member.user.id, role_id=role.id))
-    await session.commit()
-
-    made = await client.post(url, headers=headers, json={"name": "Bloom & Co"})
-    assert made.status_code == 201, made.text
-    assert await _sharing(session, installed.guild.id, made.json()["id"]) == {
-        (holder.id, None, "owner", False, None),
-        (None, None, "read", True, None),
-    }
-
-
-async def test_initiative_work_links_to_a_community_contact(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A task links to the community's contact across the initiative line,
-    and a reader who can open the task sees the link from either end."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    await _install(session, a)
-    made = await client.post(
-        a.g("/contacts/"), headers=a.headers, json={"name": "Bloom & Co"}
-    )
-    contact_id = made.json()["id"]
-    task = await create_task(session, a.project, title="Pay the florist's deposit")
-
-    linked = await client.post(
-        a.g("/relationships/"),
-        headers=a.headers,
-        json={
-            "source": {"type": "task", "id": task.id},
-            "relationship_type": "related_to",
-            "target": {"type": "contact", "id": contact_id},
-        },
-    )
-    assert linked.status_code == 201, linked.text
-
-    from_task = await client.get(
-        a.g("/relationships/"), headers=a.headers, params={"entity": f"task:{task.id}"}
-    )
-    assert [(e["other"]["type"], e["other"]["id"]) for e in from_task.json()] == [
-        ("contact", contact_id)
-    ]
-    from_contact = await client.get(
-        a.g("/relationships/"),
-        headers=a.headers,
-        params={"entity": f"contact:{contact_id}"},
-    )
-    assert from_contact.status_code == 200, from_contact.text
-    assert [(e["other"]["type"], e["other"]["id"]) for e in from_contact.json()] == [
-        ("task", task.id)
-    ]
-
-
-async def test_a_contact_moves_into_the_communitys_contacts(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """It goes as a new community contact is made: owned by the plug-in's
-    install and shared with everyone, its initiative's values left behind.
-    Not out of an initiative that keeps its content in, and only once."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    plugin = await _install(session, a)
-    contact = await create_contact(session, a.initiative, a.user, name="Bloom & Co")
-    order = await create_property_definition(session, a.initiative, name="Order")
-    await create_property_value(session, contact, order, value_text="Peonies")
-
-    a.initiative.keep_content_in = True
-    session.add(a.initiative)
-    await session.commit()
-    kept = await client.post(a.g(f"/contacts/{contact.id}/move"), headers=a.headers)
-    assert kept.status_code == 403
-    assert kept.json()["detail"] == InitiativeMessages.CONTENT_KEPT_IN
-
-    a.initiative.keep_content_in = False
-    session.add(a.initiative)
-    await session.commit()
-    moved = await client.post(a.g(f"/contacts/{contact.id}/move"), headers=a.headers)
-    assert moved.status_code == 200, moved.text
-    assert moved.json()["initiative_id"] is None
-    assert moved.json()["properties"] == []
-    assert await _sharing(session, a.guild.id, contact.id) == {
-        (plugin.id, None, "owner", False, None),
-        (None, None, "read", True, None),
-    }
-    listed = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-    assert listed.json()["artifacts"] == [{"type": "contact", "id": contact.id}]
-
-    again = await client.post(a.g(f"/contacts/{contact.id}/move"), headers=a.headers)
-    assert again.status_code == 400
-    assert again.json()["detail"] == ContactMessages.ALREADY_IN_COMMUNITY
-
-
-async def test_contacts_go_out_as_a_spreadsheet_and_come_back_in(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """One row a contact, each phone a pair of columns, several tags or
-    choices in one cell one a line, and metadata headed as metadata, so one
-    named ``Name`` is not the contact's name. Imported into another
-    initiative with the columns its preview reads, it comes back as it went
-    out — details and labels, type, organization, tags and metadata — and a
-    row whose email is not one, or whose tag is too long to be one, is left
-    out and named."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    # One row a contact, each phone a pair of columns, several tags or choices
+    # in one cell one a line, and metadata headed as metadata, so one named
+    # ``Name`` is not the contact's name. Imported into another initiative
+    # with the columns its preview reads, it comes back as it went out, and a
+    # row whose email is not one, or whose tag is too long to be one, is left
+    # out and named.
     other = await create_initiative(session, a.guild, a.user)
     venue = await create_tag(session, a.guild, name="Venue")
     food = await create_tag(session, a.guild, name="Food, drinks")
@@ -632,3 +366,249 @@ async def test_contacts_go_out_as_a_spreadsheet_and_come_back_in(
     )
     assert set(made) == {"Priya Shah", "Lakeside Lodge"}
     assert await export([made["Priya Shah"], made["Lakeside Lodge"]]) == sheet
+
+
+async def test_the_communitys_contacts_are_its_surface_holders_to_make(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A community contact needs the surface and the plug-in, whose install
+    owns it. Members read it through the share with everyone; a guest only by
+    a grant naming them. A plain member does not edit it, and one given write
+    on it does. A task links to it across the initiative line, seen from
+    either end, and an initiative's contact moves into the community's
+    contacts: owned by the plug-in's install and shared with everyone, its
+    initiative's values left behind. Not out of an initiative that keeps its
+    content in, and only once."""
+    admin = await acting_user(
+        guild_role=CommunityRole.admin, initiative=True, project=True
+    )
+    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+
+    no_plugin = await client.post(
+        admin.g("/contacts/"), headers=admin.headers, json={"name": "Bloom & Co"}
+    )
+    assert no_plugin.status_code == 403
+    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
+
+    plugin = await _install(session, admin)
+    not_theirs = await client.post(
+        member.g("/contacts/"), headers=member.headers, json={"name": "Bloom & Co"}
+    )
+    assert not_theirs.status_code == 403
+    assert not_theirs.json()["detail"] == "COMMUNITY_ADMIN_REQUIRED"
+
+    made = await client.post(
+        admin.g("/contacts/"),
+        headers=admin.headers,
+        json={"name": "Bloom & Co", "is_organization": True},
+    )
+    assert made.status_code == 201, made.text
+    contact_id = made.json()["id"]
+    assert made.json()["initiative_id"] is None
+    # The install owns it, and the default sharing reads as the whole
+    # community.
+    assert await _sharing(session, admin.guild.id, contact_id) == {
+        (plugin.id, None, "owner", False, None),
+        (None, None, "read", True, None),
+    }
+
+    read = await client.get(member.g(f"/contacts/{contact_id}"), headers=member.headers)
+    assert read.status_code == 200, read.text
+    assert read.json()["can"]["edit"] is False
+    refused = await client.patch(
+        member.g(f"/contacts/{contact_id}"),
+        headers=member.headers,
+        json={"name": "Mine now"},
+    )
+    assert refused.status_code == 403
+    assert refused.json() == Tool.contact.write_required().body
+
+    contact = await session.get(Contact, contact_id)
+    await create_resource_grant(
+        session, contact, level=ResourceAccessLevel.write, user=member.user
+    )
+    edited = await client.patch(
+        member.g(f"/contacts/{contact_id}"),
+        headers=member.headers,
+        json={"phones": [{"label": "Shop", "value": "555 0199"}]},
+    )
+    assert edited.status_code == 200, edited.text
+
+    await app_settings_service.ensure_settings_row(session)
+    await rules.put(session, "guests_enabled", True)
+    await session.commit()
+    guest = await create_guest(session, admin.guild)
+    assert (
+        await client.get(
+            admin.g(f"/contacts/{contact_id}"), headers=get_auth_headers(guest)
+        )
+    ).status_code == 403
+    await create_resource_grant(session, contact, user=guest)
+    assert (
+        await client.get(
+            admin.g(f"/contacts/{contact_id}"), headers=get_auth_headers(guest)
+        )
+    ).status_code == 200
+
+    # A task links to the community's contact across the initiative line, and
+    # a reader who can open the task sees the link from either end.
+    task = await create_task(session, admin.project, title="Pay the florist's deposit")
+    linked = await client.post(
+        admin.g("/relationships/"),
+        headers=admin.headers,
+        json={
+            "source": {"type": "task", "id": task.id},
+            "relationship_type": "related_to",
+            "target": {"type": "contact", "id": contact_id},
+        },
+    )
+    assert linked.status_code == 201, linked.text
+    from_task = await client.get(
+        admin.g("/relationships/"),
+        headers=admin.headers,
+        params={"entity": f"task:{task.id}"},
+    )
+    assert [(e["other"]["type"], e["other"]["id"]) for e in from_task.json()] == [
+        ("contact", contact_id)
+    ]
+    from_contact = await client.get(
+        admin.g("/relationships/"),
+        headers=admin.headers,
+        params={"entity": f"contact:{contact_id}"},
+    )
+    assert from_contact.status_code == 200, from_contact.text
+    assert [(e["other"]["type"], e["other"]["id"]) for e in from_contact.json()] == [
+        ("task", task.id)
+    ]
+
+    # An initiative's contact moves into the community's contacts.
+    moving = await create_contact(
+        session, admin.initiative, admin.user, name="Peony Supply"
+    )
+    order = await create_property_definition(session, admin.initiative, name="Order")
+    await create_property_value(session, moving, order, value_text="Peonies")
+
+    admin.initiative.keep_content_in = True
+    session.add(admin.initiative)
+    await session.commit()
+    kept = await client.post(
+        admin.g(f"/contacts/{moving.id}/move"), headers=admin.headers
+    )
+    assert kept.status_code == 403
+    assert kept.json()["detail"] == InitiativeMessages.CONTENT_KEPT_IN
+
+    admin.initiative.keep_content_in = False
+    session.add(admin.initiative)
+    await session.commit()
+    moved = await client.post(
+        admin.g(f"/contacts/{moving.id}/move"), headers=admin.headers
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["initiative_id"] is None
+    assert moved.json()["properties"] == []
+    assert await _sharing(session, admin.guild.id, moving.id) == {
+        (plugin.id, None, "owner", False, None),
+        (None, None, "read", True, None),
+    }
+    listed = await client.get(admin.g(f"/plugins/{plugin.id}"), headers=admin.headers)
+    assert sorted(listed.json()["artifacts"], key=lambda a: a["id"]) == [
+        {"type": "contact", "id": contact_id},
+        {"type": "contact", "id": moving.id},
+    ]
+
+    again = await client.post(
+        admin.g(f"/contacts/{moving.id}/move"), headers=admin.headers
+    )
+    assert again.status_code == 400
+    assert again.json()["detail"] == ContactMessages.ALREADY_IN_COMMUNITY
+
+
+async def test_an_installed_plugin_makes_a_community_contact(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session
+):
+    """On a token not narrowed to one initiative, as a person makes one: held
+    by the community contacts plug-in's install and shared with every member,
+    with the plug-in as its author. Not on a narrowed token, and not without
+    the community contacts plug-in. Acting for a member, only where the member
+    holds the ``community_contacts`` surface, as the member would."""
+    installed = await install_plugin(
+        session, acting_user, role_session, granted=["contacts:write"]
+    )
+    member = await acting_user(guild_role=CommunityRole.member, guild=installed.guild)
+    url = guild_url(installed.guild.id, "/contacts/")
+    headers = install_headers(installed, ["contacts:write"])
+
+    no_plugin = await client.post(url, headers=headers, json={"name": "Bloom & Co"})
+    assert no_plugin.status_code == 403
+    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
+
+    holder = await _install(session, installed.seat)
+    narrowed = await client.post(
+        url,
+        headers=install_headers(
+            installed, ["contacts:write"], initiative_id=installed.placed.id
+        ),
+        json={"name": "Bloom & Co"},
+    )
+    assert narrowed.status_code == 403
+    assert narrowed.json()["detail"] == ContactMessages.PLUGIN_INITIATIVE_REQUIRED
+
+    made = await client.post(
+        url, headers=headers, json={"name": "Bloom & Co", "is_organization": True}
+    )
+    assert made.status_code == 201, made.text
+    contact_id = made.json()["id"]
+    assert made.json()["initiative_id"] is None
+    assert await _sharing(session, installed.guild.id, contact_id) == {
+        (holder.id, None, "owner", False, None),
+        (None, None, "read", True, None),
+    }
+    contact = await session.get(Contact, contact_id)
+    assert contact is not None
+    assert (contact.created_by, contact.created_by_kind) == (
+        installed.plugin.id,
+        ActorKind.plugin,
+    )
+
+    read = await client.get(member.g(f"/contacts/{contact_id}"), headers=member.headers)
+    assert read.status_code == 200, read.text
+    assert read.json()["name"] == "Bloom & Co"
+
+    # Acting for the member, under their consent.
+    await route_session_to_guild(session, installed.guild.id)
+    session.add(
+        PluginMemberConsent(
+            install_id=installed.plugin.id,
+            user_id=member.user.id,
+            purpose="sync",
+            label="Keep contacts as you",
+            requested_access=ConsentAccess.read_write.value,
+            granted_access=ConsentAccess.read_write.value,
+            granted_at=datetime.now(UTC),
+        )
+    )
+    await session.commit()
+    as_member = install_headers(
+        installed, ["contacts:write"], user_id=member.user.id, purpose="sync"
+    )
+    refused = await client.post(url, headers=as_member, json={"name": "Ivy & Fern"})
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
+
+    await route_session_to_guild(session, installed.guild.id)
+    role = CustomRole(
+        name="Contacts",
+        base_rung=CommunityRole.member.value,
+        surfaces=[AdminSurface.community_contacts.value],
+    )
+    session.add(role)
+    await session.flush()
+    session.add(CustomRoleMember(user_id=member.user.id, role_id=role.id))
+    await session.commit()
+
+    made = await client.post(url, headers=as_member, json={"name": "Ivy & Fern"})
+    assert made.status_code == 201, made.text
+    assert await _sharing(session, installed.guild.id, made.json()["id"]) == {
+        (holder.id, None, "owner", False, None),
+        (None, None, "read", True, None),
+    }

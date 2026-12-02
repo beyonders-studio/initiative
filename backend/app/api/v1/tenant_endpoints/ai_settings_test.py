@@ -73,11 +73,17 @@ async def _resolved(reading_as, actor):
     )
 
 
-async def test_platform_connection_key_never_returned(client, acting_user):
-    """Neither the operator's own reads nor a member's resolved settings carry
-    the key; the member reads only that AI is available with one."""
+async def test_a_platform_connection_serves_while_ai_is_on_and_keeps_its_key(
+    client, acting_user
+):
+    """Off by default; switched off, a connection that would answer is kept
+    and serves nobody. Neither the operator's own reads nor a member's
+    resolved settings carry the key; the member reads only that AI is
+    available with one."""
     owner = await acting_user()  # platform owner (config.manage)
-    await _switch(client, owner)
+    assert (await client.get(PLATFORM_AI, headers=owner.headers)).json() == {
+        "enabled": False
+    }
 
     r = await client.post(
         PLATFORM_CONNS,
@@ -107,53 +113,61 @@ async def test_platform_connection_key_never_returned(client, acting_user):
         assert "api_key_encrypted" not in conn
 
     member = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    r = await client.get(member.g("/settings/ai/resolved"), headers=member.headers)
-    assert r.status_code == 200, r.text
-    resolved = r.json()
-    assert resolved["source"] == "platform"
-    assert resolved["enabled"] is True
-    assert resolved["has_api_key"] is True
-    assert "api_key" not in resolved
 
+    async def resolved() -> dict:
+        r = await client.get(member.g("/settings/ai/resolved"), headers=member.headers)
+        assert r.status_code == 200, r.text
+        return r.json()
 
-async def test_guild_admin_cannot_save_private_base_url(client, acting_user):
-    owner = await acting_user()
-    admin = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-    await _plan(client, owner, admin.guild.id, ai_connections_open=True)
-
-    # A public custom endpoint is fine.
-    r = await client.post(
-        admin.g("/settings/ai/connections"),
-        headers=admin.headers,
-        json={"label": "ok", "provider": "openai", "model": "gpt-4o", "api_key": "k"},
-    )
-    assert r.status_code == 200, r.text
-
-    # A private/internal base_url is rejected for a guild connection.
-    r = await client.post(
-        admin.g("/settings/ai/connections"),
-        headers=admin.headers,
-        json={
-            "label": "evil",
-            "provider": "ollama",
-            "base_url": "http://169.254.169.254",
-        },
-    )
-    assert r.status_code == 400
-    assert r.json()["detail"] == "AI_INVALID_BASE_URL"
+    assert (await resolved())["enabled"] is False
+    await _switch(client, owner)
+    serving = await resolved()
+    assert serving["source"] == "platform"
+    assert serving["enabled"] is True
+    assert serving["has_api_key"] is True
+    assert "api_key" not in serving
+    await _switch(client, owner, False)
+    assert (await resolved())["enabled"] is False
 
 
 async def test_a_member_runs_on_the_community_s_key(client, acting_user, reading_as):
-    """A connection is used once it names a model. A member then reads that
-    the seat's connection has a key, and their request resolves to it though
-    they cannot read the key table. A key goes only where it was given for:
-    sending the connection elsewhere clears it, which is seen the same way."""
+    """Connecting a provider answers to the seat rather than to running the
+    community, and a member has no route to point a key at a destination
+    they chose. A connection is used once it names a model: a member then
+    reads that the seat's connection has a key, and their request resolves to
+    it though they cannot read the key table. A key goes only where it was
+    given for: sending the connection elsewhere clears it. A community can
+    never persist a private/internal base_url."""
     owner = await acting_user()
     await _switch(client, owner)
     seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
     await _plan(client, owner, seat.guild.id, ai_connections_open=True)
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
+    member = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=seat.guild,
+        initiative=seat.initiative,
+        initiative_role="member",
+    )
+    connections = seat.g("/settings/ai/connections")
+
+    listed = await client.get(connections, headers=admin.headers)
+    assert listed.status_code == 403, listed.text
+    created = await client.post(
+        connections,
+        headers=admin.headers,
+        json={"label": "no", "provider": "openai", "model": "gpt-4o", "api_key": "k"},
+    )
+    assert created.status_code == 403, created.text
+    created = await client.post(
+        connections,
+        headers=member.headers,
+        json={"label": "evil", "provider": "custom", "base_url": "http://evil"},
+    )
+    assert created.status_code == 403, created.text
+
     r = await client.post(
-        seat.g("/settings/ai/connections"),
+        connections,
         headers=seat.headers,
         json={
             "label": "Team",
@@ -166,12 +180,6 @@ async def test_a_member_runs_on_the_community_s_key(client, acting_user, reading
     assert r.json()["has_api_key"] is True
     conn_id = r.json()["id"]
 
-    member = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=seat.guild,
-        initiative=seat.initiative,
-        initiative_role="member",
-    )
     resolved = await client.get(
         member.g("/settings/ai/resolved"), headers=member.headers
     )
@@ -200,55 +208,24 @@ async def test_a_member_runs_on_the_community_s_key(client, acting_user, reading
     )
     assert resolved.json()["has_api_key"] is False
 
-
-async def test_switched_off_ai_serves_nobody(client, acting_user):
-    """Off by default; switched off, a connection that would answer is kept
-    and serves nobody."""
-    owner = await acting_user()
-    assert (await client.get(PLATFORM_AI, headers=owner.headers)).json() == {
-        "enabled": False
-    }
-    await _shared(client, owner)
-    member = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    async def enabled() -> bool:
-        r = await client.get(member.g("/settings/ai/resolved"), headers=member.headers)
-        assert r.status_code == 200, r.text
-        return r.json()["enabled"]
-
-    assert await enabled() is False
-    await _switch(client, owner)
-    assert await enabled() is True
-    await _switch(client, owner, False)
-    assert await enabled() is False
-
-
-async def test_connecting_a_provider_is_the_seat_s(client, acting_user):
-    """Which provider a community's work is sent to says what leaves it, so it
-    answers to the seat rather than to running the community — and a member
-    has no route to point a key at a destination they chose."""
-    owner = await acting_user()
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _plan(client, owner, admin.guild.id, ai_connections_open=True)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    connections = admin.g("/settings/ai/connections")
-
-    listed = await client.get(connections, headers=admin.headers)
-    assert listed.status_code == 403, listed.text
-
-    created = await client.post(
+    # A public custom endpoint is fine; a private/internal one is refused.
+    r = await client.post(
         connections,
-        headers=admin.headers,
-        json={"label": "no", "provider": "openai", "model": "gpt-4o", "api_key": "k"},
+        headers=seat.headers,
+        json={"label": "ok", "provider": "openai", "model": "gpt-4o", "api_key": "k"},
     )
-    assert created.status_code == 403, created.text
-
-    created = await client.post(
+    assert r.status_code == 200, r.text
+    r = await client.post(
         connections,
-        headers=member.headers,
-        json={"label": "evil", "provider": "custom", "base_url": "http://evil"},
+        headers=seat.headers,
+        json={
+            "label": "evil",
+            "provider": "ollama",
+            "base_url": "http://169.254.169.254",
+        },
     )
-    assert created.status_code == 403, created.text
+    assert r.status_code == 400
+    assert r.json()["detail"] == "AI_INVALID_BASE_URL"
 
 
 async def test_a_connection_given_to_a_community_serves_only_it(
@@ -345,68 +322,19 @@ async def test_a_connection_given_to_a_community_serves_only_it(
 async def test_a_community_s_own_connection_comes_before_the_platform_s(
     client, acting_user, reading_as
 ):
-    """While its own surface is open, a community's request runs on its own
-    connection; closed, its connection is kept and the operator's serves."""
-    owner = await acting_user()
-    await _switch(client, owner)
-    await _shared(client, owner)
-    seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-    await _plan(client, owner, seat.guild.id, ai_connections_open=True)
-    made = await client.post(
-        seat.g("/settings/ai/connections"),
-        headers=seat.headers,
-        json={
-            "label": "Team",
-            "provider": "openai",
-            "model": "m",
-            "api_key": "sk-team",
-        },
-    )
-    assert made.status_code == 200, made.text
-
-    own = await _resolved(reading_as, seat)
-    assert (own.source, own.api_key) == ("community", "sk-team")
-
-    await _plan(client, owner, seat.guild.id, ai_connections_open=False)
-    shared = await _resolved(reading_as, seat)
-    assert (shared.source, shared.api_key) == ("platform", "sk-shared")
-
-
-async def test_the_platform_s_ai_can_be_declined_or_withheld(
-    client, acting_user, reading_as
-):
-    """The seat turns the operator's connections off for its community, with
-    no option needed; the operator can withhold them from it. Either way, a
-    community with none of its own has no AI."""
+    """A community can switch its AI off. The seat turns the operator's
+    connections off for its community, with no option needed; the operator
+    can withhold them from it. Either way, a community with none of its own
+    has no AI. While its own surface is open, a community's request runs on
+    its own connection; closed, its connection is kept and the operator's
+    serves. Its connections are off while its AI is, and each is turned on
+    again by itself."""
     owner = await acting_user()
     await _switch(client, owner)
     await _shared(client, owner)
     seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
     settings_path = f"/api/v1/communities/{seat.guild.id}/auth-settings"
     assert (await _resolved(reading_as, seat)).source == "platform"
-
-    declined = await client.patch(
-        settings_path, headers=seat.headers, json={"use_platform_ai": False}
-    )
-    assert declined.status_code == 200, declined.text
-    assert declined.json()["use_platform_ai"] is False
-    assert (await _resolved(reading_as, seat)).enabled is False
-
-    await client.patch(
-        settings_path, headers=seat.headers, json={"use_platform_ai": True}
-    )
-    await _plan(client, owner, seat.guild.id, platform_ai_open=False)
-    assert (await _resolved(reading_as, seat)).enabled is False
-    offered = await client.get(settings_path, headers=seat.headers)
-    assert offered.json()["ai_offered_by_platform"] is False
-
-
-async def test_a_community_can_switch_ai_off(client, acting_user):
-    owner = await acting_user()
-    await _switch(client, owner)
-    await _shared(client, owner)
-    seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-    settings_path = f"/api/v1/communities/{seat.guild.id}/auth-settings"
 
     off = await client.patch(
         settings_path, headers=seat.headers, json={"allow_ai": False}
@@ -418,21 +346,36 @@ async def test_a_community_can_switch_ai_off(client, acting_user):
     )
     resolved = await client.get(seat.g("/settings/ai/resolved"), headers=seat.headers)
     assert resolved.json()["enabled"] is False
-
     await client.patch(settings_path, headers=seat.headers, json={"allow_ai": True})
     resolved = await client.get(seat.g("/settings/ai/resolved"), headers=seat.headers)
     assert resolved.json()["enabled"] is True
 
+    declined = await client.patch(
+        settings_path, headers=seat.headers, json={"use_platform_ai": False}
+    )
+    assert declined.status_code == 200, declined.text
+    assert declined.json()["use_platform_ai"] is False
+    assert (await _resolved(reading_as, seat)).enabled is False
+    await client.patch(
+        settings_path, headers=seat.headers, json={"use_platform_ai": True}
+    )
+    await _plan(client, owner, seat.guild.id, platform_ai_open=False)
+    assert (await _resolved(reading_as, seat)).enabled is False
+    offered = await client.get(settings_path, headers=seat.headers)
+    assert offered.json()["ai_offered_by_platform"] is False
+    await _plan(client, owner, seat.guild.id, platform_ai_open=True)
 
-async def test_a_community_s_connections_are_off_while_its_ai_is(client, acting_user):
-    owner = await acting_user()
-    seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
     await _plan(client, owner, seat.guild.id, ai_connections_open=True)
-    settings_path = f"/api/v1/communities/{seat.guild.id}/auth-settings"
     conns = seat.g("/settings/ai/connections")
-    body = {"label": "Team", "provider": "openai", "model": "m", "api_key": "k"}
+    body = {"label": "Team", "provider": "openai", "model": "m", "api_key": "sk-team"}
     first = (await client.post(conns, headers=seat.headers, json=body)).json()
     assert first["enabled"] is True
+    own = await _resolved(reading_as, seat)
+    assert (own.source, own.api_key) == ("community", "sk-team")
+    await _plan(client, owner, seat.guild.id, ai_connections_open=False)
+    shared = await _resolved(reading_as, seat)
+    assert (shared.source, shared.api_key) == ("platform", "sk-shared")
+    await _plan(client, owner, seat.guild.id, ai_connections_open=True)
 
     await client.patch(settings_path, headers=seat.headers, json={"allow_ai": False})
     listed = (await client.get(conns, headers=seat.headers)).json()
@@ -509,45 +452,16 @@ async def test_the_server_turning_ai_off_turns_the_connections_off(
     assert await _connections_on(client, seat) == [False]
 
 
-async def test_granting_restrictions_back_turns_the_connections_off(
-    client, acting_user
+async def test_a_connection_shows_how_its_last_request_went(
+    client, acting_user, monkeypatch
 ):
     """A community's own no to AI stops applying while it has no
     restrictions, and its connections can be turned on; granted them back,
     the no applies again and the connections go off."""
-    owner, seat, conn_id = await _a_connection(client, acting_user)
-    community = f"/api/v1/settings/communities/{seat.guild.id}"
-    await client.patch(
-        f"/api/v1/communities/{seat.guild.id}/auth-settings",
-        headers=seat.headers,
-        json={"allow_ai": False},
-    )
-    withdrawn = await client.patch(
-        community, headers=owner.headers, json={"auth_options": ["providers"]}
-    )
-    assert withdrawn.status_code == 200, withdrawn.text
-    turned_on = await client.put(
-        seat.g(f"/settings/ai/connections/{conn_id}"),
-        headers=seat.headers,
-        json={"enabled": True},
-    )
-    assert turned_on.status_code == 200, turned_on.text
-
-    await client.patch(
-        community,
-        headers=owner.headers,
-        json={"auth_options": ["providers", "restrictions"]},
-    )
-    assert await _connections_on(client, seat) == [False]
-
-
-async def test_a_connection_shows_how_its_last_request_went(
-    client, acting_user, monkeypatch
-):
     from app.services import ai_provider
     from app.services.ai_provider import AIRequestError
 
-    _owner, seat, conn_id = await _a_connection(client, acting_user)
+    owner, seat, conn_id = await _a_connection(client, acting_user)
 
     async def refused(target):
         raise AIRequestError(AIMessages.OUT_OF_CREDIT)
@@ -572,3 +486,27 @@ async def test_a_connection_shows_how_its_last_request_went(
 
     recovered = await test_and_list(answered)
     assert (recovered["last_error"], recovered["last_error_at"]) == (None, None)
+
+    community = f"/api/v1/settings/communities/{seat.guild.id}"
+    await client.patch(
+        f"/api/v1/communities/{seat.guild.id}/auth-settings",
+        headers=seat.headers,
+        json={"allow_ai": False},
+    )
+    withdrawn = await client.patch(
+        community, headers=owner.headers, json={"auth_options": ["providers"]}
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    turned_on = await client.put(
+        seat.g(f"/settings/ai/connections/{conn_id}"),
+        headers=seat.headers,
+        json={"enabled": True},
+    )
+    assert turned_on.status_code == 200, turned_on.text
+
+    await client.patch(
+        community,
+        headers=owner.headers,
+        json={"auth_options": ["providers", "restrictions"]},
+    )
+    assert await _connections_on(client, seat) == [False]

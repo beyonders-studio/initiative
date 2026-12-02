@@ -14,31 +14,35 @@ BERLIN = ZoneInfo("Europe/Berlin")
 EAST = datetime(2026, 10, 5, 0, 30, tzinfo=BERLIN)
 
 
-@pytest.mark.parametrize(
-    ("day", "year_days"),
-    [(29, "-307,-247,-156,29"), (30, "-307,-246,-155,30"), (31, "-307,-246,-154,31")],
-)
-@pytest.mark.parametrize("interval", [1, 2])
-def test_yearly_editor_clamps_each_selected_month(day, year_days, interval):
+def test_yearly_editor_clamps_each_selected_month():
     """The editor's year-day encoding selects each month, including leap February."""
-    text = (
-        f"RRULE:FREQ=YEARLY;INTERVAL={interval};"
-        f"BYMONTHDAY={','.join(str(d) for d in range(28, day + 1))};"
-        f"BYYEARDAY={year_days};BYMONTH=1,2,4,7"
-    )
     start = datetime(2027, 1, 1, 9, tzinfo=UTC)
-    assert recurrence.first(text, start, 0, 12) == [
-        datetime(
-            year, month, min(day, calendar.monthrange(year, month)[1]), 9, tzinfo=UTC
-        )
-        for year in range(2027, 2027 + 3 * interval, interval)
-        for month in (1, 2, 4, 7)
-    ]
+    for interval in (1, 2):
+        for day, year_days in (
+            (29, "-307,-247,-156,29"),
+            (30, "-307,-246,-155,30"),
+            (31, "-307,-246,-154,31"),
+        ):
+            text = (
+                f"RRULE:FREQ=YEARLY;INTERVAL={interval};"
+                f"BYMONTHDAY={','.join(str(d) for d in range(28, day + 1))};"
+                f"BYYEARDAY={year_days};BYMONTH=1,2,4,7"
+            )
+            assert recurrence.first(text, start, 0, 12) == [
+                datetime(
+                    year,
+                    month,
+                    min(day, calendar.monthrange(year, month)[1]),
+                    9,
+                    tzinfo=UTC,
+                )
+                for year in range(2027, 2027 + 3 * interval, interval)
+                for month in (1, 2, 4, 7)
+            ], (interval, day)
 
 
-@pytest.mark.parametrize(
-    ("text", "kind", "stored"),
-    [
+def test_normalize_writes_canonical_lines_and_refuses_the_rest():
+    for text, kind, stored in (
         ("FREQ=MONTHLY;BYDAY=2MO", "task", "RRULE:FREQ=MONTHLY;BYDAY=2MO"),
         ("FREQ=HOURLY;INTERVAL=4", "task", "RRULE:FREQ=HOURLY;INTERVAL=4"),
         ("RRULE:FREQ=HOURLY;BYHOUR=17,9", "event", "RRULE:FREQ=HOURLY;BYHOUR=17,9"),
@@ -53,15 +57,11 @@ def test_yearly_editor_clamps_each_selected_month(day, year_days, interval):
                 "RDATE;VALUE=DATE:20261224"
             ),
         ),
-    ],
-)
-def test_normalize_writes_canonical_lines(text, kind, stored):
-    assert recurrence.normalize(text, kind=kind) == stored
+    ):
+        assert recurrence.normalize(text, kind=kind) == stored, text
 
-
-@pytest.mark.parametrize(
-    ("text", "kind"),
-    [
+    accepted = []
+    for text, kind in (
         ("FREQ=MINUTELY", "task"),
         ("FREQ=DAILY;BYHOUR=9", "task"),
         ("FREQ=MINUTELY", "event"),
@@ -82,11 +82,13 @@ def test_normalize_writes_canonical_lines(text, kind, stored):
         ("FREQ=DAILY\nEXDATE:" + ",".join(["20261012T063000Z"] * 250), "event"),
         # Within the limit as written, past it as stored.
         ("FREQ=WEEKLY\nRDATE:" + ",".join(["20261012T063000Z"] * 234), "event"),
-    ],
-)
-def test_normalize_refuses(text, kind):
-    with pytest.raises(ValueError):
-        recurrence.normalize(text, kind=kind)
+    ):
+        try:
+            recurrence.normalize(text, kind=kind)
+        except ValueError:
+            continue
+        accepted.append((text[:60], kind))
+    assert not accepted, accepted
 
 
 _PICKED = [
@@ -107,34 +109,35 @@ _PICKED = [
 ]
 
 
-@pytest.mark.parametrize("picked", _PICKED)
-@pytest.mark.parametrize(
-    ("zone", "at"),
-    [
+def test_a_stored_rule_starts_when_it_was_picked_to():
+    """Near midnight a day moves across a month's end on some months and not
+    others, which no rule in UTC terms can say. Kept as picked, with its
+    shift, the rule starts exactly when it does at the start's own offset."""
+    offenders = []
+    for zone, at in (
         (BERLIN, (0, 30)),
         (ZoneInfo("America/New_York"), (20, 30)),
         (ZoneInfo("Asia/Kolkata"), (0, 15)),
         (ZoneInfo("Pacific/Auckland"), (1, 0)),
-    ],
-    ids=["berlin-midnight", "new-york-evening", "kolkata-midnight", "auckland"],
-)
-def test_a_stored_rule_starts_when_it_was_picked_to(picked, zone, at):
-    """Near midnight a day moves across a month's end on some months and not
-    others, which no rule in UTC terms can say. Kept as picked, with its
-    shift, the rule starts exactly when it does at the start's own offset."""
-    first = rrulestr(f"RRULE:{picked}", dtstart=datetime(2026, 1, 1, *at))[0].replace(
-        tzinfo=zone
-    )
-    fixed = timezone(first.utcoffset() or timedelta(0))
-    wanted = [
-        value.replace(tzinfo=fixed).astimezone(UTC)
-        for value in islice(
-            rrulestr(f"RRULE:{picked}", dtstart=first.replace(tzinfo=None)), 24
-        )
-    ]
-    rule, shift = recurrence.stored(picked, first, str(zone), kind="event")
-    assert rule == recurrence.normalize(picked, kind="event")
-    assert recurrence.first(rule, first, shift, 24) == wanted
+    ):
+        for picked in _PICKED:
+            first = rrulestr(f"RRULE:{picked}", dtstart=datetime(2026, 1, 1, *at))[
+                0
+            ].replace(tzinfo=zone)
+            fixed = timezone(first.utcoffset() or timedelta(0))
+            wanted = [
+                value.replace(tzinfo=fixed).astimezone(UTC)
+                for value in islice(
+                    rrulestr(f"RRULE:{picked}", dtstart=first.replace(tzinfo=None)), 24
+                )
+            ]
+            rule, shift = recurrence.stored(picked, first, str(zone), kind="event")
+            if (
+                rule != recurrence.normalize(picked, kind="event")
+                or recurrence.first(rule, first, shift, 24) != wanted
+            ):
+                offenders.append((str(zone), picked))
+    assert not offenders, offenders
 
 
 def test_occurrences_come_from_the_stored_rule():
@@ -205,9 +208,10 @@ def test_a_repeat_moves_with_its_start():
     assert recurrence.restarted(rule, 1440, EAST, noon, None)[1] == 1440
 
 
-@pytest.mark.parametrize(
-    ("rule", "start", "days", "new_start"),
-    [
+def test_a_moved_series_keeps_its_days_and_its_exceptions():
+    """Its start lands on its rule nearest the move, and what it skipped, where
+    it ends and an occurrence of its own stay on the occurrence they named."""
+    for rule, start, days, new_start in (
         # Mondays and Wednesdays from a Monday: a Monday again, the nearest.
         (
             "FREQ=WEEKLY;BYDAY=MO,WE",
@@ -259,29 +263,30 @@ def test_a_repeat_moves_with_its_start():
             35,
             datetime(2026, 11, 30, 9),
         ),
-    ],
-)
-def test_a_moved_series_keeps_its_days_and_its_exceptions(rule, start, days, new_start):
-    """Its start lands on its rule nearest the move, and what it skipped, where
-    it ends and an occurrence of its own stay on the occurrence they named."""
-    start, new_start = start.replace(tzinfo=UTC), new_start.replace(tzinfo=UTC)
-    second, third, fourth = recurrence.first(rule, start, 0, 4)[1:]
-    text = recurrence.skipped(f"RRULE:{rule};UNTIL={fourth:%Y%m%dT%H%M%SZ}", 0, second)
+    ):
+        case = (rule, days)
+        start, new_start = start.replace(tzinfo=UTC), new_start.replace(tzinfo=UTC)
+        second, third, fourth = recurrence.first(rule, start, 0, 4)[1:]
+        text = recurrence.skipped(
+            f"RRULE:{rule};UNTIL={fourth:%Y%m%dT%H%M%SZ}", 0, second
+        )
 
-    series = recurrence.moved(text, start, 0, timedelta(days=days), occurrences=[third])
+        series = recurrence.moved(
+            text, start, 0, timedelta(days=days), occurrences=[third]
+        )
 
-    assert series.start == new_start
-    new_second, new_third, new_fourth = recurrence.first(
-        f"RRULE:{rule}", new_start, 0, 4
-    )[1:]
-    assert series.occurrences == {third: new_third}
-    assert recurrence.between(series.text, new_start, 0, new_start, new_fourth) == [
-        new_start,
-        new_third,
-        new_fourth,
-    ]
-    assert not recurrence.occurs(series.text, new_start, 0, new_second)
-    assert recurrence.last_start(series.text, new_start, 0) == new_fourth
+        assert series.start == new_start, case
+        new_second, new_third, new_fourth = recurrence.first(
+            f"RRULE:{rule}", new_start, 0, 4
+        )[1:]
+        assert series.occurrences == {third: new_third}, case
+        assert recurrence.between(series.text, new_start, 0, new_start, new_fourth) == [
+            new_start,
+            new_third,
+            new_fourth,
+        ], case
+        assert not recurrence.occurs(series.text, new_start, 0, new_second), case
+        assert recurrence.last_start(series.text, new_start, 0) == new_fourth, case
 
 
 def test_a_skipped_start_moves_however_far_off_it_is():

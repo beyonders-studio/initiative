@@ -269,10 +269,10 @@ CLIENT_SECTOR = "purpose = 'client' AND entity_type = 'user'"
 #: was issued to, which the install standing holds to the install's
 #: registration.
 INSTALL_SECTOR = f"purpose = 'plugin' AND sector_guild_id = {gucs.GUILD_ID} AND sector_plugin = {gucs.TOKEN_CLIENT_ID}"
-#: A reference an installed plug-in's request mints: in its own sector, live, and
+#: A reference an installed plug-in's request mints: in its own sector, and
 #: naming a person or its own community.
 INSTALL_SECTOR_MINT = (
-    f"{INSTALL_SECTOR} AND retired_at IS NULL"
+    f"{INSTALL_SECTOR}"
     f" AND (entity_type = 'user' OR (entity_type = 'guild' AND entity_id = {gucs.GUILD_ID}))"
 )
 MEMBER_ROLE_ONLY = f"role = '{UserRole.member.value}'"
@@ -1612,8 +1612,8 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             ),
         ),
         grants=Grants(
-            # Minted on first use, replaced by a re-issue, swept once the replaced
-            # value stops resolving, and removed when the entity is erased.
+            # Minted on first use, and removed when the entity or its sector is
+            # erased.
             app_admin=DML,
             # Minted on the system engine, behind the surfaces that hand a reference to
             # an outside party. SELECT covers the table and one policy admits the rows:

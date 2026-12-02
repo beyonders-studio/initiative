@@ -8,16 +8,20 @@ sender and counts the messages without ever carrying one.
 
 import base64
 from datetime import UTC
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 from sqlalchemy import text
+from sqlmodel import select
 
 from app.api.v1.platform_endpoints.dm_transport_test import (
     _open_channel,
     _register,
     _set_policy,
 )
+from app.core.notification_categories import NotificationCategory
+from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.user_dm_settings import DmPolicy
+from app.services import email as email_service
 from app.testing import set_notification_prefs
 
 
@@ -32,6 +36,12 @@ async def _lines(session, user_id: int) -> list[dict]:
         )
     ).all()
     return [{"data": row[0], "read_at": row[1]} for row in rows]
+
+
+async def _emails(session) -> list[EmailOutboxItem]:
+    """The emails written down, oldest first."""
+    rows = await session.exec(select(EmailOutboxItem).order_by(EmailOutboxItem.id))
+    return list(rows.all())
 
 
 async def _channel(client, session, a, b):
@@ -123,27 +133,28 @@ class TestChannels:
     message."""
 
     async def test_email_names_the_sender_and_never_the_message(
-        self, client, session, acting_user
+        self, client, session, acting_user, monkeypatch
     ):
         a = await acting_user()
         b = await acting_user()
         conversation_id, b_device = await _channel(client, session, a, b)
+        monkeypatch.setattr(
+            email_service, "email_configured", AsyncMock(return_value=True)
+        )
 
-        with patch(
-            "app.services.platform.email_outbox.enqueue", new_callable=AsyncMock
-        ) as send:
-            await _send(client, a, conversation_id, b_device, b"a secret")
+        await _send(client, a, conversation_id, b_device, b"a secret")
 
-        assert send.await_count == 1
-        pieces = send.await_args.kwargs["pieces"]
-        assert b.user.username in pieces.body or a.user.username in pieces.body
-        assert pieces.link.endswith("/messages")
-        # A name and a link. Nothing in the call could carry a message: what
+        [email] = await _emails(session)
+        assert email.user_id == b.user.id
+        assert email.category == NotificationCategory.direct_messages.value
+        assert b.user.username in email.body or a.user.username in email.body
+        assert email.link is not None and email.link.endswith("/messages")
+        # A name and a link. Nothing in the row could carry a message: what
         # this announces is encrypted, and the server holds no key to it.
-        assert b"a secret" not in repr(send.await_args).encode()
+        assert "a secret" not in repr(email.model_dump())
 
     async def test_turning_the_preference_off_stops_it(
-        self, client, session, acting_user
+        self, client, session, acting_user, monkeypatch
     ):
         a = await acting_user()
         b = await acting_user()
@@ -153,13 +164,13 @@ class TestChannels:
             b.user,
             {"categories": {"direct_messages": {"email": False}}},
         )
+        monkeypatch.setattr(
+            email_service, "email_configured", AsyncMock(return_value=True)
+        )
 
-        with patch(
-            "app.services.platform.email_outbox.enqueue", new_callable=AsyncMock
-        ) as send:
-            await _send(client, a, conversation_id, b_device)
+        await _send(client, a, conversation_id, b_device)
 
-        assert send.await_count == 0
+        assert await _emails(session) == []
 
 
 class TestReadingTheThread:
@@ -222,23 +233,23 @@ class TestReadingTheThread:
         assert await _lines(session, b.user.id) == []
 
     async def test_after_a_read_a_fresh_message_announces_itself(
-        self, client, session, acting_user
+        self, client, session, acting_user, monkeypatch
     ):
         """A flurry is one email; a flurry after a read is a second one."""
         a = await acting_user()
         b = await acting_user()
         conversation_id, b_device = await _channel(client, session, a, b)
+        monkeypatch.setattr(
+            email_service, "email_configured", AsyncMock(return_value=True)
+        )
 
-        with patch(
-            "app.services.platform.email_outbox.enqueue", new_callable=AsyncMock
-        ) as send:
-            await _send(client, a, conversation_id, b_device)
-            await _send(client, a, conversation_id, b_device)
-            assert send.await_count == 1
+        await _send(client, a, conversation_id, b_device)
+        await _send(client, a, conversation_id, b_device)
+        assert len(await _emails(session)) == 1
 
-            await _read_thread(client, b, conversation_id)
-            await _send(client, a, conversation_id, b_device)
-            assert send.await_count == 2
+        await _read_thread(client, b, conversation_id)
+        await _send(client, a, conversation_id, b_device)
+        assert len(await _emails(session)) == 2
 
 
 class TestLeaving:

@@ -10,7 +10,6 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-import pytest
 from fastapi import status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -86,18 +85,17 @@ def _text(payload: dict) -> dict:
 # ── the first frame ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("frame", [_binary, _text], ids=["binary", "text"])
-async def test_the_first_frame_carries_the_token(frame) -> None:
-    websocket = InboundWebSocket([frame({"token": "abc", "away_seconds": 4})])
+async def test_the_first_frame_carries_the_token() -> None:
+    for frame in (_binary, _text):
+        websocket = InboundWebSocket([frame({"token": "abc", "away_seconds": 4})])
 
-    first = await read_auth_frame(websocket)  # type: ignore[arg-type]
+        first = await read_auth_frame(websocket)  # type: ignore[arg-type]
 
-    assert first is not None
-    token, payload = first
-
-    assert token == "abc"
-    assert payload["away_seconds"] == 4
-    assert websocket.closed is None
+        assert first is not None, frame
+        token, payload = first
+        assert token == "abc"
+        assert payload["away_seconds"] == 4
+        assert websocket.closed is None
 
 
 async def test_a_session_cookie_stands_in_for_a_null_token() -> None:
@@ -117,22 +115,24 @@ async def test_a_session_cookie_stands_in_for_a_null_token() -> None:
     assert beside_bearer.closed == status.WS_1008_POLICY_VIOLATION
 
 
-@pytest.mark.parametrize(
-    "frame",
-    [
-        {"type": "websocket.receive", "bytes": bytes([0]) + b'{"token": "abc"}'},
-        {"type": "websocket.receive", "bytes": bytes([MSG_AUTH]) + b"not json"},
-        {"type": "websocket.receive", "text": "[1, 2]"},
-        _binary({"token": None}),
-        _binary({"token": 7}),
-    ],
-    ids=["not-auth", "malformed", "not-an-object", "no-token", "not-a-string"],
-)
-async def test_a_first_frame_that_is_no_credential_is_refused(frame) -> None:
-    websocket = InboundWebSocket([frame])
+async def test_a_first_frame_that_is_no_credential_is_refused() -> None:
+    for case, frame in (
+        (
+            "not-auth",
+            {"type": "websocket.receive", "bytes": bytes([0]) + b'{"token": "abc"}'},
+        ),
+        (
+            "malformed",
+            {"type": "websocket.receive", "bytes": bytes([MSG_AUTH]) + b"not json"},
+        ),
+        ("not-an-object", {"type": "websocket.receive", "text": "[1, 2]"}),
+        ("no-token", _binary({"token": None})),
+        ("not-a-string", _binary({"token": 7})),
+    ):
+        websocket = InboundWebSocket([frame])
 
-    assert await read_auth_frame(websocket) is None  # type: ignore[arg-type]
-    assert websocket.closed == status.WS_1008_POLICY_VIOLATION
+        assert await read_auth_frame(websocket) is None, case  # type: ignore[arg-type]
+        assert websocket.closed == status.WS_1008_POLICY_VIOLATION, case
 
 
 async def test_a_socket_that_never_sends_its_first_frame_is_closed(

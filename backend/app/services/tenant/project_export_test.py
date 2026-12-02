@@ -17,7 +17,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.user_display import handle_of
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.comment import said_on
+from app.models.tenant.comment import Comment, said_on
 from app.models.tenant.metadata import (
     MetadataDefinition,
     MetadataType,
@@ -26,7 +26,13 @@ from app.models.tenant.metadata import (
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.project import Project
 from app.models.tenant.tag import Tag
-from app.models.tenant.task import Task, TaskAssignee, TaskStatusCategory
+from app.models.tenant.task import (
+    Task,
+    TaskAssignee,
+    TaskStatus,
+    TaskStatusCategory,
+    TaskType,
+)
 from app.models.tenant.tool_layout import ToolLayout
 from app.schemas.tenant.import_envelopes import CURRENT_SCHEMA_VERSION
 from app.schemas.tenant.project_export import ProjectExportEnvelope
@@ -38,10 +44,13 @@ from app.services.tenant import tags as tags_service
 from app.services.tenant import task_statuses as task_statuses_service
 from app.services.tenant import task_types as task_types_service
 from app.services.tenant.project_grants import get_project_hydrated
+from app.services.tenant.task_series import next_dates
+from app.services.tenant.task_statuses import defaults_for_category
 from app.services.tenant.task_types import get_default_type
 from app.testing import (
     assign_tag,
     checklist_items,
+    create_comment,
     create_guild,
     create_guild_membership,
     create_guild_plugin,
@@ -144,6 +153,10 @@ async def _seed_populated_project(session: AsyncSession):
 
 
 async def test_round_trip_into_different_initiative(session: AsyncSession):
+    """A reply is exported naming the comment it answers, and restored under the
+    copy of that comment; an assignee who is not in the target is reported; and
+    an envelope from before the anchor was carried keeps its carried dates and
+    consumed count."""
     (
         owner,
         assignee,
@@ -151,6 +164,19 @@ async def test_round_trip_into_different_initiative(session: AsyncSession):
         _source_initiative,
         source_project,
     ) = await _seed_populated_project(session)
+    source_task = (
+        await session.exec(select(Task).where(Task.project_id == source_project.id))
+    ).one()
+    question = await create_comment(
+        session, owner, task=source_task, content="Question"
+    )
+    await create_comment(
+        session,
+        assignee,
+        task=source_task,
+        content="Answer",
+        parent_comment_id=question.id,
+    )
 
     # Build the export envelope
     envelope = await export_service.build_project_export(
@@ -187,6 +213,8 @@ async def test_round_trip_into_different_initiative(session: AsyncSession):
         "assignee_handles": [handle_of(assignee)],
         "type_name": "Bug",
     }
+    exported = {c.body: c for c in exported_task.comments}
+    assert exported["Answer"].reply_to_ref == exported["Question"].external_ref
 
     # Target initiative in the same guild — assignee is a member of both
     target_initiative = await create_initiative(
@@ -195,6 +223,9 @@ async def test_round_trip_into_different_initiative(session: AsyncSession):
     await create_initiative_member(
         session, target_initiative, assignee, role_name="member"
     )
+    # Alice is a member of neither of these.
+    bare = await create_initiative(session, guild, owner, name="Bare")
+    legacy = await create_initiative(session, guild, owner, name="Legacy restore")
 
     # Import, as the importer's request would: through the seam.
     await route_as(session, user_id=owner.id, guild_id=guild.id)
@@ -232,8 +263,6 @@ async def test_round_trip_into_different_initiative(session: AsyncSession):
     # Its series is named after the first task of it the import made.
     assert new_task.series_id == new_task.id
     assert new_task.recurrence_anchor == datetime(2026, 10, 5, 9, tzinfo=UTC)
-    from app.services.tenant.task_series import next_dates
-
     dates = await next_dates(
         session, new_task, now=new_task.due_date, user_timezone="UTC"
     )
@@ -267,6 +296,46 @@ async def test_round_trip_into_different_initiative(session: AsyncSession):
     assert pv.value_text == "high"
     assert pv.definition.name == "Severity"
     assert pv.definition.initiative_id == target_initiative.id
+    restored_comments = {
+        c.content: c
+        for c in (
+            await session.exec(select(Comment).where(said_on("task", new_task.id)))
+        ).all()
+    }
+    assert restored_comments["Question"].parent_comment_id is None
+    assert (
+        restored_comments["Answer"].parent_comment_id
+        == restored_comments["Question"].id
+    )
+
+    unmatched = await import_service.import_project(
+        session, envelope=envelope, target_initiative=bare, importer=owner
+    )
+    assert unmatched.matched["assignees"] == 0
+    assert unmatched.unmatched_handles == [handle_of(assignee)]
+
+    old_task = envelope.tasks[0]
+    old_task.recurrence_anchor = None
+    old_task.recurrence_anchor_count = 0
+    old_task.recurrence_occurrence_count = 2
+    old_task.due_date = datetime(2026, 10, 9, 9, tzinfo=UTC)
+    old_task.recurrence_carry = {"due_date": "2026-10-07T09:00:00+00:00"}
+    result = await import_service.import_project(
+        session, envelope=envelope, target_initiative=legacy, importer=owner
+    )
+    restored = (
+        await session.exec(select(Task).where(Task.project_id == result.entity_id))
+    ).one()
+    assert restored.recurrence_anchor == datetime(2026, 10, 7, 9, tzinfo=UTC)
+    assert restored.recurrence_anchor_count == 2
+    dates = await next_dates(
+        session,
+        restored,
+        now=datetime(2026, 10, 10, tzinfo=UTC),
+        user_timezone="UTC",
+    )
+    assert dates is not None
+    assert dates[1] == datetime(2026, 10, 14, 9, tzinfo=UTC)
 
 
 async def test_a_project_brings_its_layouts(session: AsyncSession):
@@ -507,7 +576,11 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
     """The project's metadata goes with it, held or not, marked as its own; a
     task's value of it says so; and an import makes it again on the new
     project, with the values and the layouts that place it, beside the
-    initiative's properties rather than among them."""
+    initiative's properties rather than among them.
+
+    The review lists the initiative's properties: unticking ``Severity``
+    leaves out that property and its values, and keeps the project's own
+    ``Severity`` and its value."""
     owner, _assignee, guild, initiative, project = await _seed_populated_project(
         session
     )
@@ -554,10 +627,26 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
         ("Points", True),
     }
 
+    own = await create_property_definition(
+        session, initiative, project=project, name="Severity", type=MetadataType.number
+    )
+    await create_property_value(session, task, own, value_number=3)
+    with_own = await export_service.build_project_export(
+        session, await get_project_hydrated(session, project.id)
+    )
     target = await create_initiative(session, guild, owner, name="Target")
+    unticked = await create_initiative(session, guild, owner, name="Unticked")
+
     await route_as(session, user_id=owner.id, guild_id=guild.id)
     result = await import_service.import_project(
         session, envelope=envelope, target_initiative=target, importer=owner
+    )
+    without_severity = await import_service.import_project(
+        session,
+        envelope=with_own,
+        target_initiative=unticked,
+        importer=owner,
+        context=ImportContext(excluded_properties=frozenset({"Severity"})),
     )
     await session.commit()
 
@@ -597,66 +686,35 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
         {"type": "field", "props": {"field": f"property:{made['Points'].id}"}}
     ]
 
-
-async def test_an_unticked_property_leaves_project_metadata_of_its_name(
-    session: AsyncSession,
-):
-    """The review lists the initiative's properties: unticking ``Severity``
-    leaves out that property and its values, and keeps the project's own
-    ``Severity`` and its value."""
-    owner, _assignee, guild, initiative, project = await _seed_populated_project(
-        session
-    )
-    own = await create_property_definition(
-        session, initiative, project=project, name="Severity", type=MetadataType.number
-    )
-    task = (
-        await session.exec(select(Task).where(Task.project_id == project.id))
-    ).first()
-    assert task is not None
-    await create_property_value(session, task, own, value_number=3)
-    envelope = await export_service.build_project_export(
-        session, await get_project_hydrated(session, project.id)
-    )
-    target = await create_initiative(session, guild, owner, name="Target")
-
-    await route_as(session, user_id=owner.id, guild_id=guild.id)
-    result = await import_service.import_project(
-        session,
-        envelope=envelope,
-        target_initiative=target,
-        importer=owner,
-        context=ImportContext(excluded_properties=frozenset({"Severity"})),
-    )
-    await session.commit()
-
-    await route_session_to_guild(session, guild.id)
-    new_task = (
-        await session.exec(select(Task).where(Task.project_id == result.entity_id))
+    unticked_task = (
+        await session.exec(
+            select(Task).where(Task.project_id == without_severity.entity_id)
+        )
     ).one()
     kept = await session.exec(
         select(MetadataDefinition.project_id, MetadataValue.value_number)
         .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
         .where(
             MetadataValue.entity_type == "task",
-            MetadataValue.entity_id == new_task.id,
+            MetadataValue.entity_id == unticked_task.id,
+            MetadataDefinition.name == "Severity",
         )
     )
-    assert kept.all() == [(result.entity_id, 3)]
+    assert kept.all() == [(without_severity.entity_id, 3)]
     assert (
         await session.exec(
             select(MetadataDefinition).where(
-                MetadataDefinition.of_initiative(target.id),
+                MetadataDefinition.of_initiative(unticked.id),
                 MetadataDefinition.name == "Severity",
             )
         )
     ).first() is None
 
 
-async def test_an_envelope_holds_one_layout_of_each_kind_as_read(
+async def test_an_envelope_holds_a_layout_of_each_kind_and_a_task_page_for_each_type(
     session: AsyncSession,
 ):
-    _owner, _assignee, _guild, _initiative, project = await _seed_populated_project(
+    owner, _assignee, guild, _initiative, project = await _seed_populated_project(
         session
     )
     body = (
@@ -677,16 +735,6 @@ async def test_an_envelope_holds_one_layout_of_each_kind_as_read(
     with pytest.raises(ValidationError):
         ProjectExportEnvelope.model_validate({**body, "layouts": [board, board]})
 
-
-async def test_an_envelope_holds_a_task_page_for_each_type(session: AsyncSession):
-    owner, _assignee, guild, _initiative, project = await _seed_populated_project(
-        session
-    )
-    body = (
-        await export_service.build_project_export(
-            session, await get_project_hydrated(session, project.id)
-        )
-    ).model_dump(mode="json")
     page = {"main": [{"type": "comments"}]}
     bug_place = 1 + [t["name"] for t in body["task_types"]].index("Bug")
 
@@ -738,143 +786,14 @@ async def test_an_envelope_holds_a_task_page_for_each_type(session: AsyncSession
     ]
 
 
-async def test_property_type_collision_renames(session: AsyncSession):
-    (
-        owner,
-        _assignee,
-        guild,
-        _source_initiative,
-        source_project,
-    ) = await _seed_populated_project(session)
-    envelope = await export_service.build_project_export(
-        session, await get_project_hydrated(session, source_project.id)
-    )
-
-    target_initiative = await create_initiative(session, guild, owner, name="Target")
-    # Pre-create a property in target with the same name but different type
-    existing_prop = await create_property_definition(
-        session,
-        target_initiative,
-        name="Severity",
-        type=MetadataType.text,
-    )
-
-    result = await import_service.import_project(
-        session,
-        envelope=envelope,
-        target_initiative=target_initiative,
-        importer=owner,
-    )
-
-    assert result.renamed_property_count == 1
-
-    # Original definition unchanged
-    refreshed = await session.get(MetadataDefinition, existing_prop.id)
-    assert refreshed.type == MetadataType.text
-
-    # Renamed definition exists with the original type
-    stmt = select(MetadataDefinition).where(
-        MetadataDefinition.initiative_id == target_initiative.id,
-        MetadataDefinition.name == "Severity_select",
-    )
-    renamed = (await session.exec(stmt)).one_or_none()
-    assert renamed is not None
-    assert renamed.type == MetadataType.select
-
-
-async def test_property_options_mismatch_renames(session: AsyncSession):
-    """Same name + type but different option values → treat as collision
-    and rename. Reusing the existing definition would silently store
-    values that aren't valid options on the target side."""
-    (
-        owner,
-        _assignee,
-        guild,
-        _source_initiative,
-        source_project,
-    ) = await _seed_populated_project(session)
-    envelope = await export_service.build_project_export(
-        session, await get_project_hydrated(session, source_project.id)
-    )
-
-    target_initiative = await create_initiative(session, guild, owner, name="Target")
-    # Same name, same type (select), but completely different options
-    existing_prop = await create_property_definition(
-        session,
-        target_initiative,
-        name="Severity",
-        type=MetadataType.select,
-        options=[
-            {"value": "critical", "label": "Critical"},
-            {"value": "minor", "label": "Minor"},
-        ],
-    )
-
-    result = await import_service.import_project(
-        session,
-        envelope=envelope,
-        target_initiative=target_initiative,
-        importer=owner,
-    )
-    assert result.renamed_property_count == 1
-
-    # Original target definition unchanged
-    refreshed = await session.get(MetadataDefinition, existing_prop.id)
-    assert refreshed.options == [
-        {"value": "critical", "label": "Critical"},
-        {"value": "minor", "label": "Minor"},
-    ]
-
-    # Renamed import lives alongside it with the source's options
-    stmt = select(MetadataDefinition).where(
-        MetadataDefinition.initiative_id == target_initiative.id,
-        MetadataDefinition.name == "Severity_select",
-    )
-    renamed = (await session.exec(stmt)).one_or_none()
-    assert renamed is not None
-    assert {o["value"] for o in (renamed.options or [])} == {"low", "high"}
-
-
-async def test_property_options_label_only_difference_matches(session: AsyncSession):
-    """Labels are cosmetic; same value set with different labels still
-    counts as a match (no rename, no new definition)."""
-    (
-        owner,
-        _assignee,
-        guild,
-        _source_initiative,
-        source_project,
-    ) = await _seed_populated_project(session)
-    envelope = await export_service.build_project_export(
-        session, await get_project_hydrated(session, source_project.id)
-    )
-
-    target_initiative = await create_initiative(session, guild, owner, name="Target")
-    await create_property_definition(
-        session,
-        target_initiative,
-        name="Severity",
-        type=MetadataType.select,
-        options=[
-            {"value": "low", "label": "LOW PRIORITY"},
-            {"value": "high", "label": "HIGH PRIORITY"},
-        ],
-    )
-
-    result = await import_service.import_project(
-        session,
-        envelope=envelope,
-        target_initiative=target_initiative,
-        importer=owner,
-    )
-    assert result.renamed_property_count == 0
-    assert result.matched["properties"] == 1
-
-
-async def test_a_counter_matches_only_one_kept_to_its_settings(session: AsyncSession):
-    """A counter of the same name that steps or stops otherwise is another
-    counter: the import makes its own and keeps its count. One with the same
-    settings is the same counter, however it is drawn."""
+async def test_a_property_matches_only_one_of_its_type_options_and_settings(
+    session: AsyncSession,
+):
+    """Same name but another type, other option values, or a counter that steps
+    or stops otherwise is another property: the import makes its own beside it,
+    renamed, and keeps its values. Reusing the existing definition would store
+    values that aren't valid on the target side. Labels are cosmetic, and so is
+    how a counter is drawn: those still match (no rename, no new definition)."""
     owner, _, guild, source_initiative, source_project = await _seed_populated_project(
         session
     )
@@ -893,6 +812,34 @@ async def test_a_counter_matches_only_one_kept_to_its_settings(session: AsyncSes
     envelope = await export_service.build_project_export(
         session, await get_project_hydrated(session, source_project.id)
     )
+
+    other_type = await create_initiative(session, guild, owner, name="Other type")
+    text_severity = await create_property_definition(
+        session, other_type, name="Severity", type=MetadataType.text
+    )
+    other_options = await create_initiative(session, guild, owner, name="Options")
+    critical = [
+        {"value": "critical", "label": "Critical"},
+        {"value": "minor", "label": "Minor"},
+    ]
+    other_severity = await create_property_definition(
+        session,
+        other_options,
+        name="Severity",
+        type=MetadataType.select,
+        options=critical,
+    )
+    labels = await create_initiative(session, guild, owner, name="Labels")
+    await create_property_definition(
+        session,
+        labels,
+        name="Severity",
+        type=MetadataType.select,
+        options=[
+            {"value": "low", "label": "LOW PRIORITY"},
+            {"value": "high", "label": "HIGH PRIORITY"},
+        ],
+    )
     tight = await create_initiative(session, guild, owner, name="Tight")
     same = await create_initiative(session, guild, owner, name="Same")
     for target, counter in (
@@ -903,14 +850,40 @@ async def test_a_counter_matches_only_one_kept_to_its_settings(session: AsyncSes
             session, target, name="Seats", type=MetadataType.counter, counter=counter
         )
 
-    renamed = await import_service.import_project(
-        session, envelope=envelope, target_initiative=tight, importer=owner
-    )
-    matched = await import_service.import_project(
-        session, envelope=envelope, target_initiative=same, importer=owner
-    )
+    results = {
+        target.name: await import_service.import_project(
+            session, envelope=envelope, target_initiative=target, importer=owner
+        )
+        for target in (other_type, other_options, labels, tight, same)
+    }
 
-    assert (renamed.renamed_property_count, matched.renamed_property_count) == (1, 0)
+    assert {
+        name: result.renamed_property_count for name, result in results.items()
+    } == {"Other type": 1, "Options": 1, "Labels": 0, "Tight": 1, "Same": 0}
+    assert results["Labels"].matched["properties"] == 1
+
+    # The existing definitions are unchanged, and the renamed ones beside them
+    # keep the source's type and options.
+    assert (await session.get(MetadataDefinition, text_severity.id)).type == (
+        MetadataType.text
+    )
+    assert (await session.get(MetadataDefinition, other_severity.id)).options == (
+        critical
+    )
+    renamed = {
+        target.name: (
+            await session.exec(
+                select(MetadataDefinition).where(
+                    MetadataDefinition.initiative_id == target.id,
+                    MetadataDefinition.name == "Severity_select",
+                )
+            )
+        ).one()
+        for target in (other_type, other_options)
+    }
+    assert renamed["Other type"].type == MetadataType.select
+    assert {o["value"] for o in (renamed["Options"].options or [])} == {"low", "high"}
+
     kept = await session.exec(
         select(MetadataDefinition.counter, MetadataValue.value_number)
         .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
@@ -922,156 +895,13 @@ async def test_a_counter_matches_only_one_kept_to_its_settings(session: AsyncSes
     assert kept.one() == ({**settings, "look": "number"}, Decimal(50))
 
 
-async def test_unmatched_assignees_reported(session: AsyncSession):
-    (
-        owner,
-        assignee,
-        guild,
-        _source_initiative,
-        source_project,
-    ) = await _seed_populated_project(session)
-    envelope = await export_service.build_project_export(
-        session, await get_project_hydrated(session, source_project.id)
-    )
-
-    # Target initiative has *no* members other than the owner — alice isn't a member here
-    target_initiative = await create_initiative(session, guild, owner, name="Target")
-
-    result = await import_service.import_project(
-        session,
-        envelope=envelope,
-        target_initiative=target_initiative,
-        importer=owner,
-    )
-    assert result.matched["assignees"] == 0
-    assert result.unmatched_handles == [handle_of(assignee)]
-
-
-async def test_a_thread_survives_the_round_trip(session: AsyncSession):
-    """A reply is exported naming the comment it answers, and restored
-    under the copy of that comment."""
-    from app.models.tenant.comment import Comment
-    from app.testing import create_comment
-
-    owner, assignee, guild, _initiative, project = await _seed_populated_project(
-        session
-    )
-    task = (await session.exec(select(Task).where(Task.project_id == project.id))).one()
-    question = await create_comment(session, owner, task=task, content="Question")
-    await create_comment(
-        session,
-        assignee,
-        task=task,
-        content="Answer",
-        parent_comment_id=question.id,
-    )
-
-    envelope = await export_service.build_project_export(
-        session,
-        await get_project_hydrated(session, project.id),
-        exported_by_handle=handle_of(owner),
-    )
-    exported = {c.body: c for c in envelope.tasks[0].comments}
-    assert exported["Answer"].reply_to_ref == exported["Question"].external_ref
-
-    target = await create_initiative(session, guild, owner, name="Target Initiative")
-    result = await import_service.import_project(
-        session, envelope=envelope, target_initiative=target, importer=owner
-    )
-    new_task = (
-        await session.exec(select(Task).where(Task.project_id == result.entity_id))
-    ).one()
-    restored = {
-        c.content: c
-        for c in (
-            await session.exec(select(Comment).where(said_on("task", new_task.id)))
-        ).all()
-    }
-    assert restored["Question"].parent_comment_id is None
-    assert restored["Answer"].parent_comment_id == restored["Question"].id
-
-
-async def test_a_status_with_no_look_gets_its_categorys(session: AsyncSession):
-    """Another tool's columns arrive with a name and a category only; each
-    looks like its category rather than every one like the backlog."""
-    from app.models.tenant.task import TaskStatus
-    from app.schemas.tenant.project_export import ProjectExportEnvelope
-    from app.services.tenant.task_statuses import defaults_for_category
-
-    owner, _assignee, guild, _initiative, _project = await _seed_populated_project(
-        session
-    )
-    envelope = ProjectExportEnvelope.model_validate(
-        {
-            "app_version": "0.78.0-test",
-            "exported_at": "2026-07-15T00:00:00+00:00",
-            "project": {"name": "From elsewhere"},
-            "tags": [],
-            "property_definitions": [],
-            "layouts": [],
-            "tasks": [],
-            "task_statuses": [
-                {"name": c.value, "category": c.value, "position": i}
-                for i, c in enumerate(TaskStatusCategory)
-            ],
-        }
-    )
-    target = await create_initiative(session, guild, owner, name="Target Initiative")
-    result = await import_service.import_project(
-        session, envelope=envelope, target_initiative=target, importer=owner
-    )
-    rows = (
-        await session.exec(
-            select(TaskStatus).where(TaskStatus.project_id == result.entity_id)
-        )
-    ).all()
-    assert {r.category: (r.color, r.icon) for r in rows} == {
-        c: defaults_for_category(c) for c in TaskStatusCategory
-    }
-
-
-async def test_legacy_envelope_keeps_carried_dates_and_consumed_count(session):
-    owner, _, guild, _, project = await _seed_populated_project(session)
-    envelope = await export_service.build_project_export(
-        session,
-        await get_project_hydrated(session, project.id),
-        exported_by_handle=handle_of(owner),
-    )
-    old_task = envelope.tasks[0]
-    old_task.recurrence_anchor = None
-    old_task.recurrence_anchor_count = 0
-    old_task.recurrence_occurrence_count = 2
-    old_task.due_date = datetime(2026, 10, 9, 9, tzinfo=UTC)
-    old_task.recurrence_carry = {"due_date": "2026-10-07T09:00:00+00:00"}
-    target = await create_initiative(session, guild, owner, name="Legacy restore")
-    await route_as(session, user_id=owner.id, guild_id=guild.id)
-    result = await import_service.import_project(
-        session,
-        envelope=envelope,
-        target_initiative=target,
-        importer=owner,
-    )
-    restored = (
-        await session.exec(select(Task).where(Task.project_id == result.entity_id))
-    ).one()
-    assert restored.recurrence_anchor == datetime(2026, 10, 7, 9, tzinfo=UTC)
-    assert restored.recurrence_anchor_count == 2
-    from app.services.tenant.task_series import next_dates
-
-    dates = await next_dates(
-        session,
-        restored,
-        now=datetime(2026, 10, 10, tzinfo=UTC),
-        user_timezone="UTC",
-    )
-    assert dates is not None
-    assert dates[1] == datetime(2026, 10, 14, 9, tzinfo=UTC)
-
-
-async def test_task_types_survive_the_round_trip(session: AsyncSession):
-    """A project's types come back as they were, and each task as its type."""
-    from app.models.tenant.task import TaskType
-
+async def test_task_types_and_statuses_survive_or_take_the_starting_ones(
+    session: AsyncSession,
+):
+    """A project's types come back as they were, and each task as its type.
+    Another tool's columns arrive with a name and a category only; each looks
+    like its category rather than every one like the backlog. An envelope
+    without types gets the starting ones in the importer's language."""
     owner, _assignee, guild, _initiative, project = await _seed_populated_project(
         session
     )
@@ -1142,17 +972,38 @@ async def test_task_types_survive_the_round_trip(session: AsyncSession):
     assert copied is not None
     assert copied.task_type_id == restored[-1].id
 
-
-async def test_an_envelope_without_types_gets_the_starting_ones_in_the_importers_language(
-    session: AsyncSession,
-):
-    owner, _assignee, guild, _initiative, _project = await _seed_populated_project(
-        session
+    elsewhere = ProjectExportEnvelope.model_validate(
+        {
+            "app_version": "0.78.0-test",
+            "exported_at": "2026-07-15T00:00:00+00:00",
+            "project": {"name": "From elsewhere"},
+            "tags": [],
+            "property_definitions": [],
+            "layouts": [],
+            "tasks": [],
+            "task_statuses": [
+                {"name": c.value, "category": c.value, "position": i}
+                for i, c in enumerate(TaskStatusCategory)
+            ],
+        }
     )
+    target = await create_initiative(session, guild, owner, name="Elsewhere")
+    result = await import_service.import_project(
+        session, envelope=elsewhere, target_initiative=target, importer=owner
+    )
+    rows = (
+        await session.exec(
+            select(TaskStatus).where(TaskStatus.project_id == result.entity_id)
+        )
+    ).all()
+    assert {r.category: (r.color, r.icon) for r in rows} == {
+        c: defaults_for_category(c) for c in TaskStatusCategory
+    }
+
     owner.locale = "es"
     session.add(owner)
     await session.commit()
-    envelope = ProjectExportEnvelope.model_validate(
+    untyped = ProjectExportEnvelope.model_validate(
         {
             "app_version": "0.78.0-test",
             "exported_at": "2026-07-15T00:00:00+00:00",
@@ -1174,16 +1025,16 @@ async def test_an_envelope_without_types_gets_the_starting_ones_in_the_importers
             ],
         }
     )
-    target = await create_initiative(session, guild, owner, name="Target Initiative")
+    target = await create_initiative(session, guild, owner, name="Untyped")
 
     result = await import_service.import_project(
-        session, envelope=envelope, target_initiative=target, importer=owner
+        session, envelope=untyped, target_initiative=target, importer=owner
     )
 
     restored = await task_types_service.list_types(session, result.entity_id)
     assert [t.name for t in restored] == ["Tarea", "Error", "Idea", "Hito"]
-    task = (
+    untyped_task = (
         await session.exec(select(Task).where(Task.project_id == result.entity_id))
     ).one()
     # A type the project does not have is its default.
-    assert task.task_type_id == restored[0].id
+    assert untyped_task.task_type_id == restored[0].id

@@ -11,6 +11,7 @@ while that answer stands. The token's reach is the install standing's member bra
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Annotated, Any
 
 import pytest
@@ -35,12 +36,19 @@ from app.models.platform.notification import Notification, NotificationType
 from app.models.tenant.file import File
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.initiative import InitiativeMember
+from app.models.tenant.plugin_placement import PluginPlacement
 from app.services.marketplace import plugin_oauth
 from app.services.marketplace.plugin_refs import (
     ensure_plugin_guild_ref,
     ensure_plugin_ref,
 )
-from app.testing import create_file, drain_notices, route_session_to_guild
+from app.services.platform import api_keys as api_keys_service
+from app.testing import (
+    create_file,
+    create_guild_plugin,
+    drain_notices,
+    route_session_to_guild,
+)
 from app.testing.plugin_clients import (
     CLIENT,
     InstalledPlugin,
@@ -184,14 +192,21 @@ async def _consent_id(client, member, installed) -> int:
 # ---------------------------------------------------------------------------
 
 
-async def test_a_request_notifies_the_member_once_and_repeats_as_it_stands(
+async def test_a_request_is_made_only_where_the_install_and_token_reach(
     client: AsyncClient, session: AsyncSession, acting_user, role_session
 ):
+    """A request notifies the member once and repeats as it stands; another
+    purpose is another request. It names a member by this install's own
+    reference, is made on an installation token and never a member token, and
+    is bound only where the install and the token reach; bound to an
+    initiative, it names a member of it, whom app-wide it may still name."""
     installed = await install_plugin(
         session, acting_user, role_session, granted=["files:write"]
     )
     member = await _member(acting_user, installed)
     member_ref = await _ref(installed, member.user.id)
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=installed.guild)
+    outsider_ref = await _ref(installed, outsider.user.id)
 
     first = await _ask(client, installed, member=member_ref, purpose="node-1")
     assert first.status_code == 201, first.text
@@ -227,31 +242,16 @@ async def test_a_request_notifies_the_member_once_and_repeats_as_it_stands(
     other = await _ask(client, installed, member=member_ref, purpose="node-2")
     assert other.status_code == 201, other.text
 
-
-async def test_a_request_names_a_member_by_this_install_s_reference(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    member = await _member(acting_user, installed)
     # A name another plug-in holds, which only its own install could mint.
     elsewhere = await _foreign_ref(installed.guild.id, member.user.id)
+    foreign = await _ask(client, installed, member=elsewhere)
+    assert foreign.status_code == 422
+    assert foreign.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
 
-    response = await _ask(client, installed, member=elsewhere)
-
-    assert response.status_code == 422
-    assert response.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
-
-
-async def test_a_request_is_bound_only_where_the_install_and_token_reach(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    member = await _member(acting_user, installed)
-    member_ref = await _ref(installed, member.user.id)
+    as_member = _installation_token(installed, user_id=member.user.id, purpose="node-1")
+    by_member = await _ask(client, installed, member=member_ref, token=as_member)
+    assert by_member.status_code == 401
+    assert by_member.json()["detail"] == AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS
 
     unplaced = await _ask(
         client, installed, member=member_ref, initiative_id=installed.unplaced.id
@@ -273,16 +273,6 @@ async def test_a_request_is_bound_only_where_the_install_and_token_reach(
     )
     assert within.status_code == 201, within.text
 
-
-async def test_a_request_bound_to_an_initiative_names_a_member_of_it(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=installed.guild)
-    outsider_ref = await _ref(installed, outsider.user.id)
-
     bound = await _ask(
         client, installed, member=outsider_ref, initiative_id=installed.placed.id
     )
@@ -294,30 +284,17 @@ async def test_a_request_bound_to_an_initiative_names_a_member_of_it(
     assert plugin_wide.status_code == 201, plugin_wide.text
 
 
-async def test_a_member_token_cannot_ask(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    member = await _member(acting_user, installed)
-    member_ref = await _ref(installed, member.user.id)
-    token = _installation_token(installed, user_id=member.user.id, purpose="node-1")
-
-    response = await _ask(client, installed, member=member_ref, token=token)
-
-    assert response.status_code == 401
-    assert response.json()["detail"] == AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS
-
-
 # ---------------------------------------------------------------------------
 # The member's answer
 # ---------------------------------------------------------------------------
 
 
-async def test_the_member_answers_and_nobody_else_sees_it(
+async def test_the_member_answers_and_nobody_else_sees_or_answers_it(
     client: AsyncClient, session: AsyncSession, acting_user, role_session
 ):
+    """Only the member answers, signed in rather than with an API key, and
+    with no more than was asked; they may withdraw it. The seat revokes every
+    answer at once, after which the token endpoint issues on none."""
     installed = await install_plugin(
         session, acting_user, role_session, granted=["files:read"]
     )
@@ -339,6 +316,18 @@ async def test_the_member_answers_and_nobody_else_sees_it(
     not_theirs = await _answer(client, other, installed, consent_id, "read")
     assert not_theirs.status_code == 404
     assert not_theirs.json()["detail"] == GuildPluginMessages.CONSENT_NOT_FOUND
+
+    secret, _row = await api_keys_service.create_api_key(
+        session, user=member.user, name="script"
+    )
+    await session.commit()
+    by_key = await client.put(
+        member.g(f"/plugins/{installed.plugin.id}/consents/{consent_id}"),
+        headers={"Authorization": f"Bearer {secret}"},
+        json={"access": "read"},
+    )
+    assert by_key.status_code == 403
+    assert by_key.json()["detail"] == "SESSION_REQUIRED"
 
     more = await _answer(client, member, installed, consent_id, "read_write")
     assert more.status_code == 400
@@ -364,45 +353,11 @@ async def test_the_member_answers_and_nobody_else_sees_it(
     )
     assert listed.json()["consents"][0]["status"] == "revoked"
 
-
-async def test_an_api_key_cannot_answer(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    from app.services.platform import api_keys as api_keys_service
-
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    member = await _member(acting_user, installed)
-    await _ask(client, installed, member=await _ref(installed, member.user.id))
-    consent_id = await _consent_id(client, member, installed)
-    secret, _row = await api_keys_service.create_api_key(
-        session, user=member.user, name="script"
-    )
-    await session.commit()
-
-    response = await client.put(
-        member.g(f"/plugins/{installed.plugin.id}/consents/{consent_id}"),
-        headers={"Authorization": f"Bearer {secret}"},
-        json={"access": "read"},
-    )
-
-    assert response.status_code == 403
-    assert response.json()["detail"] == "SESSION_REQUIRED"
-
-
-async def test_the_seat_revokes_every_answer_at_once(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    member = await _member(acting_user, installed)
-    member_ref = await _ref(installed, member.user.id)
-    await _ask(client, installed, member=member_ref, purpose="node-1", access="read")
-    consent_id = await _consent_id(client, member, installed)
-    await _answer(client, member, installed, consent_id, "read")
-    assert (await _grant_token(client, installed, member_ref)).status_code == 200
+    other_ref = await _ref(installed, other.user.id)
+    await _ask(client, installed, member=other_ref, purpose="node-1", access="read")
+    other_consent = await _consent_id(client, other, installed)
+    await _answer(client, other, installed, other_consent, "read")
+    assert (await _grant_token(client, installed, other_ref)).status_code == 200
 
     stopped = await client.post(
         installed.seat.g(f"/plugins/{installed.plugin.id}/consents/revoke-all"),
@@ -410,7 +365,7 @@ async def test_the_seat_revokes_every_answer_at_once(
     )
     assert stopped.status_code == 204, stopped.text
 
-    response = await _grant_token(client, installed, member_ref)
+    response = await _grant_token(client, installed, other_ref)
     assert response.status_code == 400
     assert response.json()["error"] == "consent_required"
 
@@ -420,15 +375,53 @@ async def test_the_seat_revokes_every_answer_at_once(
 # ---------------------------------------------------------------------------
 
 
-async def test_a_member_token_waits_for_the_answer(
+async def test_a_member_token_waits_for_the_answer_and_outlives_a_reinstall(
     client: AsyncClient, session: AsyncSession, acting_user, role_session
 ):
+    """The member grant is its own client authentication, naming the member
+    and the community by the plug-in's references, and is issued only once the
+    member has answered for that purpose. The reference is the plug-in's in
+    the community, not the install's: while the plug-in is not installed
+    nothing is issued, and it names the same member to a new install, whose
+    token endpoint issues on it once the member has answered the new
+    install's request."""
     installed = await install_plugin(
         session, acting_user, role_session, granted=["files:write"]
     )
     member = await _member(acting_user, installed)
     member_ref = await _ref(installed, member.user.id)
+    community = await ensure_plugin_guild_ref(
+        guild_id=installed.guild.id, public_id=installed.public_id
+    )
     await create_file(session, installed.placed, member.user, name="Theirs")
+
+    beside = await _grant_token(
+        client,
+        installed,
+        member_ref,
+        client_assertion_type=plugin_oauth.ASSERTION_TYPE,
+        client_assertion=mint_client_assertion(
+            audience=plugin_oauth.token_endpoint_url()
+        ),
+    )
+    assert beside.status_code == 400
+    assert beside.json()["error"] == "invalid_request"
+
+    unknown = await _grant_token(client, installed, "plugin_unknown_member")
+    assert unknown.status_code == 400
+    assert unknown.json()["error"] == "invalid_grant"
+
+    no_installation = await client.post(
+        TOKEN_URL,
+        data={
+            "grant_type": JWT_BEARER,
+            "assertion": mint_client_assertion(
+                audience=plugin_oauth.token_endpoint_url(), subject=member_ref
+            ),
+        },
+    )
+    assert no_installation.status_code == 400
+    assert no_installation.json()["error"] == "invalid_grant"
 
     never_asked = await _grant_token(client, installed, member_ref)
     assert never_asked.status_code == 400
@@ -461,6 +454,58 @@ async def test_a_member_token_waits_for_the_answer(
     )
     assert read.status_code == 200, read.text
     assert read.json() == {"member": member.user.id, "files": ["Theirs"]}
+
+    # Nor while the plug-in is not installed: the community's name stands, and
+    # is what the assertion names it by.
+    await route_session_to_guild(session, installed.guild.id)
+    old = await session.get(GuildPlugin, installed.plugin.id)
+    assert old is not None
+    definition, listing, granted = (
+        dict(old.definition),
+        old.listing_uid,
+        list(old.granted_scopes),
+    )
+    await session.delete(old)
+    await session.commit()
+    uninstalled = await _grant_token(client, installed, member_ref)
+    assert uninstalled.status_code == 400
+    assert uninstalled.json()["error"] == "invalid_grant"
+
+    # The same plug-in installed again, placed where the old install was.
+    plugin = await create_guild_plugin(
+        session,
+        installed.guild,
+        installed.seat.user,
+        definition=definition,
+        listing_uid=listing,
+        granted_scopes=granted,
+    )
+    await route_session_to_guild(session, installed.guild.id)
+    session.add(
+        PluginPlacement(install_id=plugin.id, initiative_id=installed.placed.id)
+    )
+    await session.commit()
+    again = replace(installed, plugin=plugin)
+    assert again.plugin.id != installed.plugin.id
+    assert await _ref(again, member.user.id) == member_ref
+    assert (
+        await ensure_plugin_guild_ref(
+            guild_id=again.guild.id, public_id=again.public_id
+        )
+        == community
+    )
+
+    asked = await _ask(client, again, member=member_ref, purpose="node-1")
+    assert asked.status_code == 201, asked.text
+    await _answer(
+        client, member, again, await _consent_id(client, member, again), "read"
+    )
+
+    issued = await _grant_token(client, again, member_ref)
+    assert issued.status_code == 200, issued.text
+    token = unseal_access_token(issued.json()["access_token"])
+    assert isinstance(token, InstallAccessToken)
+    assert (token.install_id, token.user_id) == (again.plugin.id, member.user.id)
 
 
 async def test_a_member_token_is_issued_within_the_ceiling(
@@ -559,53 +604,6 @@ async def test_leaving_the_initiative_or_revoking_stops_the_member_token(
     assert after_revoking.status_code == 401
 
 
-async def test_the_member_grant_is_its_own_client_authentication(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    member = await _member(acting_user, installed)
-    member_ref = await _ref(installed, member.user.id)
-
-    beside = await _grant_token(
-        client,
-        installed,
-        member_ref,
-        client_assertion_type=plugin_oauth.ASSERTION_TYPE,
-        client_assertion=mint_client_assertion(
-            audience=plugin_oauth.token_endpoint_url()
-        ),
-    )
-    assert beside.status_code == 400
-    assert beside.json()["error"] == "invalid_request"
-
-    unknown = await _grant_token(client, installed, "plugin_unknown_member")
-    assert unknown.status_code == 400
-    assert unknown.json()["error"] == "invalid_grant"
-
-    no_installation = await client.post(
-        TOKEN_URL,
-        data={
-            "grant_type": JWT_BEARER,
-            "assertion": mint_client_assertion(
-                audience=plugin_oauth.token_endpoint_url(), subject=member_ref
-            ),
-        },
-    )
-    assert no_installation.status_code == 400
-    assert no_installation.json()["error"] == "invalid_grant"
-
-    # Nor while the plug-in is not installed: the community's name stands, and
-    # is what the assertion names it by.
-    await route_session_to_guild(session, installed.guild.id)
-    await session.delete(await session.get(GuildPlugin, installed.plugin.id))
-    await session.commit()
-    uninstalled = await _grant_token(client, installed, member_ref)
-    assert uninstalled.status_code == 400
-    assert uninstalled.json()["error"] == "invalid_grant"
-
-
 # ---------------------------------------------------------------------------
 # How often a plug-in may ask
 # ---------------------------------------------------------------------------
@@ -694,81 +692,3 @@ async def test_an_install_is_limited_however_it_asks(
     refused = await _ask(client, installed, member=member_ref, purpose="node-1")
     assert refused.status_code == 429
     assert refused.json()["detail"] == PluginMessages.CONSENT_RATE_LIMITED
-
-
-async def _reinstall(session: AsyncSession, installed: InstalledPlugin):
-    """The same plug-in removed and installed again: a new install row, placed
-    where the old one was, with the same grant."""
-    from dataclasses import replace
-
-    from app.models.tenant.plugin_placement import PluginPlacement
-    from app.testing import create_guild_plugin
-
-    await route_session_to_guild(session, installed.guild.id)
-    old = await session.get(GuildPlugin, installed.plugin.id)
-    assert old is not None
-    definition, listing, granted = (
-        dict(old.definition),
-        old.listing_uid,
-        list(old.granted_scopes),
-    )
-    await session.delete(old)
-    await session.commit()
-    plugin = await create_guild_plugin(
-        session,
-        installed.guild,
-        installed.seat.user,
-        definition=definition,
-        listing_uid=listing,
-        granted_scopes=granted,
-    )
-    await route_session_to_guild(session, installed.guild.id)
-    session.add(
-        PluginPlacement(install_id=plugin.id, initiative_id=installed.placed.id)
-    )
-    await session.commit()
-    return replace(installed, plugin=plugin)
-
-
-async def test_a_member_is_the_same_reference_after_a_reinstall(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    """The reference is the plug-in's in the community, not the install's: it
-    names the same member to the new install, whose token endpoint issues on
-    it once the member has answered the new install's request."""
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
-    )
-    member = await _member(acting_user, installed)
-    member_ref = await _ref(installed, member.user.id)
-    community = await ensure_plugin_guild_ref(
-        guild_id=installed.guild.id, public_id=installed.public_id
-    )
-
-    again = await _reinstall(session, installed)
-    assert again.plugin.id != installed.plugin.id
-    assert await _ref(again, member.user.id) == member_ref
-    assert (
-        await ensure_plugin_guild_ref(
-            guild_id=again.guild.id, public_id=again.public_id
-        )
-        == community
-    )
-
-    asked = await _ask(
-        client,
-        again,
-        member=member_ref,
-        purpose="node-1",
-        token=_installation_token(again),
-    )
-    assert asked.status_code == 201, asked.text
-    await _answer(
-        client, member, again, await _consent_id(client, member, again), "read"
-    )
-
-    issued = await _grant_token(client, again, member_ref)
-    assert issued.status_code == 200, issued.text
-    token = unseal_access_token(issued.json()["access_token"])
-    assert isinstance(token, InstallAccessToken)
-    assert (token.install_id, token.user_id) == (again.plugin.id, member.user.id)

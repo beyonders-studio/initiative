@@ -17,7 +17,7 @@ def text(value, fmt=0):
     return {"type": "text", "text": value, "format": fmt}
 
 
-def test_people_and_things_are_written_the_way_a_comment_names_them():
+def test_a_comment_is_written_the_way_a_comment_names_people_things_and_structure():
     body = comment_markdown(
         doc(
             paragraph(
@@ -48,8 +48,7 @@ def test_people_and_things_are_written_the_way_a_comment_names_them():
     )
     assert body == ("@[](42) and @Nobody Here see #wiki_page[The Guide](9) SCRUM-1")
 
-
-def test_structure_reads_as_markdown_and_a_picture_keeps_its_address():
+    # Structure reads as markdown, and a picture keeps its address.
     body = comment_markdown(
         doc(
             paragraph(text("bold", fmt=1), text(" words")),
@@ -63,7 +62,6 @@ def test_structure_reads_as_markdown_and_a_picture_keeps_its_address():
     )
     assert body == "**bold** words\n\n- one\n\n![chart](</uploads/5/abc.png>)"
 
-
-def test_nothing_in_it_is_nothing():
+    # Nothing in it is nothing.
     assert comment_markdown(doc()) == ""
     assert comment_markdown("nonsense") == ""

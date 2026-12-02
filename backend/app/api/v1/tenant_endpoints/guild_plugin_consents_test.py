@@ -108,23 +108,38 @@ async def _rows_for(session: AsyncSession, guild_id: int, user_id: int) -> list:
     )
 
 
-# --- what the seat sees and ends ---------------------------------------------
-
-
-async def test_the_seat_sees_every_members_answers(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
+async def test_the_seat_sees_and_ends_answers_that_last_as_long_as_the_relationship(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session, capfd
 ):
+    """A member allowing a request is recorded with the depth they allowed. The
+    seat sees every answer and ends one member's without touching anybody
+    else's; a member ends nobody's; declining records nothing, since nothing
+    was in force. Leaving the community, and uninstalling, take the answers."""
     installed = await _installed(session, acting_user, role_session)
     answered = await _member(acting_user, installed)
     waiting = await _member(acting_user, installed)
-    await _granted(client, installed, answered)
-    await _asked(client, installed, waiting)
+    kept = await _member(acting_user, installed)
+    leaver = await _member(acting_user, installed)
+
+    capfd.readouterr()
+    consent_id = await _granted(client, installed, answered)
+    (row,) = emitted(capfd, AuditEventType.PLUGIN_CONSENT_GRANTED)
+    assert row["actor_user_id"] == answered.user.id
+    assert row["target_user_id"] == answered.user.id
+    assert row["guild_id"] == installed.guild.id
+    assert row["target"] == {"type": "plugin", "id": installed.plugin.id}
+    assert row["detail"] == {
+        "consent_id": consent_id,
+        "purpose": "node-1",
+        "access": "read",
+        "via": "self",
+    }
+    pending_id = await _asked(client, installed, waiting)
 
     members = await client.get(
         installed.seat.g(f"/plugins/{installed.plugin.id}/members"),
         headers=installed.seat.headers,
     )
-
     assert members.status_code == 200, members.text
     rows = {row["user_id"]: row for row in members.json()["consents"]}
     assert rows[answered.user.id]["status"] == "granted"
@@ -137,138 +152,64 @@ async def test_the_seat_sees_every_members_answers(
         "open_count": 2,
     }
 
+    everyone = await client.post(
+        waiting.g(f"/plugins/{installed.plugin.id}/consents/revoke-all"),
+        headers=waiting.headers,
+    )
+    one = await client.delete(
+        waiting.g(
+            f"/plugins/{installed.plugin.id}/members/{answered.user.id}/consents"
+        ),
+        headers=waiting.headers,
+    )
+    assert everyone.status_code == 403
+    assert one.status_code == 403
+    assert (await _statuses(client, installed))[answered.user.id] == "granted"
 
-async def test_the_seat_ends_one_members_answers_and_nobody_elses(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, capfd
-):
-    installed = await _installed(session, acting_user, role_session)
-    ended = await _member(acting_user, installed)
-    kept = await _member(acting_user, installed)
-    consent_id = await _granted(client, installed, ended)
     await _granted(client, installed, kept)
     capfd.readouterr()
-
     response = await client.delete(
         installed.seat.g(
-            f"/plugins/{installed.plugin.id}/members/{ended.user.id}/consents"
+            f"/plugins/{installed.plugin.id}/members/{answered.user.id}/consents"
         ),
         headers=installed.seat.headers,
     )
-
     assert response.status_code == 204, response.text
     assert await _statuses(client, installed) == {
-        ended.user.id: "revoked",
+        answered.user.id: "revoked",
+        waiting.user.id: "pending",
         kept.user.id: "granted",
     }
     (row,) = emitted(capfd, AuditEventType.PLUGIN_CONSENT_REVOKED)
     assert row["actor_user_id"] == installed.seat.user.id
-    assert row["target_user_id"] == ended.user.id
+    assert row["target_user_id"] == answered.user.id
     assert row["detail"] == {
         "consent_id": consent_id,
         "purpose": "node-1",
         "via": "admin",
     }
 
-
-async def test_a_member_cannot_end_anybodys(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    installed = await _installed(session, acting_user, role_session)
-    member = await _member(acting_user, installed)
-    other = await _member(acting_user, installed)
-    await _granted(client, installed, other)
-
-    everyone = await client.post(
-        member.g(f"/plugins/{installed.plugin.id}/consents/revoke-all"),
-        headers=member.headers,
+    response = await client.delete(
+        waiting.g(f"/plugins/{installed.plugin.id}/consents/{pending_id}"),
+        headers=waiting.headers,
     )
-    one = await client.delete(
-        member.g(f"/plugins/{installed.plugin.id}/members/{other.user.id}/consents"),
-        headers=member.headers,
-    )
+    assert response.status_code == 204, response.text
+    assert emitted(capfd, AuditEventType.PLUGIN_CONSENT_REVOKED) == []
 
-    assert everyone.status_code == 403
-    assert one.status_code == 403
-    assert (await _statuses(client, installed))[other.user.id] == "granted"
-
-
-# --- when the relationship ends ----------------------------------------------
-
-
-async def test_leaving_the_community_takes_their_answers(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    """A member who leaves has not left a plug-in able to act as them."""
-    installed = await _installed(session, acting_user, role_session)
-    leaver = await _member(acting_user, installed)
     await _granted(client, installed, leaver)
-
     left = await client.delete(
         f"/api/v1/communities/{installed.guild.id}/leave", headers=leaver.headers
     )
-
     assert left.status_code == 204, left.text
     assert await _rows_for(session, installed.guild.id, leaver.user.id) == []
 
-
-async def test_uninstalling_takes_every_answer_and_counts_them(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, capfd
-):
-    installed = await _installed(session, acting_user, role_session)
-    member = await _member(acting_user, installed)
-    await _granted(client, installed, member)
     capfd.readouterr()
-
     removed = await client.delete(
         installed.seat.g(f"/plugins/{installed.plugin.id}"),
         headers=installed.seat.headers,
     )
-
     assert removed.status_code == 204, removed.text
     (row,) = emitted(capfd, AuditEventType.PLUGIN_UNINSTALLED)
-    assert row["detail"]["consents"] == 1
-    assert await _rows_for(session, installed.guild.id, member.user.id) == []
-
-
-# --- the audit log -----------------------------------------------------------
-
-
-async def test_allowing_a_request_records_the_member_and_the_depth(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, capfd
-):
-    installed = await _installed(session, acting_user, role_session)
-    member = await _member(acting_user, installed)
-    capfd.readouterr()
-
-    consent_id = await _granted(client, installed, member)
-
-    (row,) = emitted(capfd, AuditEventType.PLUGIN_CONSENT_GRANTED)
-    assert row["actor_user_id"] == member.user.id
-    assert row["target_user_id"] == member.user.id
-    assert row["guild_id"] == installed.guild.id
-    assert row["target"] == {"type": "plugin", "id": installed.plugin.id}
-    assert row["detail"] == {
-        "consent_id": consent_id,
-        "purpose": "node-1",
-        "access": "read",
-        "via": "self",
-    }
-
-
-async def test_declining_a_request_records_nothing(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, capfd
-):
-    """Nothing was in force, so nothing ended: the log is what says whether an
-    plug-in could act as somebody."""
-    installed = await _installed(session, acting_user, role_session)
-    member = await _member(acting_user, installed)
-    consent_id = await _asked(client, installed, member)
-    capfd.readouterr()
-
-    response = await client.delete(
-        member.g(f"/plugins/{installed.plugin.id}/consents/{consent_id}"),
-        headers=member.headers,
-    )
-
-    assert response.status_code == 204, response.text
-    assert emitted(capfd, AuditEventType.PLUGIN_CONSENT_REVOKED) == []
+    # The answered, the declined and the kept: the leaver's went with them.
+    assert row["detail"]["consents"] == 3
+    assert await _rows_for(session, installed.guild.id, kept.user.id) == []

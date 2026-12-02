@@ -53,26 +53,12 @@ async def an_initiative(session, acting_user):
     return actor, live, first, shelved
 
 
-async def test_deleted_work_is_never_counted(client, session, acting_user):
-    actor, live, first, _ = await an_initiative(session, acting_user)
-    assert await count_tasks(client, actor, []) == [[4]]
-
-    assert (
-        await client.delete(actor.g(f"/tasks/{first.id}"), headers=actor.headers)
-    ).status_code == 204
-    assert await count_tasks(client, actor, []) == [[3]]
-
-    # A trashed project takes its tasks with it.
-    assert (
-        await client.delete(actor.g(f"/projects/{live.id}"), headers=actor.headers)
-    ).status_code == 204
-    assert await count_tasks(client, actor, []) == [[2]]
-
-
-async def test_archived_work_and_templates_are_left_out_included_or_all_there_is(
+async def test_deleted_work_is_never_counted_and_archived_work_only_when_asked(
     client, session, acting_user
 ):
-    actor, _, _, shelved = await an_initiative(session, acting_user)
+    actor, live, first, shelved = await an_initiative(session, acting_user)
+    assert await count_tasks(client, actor, []) == [[4]]
+
     # A second shelved task, so the archived and template groups differ in size.
     await create_task(session, shelved)
     archived = await client.post(
@@ -88,3 +74,14 @@ async def test_archived_work_and_templates_are_left_out_included_or_all_there_is
         assert await count_tasks(client, actor, [condition]) == [[kept]]
         flipped = {**condition, "value": only}
         assert await count_tasks(client, actor, [flipped]) == [[left_out]]
+
+    assert (
+        await client.delete(actor.g(f"/tasks/{first.id}"), headers=actor.headers)
+    ).status_code == 204
+    assert await count_tasks(client, actor, []) == [[4]]
+
+    # A trashed project takes its tasks with it.
+    assert (
+        await client.delete(actor.g(f"/projects/{live.id}"), headers=actor.headers)
+    ).status_code == 204
+    assert await count_tasks(client, actor, []) == [[3]]

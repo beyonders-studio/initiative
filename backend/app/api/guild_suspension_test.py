@@ -27,6 +27,7 @@ from app.db.request_context import Unattributed
 from app.models.platform.app_setting import AppSetting
 from app.models.platform.guild import CommunityRole, CommunityStatus, Guild
 from app.models.platform.user import UserRole
+from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.services.platform import guilds as guild_service
 from app.services.tenant import task_statuses as task_statuses_service
 from app.testing import (
@@ -34,6 +35,7 @@ from app.testing import (
     create_access_grant,
     create_guild,
     create_initiative,
+    create_resource_grant,
     create_task,
     create_user,
     get_auth_headers,
@@ -51,77 +53,108 @@ async def _set_status(session: AsyncSession, guild: Guild, status: CommunityStat
 
 
 # ---------------------------------------------------------------------------
-# suspended: members and admins lose every surface
+# suspended and on hold: members and admins lose every surface
 # ---------------------------------------------------------------------------
 
 
-async def test_member_gets_generic_403_on_suspended_guild(
+async def test_a_suspended_guild_is_closed_to_everyone_in_it(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """A member's content requests fail closed with the same generic code a
-    non-member gets — the lifecycle status is never disclosed."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    non-member gets — the lifecycle status is never disclosed. An
+    administrator is refused like any member, on content, the settings surface
+    and the seat's routes alike, and cannot leave: the membership is kept as it
+    was until the suspension lifts.
 
-    resp = await client.get(a.g("/initiatives/"), headers=a.headers)
+    The guild list drops a suspended guild for members but keeps it for guild
+    admins, carrying the status so the app shows it closed. /me/* visits each
+    member guild's schema directly (no ``/c/`` choke point), so it applies the
+    same rule itself: the guild's content vanishes from the aggregates, for
+    admins too. The WS/keepalive entry point shares the resolver, so the
+    socket path is refused identically (GuildAccessError → 1008)."""
+    from app.api.deps import GuildAccessError, establish_guild_access
+
+    seat = await acting_user(
+        guild_role=CommunityRole.superadmin, initiative=True, project=True
+    )
+    guild = seat.guild
+    admin = await acting_user(
+        guild_role=CommunityRole.admin, guild=guild, initiative=seat.initiative
+    )
+    member = await acting_user(
+        guild_role=CommunityRole.member, guild=guild, initiative=seat.initiative
+    )
+    await create_resource_grant(session, seat.project, user=member.user)
+    for actor in (admin, member):
+        await create_task(session, seat.project, title="mine", assignees=[actor.user])
+
+    resp = await client.get(member.g("/initiatives/"), headers=member.headers)
     assert resp.status_code == 200
+    for actor in (admin, member):
+        resp = await client.get("/api/v1/me/tasks", headers=actor.headers)
+        assert resp.status_code == 200
+        assert any(t["title"] == "mine" for t in resp.json()["items"])
 
-    await _set_status(session, a.guild, CommunityStatus.suspended)
+    await _set_status(session, guild, CommunityStatus.suspended)
 
-    resp = await client.get(a.g("/initiatives/"), headers=a.headers)
+    resp = await client.get(member.g("/initiatives/"), headers=member.headers)
     assert resp.status_code == 403
     assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+    resp = await client.get("/api/v1/communities/", headers=member.headers)
+    assert resp.status_code == 200
+    assert guild.id not in [g["id"] for g in resp.json()]
+
+    for actor in (admin, seat):
+        refusals = [
+            await client.get(actor.g("/initiatives/"), headers=actor.headers),
+            await client.patch(
+                f"/api/v1/communities/{guild.id}",
+                headers=actor.headers,
+                json={"name": "Still Ours"},
+            ),
+            await client.get(
+                f"/api/v1/communities/{guild.id}/auth/connections",
+                headers=actor.headers,
+            ),
+            await client.get(
+                f"/api/v1/communities/{guild.id}/billing/payment-issue",
+                headers=actor.headers,
+            ),
+            await client.post(
+                f"/api/v1/communities/{guild.id}/billing/handoff",
+                headers=actor.headers,
+            ),
+            await client.delete(
+                f"/api/v1/communities/{guild.id}/leave", headers=actor.headers
+            ),
+        ]
+        for resp in refusals:
+            assert resp.status_code == 403, (resp.request.url, resp.text)
+            assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+
+        resp = await client.get("/api/v1/communities/", headers=actor.headers)
+        assert resp.status_code == 200
+        listed = [g for g in resp.json() if g["id"] == guild.id]
+        assert listed, "membership is kept, and the admin still sees the guild"
+        assert listed[0]["status"] == "suspended", "admin sees the lifecycle status"
+    await session.refresh(guild)
+    assert guild.name != "Still Ours"
+
+    for actor in (admin, member):
+        resp = await client.get("/api/v1/me/tasks", headers=actor.headers)
+        assert resp.status_code == 200
+        assert resp.json()["items"] == []
+
+    with pytest.raises(GuildAccessError):
+        await establish_guild_access(session, member.user, guild.id)
 
 
-@pytest.mark.parametrize("role", [CommunityRole.admin, CommunityRole.superadmin])
-async def test_admin_of_suspended_guild_reaches_nothing(
-    client: AsyncClient, session: AsyncSession, acting_user, role: CommunityRole
-):
-    """An administrator of a suspended guild is refused like any member, on
-    content, the settings surface and the seat's routes alike, and cannot
-    leave: the membership is kept as it was until the suspension lifts."""
-    a = await acting_user(guild_role=role, initiative=True)
-    await _set_status(session, a.guild, CommunityStatus.suspended)
-
-    refusals = [
-        await client.get(a.g("/initiatives/"), headers=a.headers),
-        await client.patch(
-            f"/api/v1/communities/{a.guild.id}",
-            headers=a.headers,
-            json={"name": "Still Ours"},
-        ),
-        await client.get(
-            f"/api/v1/communities/{a.guild.id}/auth/connections", headers=a.headers
-        ),
-        await client.get(
-            f"/api/v1/communities/{a.guild.id}/billing/payment-issue", headers=a.headers
-        ),
-        await client.post(
-            f"/api/v1/communities/{a.guild.id}/billing/handoff", headers=a.headers
-        ),
-        await client.delete(
-            f"/api/v1/communities/{a.guild.id}/leave", headers=a.headers
-        ),
-    ]
-    for resp in refusals:
-        assert resp.status_code == 403, (resp.request.url, resp.text)
-        assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
-
-    await session.refresh(a.guild)
-    assert a.guild.name != "Still Ours"
-    resp = await client.get("/api/v1/communities/", headers=a.headers)
-    assert a.guild.id in [g["id"] for g in resp.json()], "membership is kept"
-
-
-@pytest.mark.parametrize(
-    "role", [CommunityRole.member, CommunityRole.admin, CommunityRole.superadmin]
-)
 async def test_a_guild_on_hold_is_gone_for_everyone_in_it(
     client: AsyncClient,
     session: AsyncSession,
     acting_user,
     monkeypatch,
     handoff_signing_key,
-    role: CommunityRole,
 ):
     """On hold refuses every surface and leaves every list, admins' included.
     The billing handoff is the one way back in, and only for the seat: paying
@@ -129,57 +162,44 @@ async def test_a_guild_on_hold_is_gone_for_everyone_in_it(
     from app.core.config import settings as app_settings
 
     monkeypatch.setattr(app_settings, "BILLING_URL", "https://billing.example.com")
-    a = await acting_user(guild_role=role, initiative=True)
-    await _set_status(session, a.guild, CommunityStatus.on_hold)
+    seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    guild = seat.guild
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=guild)
+    member = await acting_user(guild_role=CommunityRole.member, guild=guild)
+    await _set_status(session, guild, CommunityStatus.on_hold)
 
-    for resp in (
-        await client.get(a.g("/initiatives/"), headers=a.headers),
-        await client.get(
-            f"/api/v1/communities/{a.guild.id}/auth/connections", headers=a.headers
-        ),
-        await client.get(
-            f"/api/v1/communities/{a.guild.id}/billing/summary", headers=a.headers
-        ),
-        await client.delete(
-            f"/api/v1/communities/{a.guild.id}/leave", headers=a.headers
-        ),
-    ):
-        assert resp.status_code == 403, (resp.request.url, resp.text)
-        assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+    for actor in (member, admin, seat):
+        for resp in (
+            await client.get(seat.g("/initiatives/"), headers=actor.headers),
+            await client.get(
+                f"/api/v1/communities/{guild.id}/auth/connections",
+                headers=actor.headers,
+            ),
+            await client.get(
+                f"/api/v1/communities/{guild.id}/billing/summary",
+                headers=actor.headers,
+            ),
+            await client.delete(
+                f"/api/v1/communities/{guild.id}/leave", headers=actor.headers
+            ),
+        ):
+            assert resp.status_code == 403, (resp.request.url, resp.text)
+            assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
 
-    handoff = await client.post(
-        f"/api/v1/communities/{a.guild.id}/billing/handoff", headers=a.headers
-    )
-    if role is CommunityRole.superadmin:
-        assert handoff.status_code == 200, handoff.text
-        assert handoff.json()["handoff_token"]
-    else:
-        assert handoff.status_code == 403, handoff.text
-        assert handoff.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+        handoff = await client.post(
+            f"/api/v1/communities/{guild.id}/billing/handoff", headers=actor.headers
+        )
+        if actor is seat:
+            assert handoff.status_code == 200, handoff.text
+            assert handoff.json()["handoff_token"]
+        else:
+            assert handoff.status_code == 403, handoff.text
+            assert handoff.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
 
-    listed = (await client.get("/api/v1/communities/", headers=a.headers)).json()
-    assert a.guild.id not in [g["id"] for g in listed]
-
-
-async def test_suspended_guild_hidden_from_members_listed_for_admins(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The guild list drops a suspended guild for members but keeps it for
-    guild admins, carrying the status so the app shows it closed. Members don't
-    even see the row."""
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    await _set_status(session, admin.guild, CommunityStatus.suspended)
-
-    resp = await client.get("/api/v1/communities/", headers=member.headers)
-    assert resp.status_code == 200
-    assert admin.guild.id not in [g["id"] for g in resp.json()]
-
-    resp = await client.get("/api/v1/communities/", headers=admin.headers)
-    assert resp.status_code == 200
-    listed = [g for g in resp.json() if g["id"] == admin.guild.id]
-    assert listed, "admin must still see the suspended guild"
-    assert listed[0]["status"] == "suspended", "admin sees the lifecycle status"
+        listed = (
+            await client.get("/api/v1/communities/", headers=actor.headers)
+        ).json()
+        assert guild.id not in [g["id"] for g in listed]
 
 
 async def test_suspended_guild_names_who_to_contact_for_admins(
@@ -212,173 +232,141 @@ async def test_suspended_guild_names_who_to_contact_for_admins(
     assert entry(body, admin.guild)["contact_email"] == "trust@example.com"
 
 
-async def test_establish_guild_access_refuses_suspended(
-    session: AsyncSession, acting_user
-):
-    """The WS/keepalive entry point shares the resolver, so a suspended guild
-    refuses the socket path identically (GuildAccessError → 1008)."""
-    from app.api.deps import GuildAccessError, establish_guild_access
-
-    a = await acting_user(guild_role=CommunityRole.member)
-    await _set_status(session, a.guild, CommunityStatus.suspended)
-
-    with pytest.raises(GuildAccessError):
-        await establish_guild_access(session, a.user, a.guild.id)
-
-
 # ---------------------------------------------------------------------------
 # read_only: reads survive, writes die in Postgres
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "role", [CommunityRole.member, CommunityRole.admin], ids=lambda r: r.value
-)
-async def test_read_only_reads_but_refuses_every_content_write(
-    client: AsyncClient, session: AsyncSession, acting_user, role
+async def test_a_read_only_guild_reads_but_refuses_every_content_write(
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Under ``read_only`` a member still reads content (initiative RLS legs
-    intact) but writes are refused, guild admins exactly like members: the
-    request is routed into ``guild_<id>_ro`` whatever the membership role. The
-    refusal is the ordinary write-denied code, not a status-specific one — the
-    lifecycle status is not disclosed to members."""
-    a = await acting_user(guild_role=role, initiative=True, project=True)
-    await task_statuses_service.ensure_default_statuses(
-        session, a.project.id, locale="en"
-    )
-    status = await task_statuses_service.get_default_status(session, a.project.id)
-    task = await create_task(session, a.project, title="before")
-    await session.commit()
+    intact, so a member sees only their own initiatives) but writes are
+    refused, guild admins exactly like members: the request is routed into
+    ``guild_<id>_ro`` whatever the membership role. The refusal is the ordinary
+    write-denied code, not a status-specific one.
 
-    await _set_status(session, a.guild, CommunityStatus.read_only)
-
-    resp = await client.get(a.g("/initiatives/"), headers=a.headers)
-    assert resp.status_code == 200
-    assert any(i["id"] == a.initiative.id for i in resp.json())
-
-    for resp in (
-        await client.post(
-            a.g("/tasks/"),
-            headers=a.headers,
-            json={
-                "title": "frozen",
-                "project_id": a.project.id,
-                "task_status_id": status.id,
-            },
-        ),
-        await client.patch(
-            a.g(f"/tasks/{task.id}"), headers=a.headers, json={"title": "after"}
-        ),
-    ):
-        assert resp.status_code == 403, resp.text
-        assert resp.json() == Tool.project.write_required().body
-
-
-async def test_read_only_establishes_content_read_only_context(
-    session: AsyncSession, acting_user
-):
-    """The WS/keepalive entry point resolves ``content_read_only`` for real
-    members of a read_only guild — the collaboration socket derives its
-    ``can_write`` from this, so a frozen guild can't be edited over Yjs."""
+    The flags follow: every change a row reports under ``can`` is off (the
+    same checks the routes run), exporting stays, writable-project filters dry
+    up, and an initiative's ``can.create`` is empty so tool pages hide their
+    create buttons, while what may be viewed is untouched. Members never see
+    the status, but they get the ``content_read_only`` effect flag; the admin
+    reads the status. Settings stay writable for guild admins, the /me
+    aggregates keep the content through the SELECT-only role, and the
+    WS/keepalive entry point resolves ``content_read_only`` — the
+    collaboration socket derives its ``can_write`` from it, so a frozen guild
+    can't be edited over Yjs."""
     from app.api.deps import establish_guild_access
     from app.db.session import set_rls_context
 
-    a = await acting_user(guild_role=CommunityRole.admin)
-    ctx = await establish_guild_access(session, a.user, a.guild.id)
-    assert ctx.content_read_only is False
+    admin = await acting_user(
+        guild_role=CommunityRole.admin, initiative=True, project=True
+    )
+    guild = admin.guild
+    member = await acting_user(
+        guild_role=CommunityRole.member, guild=guild, initiative=admin.initiative
+    )
+    other = await acting_user(
+        guild_role=CommunityRole.member, guild=guild, initiative=True
+    )
+    await create_resource_grant(
+        session, admin.project, user=member.user, level=ResourceAccessLevel.write
+    )
+    await task_statuses_service.ensure_default_statuses(
+        session, admin.project.id, locale="en"
+    )
+    status = await task_statuses_service.get_default_status(session, admin.project.id)
+    task = await create_task(
+        session, admin.project, title="mine", assignees=[member.user]
+    )
+    await session.commit()
 
+    async def own_row(actor):
+        listed = (
+            await client.get("/api/v1/communities/", headers=actor.headers)
+        ).json()
+        return next(g for g in listed if g["id"] == guild.id)
+
+    initiative_url = admin.g(f"/initiatives/{admin.initiative.id}")
+    resp = await client.get(
+        admin.g(f"/projects/{admin.project.id}"), headers=admin.headers
+    )
+    assert resp.json()["can"]["edit"] is True
+    for actor in (admin, member):
+        resp = await client.get(initiative_url, headers=actor.headers)
+        assert resp.status_code == 200, resp.text
+        assert {Tool.project, Tool.file} <= set(resp.json()["can"]["create"])
+    assert (await own_row(member))["content_read_only"] is False
+    ctx = await establish_guild_access(session, admin.user, guild.id)
+    assert ctx.content_read_only is False
     # establish_guild_access left the session routed as the guild role, whose
     # column-scoped grant can't write status — reset to the setup baseline.
     await set_rls_context(session, Unattributed())
-    await _set_status(session, a.guild, CommunityStatus.read_only)
-    ctx = await establish_guild_access(session, a.user, a.guild.id)
-    assert ctx.content_read_only is True
 
+    await _set_status(session, guild, CommunityStatus.read_only)
 
-async def test_read_only_caps_serialized_permission_level(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A frozen guild turns off every change a row reports under ``can`` — the
-    same checks the routes run, and the collaboration socket's ``can_write`` —
-    so the UI can't drift into showing editors the backend will refuse.
-    Exporting changes nothing and stays. Writable-project filters dry up the
-    create pickers the same way."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    for actor in (admin, member):
+        resp = await client.get(admin.g("/initiatives/"), headers=actor.headers)
+        assert resp.status_code == 200
+        ids = [i["id"] for i in resp.json()]
+        assert admin.initiative.id in ids
+        if actor is member:
+            assert other.initiative.id not in ids
 
-    resp = await client.get(a.g(f"/projects/{a.project.id}"), headers=a.headers)
-    assert resp.json()["can"]["edit"] is True
+        for resp in (
+            await client.post(
+                admin.g("/tasks/"),
+                headers=actor.headers,
+                json={
+                    "title": "frozen",
+                    "project_id": admin.project.id,
+                    "task_status_id": status.id,
+                },
+            ),
+            await client.patch(
+                admin.g(f"/tasks/{task.id}"),
+                headers=actor.headers,
+                json={"title": "after"},
+            ),
+        ):
+            assert resp.status_code == 403, resp.text
+            assert resp.json() == Tool.project.write_required().body
 
-    await _set_status(session, a.guild, CommunityStatus.read_only)
+        resp = await client.get(initiative_url, headers=actor.headers)
+        assert resp.status_code == 200, resp.text
+        can = resp.json()["can"]
+        assert can["create"] == [], "no create flag may survive a frozen guild"
+        assert {Tool.project, Tool.file} <= set(can["view"])
 
-    resp = await client.get(a.g(f"/projects/{a.project.id}"), headers=a.headers)
+    resp = await client.get(
+        admin.g(f"/projects/{admin.project.id}"), headers=admin.headers
+    )
     assert resp.status_code == 200
     can = resp.json()["can"]
     assert (can["edit"], can["delete"], can["share"]) == (False, False, False)
     assert can["export"] is True
-
-    resp = await client.get(a.g("/projects/?writable=true"), headers=a.headers)
+    resp = await client.get(admin.g("/projects/?writable=true"), headers=admin.headers)
     assert resp.status_code == 200
     assert resp.json()["items"] == []
 
-
-@pytest.mark.parametrize(
-    "role", [CommunityRole.member, CommunityRole.admin], ids=lambda r: r.value
-)
-async def test_read_only_zeroes_an_initiatives_create_flags(
-    client: AsyncClient, session: AsyncSession, acting_user, role
-):
-    """An initiative's ``can.create`` is empty while the guild is frozen — for
-    guild admins too — so tool pages hide their create buttons instead of
-    offering writes the database role will refuse. What may be viewed is
-    untouched (reads survive read_only)."""
-    a = await acting_user(guild_role=role, initiative=True)
-    url = a.g(f"/initiatives/{a.initiative.id}")
-
-    resp = await client.get(url, headers=a.headers)
-    assert resp.status_code == 200, resp.text
-    can = resp.json()["can"]
-    assert {Tool.project, Tool.file} <= set(can["create"])
-
-    await _set_status(session, a.guild, CommunityStatus.read_only)
-
-    resp = await client.get(url, headers=a.headers)
-    assert resp.status_code == 200, resp.text
-    can = resp.json()["can"]
-    assert can["create"] == [], "no create flag may survive a frozen guild"
-    assert {Tool.project, Tool.file} <= set(can["view"])
-
-
-async def test_read_only_keeps_initiative_isolation(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The read-only route keeps the membership GUCs, so gate 2 (initiative
-    isolation) still filters: a member sees only their own initiatives."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    b = await acting_user(
-        guild_role=CommunityRole.member, guild=a.guild, initiative=True
-    )
-    await _set_status(session, a.guild, CommunityStatus.read_only)
-
-    resp = await client.get(a.g("/initiatives/"), headers=a.headers)
-    assert resp.status_code == 200
-    ids = [i["id"] for i in resp.json()]
-    assert a.initiative.id in ids
-    assert b.initiative.id not in ids
-
-
-async def test_read_only_admin_settings_still_writable(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Settings stay writable for guild admins under read_only too."""
-    a = await acting_user(guild_role=CommunityRole.admin)
-    await _set_status(session, a.guild, CommunityStatus.read_only)
-
     resp = await client.patch(
-        f"/api/v1/communities/{a.guild.id}",
-        headers=a.headers,
+        f"/api/v1/communities/{guild.id}",
+        headers=admin.headers,
         json={"description": "billing sorted soon"},
     )
     assert resp.status_code == 200, resp.text
+
+    resp = await client.get("/api/v1/me/tasks", headers=member.headers)
+    assert resp.status_code == 200
+    assert any(t["title"] == "mine" for t in resp.json()["items"])
+
+    row = await own_row(member)
+    assert row["content_read_only"] is True
+    assert row["status"] is None, "the status itself stays undisclosed to members"
+    assert (await own_row(admin))["status"] == "read_only"
+
+    ctx = await establish_guild_access(session, admin.user, guild.id)
+    assert ctx.content_read_only is True
 
 
 # ---------------------------------------------------------------------------
@@ -386,18 +374,24 @@ async def test_read_only_admin_settings_still_writable(
 # ---------------------------------------------------------------------------
 
 
-async def test_break_glass_reads_a_suspended_guild(
+async def test_a_grant_reaches_a_suspended_guild(
     client: AsyncClient, session: AsyncSession
 ):
-    """Suspension never locks an operator out of *reaching* a guild.
+    """Suspension never locks an operator out of *reaching* a guild: the
+    resolver's grant branch never consults the status. What they may do once
+    there is the grant's business, and the same as anybody else's: managing an
+    initiative is not something a content grant confers, on a suspended guild
+    or an active one. A scoped read grant (support's request→approve flow)
+    reads, and a scoped read_write grant held by a NON-bypass user keeps its
+    edit-existing power (routed via pam_write, so neither the suspension gate
+    nor the read-only role applies)."""
+    from app.testing import create_project
 
-    What they may do once there is the grant's business, and the same as
-    anybody else's: managing an initiative is not something a content grant
-    confers, on a suspended guild or an active one.
-    """
     owner = await create_user(session, role=UserRole.owner)
     guild = await create_guild(session, creator=owner)
     initiative = await create_initiative(session, guild, owner, name="Frozen Wing")
+    project = await create_project(session, initiative, owner)
+    task = await create_task(session, project, title="held task")
     await _set_status(session, guild, CommunityStatus.suspended)
 
     platform_operator = await create_user(session, role=UserRole.operator)
@@ -413,11 +407,9 @@ async def test_break_glass_reads_a_suspended_guild(
     )
     assert resp.status_code == 201, resp.text
 
-    # Read.
     resp = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=headers)
     assert resp.status_code == 200, resp.text
     assert any(i["name"] == "Frozen Wing" for i in resp.json())
-
     # And gets no further than any other grantee would.
     resp = await client.patch(
         f"/api/v1/c/{guild.id}/initiatives/{initiative.id}",
@@ -425,7 +417,6 @@ async def test_break_glass_reads_a_suspended_guild(
         json={"description": "reviewed under a grant"},
     )
     assert resp.status_code == 403, resp.text
-
     # The settings grant beside it reaches the community's configuration,
     # which its own administrators no longer do.
     resp = await client.get(
@@ -433,50 +424,21 @@ async def test_break_glass_reads_a_suspended_guild(
     )
     assert resp.status_code == 200, resp.text
 
-
-async def test_scoped_read_grant_reads_suspended_guild(
-    client: AsyncClient, session: AsyncSession
-):
-    """A scoped PAM read grant (support's request→approve flow) still reads a
-    suspended guild — the resolver's grant branch never consults the status."""
-    owner = await create_user(session, role=UserRole.owner)
-    guild = await create_guild(session, creator=owner)
-    await create_initiative(session, guild, owner, name="Held Wing")
-    await _set_status(session, guild, CommunityStatus.suspended)
-
-    support = await create_user(session, role=UserRole.support)
-    await create_access_grant(session, user=support, guild=guild)
-
+    reader = await create_user(session, role=UserRole.support)
+    await create_access_grant(session, user=reader, guild=guild)
     resp = await client.get(
-        f"/api/v1/c/{guild.id}/initiatives/", headers=get_auth_headers(support)
+        f"/api/v1/c/{guild.id}/initiatives/", headers=get_auth_headers(reader)
     )
     assert resp.status_code == 200, resp.text
-    assert any(i["name"] == "Held Wing" for i in resp.json())
+    assert any(i["name"] == "Frozen Wing" for i in resp.json())
 
-
-async def test_scoped_read_write_grant_edits_suspended_guild(
-    client: AsyncClient, session: AsyncSession
-):
-    """A scoped read_write grant held by a NON-bypass user keeps its
-    edit-existing power against a suspended guild (routed via pam_write, so
-    neither the suspension gate nor the read-only role applies)."""
-    owner = await create_user(session, role=UserRole.owner)
-    guild = await create_guild(session, creator=owner)
-    initiative = await create_initiative(session, guild, owner)
-    from app.testing import create_project
-
-    project = await create_project(session, initiative, owner)
-    task = await create_task(session, project, title="held task")
-    await _set_status(session, guild, CommunityStatus.suspended)
-
-    support = await create_user(session, role=UserRole.support)
+    editor = await create_user(session, role=UserRole.support)
     await create_access_grant(
-        session, user=support, guild=guild, access_level="read_write"
+        session, user=editor, guild=guild, access_level="read_write"
     )
-
     resp = await client.patch(
         f"/api/v1/c/{guild.id}/tasks/{task.id}",
-        headers=get_auth_headers(support),
+        headers=get_auth_headers(editor),
         json={"title": "edited under grant"},
     )
     assert resp.status_code == 200, resp.text
@@ -496,127 +458,33 @@ async def _invite_for(session: AsyncSession, guild: Guild) -> str:
     return code
 
 
-@pytest.mark.parametrize(
-    "status",
-    [CommunityStatus.read_only, CommunityStatus.suspended],
-    ids=lambda s: s.value,
-)
 async def test_invite_redemption_refused_on_non_active_guild(
-    client: AsyncClient, session: AsyncSession, acting_user, status
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Joining a non-active guild is refused, reported as a plain expired
-    invite (never the guild's lifecycle status)."""
+    invite (never the guild's lifecycle status), and the describe endpoint
+    reports it like any expired code."""
     admin = await acting_user(guild_role=CommunityRole.admin)
     code = await _invite_for(session, admin.guild)
-    await _set_status(session, admin.guild, status)
-
     joiner = await acting_user()
-    resp = await client.post(
-        "/api/v1/communities/invite/accept",
-        headers=joiner.headers,
-        json={"code": code},
-    )
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == GuildMessages.INVITE_EXPIRED_OR_USED
 
-    # The describe endpoint reports it like any expired code.
-    resp = await client.get(
-        f"/api/v1/communities/invite/{code}", headers=joiner.headers
-    )
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["is_valid"] is False
-    assert body["reason"] == GuildMessages.INVITE_EXPIRED
+    for status in (CommunityStatus.read_only, CommunityStatus.suspended):
+        await _set_status(session, admin.guild, status)
+        resp = await client.post(
+            "/api/v1/communities/invite/accept",
+            headers=joiner.headers,
+            json={"code": code},
+        )
+        assert resp.status_code == 400, status
+        assert resp.json()["detail"] == GuildMessages.INVITE_EXPIRED_OR_USED, status
 
-
-# ---------------------------------------------------------------------------
-# cross-guild "/me" aggregates honor the status
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "role", [CommunityRole.member, CommunityRole.admin], ids=lambda r: r.value
-)
-async def test_suspended_guild_content_hidden_from_me_aggregates(
-    client: AsyncClient, session: AsyncSession, acting_user, role
-):
-    """/me/* visits each member guild's schema directly (no ``/c/`` choke
-    point), so it must apply the same suspension rule itself: a suspended
-    guild's content vanishes from the aggregates — for admins too, who keep
-    only the settings surface."""
-    a = await acting_user(guild_role=role, initiative=True, project=True)
-    await create_task(session, a.project, title="mine", assignees=[a.user])
-
-    resp = await client.get("/api/v1/me/tasks", headers=a.headers)
-    assert resp.status_code == 200
-    assert any(t["title"] == "mine" for t in resp.json()["items"])
-
-    await _set_status(session, a.guild, CommunityStatus.suspended)
-
-    resp = await client.get("/api/v1/me/tasks", headers=a.headers)
-    assert resp.status_code == 200
-    assert resp.json()["items"] == []
-
-
-async def test_read_only_guild_content_still_in_me_aggregates(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """read_only keeps reads: the aggregate path routes that guild through the
-    SELECT-only role but the content stays visible."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await create_task(session, a.project, title="mine", assignees=[a.user])
-    await _set_status(session, a.guild, CommunityStatus.read_only)
-
-    resp = await client.get("/api/v1/me/tasks", headers=a.headers)
-    assert resp.status_code == 200
-    assert any(t["title"] == "mine" for t in resp.json()["items"])
-
-
-# ---------------------------------------------------------------------------
-# the member-facing read-only signal
-# ---------------------------------------------------------------------------
-
-
-async def test_content_read_only_flag_serialized_to_members(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Members never see the status itself, but they DO get the effect flag —
-    the UI must drop write affordances when the guild is frozen. The guild's
-    admin reads the status."""
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-
-    row = next(
-        g
-        for g in (
-            await client.get("/api/v1/communities/", headers=member.headers)
-        ).json()
-        if g["id"] == admin.guild.id
-    )
-    assert row["content_read_only"] is False
-
-    await _set_status(session, admin.guild, CommunityStatus.read_only)
-
-    row = next(
-        g
-        for g in (
-            await client.get("/api/v1/communities/", headers=member.headers)
-        ).json()
-        if g["id"] == admin.guild.id
-    )
-    assert row["content_read_only"] is True
-    assert row["status"] is None, "the status itself stays undisclosed to members"
-
-    admin_row = next(
-        g
-        for g in (
-            await client.get("/api/v1/communities/", headers=admin.headers)
-        ).json()
-        if g["id"] == admin.guild.id
-    )
-    assert admin_row["status"] == "read_only"
+        resp = await client.get(
+            f"/api/v1/communities/invite/{code}", headers=joiner.headers
+        )
+        assert resp.status_code == 200, status
+        body = resp.json()
+        assert body["is_valid"] is False, status
+        assert body["reason"] == GuildMessages.INVITE_EXPIRED, status
 
 
 # ---------------------------------------------------------------------------
@@ -624,11 +492,20 @@ async def test_content_read_only_flag_serialized_to_members(
 # ---------------------------------------------------------------------------
 
 
-async def test_guild_admin_patch_cannot_touch_enforcement_fields(
-    client: AsyncClient, session: AsyncSession, acting_user
+async def test_a_guild_admin_cannot_touch_the_enforcement_fields(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session
 ):
     """The guild-facing PATCH no longer carries cap/status fields — a payload
-    that carries them is ignored (unknown fields), never applied."""
+    that carries them is ignored (unknown fields), never applied.
+
+    Grants, not app code, are the boundary: the assumed ``guild_<id>`` role
+    can rename its guild, but a direct UPDATE of the lifecycle ``status`` pair
+    (column-scoped on ``guilds``, migration 0138) or of the caps and plan label
+    (a whole table it holds no write verb on, migration 0179) dies with
+    insufficient_privilege."""
+    import sqlalchemy.exc
+    from sqlalchemy import text as sa_text
+
     a = await acting_user(guild_role=CommunityRole.admin)
 
     resp = await client.patch(
@@ -652,20 +529,6 @@ async def test_guild_admin_patch_cannot_touch_enforcement_fields(
     await session.refresh(a.guild)
     assert (await community_plan(session, a.guild.id))["max_storage_bytes"] is None
     assert a.guild.status == CommunityStatus.active.value
-
-
-async def test_guild_role_lacks_update_on_enforcement_columns(
-    session: AsyncSession, acting_user, role_session
-):
-    """Grants, not app code, are the boundary: the assumed ``guild_<id>`` role
-    can rename its guild, but a direct UPDATE of the lifecycle ``status`` pair
-    (column-scoped on ``guilds``, migration 0138) or of the caps and plan label
-    (a whole table it holds no write verb on, migration 0179) dies with
-    insufficient_privilege."""
-    import sqlalchemy.exc
-    from sqlalchemy import text as sa_text
-
-    a = await acting_user(guild_role=CommunityRole.admin)
 
     s = await role_session("app_user")
     await route_as(s, user_id=a.user.id, guild_id=a.guild.id)

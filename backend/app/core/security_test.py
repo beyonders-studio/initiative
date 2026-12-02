@@ -7,7 +7,6 @@ covered separately in the endpoint tests.
 
 from __future__ import annotations
 
-import base64
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -44,28 +43,28 @@ def _decode_unverified(token: str) -> dict:
     return jwt.decode(token, options={"verify_signature": False})
 
 
-def _b64url_decode(seg: str) -> bytes:
-    return base64.urlsafe_b64decode(seg + "=" * (-len(seg) % 4))
-
-
-def _b64url_encode(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
-
-
-@pytest.mark.parametrize(
-    ("stored_hash", "expected_match"),
-    [
-        (None, False),
-        ("!", False),
-        ("$2b$12$retired-scheme-fixture", False),
-        ("$argon2id$independent-fixture", True),
-    ],
-)
 def test_sign_in_password_check_runs_one_argon2_check_whatever_the_account(
-    monkeypatch, stored_hash: str | None, expected_match: bool
+    monkeypatch,
 ) -> None:
-    """Account state selects a result, not how much KDF work is scheduled."""
+    """Dummy work can never turn an absent or unusable credential into a login,
+    and account state selects a result, not how much KDF work is scheduled.
+    "No usable password" is a value outside the scheme ``verify_password``
+    checks, whatever it is."""
+    password = "independent-password-fixture"
+    argon_hash = security.get_password_hash(password)
+    assert security.verify_sign_in_password(password, argon_hash) is True
+    assert security.verify_sign_in_password("wrong", argon_hash) is False
+    assert security.verify_sign_in_password(password, None) is False
+    assert security.verify_sign_in_password(password, "!") is False
+
+    assert security.has_usable_password(argon_hash) is True
+    # NULL, and the marker a 0152 downgrade writes, read the same; a bcrypt
+    # hash from before 0.75 is not one any more.
+    for unusable in (None, "!", "", "not-a-hash", "$2b$12$" + "x" * 53):
+        assert security.has_usable_password(unusable) is False, unusable
+
     observed: list[str] = []
+    stored_hash: str | None = None
 
     class FakeArgon2:
         def verify(self, hashed: str, plain: str) -> bool:
@@ -74,27 +73,26 @@ def test_sign_in_password_check_runs_one_argon2_check_whatever_the_account(
             return hashed == stored_hash
 
     monkeypatch.setattr(security, "_argon2_hasher", FakeArgon2())
-
-    assert security.verify_sign_in_password("candidate", stored_hash) is expected_match
-    assert len(observed) == 1
-    assert (stored_hash in observed) is expected_match
-
-
-def test_sign_in_password_check_accepts_only_a_matching_account_hash() -> None:
-    """Dummy work can never turn an absent or unusable credential into a login."""
-    password = "independent-password-fixture"
-    argon_hash = security.get_password_hash(password)
-
-    assert security.verify_sign_in_password(password, argon_hash) is True
-    assert security.verify_sign_in_password("wrong", argon_hash) is False
-    assert security.verify_sign_in_password(password, None) is False
-    assert security.verify_sign_in_password(password, "!") is False
+    for stored_hash, expected_match in (
+        (None, False),
+        ("!", False),
+        ("$2b$12$retired-scheme-fixture", False),
+        ("$argon2id$independent-fixture", True),
+    ):
+        observed.clear()
+        assert (
+            security.verify_sign_in_password("candidate", stored_hash) is expected_match
+        ), stored_hash
+        assert len(observed) == 1, stored_hash
+        assert (stored_hash in observed) is expected_match, stored_hash
 
 
 def test_billing_portal_handoff_carries_admin_claims_and_distinct_audience(
-    handoff_signing_key,
+    handoff_signing_key, monkeypatch
 ):
-    """Claims present, and the audience is the portal's own."""
+    """Claims present, and the audience is the portal's own. Ed25519 is the
+    only handoff key: with none configured, or an RSA one, minting fails
+    closed."""
     token, seconds = security.create_billing_portal_handoff_token(
         guild_role="admin",
         user_ref="ubil_test42",
@@ -116,20 +114,6 @@ def test_billing_portal_handoff_carries_admin_claims_and_distinct_audience(
     assert "guild_id" not in payload
     assert "guild_name" not in payload
 
-
-def test_billing_portal_handoff_refuses_to_mint_without_private_key(monkeypatch):
-    """No Ed25519 key configured -> mint fails closed."""
-    monkeypatch.setattr(security.settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
-    with pytest.raises(HandoffSigningNotConfiguredError):
-        security.create_billing_portal_handoff_token(
-            guild_role="admin",
-            user_ref="ubil_test1",
-            guild_ref="gbil_test2",
-        )
-
-
-def test_billing_handoff_refuses_to_mint_with_an_rsa_key(monkeypatch):
-    """Ed25519 is the only handoff key: an RSA one is refused, not used."""
     rsa_pem = (
         rsa.generate_private_key(public_exponent=65537, key_size=2048)
         .private_bytes(
@@ -143,17 +127,33 @@ def test_billing_handoff_refuses_to_mint_with_an_rsa_key(monkeypatch):
     with pytest.raises(HandoffSigningNotConfiguredError, match="Ed25519"):
         security.create_billing_insights_handoff_token(user_ref="ubil_test1")
 
+    monkeypatch.setattr(security.settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
+    with pytest.raises(HandoffSigningNotConfiguredError):
+        security.create_billing_portal_handoff_token(
+            guild_role="admin",
+            user_ref="ubil_test1",
+            guild_ref="gbil_test2",
+        )
+
 
 # ──────────────────────────────────────────────────────────────────────────
 # Scoped upload tokens
 # ──────────────────────────────────────────────────────────────────────────
 
 
-def test_upload_token_round_trips_to_user_id():
+def test_upload_token_round_trips_to_user_id(handoff_signing_key):
     """A freshly minted upload token verifies back to the user it names,
     carrying its minting session's auth standing (empty by default). It
     carries the uploads aud/scope and deliberately omits ``ver`` — the general
-    session-JWT path keys on ``ver`` and so rejects it as an API credential."""
+    session-JWT path keys on ``ver`` and so rejects it as an API credential.
+
+    A community can ask for a second factor or for a passkey, and the token
+    carries the markers that answer each — a code presented after a password
+    is not a key, so a rule asking for one is not answered by the other.
+
+    A session JWT, an expired token, a token carrying a foreign audience (a
+    handoff into another service), or one with the uploads audience whose
+    scope or claims are not the shape an upload token has, is refused."""
     token, seconds = create_upload_token(user_id=123)
     assert isinstance(token, str) and token.count(".") == 2
     assert seconds == int(UPLOAD_TOKEN_LIFETIME.total_seconds())
@@ -181,24 +181,11 @@ def test_upload_token_round_trips_to_user_id():
     assert satisfied.claims == {"5": {"hd": ["acme.com"]}}
     assert satisfied.markers == frozenset()
 
-
-def test_upload_token_carries_how_the_session_was_opened():
-    """A community can ask for a second factor or for a passkey, and the token
-    carries the markers that answer each — a code presented after a password
-    is not a key, so a rule asking for one is not answered by the other."""
     factor, _ = create_upload_token(user_id=7, session_amr={"mfa"})
     assert verify_upload_token(factor).markers == frozenset({"mfa"})
-
     key, _ = create_upload_token(user_id=7, session_amr={"mfa", "hwk"})
     assert verify_upload_token(key).markers == frozenset({"mfa", "hwk"})
 
-    neither, _ = create_upload_token(user_id=7)
-    assert verify_upload_token(neither).markers == frozenset()
-
-
-def test_verify_upload_token_rejects_session_jwt():
-    """A normal session JWT (different shape, no uploads aud) must not pass
-    upload-token verification."""
     session_jwt, _ = mint_access_token(
         subject="ucli_seven",
         token_version=1,
@@ -206,76 +193,15 @@ def test_verify_upload_token_rejects_session_jwt():
         amr=["pwd"],
         satisfied_providers=[],
     )
-    with pytest.raises(UploadTokenError):
-        verify_upload_token(session_jwt)
-
-
-def test_verify_upload_token_rejects_expired_token():
-    """An expired upload token is rejected."""
-    token, _ = create_upload_token(user_id=7, expires_in=timedelta(seconds=-1))
-    with pytest.raises(UploadTokenError):
-        verify_upload_token(token)
-
-
-def test_session_jwt_signed_with_dedicated_jwt_signing_key(monkeypatch):
-    """When JWT_SIGNING_KEY is set, session JWTs are signed/verified with it — so it
-    can be rotated independently of the encryption-rooting SECRET_KEY."""
-    jwt_key = "j" * 48
-    monkeypatch.setattr(security.settings, "JWT_SIGNING_KEY", jwt_key)
-
-    token, _ = mint_access_token(
-        subject="ucli_seven",
-        token_version=1,
-        session_id=uuid.uuid4(),
-        amr=["pwd"],
-        satisfied_providers=[],
-    )
-    # Verifies under the dedicated key...
-    payload = jwt.decode(
-        token,
-        jwt_key,
-        algorithms=[security.JWT_ALGORITHM],
-        audience=AUTH_ACCESS_AUDIENCE,
-        issuer=TOKEN_ISSUER,
-    )
-    assert payload["sub"] == "ucli_seven"
-    # ...and NOT under SECRET_KEY (proving the keys are actually decoupled).
-    with pytest.raises(jwt.InvalidSignatureError):
-        jwt.decode(
-            token,
-            security.settings.SECRET_KEY,
-            algorithms=[security.JWT_ALGORITHM],
-        )
-
-
-def test_jwt_signing_key_does_not_affect_encryption(monkeypatch):
-    """Setting/rotating JWT_SIGNING_KEY must not change encryption or the email HMAC —
-    those are rooted in SECRET_KEY alone, so a JWT rotation can't orphan data."""
-    from app.core.encryption import SALT_EMAIL, encrypt_field, hash_email
-
-    before_ct = encrypt_field("alice@example.com", SALT_EMAIL)
-    before_hash = hash_email("alice@example.com")
-
-    monkeypatch.setattr(security.settings, "JWT_SIGNING_KEY", "j" * 48)
-
-    # Same email hash, and the pre-rotation ciphertext still decrypts.
-    from app.core.encryption import decrypt_field
-
-    assert hash_email("alice@example.com") == before_hash
-    assert decrypt_field(before_ct, SALT_EMAIL) == "alice@example.com"
-
-
-def test_verify_upload_token_rejects_wrong_audience_and_claims(handoff_signing_key):
-    """A token carrying a foreign audience (e.g. a handoff into another
-    service) is not an upload token, and neither is one with the uploads
-    audience whose scope or claims are not the shape an upload token has."""
+    expired, _ = create_upload_token(user_id=7, expires_in=timedelta(seconds=-1))
     handoff, _ = security.create_billing_portal_handoff_token(
         guild_role="admin",
         user_ref="ubil_test1",
         guild_ref="gbil_test2",
     )
-    with pytest.raises(UploadTokenError):
-        verify_upload_token(handoff)
+    for refused in (session_jwt, expired, handoff):
+        with pytest.raises(UploadTokenError):
+            verify_upload_token(refused)
 
     now = datetime.now(UTC)
     claims = {
@@ -306,12 +232,67 @@ def test_verify_upload_token_rejects_wrong_audience_and_claims(handoff_signing_k
     )
 
 
-# ── New-model access token (auth rewrite, Phase 0) ─────────────────────────
+def test_session_jwt_signed_with_dedicated_jwt_signing_key(monkeypatch):
+    """When JWT_SIGNING_KEY is set, session JWTs are signed/verified with it — so it
+    can be rotated independently of the encryption-rooting SECRET_KEY. Setting
+    it must not change encryption or the email HMAC — those are rooted in
+    SECRET_KEY alone, so a JWT rotation can't orphan data."""
+    from app.core.encryption import (
+        SALT_EMAIL,
+        decrypt_field,
+        encrypt_field,
+        hash_email,
+    )
+
+    before_ct = encrypt_field("alice@example.com", SALT_EMAIL)
+    before_hash = hash_email("alice@example.com")
+
+    jwt_key = "j" * 48
+    monkeypatch.setattr(security.settings, "JWT_SIGNING_KEY", jwt_key)
+
+    token, _ = mint_access_token(
+        subject="ucli_seven",
+        token_version=1,
+        session_id=uuid.uuid4(),
+        amr=["pwd"],
+        satisfied_providers=[],
+    )
+    # Verifies under the dedicated key...
+    payload = jwt.decode(
+        token,
+        jwt_key,
+        algorithms=[security.JWT_ALGORITHM],
+        audience=AUTH_ACCESS_AUDIENCE,
+        issuer=TOKEN_ISSUER,
+    )
+    assert payload["sub"] == "ucli_seven"
+    # ...and NOT under SECRET_KEY (proving the keys are actually decoupled).
+    with pytest.raises(jwt.InvalidSignatureError):
+        jwt.decode(
+            token,
+            security.settings.SECRET_KEY,
+            algorithms=[security.JWT_ALGORITHM],
+        )
+
+    # Same email hash, and the pre-rotation ciphertext still decrypts.
+    assert hash_email("alice@example.com") == before_hash
+    assert decrypt_field(before_ct, SALT_EMAIL) == "alice@example.com"
 
 
-def test_mint_access_token_carries_session_claims():
+def test_an_access_token_carries_its_session_and_only_it_decodes_as_one(
+    handoff_signing_key,
+):
     """The access token names the user, the backing session, and the auth
-    context (amr/sat) that the guild-policy gate reads locally."""
+    context (amr/sat) that the guild-policy gate reads locally, and decodes as
+    a session token.
+
+    The JWT builds before 0.69.0 issued — signed by us, carrying ``sub`` and
+    ``ver``, and no ``aud``/``iss`` — is no longer a session credential; built
+    here because nothing mints one any more, and its holder renews through the
+    refresh cookie. Every access token names its session, so one that does not
+    was not minted here. A scoped upload token or a handoff carries a foreign
+    aud and is not a session credential either. An expired access token
+    surfaces its true ``ExpiredSignatureError``."""
     sid = uuid.uuid4()
     token, seconds = mint_access_token(
         subject="ucli_forty_two",
@@ -348,32 +329,12 @@ def test_mint_access_token_carries_session_claims():
     )
     assert verified["sub"] == "ucli_forty_two"
 
+    decoded = decode_session_token(token)
+    assert decoded["sub"] == "ucli_forty_two"
+    assert decoded["ver"] == 3
+    assert decoded["aud"] == AUTH_ACCESS_AUDIENCE
+    assert decoded["sat"] == [7, 9]
 
-# ── Dual-verify decode (accepts new + legacy, rejects scoped) ───────────────
-
-
-def test_decode_session_token_accepts_new_access_token():
-    token, _ = mint_access_token(
-        subject="ucli_seven",
-        token_version=2,
-        session_id=uuid.uuid4(),
-        amr=["pwd"],
-        satisfied_providers=[3],
-    )
-    payload = decode_session_token(token)
-    assert payload["sub"] == "ucli_seven"
-    assert payload["ver"] == 2
-    assert payload["aud"] == AUTH_ACCESS_AUDIENCE
-    assert payload["sat"] == [3]
-
-
-def test_decode_session_token_refuses_what_is_not_a_session_token():
-    """The JWT builds before 0.69.0 issued — signed by us, carrying ``sub`` and
-    ``ver``, and no ``aud``/``iss`` — is no longer a session credential; built
-    here because nothing mints one any more, and its holder renews through the
-    refresh cookie. Every access token names its session, so one that does not
-    was not minted here. A scoped upload token carries a foreign aud and is
-    not a session credential either."""
     expires = datetime.now(UTC) + timedelta(minutes=10)
     legacy = jwt.encode(
         {"sub": "7", "ver": 2, "exp": expires},
@@ -392,26 +353,16 @@ def test_decode_session_token_refuses_what_is_not_a_session_token():
         algorithm=JWT_ALGORITHM,
     )
     upload, _ = create_upload_token(user_id=7)
-    for token in (legacy, sessionless, upload, "not.a.jwt"):
-        with pytest.raises(jwt.PyJWTError):
-            decode_session_token(token)
-
-
-def test_decode_session_token_rejects_handoff_token(handoff_signing_key):
     handoff, _ = security.create_billing_portal_handoff_token(
         guild_role="admin",
         user_ref="ubil_test7",
         guild_ref="gbil_test1",
     )
-    with pytest.raises(jwt.PyJWTError):
-        decode_session_token(handoff)
+    for refused in (legacy, sessionless, upload, handoff, "not.a.jwt"):
+        with pytest.raises(jwt.PyJWTError):
+            decode_session_token(refused)
 
-
-def test_decode_session_token_rejects_expired_new_token():
-    """An expired NEW token must surface its true ``ExpiredSignatureError`` from
-    the first decode — not be masked by the legacy fallback's audience error —
-    so cutover-window logs stay honest."""
-    token, _ = mint_access_token(
+    expired, _ = mint_access_token(
         subject="ucli_seven",
         token_version=0,
         session_id=uuid.uuid4(),
@@ -420,7 +371,7 @@ def test_decode_session_token_rejects_expired_new_token():
         expires_in=timedelta(seconds=-1),
     )
     with pytest.raises(jwt.ExpiredSignatureError):
-        decode_session_token(token)
+        decode_session_token(expired)
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -461,9 +412,12 @@ def public_bundle(*indexes: int) -> str:
     )
 
 
-def test_loader_reads_every_block_in_order():
+def test_loader_reads_every_block_in_order_and_refuses_a_bad_one():
     """The ordinary one-key case is the same code path, and an unset setting
-    is "no peer", not an error — callers decide what that means for them."""
+    is "no peer", not an error — callers decide what that means for them. A
+    silently dropped block would leave a rotation looking configured while the
+    key it added does nothing, so an unreadable block, a private key or a key
+    that is not Ed25519 is refused outright."""
     keys = security.load_verification_keys(public_bundle(0, 1, 2))
     assert [k.public_bytes_raw() for k in keys] == [
         _KEYPAIRS[i].public_key().public_bytes_raw() for i in (0, 1, 2)
@@ -471,24 +425,14 @@ def test_loader_reads_every_block_in_order():
     assert len(security.load_verification_keys(public_bundle(0))) == 1
     assert security.load_verification_keys("") == ()
 
-
-def test_loader_refuses_an_unreadable_block_rather_than_skipping_it():
-    """A silently dropped block would leave a rotation looking configured
-    while the key it added does nothing."""
     bundle = public_bundle(0) + "-----BEGIN PUBLIC KEY-----\nnope\n"
     with pytest.raises(security.PublicKeyBundleError) as excinfo:
         security.load_verification_keys(bundle)
     assert "block 2" in str(excinfo.value)
 
-
-def test_loader_refuses_a_private_key():
-    """Only the public half belongs in a verifying setting."""
     with pytest.raises(security.PublicKeyBundleError):
         security.load_verification_keys(private_pem(0))
 
-
-def test_loader_refuses_a_key_that_is_not_ed25519():
-    """An RSA block is refused outright, not trusted beside the others."""
     rsa_pem = (
         rsa.generate_private_key(public_exponent=65537, key_size=2048)
         .public_key()
@@ -501,18 +445,3 @@ def test_loader_refuses_a_key_that_is_not_ed25519():
     with pytest.raises(security.PublicKeyBundleError) as excinfo:
         security.load_verification_keys(public_bundle(0) + rsa_pem)
     assert "block 2 is not an Ed25519 key" in str(excinfo.value)
-
-
-def test_has_usable_password_reads_the_hash_not_the_null():
-    """The definition of "no usable password": a value outside the scheme
-    ``verify_password`` checks, whatever it is."""
-    from app.core.security import get_password_hash, has_usable_password
-
-    assert has_usable_password(get_password_hash("something")) is True
-    # NULL, and the marker a 0152 downgrade writes, read the same.
-    assert has_usable_password(None) is False
-    assert has_usable_password("!") is False
-    assert has_usable_password("") is False
-    assert has_usable_password("not-a-hash") is False
-    # A bcrypt hash from before 0.75 is not one any more.
-    assert has_usable_password("$2b$12$" + "x" * 53) is False

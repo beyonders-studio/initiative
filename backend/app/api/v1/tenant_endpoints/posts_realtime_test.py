@@ -25,12 +25,8 @@ from app.services.content_sockets import sockets
 from app.services.tenant import room_sink
 from app.services.tenant.post_publication import publish_due_posts
 from app.testing import (
-    create_guild,
-    create_guild_membership,
     create_initiative,
-    create_initiative_member,
     create_post,
-    create_user,
     lexical_body,
     route_session_to_guild,
     route_system,
@@ -86,11 +82,17 @@ class _Room:
         return [change["action"] for change in self.changes(resource_type)]
 
 
-async def test_posting_a_notice_tells_the_room(
+async def test_each_change_to_a_notice_tells_its_own_room_once_it_is_up(
     client: AsyncClient, acting_user, session
 ):
+    """Posting a notice tells its initiative's room with identifiers only; a
+    scheduled draft says nothing until it goes up, whether posted now or
+    stamped by the scheduler, and then arrives as created. Editing, pinning,
+    deleting and answering its poll each read as the notice moving, and a board
+    in another initiative hears nothing."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     await _posts_enabled(session, a.initiative)
+    later = datetime.now(UTC) + timedelta(days=1)
 
     async with _Room(a.guild.id, a.initiative.id) as room:
         response = await client.post(
@@ -120,146 +122,86 @@ async def test_posting_a_notice_tells_the_room(
             for c in changes
         )
 
-
-async def test_a_scheduled_draft_says_nothing_until_it_goes_up(
-    client: AsyncClient, acting_user, session
-):
-    """A draft is nobody else's business, so no board is told to refetch."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _posts_enabled(session, a.initiative)
-    later = datetime.now(UTC) + timedelta(days=1)
-
     async with _Room(a.guild.id, a.initiative.id) as room:
-        response = await client.post(
+        created = await client.post(
             a.g("/posts/"),
             headers=a.headers,
             json={
                 "initiative_id": a.initiative.id,
-                "name": "Not yet",
+                "name": "Held back",
                 "body": lexical_body("Draft."),
                 "scheduled_for": later.isoformat(),
             },
         )
-        assert response.status_code == 201
+        assert created.status_code == 201
         await room.catch_up()
         assert room.changes() == []
-
-
-async def test_publishing_a_draft_now_tells_the_room(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _posts_enabled(session, a.initiative)
-    later = datetime.now(UTC) + timedelta(days=1)
-    created = await client.post(
-        a.g("/posts/"),
-        headers=a.headers,
-        json={
-            "initiative_id": a.initiative.id,
-            "name": "Held back",
-            "body": lexical_body("Draft."),
-            "scheduled_for": later.isoformat(),
-        },
-    )
-    post_id = created.json()["id"]
+    draft_id = created.json()["id"]
 
     async with _Room(a.guild.id, a.initiative.id) as room:
         # Clearing the schedule is how "post it now" is expressed.
         response = await client.patch(
-            a.g(f"/posts/{post_id}"),
+            a.g(f"/posts/{draft_id}"),
             headers=a.headers,
             json={"scheduled_for": None},
         )
         assert response.status_code == 200
         await room.catch_up()
-
         changes = room.changes()
         assert len(changes) == 1
         # Coming out of quiet is the notice arriving, as far as a board is
         # concerned: it was never told about the draft.
         assert changes[0]["action"] == "created"
-        assert changes[0]["resource"] == {"type": "posts", "id": post_id}
+        assert changes[0]["resource"] == {"type": "posts", "id": draft_id}
 
-
-async def test_editing_pinning_and_deleting_each_tell_the_room(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _posts_enabled(session, a.initiative)
     post = await create_post(session, a.initiative, a.user)
-
     async with _Room(a.guild.id, a.initiative.id) as room:
         edited = await client.patch(
             a.g(f"/posts/{post.id}"), headers=a.headers, json={"name": "Renamed"}
         )
         assert edited.status_code == 200
         await room.catch_up()
-
         pinned = await client.put(
             a.g(f"/posts/{post.id}/pin"), headers=a.headers, json={"pinned": True}
         )
         assert pinned.status_code == 200
         await room.catch_up()
-
         removed = await client.delete(a.g(f"/posts/{post.id}"), headers=a.headers)
         assert removed.status_code == 204
         await room.catch_up()
-
     # A soft delete reaches the board as a delete, not as an update carrying a
     # timestamp a reader would have to interpret.
     assert room.actions() == ["updated", "updated", "deleted"]
 
-
-async def test_answering_a_poll_tells_the_room_the_tallies_moved(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _posts_enabled(session, a.initiative)
-    post = await create_post(session, a.initiative, a.user)
+    asked = await create_post(session, a.initiative, a.user)
     written = await client.put(
-        a.g(f"/posts/{post.id}/poll"),
+        a.g(f"/posts/{asked.id}/poll"),
         headers=a.headers,
         json={"question": "Thursday?", "options": [{"text": "Yes"}, {"text": "No"}]},
     )
     assert written.status_code == 200
     option_id = written.json()["poll"]["options"][0]["id"]
-
     async with _Room(a.guild.id, a.initiative.id) as room:
         voted = await client.put(
-            a.g(f"/posts/{post.id}/poll/vote"),
+            a.g(f"/posts/{asked.id}/poll/vote"),
             headers=a.headers,
             json={"option_ids": [option_id]},
         )
         assert voted.status_code == 200
         await room.catch_up()
-
         retracted = await client.delete(
-            a.g(f"/posts/{post.id}/poll/vote"), headers=a.headers
+            a.g(f"/posts/{asked.id}/poll/vote"), headers=a.headers
         )
         assert retracted.status_code == 200
         await room.catch_up()
-
     # Both gestures reach the board as the notice moving, which is what a
     # reader re-reads to see the tallies. Neither says who answered.
     assert room.actions() == ["updated", "updated"]
 
-
-async def test_a_notice_never_reaches_another_initiatives_room(
-    client: AsyncClient, acting_user, session
-):
-    """The room key is (guild, initiative): a board next door hears nothing.
-
-    Watched by somebody who is in neither initiative, deliberately. A socket is
-    also put into the rooms of every initiative its own user belongs to, as the
-    roster moves under it (``room_sink._open_new_rooms``) — so an author
-    watching their own other board is told about their own notice, correctly,
-    and is the wrong person to ask this question of.
-    """
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _posts_enabled(session, a.initiative)
+    # Watched by somebody in neither initiative: a socket also joins the rooms
+    # of every initiative its own user belongs to.
     elsewhere = await create_initiative(session, a.guild, a.user)
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
     async with _Room(a.guild.id, elsewhere.id, user_id=outsider.user.id) as room:
         response = await client.post(
             a.g("/posts/"),
@@ -274,40 +216,25 @@ async def test_a_notice_never_reaches_another_initiatives_room(
         await room.catch_up()
         assert room.changes() == []
 
-
-async def test_the_scheduler_tells_the_room_when_a_draft_comes_due(
-    session: AsyncSession,
-):
-    """The other way a notice goes up: no request, same signal."""
-    author = await create_user(session)
-    guild = await create_guild(session, creator=author)
-    reader = await create_user(session)
-    await create_guild_membership(session, user=reader, guild=guild)
-    initiative = await create_initiative(session, guild, author)
-    await create_initiative_member(session, initiative, reader)
-    await _posts_enabled(session, initiative)
-
-    post = await create_post(session, initiative, author)
-    post.published_at = None
-    post.scheduled_for = datetime.now(UTC) - timedelta(minutes=1)
-    session.add(post)
+    due = await create_post(session, a.initiative, a.user)
+    due.published_at = None
+    due.scheduled_for = datetime.now(UTC) - timedelta(minutes=1)
+    session.add(due)
     await session.commit()
-    post_id, guild_id, initiative_id = post.id, guild.id, initiative.id
-
-    async with _Room(guild_id, initiative_id) as room:
+    due_id, guild_id = due.id, a.guild.id
+    async with _Room(guild_id, a.initiative.id) as room:
         # As the sweep runs: a system session of its own, routed into the
         # community with nobody behind it.
         async with cohorts.system_session(guild_id) as system:
             await route_system(system, guild_id=guild_id)
-            assert await publish_due_posts(system, now=datetime.now(UTC)) == [post_id]
+            assert await publish_due_posts(system, now=datetime.now(UTC)) == [due_id]
             await system.commit()
         await room.catch_up()
-
         changes = room.changes()
         assert len(changes) == 1
         assert changes[0]["action"] == "created"
-        assert changes[0]["resource"] == {"type": "posts", "id": post_id}
+        assert changes[0]["resource"] == {"type": "posts", "id": due_id}
 
     await route_session_to_guild(session, guild_id)
-    published = (await session.exec(select(Post).where(Post.id == post_id))).one()
+    published = (await session.exec(select(Post).where(Post.id == due_id))).one()
     assert published.published_at is not None

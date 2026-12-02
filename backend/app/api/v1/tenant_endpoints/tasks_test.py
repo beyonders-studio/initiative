@@ -13,13 +13,15 @@ Tests the task API endpoints at /api/v1/tasks including:
 """
 
 import json
+import math
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 from httpx2 import AsyncClient
-from sqlmodel import select
+from pydantic import ValidationError
+from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import CommonMessages, TaskMessages
@@ -28,9 +30,12 @@ from app.core.search import SearchEntityType
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.batched_notice import BatchedNotice
 from app.models.tenant.resource_grant import ResourceAccessLevel
-from app.models.tenant.task import Task, TaskStatusCategory
+from app.models.tenant.task import Task, TaskAssignee, TaskStatusCategory
+from app.schemas.tenant.task import MAX_CHECKLIST_ITEMS, TaskReorderItem
+from app.services.tenant import task_statuses as task_statuses_service
+from app.services.tenant import task_types as task_types_service
 from app.services.tenant.task_series import advance_recurrence_if_needed
-from app.testing import create_resource_grant, guild_of, route_as
+from app.testing import create_resource_grant, guild_of
 from app.testing.factories import (
     assign_tag,
     checklist_items,
@@ -41,6 +46,7 @@ from app.testing.factories import (
     create_guild_membership,
     create_initiative,
     create_project,
+    create_property_definition,
     create_relationship,
     create_tag,
     create_task,
@@ -52,14 +58,136 @@ from app.testing.schema_harness import route_session_to_guild
 LOS_ANGELES = ZoneInfo("America/Los_Angeles")
 
 
-async def test_list_tasks_in_project(
+def _in_project(project) -> dict:
+    """The condition that narrows the task list to one project."""
+    return {"field": "project_id", "op": "eq", "value": project.id}
+
+
+async def test_the_task_list_filters_sorts_groups_and_excerpts(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Test listing tasks filtered by project. A row carries its description
-    as a plain-text excerpt and a flag, never the whole text."""
+    """The task list's assignee filters, groups, sorting, status filter,
+    description excerpts, date window, refused conditions and archived
+    projects."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
+
+    async def listed(*conditions: dict, path: str | None = None, **params) -> set[int]:
+        response = await client.get(
+            path or a.g("/tasks/"),
+            params={"conditions": json.dumps(list(conditions)), **params},
+            headers=a.headers,
+        )
+        assert response.status_code == 200, response.text
+        return {t["id"] for t in response.json()["items"]}
+
+    # Assignees, while these are the only tasks in the community: "me" is the
+    # reader, is_null is nobody, negate inverts it, and an OR group combines
+    # them. /me/tasks answers an unassigned filter with nothing.
+    other_user = await create_user(session, email="someone-else@example.com")
+    await create_guild_membership(session, user=other_user, guild=a.guild)
+    mine = await create_task(session, a.project, assignees=[a.user])
+    unassigned = await create_task(session, a.project)
+    theirs = await create_task(session, a.project, assignees=[other_user])
+
+    nobody = {"field": "assignee_ids", "op": "is_null", "value": True}
+    me = {"field": "assignee_ids", "op": "in_", "value": ["me"]}
+    assert await listed(me) == {mine.id}
+    assert await listed(nobody) == {unassigned.id}
+    assert await listed({**nobody, "negate": True}) == {mine.id, theirs.id}
+    assert await listed({"logic": "or", "conditions": [nobody, me]}) == {
+        mine.id,
+        unassigned.id,
+    }
+    assert await listed(nobody, path="/api/v1/me/tasks") == set()
+
+    # Groups in the order the list shows them, a closed vocabulary's in full,
+    # and each task under each of its tags (an untagged one under none).
+    both = await create_task(session, a.project, title="Both")
+    beta = await create_tag(session, a.guild, name="Beta")
+    alpha = await create_tag(session, a.guild, name="alpha")
+    for tag in (beta, alpha):
+        await assign_tag(session, both, tag)
+    await session.commit()
+
+    async def groups(**params) -> dict:
+        response = await client.get(
+            a.g("/tasks/groups"), params=params, headers=a.headers
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    by_tag = await groups(group_by="tag_ids")
+    assert by_tag["groups"] == [
+        {"key": str(alpha.id), "label": "alpha"},
+        {"key": str(beta.id), "label": "Beta"},
+        {"key": "", "label": None},
+    ]
+    assert by_tag["rows"] == {str(both.id): [str(beta.id), str(alpha.id)]}
+    assert str(unassigned.id) not in by_tag["rows"]
+
+    by_priority = await groups(group_by="priority")
+    assert [g["key"] for g in by_priority["groups"]] == [
+        "urgent",
+        "high",
+        "medium",
+        "low",
+    ]
+
+    by_week = await groups(group_by="created_at", bucket="week")
+    assert len(by_week["groups"]) == 1  # all made this week
+
+    for refused in ({"group_by": "title"}, {"group_by": "created_at"}):
+        response = await client.get(
+            a.g("/tasks/groups"), params=refused, headers=a.headers
+        )
+        assert response.status_code == 400
+        assert response.json()["detail"] == "QUERY_INVALID_GROUPING"
+
+    # A status sorts in board order and tags by the first tag's name ignoring
+    # case, untagged last either way; a status filter keeps its tasks.
+    sorted_project = await create_project(session, a.initiative, a.user)
+    done = await create_task(
+        session, sorted_project, title="Done", status_category=TaskStatusCategory.done
+    )
+    backlog = await create_task(
+        session,
+        sorted_project,
+        title="Backlog",
+        status_category=TaskStatusCategory.backlog,
+    )
+    untagged = await create_task(session, sorted_project, title="Untagged")
+    # "Beta" sorts before "alpha" when case counts.
+    for task, tag in ((done, beta), (backlog, alpha)):
+        await assign_tag(session, task, tag)
+    await session.commit()
+
+    async def titles(*conditions: dict, sorting: list | None = None) -> list[str]:
+        response = await client.get(
+            a.g("/tasks/"),
+            params={
+                "conditions": json.dumps([_in_project(sorted_project), *conditions]),
+                **({"sorting": json.dumps(sorting)} if sorting else {}),
+            },
+            headers=a.headers,
+        )
+        assert response.status_code == 200, response.text
+        return [row["title"] for row in response.json()["items"]]
+
+    for field, direction, want in (
+        ("status_position", "asc", ["Backlog", "Untagged", "Done"]),
+        ("tag_name", "asc", ["Backlog", "Done", "Untagged"]),
+        ("tag_name", "desc", ["Done", "Backlog", "Untagged"]),
+    ):
+        got = await titles(sorting=[{"field": field, "dir": direction}])
+        assert got == want, (field, direction, got)
+    assert await titles(
+        {"field": "task_status_id", "op": "in_", "value": [untagged.task_status_id]}
+    ) == ["Untagged"]
+
+    # A row carries a plain-text excerpt of its description and a flag, never
+    # the whole text.
     long = await create_task(
         session,
         a.project,
@@ -77,14 +205,11 @@ async def test_list_tasks_in_project(
         description="Read [the brief](https://example.com/" + "a" * 700 + ")",
     )
     bare = await create_task(session, a.project)
-
-    conditions = json.dumps(
-        [{"field": "project_id", "op": "eq", "value": a.project.id}]
-    )
     response = await client.get(
-        a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
+        a.g("/tasks/"),
+        params={"conditions": json.dumps([_in_project(a.project)])},
+        headers=a.headers,
     )
-
     assert response.status_code == 200
     rows = {row["id"]: row for row in response.json()["items"]}
     assert {
@@ -108,1489 +233,8 @@ async def test_list_tasks_in_project(
     }
     assert not any("description" in row for row in rows.values())
 
-
-async def test_list_tasks_sorts_by_status_and_by_tag(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A status sorts in its board order, and tags by the first tag's name,
-    ignoring case, with untagged tasks last either way."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    done = await create_task(
-        session, a.project, title="Done", status_category=TaskStatusCategory.done
-    )
-    backlog = await create_task(
-        session, a.project, title="Backlog", status_category=TaskStatusCategory.backlog
-    )
-    await create_task(session, a.project, title="Untagged")
-    for task, name in ((done, "beta"), (backlog, "Alpha")):
-        await assign_tag(session, task, await create_tag(session, a.guild, name=name))
-    await session.commit()
-
-    conditions = json.dumps(
-        [{"field": "project_id", "op": "eq", "value": a.project.id}]
-    )
-
-    async def titles(field: str, direction: str) -> list[str]:
-        sorting = json.dumps([{"field": field, "dir": direction}])
-        response = await client.get(
-            a.g(f"/tasks/?conditions={conditions}&sorting={sorting}"),
-            headers=a.headers,
-        )
-        assert response.status_code == 200, response.text
-        return [row["title"] for row in response.json()["items"]]
-
-    assert await titles("status_position", "asc") == ["Backlog", "Untagged", "Done"]
-    assert await titles("tag_name", "asc") == ["Backlog", "Done", "Untagged"]
-    assert await titles("tag_name", "desc") == ["Done", "Backlog", "Untagged"]
-
-
-async def test_task_groups_are_the_lists_in_its_order_with_each_tasks(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The groups of the filtered list in the order it shows them, a closed
-    vocabulary's whether or not a task is in them, and each task's groups: a
-    task under each of its tags, an untagged one in none."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    both = await create_task(session, a.project, title="Both")
-    untagged = await create_task(session, a.project, title="Untagged")
-    beta = await create_tag(session, a.guild, name="Beta")
-    alpha = await create_tag(session, a.guild, name="alpha")
-    for tag in (beta, alpha):
-        await assign_tag(session, both, tag)
-    await session.commit()
-
-    async def groups(**params) -> dict:
-        response = await client.get(
-            a.g("/tasks/groups"), params=params, headers=a.headers
-        )
-        assert response.status_code == 200, response.text
-        return response.json()
-
-    by_tag = await groups(group_by="tag_ids")
-    assert by_tag["groups"] == [
-        {"key": str(alpha.id), "label": "alpha"},
-        {"key": str(beta.id), "label": "Beta"},
-        {"key": "", "label": None},
-    ]
-    assert by_tag["rows"] == {str(both.id): [str(beta.id), str(alpha.id)]}
-    assert str(untagged.id) not in by_tag["rows"]
-
-    by_priority = await groups(group_by="priority")
-    assert [g["key"] for g in by_priority["groups"]] == [
-        "urgent",
-        "high",
-        "medium",
-        "low",
-    ]
-
-    by_week = await groups(group_by="created_at", bucket="week")
-    assert len(by_week["groups"]) == 1  # both made this week
-
-    for refused in ({"group_by": "title"}, {"group_by": "created_at"}):
-        response = await client.get(
-            a.g("/tasks/groups"), params=refused, headers=a.headers
-        )
-        assert response.status_code == 400
-        assert response.json()["detail"] == "QUERY_INVALID_GROUPING"
-
-
-async def test_list_tasks_hides_a_project_the_member_holds_no_grant_on(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The task list resolves a task through its project's sharing.
-
-    Tasks carry no grants of their own, so project sharing is what decides.
-    A ``project_id`` condition narrows the result; it is not how access is
-    resolved.
-    """
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    # Same initiative; create_project seeds only the owner's grant.
-    member = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=owner.guild,
-        initiative=owner.initiative,
-        initiative_role="member",
-    )
-    task = await create_task(session, owner.project, title="Not Shared")
-
-    conditions = json.dumps(
-        [{"field": "project_id", "op": "eq", "value": owner.project.id}]
-    )
-    response = await client.get(
-        member.g(f"/tasks/?conditions={conditions}"), headers=member.headers
-    )
-    assert response.status_code == 200
-    assert response.json()["items"] == []
-
-    # Unfiltered, too — the gate is not a property of the filter.
-    response = await client.get(member.g("/tasks/"), headers=member.headers)
-    assert response.status_code == 200
-    assert task.id not in {t["id"] for t in response.json()["items"]}
-
-
-async def test_list_tasks_guild_admin_sees_unjoined_project(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A guild admin sees every project's tasks, even ones they never joined.
-
-    Regression: the admin is NOT an initiative member of the project's
-    initiative and holds no explicit/role DAC permission on the project (the
-    "Barovia Arc" scenario). They must still list its tasks — guild admins have
-    full guild access. Previously ``_allowed_project_ids`` lacked a guild-admin
-    branch, so the admin got "no results".
-    """
-    # ``owner`` (a plain guild member) builds the initiative + project, so the
-    # admin is neither a member nor a permission holder.
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    admin = await acting_user(guild_role=CommunityRole.admin, guild=owner.guild)
-
-    task1 = await create_task(session, owner.project, title="Hidden Task 1")
-    task2 = await create_task(session, owner.project, title="Hidden Task 2")
-
-    conditions = json.dumps(
-        [{"field": "project_id", "op": "eq", "value": owner.project.id}]
-    )
-    response = await client.get(
-        admin.g(f"/tasks/?conditions={conditions}"), headers=admin.headers
-    )
-
-    assert response.status_code == 200
-    task_ids = {t["id"] for t in response.json()["items"]}
-    assert task1.id in task_ids
-    assert task2.id in task_ids
-
-
-async def test_a_project_filter_that_narrows_nothing_does_not_widen_access(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Naming a project id is not the same as being confined to that project.
-
-    ``project_id != N`` and ``project_id NOT IN []`` each carry a value while
-    leaving the request spanning every other project in the community, so they
-    take the cross-initiative rule: what has been shared with the reader. The
-    equality above is what asks about a guild admin's standing in one project,
-    and it still answers in full.
-    """
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    admin = await acting_user(guild_role=CommunityRole.admin, guild=owner.guild)
-    hidden = await create_task(session, owner.project, title="Hidden Task")
-
-    # Negated equality: every project EXCEPT the named one.
-    conditions = json.dumps(
-        [
-            {
-                "field": "project_id",
-                "op": "eq",
-                "value": owner.project.id + 1000,
-                "negate": True,
-            }
-        ]
-    )
-    response = await client.get(
-        admin.g(f"/tasks/?conditions={conditions}"), headers=admin.headers
-    )
-    assert response.status_code == 200
-    assert hidden.id not in {t["id"] for t in response.json()["items"]}
-
-    # An empty NOT IN narrows nothing at all.
-    conditions = json.dumps(
-        [{"field": "project_id", "op": "in_", "value": [], "negate": True}]
-    )
-    response = await client.get(
-        admin.g(f"/tasks/?conditions={conditions}"), headers=admin.headers
-    )
-    assert response.status_code == 200
-    assert hidden.id not in {t["id"] for t in response.json()["items"]}
-
-
-async def test_an_archived_project_still_lists_its_tasks(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Archiving a project stamps its tasks with the project's own
-    ``archived_at``; opened on its own, the project still shows them.
-
-    A task archived earlier, on its own, carries a different stamp and stays
-    behind the "show archived" toggle, as it does in a live project.
-    """
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    earlier = await create_task(session, a.project, title="Archived earlier")
-    await client.post(a.g(f"/archive/task/{earlier.id}"), headers=a.headers)
-    task = await create_task(session, a.project, title="Archived with project")
-    archived = await client.post(
-        a.g(f"/archive/project/{a.project.id}"), headers=a.headers
-    )
-    assert archived.status_code == 200
-
-    conditions = json.dumps(
-        [{"field": "project_id", "op": "eq", "value": a.project.id}]
-    )
-    response = await client.get(
-        a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
-    )
-    assert response.status_code == 200
-    assert {t["id"] for t in response.json()["items"]} == {task.id}
-
-    response = await client.get(
-        a.g(f"/tasks/?conditions={conditions}&include_archived=true"),
-        headers=a.headers,
-    )
-    assert response.status_code == 200
-    assert {t["id"] for t in response.json()["items"]} == {task.id, earlier.id}
-
-    # Spanning every project, an archived one stays out.
-    response = await client.get(a.g("/tasks/"), headers=a.headers)
-    assert response.status_code == 200
-    assert task.id not in {t["id"] for t in response.json()["items"]}
-
-
-async def test_create_task(client: AsyncClient, session: AsyncSession, acting_user):
-    """Creating a task. Its repeat is stored as picked, with the shift from the
-    zone it was picked in; a repeat a task can't have is refused."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    payload = {
-        "title": "New Task",
-        "description": "Task description",
-        "project_id": a.project.id,
-        "priority": "high",
-        # Mondays at midnight in Berlin are Sundays in UTC.
-        "due_date": "2026-10-04T22:00:00Z",
-        "recurrence": "FREQ=WEEKLY;BYDAY=MO",
-        "tz": "Europe/Berlin",
-    }
-
-    response = await client.post(a.g("/tasks/"), headers=a.headers, json=payload)
-
-    assert response.status_code == 201
-    data = response.json()
-    assert data["title"] == "New Task"
-    assert data["description"] == "Task description"
-    assert data["priority"] == "high"
-    assert (data["recurrence"], data["recurrence_shift"]) == (
-        "RRULE:FREQ=WEEKLY;BYDAY=MO",
-        1440,
-    )
-
-    hourly = await client.post(
-        a.g("/tasks/"), headers=a.headers, json={**payload, "recurrence": "FREQ=HOURLY"}
-    )
-    assert hourly.status_code == 422
-
-
-async def test_a_category_moves_a_task_to_its_column(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A caller that knows "done" but not which column that is sends the
-    category, and the task lands in the project's column of it. A task already
-    in that category stays in its column."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    task = await create_task(session, a.project)
-
-    async def move(category: str) -> dict:
-        response = await client.patch(
-            a.g(f"/tasks/{task.id}"),
-            headers=a.headers,
-            json={"status_category": category},
-        )
-        assert response.status_code == 200, response.text
-        return response.json()["task_status"]
-
-    done = await move("done")
-    assert done["category"] == "done"
-    assert (await move("done"))["id"] == done["id"]
-    assert (await move("in_progress"))["category"] == "in_progress"
-
-
-async def test_create_task_with_tags(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """``tag_ids`` on create attaches the tags in the same request. A create
-    naming a tag it cannot reach is refused whole, and no half-written task
-    survives it."""
-    from sqlmodel import func
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    tag1 = await create_tag(session, a.guild, name="urgent")
-    tag2 = await create_tag(session, a.guild, name="backend")
-
-    response = await client.post(
-        a.g("/tasks/"),
-        headers=a.headers,
-        json={
-            "title": "Tagged Task",
-            "project_id": a.project.id,
-            "tag_ids": [tag1.id, tag2.id],
-        },
-    )
-
-    assert response.status_code == 201
-    returned_tag_ids = {t["id"] for t in response.json()["tags"]}
-    assert returned_tag_ids == {tag1.id, tag2.id}
-
-    response = await client.post(
-        a.g("/tasks/"),
-        headers=a.headers,
-        json={
-            "title": "Should Not Exist",
-            "project_id": a.project.id,
-            "tag_ids": [999999],
-        },
-    )
-
-    assert response.status_code in (400, 404)
-    count = (
-        await session.exec(
-            select(func.count())
-            .select_from(Task)
-            .where(Task.title == "Should Not Exist")
-        )
-    ).one()
-    assert count == 0
-
-
-async def test_update_task_with_tags_and_properties(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """PATCH replaces tags; omitting the key leaves them, and the task's
-    property values, unchanged."""
-    from app.testing.factories import create_property_definition
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task = await create_task(session, a.project)
-    tag = await create_tag(session, a.guild, name="review")
-    defn = await create_property_definition(session, a.initiative, name="Estimate")
-
-    response = await client.patch(
-        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"tag_ids": [tag.id]}
-    )
-    assert response.status_code == 200
-    assert {t["id"] for t in response.json()["tags"]} == {tag.id}
-    response = await client.put(
-        a.g(f"/properties/task/{task.id}"),
-        headers=a.headers,
-        json={"values": [{"property_id": defn.id, "value": "later"}]},
-    )
-    assert response.status_code == 200, response.text
-
-    # A PATCH that omits the keys must leave tags/properties intact.
-    response = await client.patch(
-        a.g(f"/tasks/{task.id}"),
-        headers=a.headers,
-        json={"title": "Renamed"},
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["title"] == "Renamed"
-    assert {t["id"] for t in body["tags"]} == {tag.id}
-    assert {p["property_id"]: p["value"] for p in body["properties"]} == {
-        defn.id: "later"
-    }
-
-    # A required field is omitted to keep it, never nulled.
-    for field in ("title", "priority"):
-        response = await client.patch(
-            a.g(f"/tasks/{task.id}"), headers=a.headers, json={field: None}
-        )
-        assert response.status_code == 422, field
-        assert "FIELD_CANNOT_BE_NULL" in response.text, field
-
-    # An explicit empty list clears the tags.
-    response = await client.patch(
-        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"tag_ids": []}
-    )
-    assert response.status_code == 200
-    assert response.json()["tags"] == []
-
-
-async def test_a_description_written_over_an_old_one_is_refused(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A description names the one it was written over, and is refused once
-    that is no longer the stored one."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task = await create_task(session, a.project, description="First")
-
-    def write(base: str | None):
-        return client.patch(
-            a.g(f"/tasks/{task.id}"),
-            headers=a.headers,
-            json={"description": "Mine", "description_base": base},
-        )
-
-    stale = await write("Older")
-    assert stale.status_code == 409
-    assert stale.json()["detail"] == CommonMessages.DESCRIPTION_CHANGED
-
-    saved = await write("First")
-    assert saved.status_code == 200
-    assert saved.json()["description"] == "Mine"
-
-
-async def test_a_task_of_an_initiative_the_member_is_not_in_is_not_found(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A guild member outside the initiative gets 404 for every verb: RLS
-    answers for a row it does not show the same way it answers for one that
-    is not there."""
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=owner.guild)
-    task = await create_task(session, owner.project)
-
-    created = await client.post(
-        outsider.g("/tasks/"),
-        headers=outsider.headers,
-        json={"title": "Forbidden Task", "project_id": owner.project.id},
-    )
-    assert created.status_code == 404
-    for method, payload in (("PATCH", {"title": "Hacked Title"}), ("DELETE", None)):
-        response = await client.request(
-            method,
-            outsider.g(f"/tasks/{task.id}"),
-            headers=outsider.headers,
-            json=payload,
-        )
-        assert response.status_code == 404, method
-
-    missing = await client.get(owner.g("/tasks/99999"), headers=owner.headers)
-    assert missing.status_code == 404
-    deleted = await client.delete(owner.g(f"/tasks/{task.id}"), headers=owner.headers)
-    assert deleted.status_code == 204
-
-
-async def test_assign_user_to_task(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Anyone who can open the project can be assigned; someone it is not
-    shared with cannot."""
-    user = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    assignee = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=user.guild,
-        initiative=user.initiative,
-        initiative_role="member",
-    )
-    task = await create_task(session, user.project)
-    payload = {"assignee_ids": [assignee.user.id]}
-
-    refused = await client.patch(
-        user.g(f"/tasks/{task.id}"), headers=user.headers, json=payload
-    )
-    assert refused.status_code == 422
-    assert refused.json()["detail"] == "PERSON_CANNOT_READ"
-
-    await create_resource_grant(session, user.project, user=assignee.user)
-    response = await client.patch(
-        user.g(f"/tasks/{task.id}"), headers=user.headers, json=payload
-    )
-
-    assert response.status_code == 200
-    data = response.json()
-    assignee_ids = {a["id"] for a in data["assignees"]}
-    assert assignee.user.id in assignee_ids
-
-
-async def test_adding_and_removing_assignees_leaves_the_others(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Putting someone on a task, or taking them off, works against whoever
-    is on it when the change lands, not a list the caller read earlier; a
-    whole list is not combined with either."""
-    user = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    other = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=user.guild,
-        initiative=user.initiative,
-        initiative_role="member",
-    )
-    await create_resource_grant(session, user.project, user=other.user)
-    task = await create_task(session, user.project)
-    url = user.g(f"/tasks/{task.id}")
-
-    async def assignees(payload: dict) -> set[int]:
-        response = await client.patch(url, headers=user.headers, json=payload)
-        assert response.status_code == 200, response.text
-        return {a["id"] for a in response.json()["assignees"]}
-
-    assert await assignees({"add_assignee_ids": [other.user.id]}) == {other.user.id}
-    # Added beside the one already on it, rather than in their place.
-    assert await assignees({"add_assignee_ids": [user.user.id]}) == {
-        user.user.id,
-        other.user.id,
-    }
-    # Adding someone already on it changes nothing.
-    assert await assignees({"add_assignee_ids": [user.user.id]}) == {
-        user.user.id,
-        other.user.id,
-    }
-    assert await assignees({"remove_assignee_ids": [user.user.id]}) == {other.user.id}
-    # Someone both added and removed is removed.
-    assert await assignees(
-        {
-            "add_assignee_ids": [other.user.id, user.user.id],
-            "remove_assignee_ids": [user.user.id],
-        }
-    ) == {other.user.id}
-
-    # A whole list is not combined with adding or removing.
-    combined = await client.patch(
-        url,
-        headers=user.headers,
-        json={"assignee_ids": [], "add_assignee_ids": [user.user.id]},
-    )
-    assert combined.status_code == 422
-
-
-async def test_unassigning_withdraws_the_pending_digest_item(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """An assignment that is undone before the digest goes out should not be
-    announced — the queue row is withdrawn along with the assignment."""
-    user = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    assignee = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=user.guild,
-        initiative=user.initiative,
-        initiative_role="member",
-    )
-    # The assignment notice names the task, so the assignee has to reach it.
-    await create_resource_grant(
-        session,
-        user.project,
-        all_initiative_members=True,
-        level=ResourceAccessLevel.write,
-    )
-    task = await create_task(session, user.project)
-
-    assign = await client.patch(
-        user.g(f"/tasks/{task.id}"),
-        headers=user.headers,
-        json={"assignee_ids": [assignee.user.id]},
-    )
-    assert assign.status_code == 200
-
-    await route_as(session, user_id=user.user.id, guild_id=user.guild.id)
-    pending = (
-        await session.exec(
-            select(BatchedNotice).where(
-                BatchedNotice.user_id == assignee.user.id,
-                BatchedNotice.processed_at.is_(None),
-            )
-        )
-    ).all()
-    assert len(pending) == 1
-
-    unassign = await client.patch(
-        user.g(f"/tasks/{task.id}"), headers=user.headers, json={"assignee_ids": []}
-    )
-    assert unassign.status_code == 200
-
-    session.expunge_all()
-    await route_as(session, user_id=user.user.id, guild_id=user.guild.id)
-    pending = (
-        await session.exec(
-            select(BatchedNotice).where(
-                BatchedNotice.user_id == assignee.user.id,
-                BatchedNotice.processed_at.is_(None),
-            )
-        )
-    ).all()
-    assert pending == []
-
-
-async def test_move_task_to_different_project(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Moving a task keeps the assignees who can open the destination and
-    drops the rest."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    project1 = a.project
-    project2 = await create_project(session, a.initiative, a.user, name="Project 2")
-    member = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    await create_resource_grant(session, project1, user=member.user)
-
-    task = await create_task(session, project1, assignees=[a.user, member.user])
-
-    from app.services.tenant import task_statuses as task_statuses_service
-
-    await task_statuses_service.ensure_default_statuses(
-        session, project2.id, locale="en"
-    )
-    target_status = await task_statuses_service.get_default_status(session, project2.id)
-    await session.commit()
-
-    payload = {
-        "target_project_id": project2.id,
-        "target_status_id": target_status.id,
-    }
-
-    response = await client.post(
-        a.g(f"/tasks/{task.id}/move"), headers=a.headers, json=payload
-    )
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["project_id"] == project2.id
-    assert [assignee["id"] for assignee in data["assignees"]] == [a.user.id]
-
-
-async def test_a_task_moves_only_inside_an_initiative_that_keeps_its_content_in(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    a.initiative.keep_content_in = True
-    session.add(a.initiative)
-    nearby = await create_project(session, a.initiative, a.user)
-    elsewhere = await create_project(
-        session, await create_initiative(session, a.guild, a.user), a.user
-    )
-    task = await create_task(session, a.project)
-    await session.commit()
-
-    refused = await client.post(
-        a.g(f"/tasks/{task.id}/move"),
-        headers=a.headers,
-        json={"target_project_id": elsewhere.id},
-    )
-    assert refused.status_code == 403
-    assert refused.json()["detail"] == "INITIATIVE_CONTENT_KEPT_IN"
-
-    moved = await client.post(
-        a.g(f"/tasks/{task.id}/move"),
-        headers=a.headers,
-        json={"target_project_id": nearby.id},
-    )
-    assert moved.status_code == 200, moved.text
-
-
-async def test_duplicate_task(client: AsyncClient, session: AsyncSession, acting_user):
-    """A copy goes beside the original, at the end of its project, and is
-    linked to what the original is linked to. It is the original's type and
-    carries its checklist's lines with nothing done, under fresh ids. It names
-    only assignees who can open the project, and leaves every other task's
-    assignees as they are."""
-    from app.models.tenant.task import TaskAssignee
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    milestone = (await _project_types(session, a.project))["Milestone"]
-    task = await create_task(
-        session,
-        a.project,
-        title="Original Task",
-        assignees=[a.user, outsider.user],
-        task_type_id=milestone.id,
-        checklist=[{"id": "one", "text": "First", "done": True}],
-    )
-    other = await create_task(session, a.project, assignees=[outsider.user])
-    blocker = await create_task(session, a.project, title="Blocker")
-    await create_relationship(
-        session,
-        a.guild,
-        source=(SearchEntityType.task, task.id),
-        target=(SearchEntityType.task, blocker.id),
-        relationship_type=RelationshipType.depends_on,
-    )
-
-    response = await client.post(
-        a.g(f"/tasks/{task.id}/duplicate"), headers=a.headers, json={}
-    )
-
-    assert response.status_code == 201
-    data = response.json()
-    assert data["title"] == "Original Task (Copy)"
-    assert data["project_id"] == task.project_id
-    assert data["position"] > blocker.position
-    assert data["blocked_by_open_count"] == 1
-    assert data["task_type_id"] == milestone.id
-    assert [(i["text"], i["done"]) for i in data["checklist"]] == [("First", False)]
-    assert data["checklist"][0]["id"] != "one"
-    assert [assignee["id"] for assignee in data["assignees"]] == [a.user.id]
-    still = await session.exec(
-        select(TaskAssignee.user_id).where(TaskAssignee.task_id == other.id)
-    )
-    assert still.all() == [outsider.user.id]
-
-
-async def test_create_task_with_checklist(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A task can be created with its checklist already on it, up to the cap;
-    the list payload carries the count the cards and table rows draw."""
-    from app.schemas.tenant.task import MAX_CHECKLIST_ITEMS
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-
-    response = await client.post(
-        a.g("/tasks/"),
-        headers=a.headers,
-        json={
-            "title": "Ship the redesign",
-            "project_id": a.project.id,
-            "checklist": [
-                {"id": "aaa111", "text": "Draft the copy", "done": True},
-                {"text": "Get it reviewed"},
-            ],
-        },
-    )
-
-    assert response.status_code == 201
-    data = response.json()
-    assert [item["text"] for item in data["checklist"]] == [
-        "Draft the copy",
-        "Get it reviewed",
-    ]
-    # An item that arrived without an id is given one, so it is addressable.
-    assert data["checklist"][0]["id"] == "aaa111"
-    assert data["checklist"][1]["id"]
-    assert data["checklist_progress"] == {"completed": 1, "total": 2}
-
-    conditions = json.dumps(
-        [{"field": "project_id", "op": "eq", "value": a.project.id}]
-    )
-    listing = await client.get(
-        a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
-    )
-    listed = next(item for item in listing.json()["items"] if item["id"] == data["id"])
-    assert listed["checklist_progress"] == {"completed": 1, "total": 2}
-
-    too_long = await client.post(
-        a.g("/tasks/"),
-        headers=a.headers,
-        json={
-            "title": "Too much",
-            "project_id": a.project.id,
-            "checklist": [
-                {"text": f"Step {index}"} for index in range(MAX_CHECKLIST_ITEMS + 1)
-            ],
-        },
-    )
-    assert too_long.status_code == 400
-    assert too_long.json()["detail"] == "CHECKLIST_TOO_LONG"
-
-
-async def test_checklist_replaced_by_task_patch(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Adding, renaming, reordering and deleting all arrive as the whole list.
-    An item the task does not hold yet is taken at its word, which is what an
-    import and a restore need; an absent checklist leaves it unchanged."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task = await create_task(session, a.project)
-
-    first = await client.patch(
-        a.g(f"/tasks/{task.id}"),
-        headers=a.headers,
-        json={
-            "checklist": [
-                {"id": "one", "text": "First"},
-                {"id": "two", "text": "Second"},
-            ]
-        },
-    )
-    assert first.status_code == 200
-
-    # Reordered, one renamed, one dropped, one added already done.
-    second = await client.patch(
-        a.g(f"/tasks/{task.id}"),
-        headers=a.headers,
-        json={
-            "checklist": [
-                {"id": "two", "text": "Second, renamed"},
-                {"id": "three", "text": "Third", "done": True},
-            ]
-        },
-    )
-    assert second.status_code == 200
-    expected = [("two", "Second, renamed", False), ("three", "Third", True)]
-    assert [(i["id"], i["text"], i["done"]) for i in second.json()["checklist"]] == (
-        expected
-    )
-
-    renamed = await client.patch(
-        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"title": "Renamed"}
-    )
-    assert renamed.status_code == 200
-    assert [(i["id"], i["text"], i["done"]) for i in renamed.json()["checklist"]] == (
-        expected
-    )
-
-
-async def test_checklist_edit_does_not_carry_completion(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A whole-list write says what the lines are, not what is done.
-
-    Someone renaming a line holds whatever the list said when they opened it.
-    A tick that lands in between is not theirs to undo.
-    """
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task = await create_task(session, a.project)
-    await client.patch(
-        a.g(f"/tasks/{task.id}"),
-        headers=a.headers,
-        json={
-            "checklist": [
-                {"id": "one", "text": "First"},
-                {"id": "two", "text": "Second"},
-            ]
-        },
-    )
-
-    await client.patch(
-        a.g(f"/tasks/{task.id}/checklist/two"), headers=a.headers, json={"done": True}
-    )
-
-    # A rename sent from a view taken before that tick, still saying done=False.
-    response = await client.patch(
-        a.g(f"/tasks/{task.id}"),
-        headers=a.headers,
-        json={
-            "checklist": [
-                {"id": "one", "text": "First, renamed", "done": False},
-                {"id": "two", "text": "Second", "done": False},
-            ]
-        },
-    )
-
-    assert response.status_code == 200
-    assert [(i["id"], i["text"], i["done"]) for i in response.json()["checklist"]] == [
-        ("one", "First, renamed", False),
-        ("two", "Second", True),
-    ]
-
-
-async def test_an_over_long_checklist_can_still_be_shortened(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A list carried in by a migration or an import can be longer than the cap.
-    It has to stay editable, so the cap stops a list growing, not shrinking."""
-    from app.schemas.tenant.task import MAX_CHECKLIST_ITEMS
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    oversized = checklist_items(
-        *[f"Step {index}" for index in range(MAX_CHECKLIST_ITEMS + 20)]
-    )
-    # Straight onto the row: a list this long is what a migration or an import
-    # leaves behind, and neither goes through the API.
-    task = await create_task(session, a.project, checklist=oversized)
-
-    # Dropping one still submits an over-cap list, and must be allowed.
-    shorter = await client.patch(
-        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"checklist": oversized[1:]}
-    )
-    assert shorter.status_code == 200
-    assert len(shorter.json()["checklist"]) == MAX_CHECKLIST_ITEMS + 19
-
-    # Growing it again is not.
-    longer = await client.patch(
-        a.g(f"/tasks/{task.id}"),
-        headers=a.headers,
-        json={"checklist": [*oversized, {"id": "extra", "text": "One more"}]},
-    )
-    assert longer.status_code == 400
-    assert longer.json()["detail"] == "CHECKLIST_TOO_LONG"
-
-
-async def test_toggle_checklist_item(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A tick names one item and leaves the rest of the list as it was, so
-    ticks of different items accumulate; an id the task does not hold is a
-    404."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task = await create_task(
-        session,
-        a.project,
-        checklist=[
-            {"id": "one", "text": "First", "done": False},
-            {"id": "two", "text": "Second", "done": False},
-            {"id": "three", "text": "Third", "done": False},
-        ],
-    )
-
-    async def tick(item: str, done: bool) -> list[tuple[str, bool]]:
-        response = await client.patch(
-            a.g(f"/tasks/{task.id}/checklist/{item}"),
-            headers=a.headers,
-            json={"done": done},
-        )
-        assert response.status_code == 200, response.text
-        return [(i["id"], i["done"]) for i in response.json()]
-
-    assert await tick("two", True) == [("one", False), ("two", True), ("three", False)]
-    assert await tick("one", True) == [("one", True), ("two", True), ("three", False)]
-    assert await tick("two", False) == [("one", True), ("two", False), ("three", False)]
-
-    response = await client.patch(
-        a.g(f"/tasks/{task.id}/checklist/nosuchitem"),
-        headers=a.headers,
-        json={"done": True},
-    )
-    assert response.status_code == 404
-    assert response.json()["detail"] == "CHECKLIST_ITEM_NOT_FOUND"
-
-
-def test_reorder_item_takes_only_a_finite_position():
-    """A position is a finite number, positive or negative; the schema holds
-    the boundary to that."""
-    import math
-
-    from pydantic import ValidationError
-
-    from app.schemas.tenant.task import TaskReorderItem
-
-    for bad in (math.nan, math.inf, -math.inf):
-        with pytest.raises(ValidationError):
-            TaskReorderItem(id=1, task_status_id=1, position=bad)
-
-    # A normal (and a negative) finite position is accepted.
-    assert TaskReorderItem(id=1, task_status_id=1, position=1.5).position == 1.5
-    assert TaskReorderItem(id=1, task_status_id=1, position=-0.5).position == -0.5
-
-
-async def test_reorder_single_task_returns_only_affected(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A reorder sends only the moved tasks and the response is slimmed to
-    them, in position order."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task1 = await create_task(session, a.project, title="Task 1")
-    task2 = await create_task(session, a.project, title="Task 2")
-    task3 = await create_task(session, a.project, title="Task 3")
-
-    # Anchor task1/task2 at 1 and 2 so task3 can drop between them.
-    task1.position = 1.0
-    task2.position = 2.0
-    task3.position = 3.0
-    session.add_all([task1, task2, task3])
-    await session.commit()
-
-    payload = {
-        "project_id": a.project.id,
-        "items": [
-            {"id": task3.id, "task_status_id": task3.task_status_id, "position": 1.5},
-            {"id": task1.id, "task_status_id": task1.task_status_id, "position": 2.5},
-        ],
-    }
-
-    response = await client.post(a.g("/tasks/reorder"), headers=a.headers, json=payload)
-
-    assert response.status_code == 200
-    data = response.json()
-    # Only the moved tasks are returned, by position, with fractional positions
-    # round-tripped.
-    assert [(t["id"], t["position"]) for t in data] == [
-        (task3.id, 1.5),
-        (task1.id, 2.5),
-    ]
-
-
-async def test_reorder_rebalances_on_precision_exhaustion(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Colliding positions trigger a project-wide renumber that leaves the
-    updated_at of merely-renumbered (not explicitly moved) tasks untouched."""
-    from datetime import datetime
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task1 = await create_task(session, a.project, title="Task 1")
-    task2 = await create_task(session, a.project, title="Task 2")
-    task3 = await create_task(session, a.project, title="Task 3")
-
-    # task1/task2 sit one representable step apart, so a midpoint between them
-    # rounds onto a neighbor — precision is exhausted at the drop point.
-    task1.position = 1.0
-    task2.position = 1.0000000001
-    task3.position = 5.0
-    session.add_all([task1, task2, task3])
-    await session.commit()
-    task2_updated_before = task2.updated_at
-
-    payload = {
-        "project_id": a.project.id,
-        # Drop task3 into the exhausted gap (its position collides with task2),
-        # which is what triggers the project-wide renumber.
-        "items": [
-            {
-                "id": task3.id,
-                "task_status_id": task3.task_status_id,
-                "position": 1.0000000001,
-            },
-        ],
-    }
-
-    response = await client.post(a.g("/tasks/reorder"), headers=a.headers, json=payload)
-
-    assert response.status_code == 200
-    data = {t["id"]: t for t in response.json()}
-    # Rebalanced to evenly spaced integers across the project.
-    assert data[task2.id]["position"] == 2.0
-    assert data[task3.id]["position"] == 3.0
-
-    # task2 was only renumbered, not explicitly moved -> updated_at must not churn.
-    def _parse(ts: str) -> datetime:
-        return datetime.fromisoformat(ts)
-
-    assert _parse(data[task2.id]["updated_at"]) == task2_updated_before
-    # task3 was explicitly moved -> updated_at advances.
-    assert _parse(data[task3.id]["updated_at"]) > task2_updated_before
-
-
-async def test_task_guild_isolation(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Test that tasks are isolated by guild."""
-    # First guild (with a workspace) — the actor is admin of it.
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    task1 = await create_task(session, a.project)
-
-    # A SECOND guild for the SAME user (acting_user always makes a new user, so
-    # build the second guild membership with the raw factories reusing a.user).
-    guild2 = await create_guild(session, name="Guild 2")
-    await create_guild_membership(
-        session, user=a.user, guild=guild2, role=CommunityRole.admin
-    )
-
-    # Cannot access guild1 task with guild2 context
-    response2 = await client.get(
-        f"/api/v1/c/{guild2.id}/tasks/{task1.id}", headers=a.headers
-    )
-
-    assert response2.status_code == 404
-
-
-async def test_filter_tasks_by_status(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    todo = await create_task(session, a.project, title="Todo Task")
-    await create_task(
-        session, a.project, title="Done Task", status_category=TaskStatusCategory.done
-    )
-
-    conditions = json.dumps(
-        [
-            {"field": "project_id", "op": "eq", "value": a.project.id},
-            {"field": "task_status_id", "op": "in_", "value": [todo.task_status_id]},
-        ]
-    )
-    response = await client.get(
-        a.g(f"/tasks/?conditions={conditions}"),
-        headers=a.headers,
-    )
-
-    assert response.status_code == 200
-    assert {t["title"] for t in response.json()["items"]} == {"Todo Task"}
-
-
-@pytest.fixture
-async def recurring_task_env(session: AsyncSession, acting_user):
-    """An actor with a project, its default statuses seeded, and the two
-    statuses a completion moves between.
-
-    Returns a callable so a test can ask for the actor in a particular
-    timezone.
-    """
-    from app.services.tenant import task_statuses as task_statuses_service
-
-    async def _env(**actor_kwargs):
-        a = await acting_user(
-            guild_role=CommunityRole.member,
-            initiative=True,
-            project=True,
-            **actor_kwargs,
-        )
-        statuses = await task_statuses_service.ensure_default_statuses(
-            session, a.project.id, locale="en"
-        )
-        todo = next(status for status in statuses if status.is_default)
-        done = next(status for status in statuses if status.name == "Done")
-        await session.commit()
-        return a, todo, done
-
-    return _env
-
-
-@pytest.mark.parametrize(
-    ("strategy", "due", "recurrence", "next_time", "next_date"),
-    [
-        (
-            "rolling",
-            datetime(2026, 1, 20, 17, 0, 0, tzinfo=UTC),
-            "RRULE:FREQ=DAILY;INTERVAL=3",
-            time(17, 0),
-            None,
-        ),
-        (
-            "fixed",
-            datetime(2026, 1, 20, 9, 30, 0, tzinfo=UTC),
-            "RRULE:FREQ=DAILY;INTERVAL=2",
-            time(9, 30),
-            date(2026, 1, 22),
-        ),
-        (
-            "rolling",
-            datetime(2026, 1, 20, 0, 0, 0, tzinfo=UTC),
-            "RRULE:FREQ=WEEKLY;BYDAY=MO",
-            time(0, 0),
-            None,
-        ),
-    ],
-    ids=[
-        "rolling keeps the due time",
-        "fixed counts from the original due date",
-        "rolling keeps midnight",
-    ],
-)
-async def test_completing_a_recurring_task_opens_the_next_occurrence(
-    client: AsyncClient,
-    session: AsyncSession,
-    recurring_task_env,
-    strategy: str,
-    due: datetime,
-    recurrence: str,
-    next_time: time,
-    next_date: date | None,
-):
-    """Marking one done through the API leaves the completed task and a
-    successor due at the same time of day. A fixed strategy counts its
-    interval from the original due date; a rolling one counts from the day it
-    was completed, which is why only the fixed row can name a date.
-    """
-    a, _todo, done = await recurring_task_env()
-    task = await create_task(
-        session,
-        a.project,
-        title="Recurring Task",
-        due_date=due,
-        recurrence=recurrence,
-        recurrence_strategy=strategy,
-    )
-
-    response = await client.patch(
-        a.g(f"/tasks/{task.id}"),
-        headers=a.headers,
-        json={"task_status_id": done.id},
-    )
-    assert response.status_code == 200
-
-    conditions = json.dumps(
-        [{"field": "project_id", "op": "eq", "value": a.project.id}]
-    )
-    listing = await client.get(
-        a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
-    )
-    assert listing.status_code == 200
-    tasks = listing.json()["items"]
-    # The original, now completed, and the occurrence that replaces it.
-    assert len(tasks) == 2
-
-    successor = next(t for t in tasks if t["id"] != task.id)
-    assert successor["title"] == "Recurring Task"
-    next_due = datetime.fromisoformat(successor["due_date"])
-    assert next_due.time() == next_time
-    if next_date is not None:
-        assert next_due.date() == next_date
-
-
-@pytest.mark.parametrize(
-    ("due", "recurrence", "completed_at", "next_local"),
-    [
-        (
-            # 5pm Los Angeles on Sunday 2026-05-03, which is already the 4th
-            # in UTC, completed at 9pm the same Sunday.
-            datetime(2026, 5, 4, 0, 0, 0, tzinfo=UTC),
-            "RRULE:FREQ=DAILY;INTERVAL=3",
-            datetime(2026, 5, 4, 4, 0, 0, tzinfo=UTC),
-            datetime(2026, 5, 6, 17, 0, 0, tzinfo=LOS_ANGELES),
-        ),
-        (
-            # 2:30 AM Los Angeles, completed on the US spring-forward day.
-            # 2:30 AM does not exist that night, so the day's time is 3:30,
-            # and the next occurrence is a day on from it.
-            datetime(2026, 1, 15, 10, 30, 0, tzinfo=UTC),
-            "RRULE:FREQ=DAILY",
-            datetime(2026, 3, 8, 18, 0, 0, tzinfo=UTC),
-            datetime(2026, 3, 9, 3, 30, 0, tzinfo=LOS_ANGELES),
-        ),
-    ],
-    ids=[
-        "the completion day is the user's, not UTC's",
-        "a wall-clock time the spring-forward night does not have",
-    ],
-)
-async def test_rolling_recurrence_counts_from_the_users_own_calendar_day(
-    session: AsyncSession,
-    recurring_task_env,
-    due: datetime,
-    recurrence: str,
-    completed_at: datetime,
-    next_local: datetime,
-):
-    """A rolling occurrence counts from the user's local calendar day, at the
-    original's local time of day; from there the rule steps in UTC terms, as
-    every repeat does.
-    """
-    a, _todo, done = await recurring_task_env(timezone="America/Los_Angeles")
-    task = await create_task(
-        session,
-        a.project,
-        title="Feed frogs",
-        due_date=due,
-        recurrence=recurrence,
-        recurrence_strategy="rolling",
-    )
-    # Eager-load every relationship the helper touches, so the call below
-    # doesn't trip SQLAlchemy's async-greenlet guard on a lazy load.
-    await session.refresh(task, attribute_names=["task_status", "assignees"])
-
-    task.task_status_id = done.id
-    task.task_status = done
-
-    advanced = await advance_recurrence_if_needed(
-        session,
-        task,
-        previous_status_category=TaskStatusCategory.todo,
-        now=completed_at,
-        user_timezone=a.user.timezone,
-    )
-    assert advanced is True
-    await session.commit()
-
-    successor = (
-        await session.exec(
-            select(Task).where(Task.project_id == a.project.id, Task.id != task.id)
-        )
-    ).first()
-    assert successor is not None
-    assert successor.due_date is not None
-    assert successor.due_date.astimezone(LOS_ANGELES) == next_local
-
-
-async def test_a_task_changes_alone_or_with_its_series(
-    client: AsyncClient, session: AsyncSession, recurring_task_env
-):
-    """Completing a tagged task makes the next one with its tags. An edit of
-    just this task stays on it, the next task is made with what it changed
-    from; an edit of all reaches every task of the series; a skip
-    moves the task on without completing it; and a delete is this task (a
-    skip) or the whole series."""
-    a, todo, done = await recurring_task_env()
-    tag = await create_tag(session, a.guild, name="garden")
-    first = await create_task(
-        session,
-        a.project,
-        title="Water plants",
-        task_status_id=todo.id,
-        due_date=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
-        recurrence="RRULE:FREQ=DAILY",
-    )
-    await session.commit()
-
-    async def patch(task_id: int, **body):
-        response = await client.patch(
-            a.g(f"/tasks/{task_id}"), headers=a.headers, json=body
-        )
-        assert response.status_code == 200, response.text
-        return response.json()
-
-    async def live() -> dict[int, dict]:
-        conditions = json.dumps(
-            [{"field": "project_id", "op": "eq", "value": a.project.id}]
-        )
-        listing = await client.get(
-            a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
-        )
-        return {task["id"]: task for task in listing.json()["items"]}
-
-    # Completed and tagged in one save: the next task has the tag.
-    await patch(first.id, task_status_id=done.id, tag_ids=[tag.id])
-    (second_id,) = set(await live()) - {first.id}
-    assert [t["id"] for t in (await live())[second_id]["tags"]] == [tag.id]
-    second = await patch(
-        second_id,
-        title="Water ferns",
-        due_date="2026-05-05T15:00:00Z",
-        scope="this",
-    )
-    assert (second["series_id"], second["series_size"]) == (first.id, 2)
-
-    await patch(second_id, task_status_id=done.id)
-    (third_id,) = set(await live()) - {first.id, second_id}
-    third = (await live())[third_id]
-    assert third["title"] == "Water plants"
-    assert third["due_date"].startswith("2026-05-06T12:00")
-
-    third = await patch(third_id, title="Water everything", scope="all")
-    assert third["series_size"] == 3
-    assert {task["title"] for task in (await live()).values()} == {"Water everything"}
-
-    skipped = await client.post(a.g(f"/tasks/{third_id}/skip"), headers=a.headers)
-    assert skipped.json()["due_date"].startswith("2026-05-07T12:00")
-    refused = await client.post(a.g(f"/tasks/{first.id}/skip"), headers=a.headers)
-    assert refused.json()["detail"] == TaskMessages.NOT_REPEATING
-
-    await client.delete(a.g(f"/tasks/{third_id}?scope=this"), headers=a.headers)
-    assert (await live())[third_id]["due_date"].startswith("2026-05-08T12:00")
-    await client.delete(a.g(f"/tasks/{third_id}?scope=all"), headers=a.headers)
-    assert await live() == {}
-
-
-async def test_a_task_changes_type_alone_or_with_its_series(
-    client: AsyncClient, session: AsyncSession, recurring_task_env
-):
-    """A type changed on just this task stays on it, and the next task is the
-    series' type; changed on all, every task of the series is the new type."""
-    from app.services.tenant.task_types import list_types
-
-    a, todo, done = await recurring_task_env()
-    task_type, bug, idea = (await list_types(session, a.project.id))[:3]
-    first = await create_task(
-        session,
-        a.project,
-        title="Water plants",
-        task_status_id=todo.id,
-        due_date=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
-        recurrence="RRULE:FREQ=DAILY",
-    )
-    await session.commit()
-
-    async def patch(task_id: int, **body):
-        response = await client.patch(
-            a.g(f"/tasks/{task_id}"), headers=a.headers, json=body
-        )
-        assert response.status_code == 200, response.text
-        return response.json()
-
-    async def types() -> dict[int, int]:
-        conditions = json.dumps(
-            [{"field": "project_id", "op": "eq", "value": a.project.id}]
-        )
-        listing = await client.get(
-            a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
-        )
-        return {task["id"]: task["task_type_id"] for task in listing.json()["items"]}
-
-    await patch(first.id, task_type_id=bug.id, scope="this")
-    await patch(first.id, task_status_id=done.id)
-    (second_id,) = set(await types()) - {first.id}
-    assert await types() == {first.id: bug.id, second_id: task_type.id}
-
-    await patch(second_id, task_type_id=idea.id, scope="all")
-    assert set((await types()).values()) == {idea.id}
-
-
-async def test_a_series_type_deleted_since_leaves_the_task_its_own(
-    client: AsyncClient, session: AsyncSession, recurring_task_env
-):
-    """A type kept back by an edit of just this task that has since been
-    deleted is not one to make the next task with: it keeps the task's own."""
-    from app.services.tenant.task_types import list_types
-
-    a, todo, done = await recurring_task_env()
-    task_type, bug, idea = (await list_types(session, a.project.id))[:3]
-    first = await create_task(
-        session,
-        a.project,
-        task_status_id=todo.id,
-        due_date=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
-        recurrence="RRULE:FREQ=DAILY",
-    )
-    await session.commit()
-    at = a.g(f"/tasks/{first.id}")
-
-    changed = await client.patch(
-        at, headers=a.headers, json={"task_type_id": bug.id, "scope": "this"}
-    )
-    assert changed.status_code == 200, changed.text
-    # The series' type goes, and its tasks with it into another.
-    gone = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-types/{task_type.id}"),
-        headers=a.headers,
-        json={"fallback_type_id": idea.id},
-    )
-    assert gone.status_code == 204, gone.text
-
-    completed = await client.patch(
-        at, headers=a.headers, json={"task_status_id": done.id}
-    )
-    assert completed.status_code == 200, completed.text
-    following = (
-        await session.exec(
-            select(Task).where(Task.project_id == a.project.id, Task.id != first.id)
-        )
-    ).one()
-    assert following.task_type_id == bug.id
-
-
-async def test_filter_tasks_by_date_window_group(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """An OR group windows tasks by start_date OR due_date.
-
-    The shape the calendar sends: a task belongs on screen if either of its
-    dates lands in the visible range, so a task due in-window but started
-    before it must still come back.
-    """
-    from datetime import datetime
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-
+    # An OR group windows tasks by start_date OR due_date, as the calendar
+    # sends it.
     async def _dated(title, start, due):
         task = await create_task(session, a.project, title=title)
         task.start_date = start
@@ -1616,88 +260,171 @@ async def test_filter_tasks_by_date_window_group(
         datetime(2026, 8, 2, 12, 0, tzinfo=UTC),
     )
     undated = await create_task(session, a.project, title="undated")
-
     window_start = "2026-06-01T00:00:00+00:00"
     window_end = "2026-06-30T23:59:59+00:00"
-    conditions = json.dumps(
-        [
+    window = {
+        "logic": "or",
+        "conditions": [
             {
-                "logic": "or",
+                "logic": "and",
                 "conditions": [
-                    {
-                        "logic": "and",
-                        "conditions": [
-                            {"field": field, "op": "gte", "value": window_start},
-                            {"field": field, "op": "lte", "value": window_end},
-                        ],
-                    }
-                    for field in ("start_date", "due_date")
+                    {"field": field, "op": "gte", "value": window_start},
+                    {"field": field, "op": "lte", "value": window_end},
                 ],
             }
-        ]
-    )
-
+            for field in ("start_date", "due_date")
+        ],
+    }
     # params= rather than an f-string URL: the "+" in a UTC offset is a space
     # once the query string is decoded.
-    response = await client.get(
-        a.g("/tasks/"),
-        params={"conditions": conditions, "page_size": 0},
-        headers=a.headers,
-    )
-
-    assert response.status_code == 200
-    returned = {t["id"] for t in response.json()["items"]}
+    returned = await listed(window, page_size=0)
     assert returned == {both_inside.id, due_only.id, start_only.id, straddles.id}
     assert outside.id not in returned
     assert undated.id not in returned
 
-
-async def test_list_tasks_rejects_conditions_nested_too_deeply(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    conditions = json.dumps(
+    # Conditions nested too deeply, or naming a field tasks do not have, are
+    # a 400.
+    for conditions in (
         [
             {
                 "conditions": [
                     {"conditions": [{"conditions": [{"field": "id", "value": 1}]}]}
                 ]
             }
-        ]
-    )
+        ],
+        [{"field": "nope", "op": "eq", "value": 1}],
+    ):
+        response = await client.get(
+            a.g("/tasks/"),
+            params={"conditions": json.dumps(conditions)},
+            headers=a.headers,
+        )
+        assert response.status_code == 400, conditions
+        assert response.json()["detail"] == "QUERY_INVALID_CONDITIONS"
 
+    # An archived project still lists the tasks archived with it; a task
+    # archived earlier on its own shows only with include_archived; a list
+    # across every project leaves the archived project out.
+    archived_project = await create_project(session, a.initiative, a.user)
+    earlier = await create_task(session, archived_project, title="Archived earlier")
+    await client.post(a.g(f"/archive/task/{earlier.id}"), headers=a.headers)
+    with_project = await create_task(
+        session, archived_project, title="Archived with project"
+    )
+    archived = await client.post(
+        a.g(f"/archive/project/{archived_project.id}"), headers=a.headers
+    )
+    assert archived.status_code == 200
+    assert await listed(_in_project(archived_project)) == {with_project.id}
+    assert await listed(_in_project(archived_project), include_archived="true") == {
+        with_project.id,
+        earlier.id,
+    }
     response = await client.get(
-        a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
+        a.g("/tasks/"), params={"page_size": 0}, headers=a.headers
     )
+    assert response.status_code == 200
+    assert with_project.id not in {t["id"] for t in response.json()["items"]}
 
-    assert response.status_code == 400
-    assert response.json()["detail"] == "QUERY_INVALID_CONDITIONS"
 
-
-async def test_list_tasks_refuses_a_field_tasks_do_not_have(
+async def test_a_task_reaches_only_who_its_project_reaches(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Left out instead, the condition would widen what the list matches."""
-    a = await acting_user(
+    """Who lists, reads and changes a project's tasks: a member it is not
+    shared with, a guild admin outside the initiative, another community's
+    context, and a guild member outside the initiative."""
+    owner = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    conditions = json.dumps([{"field": "nope", "op": "eq", "value": 1}])
-
-    response = await client.get(
-        a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
+    # Same initiative; create_project seeds only the owner's grant.
+    member = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=owner.guild,
+        initiative=owner.initiative,
+        initiative_role="member",
     )
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=owner.guild)
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=owner.guild)
+    task = await create_task(session, owner.project, title="Hidden Task 1")
+    second = await create_task(session, owner.project, title="Hidden Task 2")
 
-    assert response.status_code == 400
-    assert response.json()["detail"] == "QUERY_INVALID_CONDITIONS"
+    async def listed(actor, *conditions: dict) -> set[int]:
+        response = await client.get(
+            owner.g("/tasks/"),
+            params={"conditions": json.dumps(list(conditions))},
+            headers=actor.headers,
+        )
+        assert response.status_code == 200, response.text
+        return {t["id"] for t in response.json()["items"]}
+
+    # A member the project is not shared with sees none of it, filtered by
+    # the project or not.
+    assert await listed(member, _in_project(owner.project)) == set()
+    assert task.id not in await listed(member)
+
+    # A guild admin who never joined lists the project's tasks when naming the
+    # project, and not through a negated or empty project filter.
+    assert {task.id, second.id} <= await listed(admin, _in_project(owner.project))
+    negated = {**_in_project(owner.project), "negate": True}
+    negated["value"] = owner.project.id + 1000
+    assert task.id not in await listed(admin, negated)
+    nothing = {"field": "project_id", "op": "in_", "value": [], "negate": True}
+    assert task.id not in await listed(admin, nothing)
+
+    # Another community of the owner's answers 404 for this one's task.
+    guild2 = await create_guild(session, name="Guild 2")
+    await create_guild_membership(
+        session, user=owner.user, guild=guild2, role=CommunityRole.admin
+    )
+    response = await client.get(
+        f"/api/v1/c/{guild2.id}/tasks/{task.id}", headers=owner.headers
+    )
+    assert response.status_code == 404
+
+    # A blocker in an initiative the reader is not in is not counted.
+    elsewhere = await create_initiative(session, owner.guild, owner.user)
+    hidden_project = await create_project(session, elsewhere, owner.user)
+    hidden = await create_task(session, hidden_project)
+    await create_relationship(
+        session,
+        owner.guild,
+        source=(SearchEntityType.task, task.id),
+        target=(SearchEntityType.task, hidden.id),
+        relationship_type=RelationshipType.depends_on,
+        created_by=owner.user.id,
+    )
+    await create_resource_grant(session, owner.project, all_initiative_members=True)
+    response = await client.get(owner.g(f"/tasks/{task.id}"), headers=member.headers)
+    assert response.status_code == 200
+    assert response.json()["blocked_by_open_count"] == 0
+
+    # A guild member outside the initiative gets 404 for every verb.
+    created = await client.post(
+        outsider.g("/tasks/"),
+        headers=outsider.headers,
+        json={"title": "Forbidden Task", "project_id": owner.project.id},
+    )
+    assert created.status_code == 404
+    for method, payload in (("PATCH", {"title": "Renamed"}), ("DELETE", None)):
+        response = await client.request(
+            method,
+            outsider.g(f"/tasks/{task.id}"),
+            headers=outsider.headers,
+            json=payload,
+        )
+        assert response.status_code == 404, method
+
+    missing = await client.get(owner.g("/tasks/99999"), headers=owner.headers)
+    assert missing.status_code == 404
+    deleted = await client.delete(owner.g(f"/tasks/{second.id}"), headers=owner.headers)
+    assert deleted.status_code == 204
 
 
-async def test_read_task_includes_creator_summary(
+async def test_a_task_is_written_with_its_tags_checklist_and_description(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """The task read embeds a ``creator`` summary so the detail view can show
-    'Created by …' without fetching the whole guild roster."""
+    """Creating and changing a task: its creator summary, repeat, checklist,
+    tags, property values, required fields and description."""
     a = await acting_user(
         guild_role=CommunityRole.member,
         initiative=True,
@@ -1707,61 +434,659 @@ async def test_read_task_includes_creator_summary(
     await create_guild_membership(
         session, user=a.user, guild=a.guild, display_name="Ada C."
     )
-    create = await client.post(
+
+    # The read embeds a creator summary: the handle, and the guild name.
+    authored = await client.post(
         a.g("/tasks/"),
         headers=a.headers,
         json={"title": "Authored Task", "project_id": a.project.id},
     )
-    assert create.status_code == 201
-    task_id = create.json()["id"]
-
-    response = await client.get(a.g(f"/tasks/{task_id}"), headers=a.headers)
+    assert authored.status_code == 201
+    response = await client.get(
+        a.g(f"/tasks/{authored.json()['id']}"), headers=a.headers
+    )
     assert response.status_code == 200
     body = response.json()
     assert body["created_by"] == a.user.id
     assert body["creator"] is not None
     assert body["creator"]["id"] == a.user.id
-    # The handle is always there, and the name she set in this guild with it.
     assert body["creator"]["username"] == "ada-c"
     assert body["creator"]["display_name"] == "Ada C."
 
+    # A repeat is stored as picked, with the shift from the zone it was picked
+    # in; one a task can't have is a 422.
+    payload = {
+        "title": "New Task",
+        "description": "Task description",
+        "project_id": a.project.id,
+        "priority": "high",
+        # Mondays at midnight in Berlin are Sundays in UTC.
+        "due_date": "2026-10-04T22:00:00Z",
+        "recurrence": "FREQ=WEEKLY;BYDAY=MO",
+        "tz": "Europe/Berlin",
+    }
+    response = await client.post(a.g("/tasks/"), headers=a.headers, json=payload)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["title"] == "New Task"
+    assert data["description"] == "Task description"
+    assert data["priority"] == "high"
+    assert (data["recurrence"], data["recurrence_shift"]) == (
+        "RRULE:FREQ=WEEKLY;BYDAY=MO",
+        1440,
+    )
+    hourly = await client.post(
+        a.g("/tasks/"), headers=a.headers, json={**payload, "recurrence": "FREQ=HOURLY"}
+    )
+    assert hourly.status_code == 422
 
-async def test_filter_tasks_by_assignee(
+    # Created with a checklist up to the cap; the list carries its progress.
+    response = await client.post(
+        a.g("/tasks/"),
+        headers=a.headers,
+        json={
+            "title": "Ship the redesign",
+            "project_id": a.project.id,
+            "checklist": [
+                {"id": "aaa111", "text": "Draft the copy", "done": True},
+                {"text": "Get it reviewed"},
+            ],
+        },
+    )
+    assert response.status_code == 201
+    data = response.json()
+    assert [item["text"] for item in data["checklist"]] == [
+        "Draft the copy",
+        "Get it reviewed",
+    ]
+    # An item that arrived without an id is given one, so it is addressable.
+    assert data["checklist"][0]["id"] == "aaa111"
+    assert data["checklist"][1]["id"]
+    assert data["checklist_progress"] == {"completed": 1, "total": 2}
+    listing = await client.get(
+        a.g("/tasks/"),
+        params={"conditions": json.dumps([_in_project(a.project)])},
+        headers=a.headers,
+    )
+    listed = next(item for item in listing.json()["items"] if item["id"] == data["id"])
+    assert listed["checklist_progress"] == {"completed": 1, "total": 2}
+    too_long = await client.post(
+        a.g("/tasks/"),
+        headers=a.headers,
+        json={
+            "title": "Too much",
+            "project_id": a.project.id,
+            "checklist": [
+                {"text": f"Step {index}"} for index in range(MAX_CHECKLIST_ITEMS + 1)
+            ],
+        },
+    )
+    assert too_long.status_code == 400
+    assert too_long.json()["detail"] == "CHECKLIST_TOO_LONG"
+
+    # tag_ids on create attaches the tags; an unknown tag refuses the whole
+    # create and leaves no task.
+    tag1 = await create_tag(session, a.guild, name="urgent")
+    tag2 = await create_tag(session, a.guild, name="backend")
+    response = await client.post(
+        a.g("/tasks/"),
+        headers=a.headers,
+        json={
+            "title": "Tagged Task",
+            "project_id": a.project.id,
+            "tag_ids": [tag1.id, tag2.id],
+        },
+    )
+    assert response.status_code == 201
+    assert {t["id"] for t in response.json()["tags"]} == {tag1.id, tag2.id}
+    response = await client.post(
+        a.g("/tasks/"),
+        headers=a.headers,
+        json={
+            "title": "Should Not Exist",
+            "project_id": a.project.id,
+            "tag_ids": [999999],
+        },
+    )
+    assert response.status_code in (400, 404)
+    count = (
+        await session.exec(
+            select(func.count())
+            .select_from(Task)
+            .where(Task.title == "Should Not Exist")
+        )
+    ).one()
+    assert count == 0
+
+    # PATCH replaces tags; omitting the key keeps tags and property values;
+    # a required field can't be nulled; an empty list clears the tags.
+    task = await create_task(session, a.project)
+    tag = await create_tag(session, a.guild, name="review")
+    defn = await create_property_definition(session, a.initiative, name="Estimate")
+    response = await client.patch(
+        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"tag_ids": [tag.id]}
+    )
+    assert response.status_code == 200
+    assert {t["id"] for t in response.json()["tags"]} == {tag.id}
+    response = await client.put(
+        a.g(f"/properties/task/{task.id}"),
+        headers=a.headers,
+        json={"values": [{"property_id": defn.id, "value": "later"}]},
+    )
+    assert response.status_code == 200, response.text
+    response = await client.patch(
+        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"title": "Renamed"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["title"] == "Renamed"
+    assert {t["id"] for t in body["tags"]} == {tag.id}
+    assert {p["property_id"]: p["value"] for p in body["properties"]} == {
+        defn.id: "later"
+    }
+    for field in ("title", "priority"):
+        response = await client.patch(
+            a.g(f"/tasks/{task.id}"), headers=a.headers, json={field: None}
+        )
+        assert response.status_code == 422, field
+        assert "FIELD_CANNOT_BE_NULL" in response.text, field
+    response = await client.patch(
+        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"tag_ids": []}
+    )
+    assert response.status_code == 200
+    assert response.json()["tags"] == []
+
+    # A description written over a base that is no longer stored is a 409.
+    described = await create_task(session, a.project, description="First")
+
+    def write(base: str | None):
+        return client.patch(
+            a.g(f"/tasks/{described.id}"),
+            headers=a.headers,
+            json={"description": "Mine", "description_base": base},
+        )
+
+    stale = await write("Older")
+    assert stale.status_code == 409
+    assert stale.json()["detail"] == CommonMessages.DESCRIPTION_CHANGED
+    saved = await write("First")
+    assert saved.status_code == 200
+    assert saved.json()["description"] == "Mine"
+
+    # A checklist PATCH replaces the whole list, taking new items at their
+    # word; a PATCH without it leaves it unchanged.
+    listed_task = await create_task(session, a.project)
+    first = await client.patch(
+        a.g(f"/tasks/{listed_task.id}"),
+        headers=a.headers,
+        json={
+            "checklist": [
+                {"id": "one", "text": "First"},
+                {"id": "two", "text": "Second"},
+            ]
+        },
+    )
+    assert first.status_code == 200
+    # Reordered, one renamed, one dropped, one added already done.
+    second = await client.patch(
+        a.g(f"/tasks/{listed_task.id}"),
+        headers=a.headers,
+        json={
+            "checklist": [
+                {"id": "two", "text": "Second, renamed"},
+                {"id": "three", "text": "Third", "done": True},
+            ]
+        },
+    )
+    assert second.status_code == 200
+    expected = [("two", "Second, renamed", False), ("three", "Third", True)]
+    assert [(i["id"], i["text"], i["done"]) for i in second.json()["checklist"]] == (
+        expected
+    )
+    renamed = await client.patch(
+        a.g(f"/tasks/{listed_task.id}"), headers=a.headers, json={"title": "Renamed"}
+    )
+    assert renamed.status_code == 200
+    assert [(i["id"], i["text"], i["done"]) for i in renamed.json()["checklist"]] == (
+        expected
+    )
+
+    # A whole-list write keeps a tick made on an existing item in between.
+    ticked = await create_task(session, a.project)
+    await client.patch(
+        a.g(f"/tasks/{ticked.id}"),
+        headers=a.headers,
+        json={
+            "checklist": [
+                {"id": "one", "text": "First"},
+                {"id": "two", "text": "Second"},
+            ]
+        },
+    )
+    await client.patch(
+        a.g(f"/tasks/{ticked.id}/checklist/two"), headers=a.headers, json={"done": True}
+    )
+    # A rename sent from a view taken before that tick, still saying done=False.
+    response = await client.patch(
+        a.g(f"/tasks/{ticked.id}"),
+        headers=a.headers,
+        json={
+            "checklist": [
+                {"id": "one", "text": "First, renamed", "done": False},
+                {"id": "two", "text": "Second", "done": False},
+            ]
+        },
+    )
+    assert response.status_code == 200
+    assert [(i["id"], i["text"], i["done"]) for i in response.json()["checklist"]] == [
+        ("one", "First, renamed", False),
+        ("two", "Second", True),
+    ]
+
+    # The cap stops a list growing, not shrinking.
+    oversized = checklist_items(
+        *[f"Step {index}" for index in range(MAX_CHECKLIST_ITEMS + 20)]
+    )
+    # Straight onto the row: a list this long is what a migration or an import
+    # leaves behind, and neither goes through the API.
+    long_task = await create_task(session, a.project, checklist=oversized)
+    shorter = await client.patch(
+        a.g(f"/tasks/{long_task.id}"),
+        headers=a.headers,
+        json={"checklist": oversized[1:]},
+    )
+    assert shorter.status_code == 200
+    assert len(shorter.json()["checklist"]) == MAX_CHECKLIST_ITEMS + 19
+    longer = await client.patch(
+        a.g(f"/tasks/{long_task.id}"),
+        headers=a.headers,
+        json={"checklist": [*oversized, {"id": "extra", "text": "One more"}]},
+    )
+    assert longer.status_code == 400
+    assert longer.json()["detail"] == "CHECKLIST_TOO_LONG"
+
+    # A tick names one item and leaves the rest; an unknown id is a 404.
+    toggled = await create_task(
+        session,
+        a.project,
+        checklist=[
+            {"id": "one", "text": "First", "done": False},
+            {"id": "two", "text": "Second", "done": False},
+            {"id": "three", "text": "Third", "done": False},
+        ],
+    )
+
+    async def tick(item: str, done: bool) -> list[tuple[str, bool]]:
+        response = await client.patch(
+            a.g(f"/tasks/{toggled.id}/checklist/{item}"),
+            headers=a.headers,
+            json={"done": done},
+        )
+        assert response.status_code == 200, response.text
+        return [(i["id"], i["done"]) for i in response.json()]
+
+    assert await tick("two", True) == [("one", False), ("two", True), ("three", False)]
+    assert await tick("one", True) == [("one", True), ("two", True), ("three", False)]
+    assert await tick("two", False) == [("one", True), ("two", False), ("three", False)]
+    response = await client.patch(
+        a.g(f"/tasks/{toggled.id}/checklist/nosuchitem"),
+        headers=a.headers,
+        json={"done": True},
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "CHECKLIST_ITEM_NOT_FOUND"
+
+
+async def test_assignees_are_people_the_project_reaches(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """``me`` is the reader, ``is_null`` the tasks nobody is on, ``negate``
-    inverts it so "has someone on it" comes free, and the filter panel
-    compiles "none" alongside real ids into one OR group. ``/me/tasks`` is
-    already the reader's own, so asking it for unassigned ones is empty by
-    construction rather than an error."""
+    """Assigning, unassigning, adding and removing assignees, and which
+    assignees a moved task keeps."""
+    user = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    other = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=user.guild,
+        initiative=user.initiative,
+        initiative_role="member",
+    )
+    # The assignment notice names the task, so the assignee has to reach it.
+    await create_resource_grant(
+        session,
+        user.project,
+        all_initiative_members=True,
+        level=ResourceAccessLevel.write,
+    )
+
+    async def pending_notices() -> list:
+        await route_session_to_guild(session, user.guild.id)
+        return list(
+            (
+                await session.exec(
+                    select(BatchedNotice).where(
+                        BatchedNotice.user_id == other.user.id,
+                        BatchedNotice.processed_at.is_(None),
+                    )
+                )
+            ).all()
+        )
+
+    # An assignment undone before the digest goes out withdraws its notice.
+    announced = await create_task(session, user.project)
+    assign = await client.patch(
+        user.g(f"/tasks/{announced.id}"),
+        headers=user.headers,
+        json={"assignee_ids": [other.user.id]},
+    )
+    assert assign.status_code == 200
+    assert len(await pending_notices()) == 1
+    unassign = await client.patch(
+        user.g(f"/tasks/{announced.id}"),
+        headers=user.headers,
+        json={"assignee_ids": []},
+    )
+    assert unassign.status_code == 200
+    assert await pending_notices() == []
+
+    # Someone the project is not shared with can't be assigned until it is.
+    unshared = await create_project(session, user.initiative, user.user)
+    task = await create_task(session, unshared)
+    payload = {"assignee_ids": [other.user.id]}
+    refused = await client.patch(
+        user.g(f"/tasks/{task.id}"), headers=user.headers, json=payload
+    )
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "PERSON_CANNOT_READ"
+    await create_resource_grant(session, unshared, user=other.user)
+    response = await client.patch(
+        user.g(f"/tasks/{task.id}"), headers=user.headers, json=payload
+    )
+    assert response.status_code == 200
+    assert other.user.id in {a["id"] for a in response.json()["assignees"]}
+
+    # Adding and removing work against whoever is on the task; a whole list
+    # is not combined with either.
+    shared = await create_task(session, user.project)
+    url = user.g(f"/tasks/{shared.id}")
+
+    async def assignees(payload: dict) -> set[int]:
+        response = await client.patch(url, headers=user.headers, json=payload)
+        assert response.status_code == 200, response.text
+        return {a["id"] for a in response.json()["assignees"]}
+
+    assert await assignees({"add_assignee_ids": [other.user.id]}) == {other.user.id}
+    # Added beside the one already on it, rather than in their place.
+    assert await assignees({"add_assignee_ids": [user.user.id]}) == {
+        user.user.id,
+        other.user.id,
+    }
+    # Adding someone already on it changes nothing.
+    assert await assignees({"add_assignee_ids": [user.user.id]}) == {
+        user.user.id,
+        other.user.id,
+    }
+    assert await assignees({"remove_assignee_ids": [user.user.id]}) == {other.user.id}
+    # Someone both added and removed is removed.
+    assert await assignees(
+        {
+            "add_assignee_ids": [other.user.id, user.user.id],
+            "remove_assignee_ids": [user.user.id],
+        }
+    ) == {other.user.id}
+    combined = await client.patch(
+        url,
+        headers=user.headers,
+        json={"assignee_ids": [], "add_assignee_ids": [user.user.id]},
+    )
+    assert combined.status_code == 422
+
+    # A moved task keeps the assignees who can open the destination.
+    destination = await create_project(
+        session, user.initiative, user.user, name="Project 2"
+    )
+    moving = await create_task(session, user.project, assignees=[user.user, other.user])
+    await task_statuses_service.ensure_default_statuses(
+        session, destination.id, locale="en"
+    )
+    target_status = await task_statuses_service.get_default_status(
+        session, destination.id
+    )
+    await session.commit()
+    response = await client.post(
+        user.g(f"/tasks/{moving.id}/move"),
+        headers=user.headers,
+        json={
+            "target_project_id": destination.id,
+            "target_status_id": target_status.id,
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["project_id"] == destination.id
+    assert [assignee["id"] for assignee in data["assignees"]] == [user.user.id]
+
+
+async def test_a_task_moves_to_a_category_and_only_where_its_content_may_go(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A status category moves a task to the project's column of it, and a
+    task already in that category stays put; a task in an initiative that
+    keeps its content in moves only inside it."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    task = await create_task(session, a.project)
+
+    async def move(category: str) -> dict:
+        response = await client.patch(
+            a.g(f"/tasks/{task.id}"),
+            headers=a.headers,
+            json={"status_category": category},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["task_status"]
+
+    done = await move("done")
+    assert done["category"] == "done"
+    assert (await move("done"))["id"] == done["id"]
+    assert (await move("in_progress"))["category"] == "in_progress"
+
+    a.initiative.keep_content_in = True
+    session.add(a.initiative)
+    nearby = await create_project(session, a.initiative, a.user)
+    elsewhere = await create_project(
+        session, await create_initiative(session, a.guild, a.user), a.user
+    )
+    await session.commit()
+    refused = await client.post(
+        a.g(f"/tasks/{task.id}/move"),
+        headers=a.headers,
+        json={"target_project_id": elsewhere.id},
+    )
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == "INITIATIVE_CONTENT_KEPT_IN"
+    moved = await client.post(
+        a.g(f"/tasks/{task.id}/move"),
+        headers=a.headers,
+        json={"target_project_id": nearby.id},
+    )
+    assert moved.status_code == 200, moved.text
+
+
+async def _project_types(session: AsyncSession, project) -> dict:
+    await route_session_to_guild(session, guild_of(project))
+    types = await task_types_service.ensure_default_types(
+        session, project.id, locale="en"
+    )
+    await session.commit()
+    return {task_type.name: task_type for task_type in types}
+
+
+async def test_a_tasks_type_is_its_projects_and_starts_it(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Duplicating a task, and a task's type: its project's default, kept on a
+    change and on a move, and the starting values it fills in."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    other_user = await create_user(session, email="someone-else@example.com")
-    await create_guild_membership(session, user=other_user, guild=a.guild)
-    mine = await create_task(session, a.project, assignees=[a.user])
-    unassigned = await create_task(session, a.project)
-    theirs = await create_task(session, a.project, assignees=[other_user])
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    here = await _project_types(session, a.project)
 
-    async def listed(*conditions: dict, path: str | None = None) -> set[int]:
-        response = await client.get(
-            path or a.g("/tasks/"),
-            params={"conditions": json.dumps(list(conditions))},
+    # A copy goes at the end of its project, linked as the original is, of its
+    # type, with its checklist lines undone under fresh ids, naming only
+    # assignees who can open the project, and leaving other tasks' assignees.
+    task = await create_task(
+        session,
+        a.project,
+        title="Original Task",
+        assignees=[a.user, outsider.user],
+        task_type_id=here["Milestone"].id,
+        checklist=[{"id": "one", "text": "First", "done": True}],
+    )
+    other = await create_task(session, a.project, assignees=[outsider.user])
+    blocker = await create_task(session, a.project, title="Blocker")
+    await create_relationship(
+        session,
+        a.guild,
+        source=(SearchEntityType.task, task.id),
+        target=(SearchEntityType.task, blocker.id),
+        relationship_type=RelationshipType.depends_on,
+    )
+    response = await client.post(
+        a.g(f"/tasks/{task.id}/duplicate"), headers=a.headers, json={}
+    )
+    assert response.status_code == 201
+    data = response.json()
+    assert data["title"] == "Original Task (Copy)"
+    assert data["project_id"] == task.project_id
+    assert data["position"] > blocker.position
+    assert data["blocked_by_open_count"] == 1
+    assert data["task_type_id"] == here["Milestone"].id
+    assert [(i["text"], i["done"]) for i in data["checklist"]] == [("First", False)]
+    assert data["checklist"][0]["id"] != "one"
+    assert [assignee["id"] for assignee in data["assignees"]] == [a.user.id]
+    still = await session.exec(
+        select(TaskAssignee.user_id).where(TaskAssignee.task_id == other.id)
+    )
+    assert still.all() == [outsider.user.id]
+
+    # A new task is the project's default type unless it names one of the
+    # project's own.
+    elsewhere = await create_project(session, a.initiative, a.user, name="Elsewhere")
+    there = await _project_types(session, elsewhere)
+
+    async def make(**body: Any):
+        return await client.post(
+            a.g("/tasks/"),
+            json={"title": "Water the plants", "project_id": a.project.id, **body},
+            headers=a.headers,
+        )
+
+    plain = await make()
+    bug = await make(task_type_id=here["Bug"].id)
+    lost = await make(task_type_id=there["Bug"].id)
+    assert plain.status_code == 201, plain.text
+    assert plain.json()["task_type_id"] == here["Task"].id
+    assert bug.status_code == 201, bug.text
+    assert bug.json()["task_type_id"] == here["Bug"].id
+    assert lost.status_code == 400
+    assert lost.json()["detail"] == "TASK_TYPE_NOT_FOUND_FOR_PROJECT"
+
+    # Changing the type keeps the due date and checklist.
+    packed = await create_task(
+        session,
+        a.project,
+        due_date=datetime(2026, 11, 2, tzinfo=UTC),
+        checklist=[{"id": "a", "text": "Pack", "done": False}],
+    )
+    await session.commit()
+    response = await client.patch(
+        a.g(f"/tasks/{packed.id}"),
+        json={"task_type_id": here["Idea"].id},
+        headers=a.headers,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["task_type_id"] == here["Idea"].id
+    assert body["due_date"].startswith("2026-11-02")
+    assert [item["text"] for item in body["checklist"]] == ["Pack"]
+
+    # A moved task takes the type of the same name, or the default.
+    a_bug = await create_task(session, a.project, task_type_id=here["Bug"].id)
+    renamed = await create_task(session, a.project, task_type_id=here["Idea"].id)
+    here["Idea"].name = "Einfall"
+    session.add(here["Idea"])
+    await session.commit()
+    for moving, expected in ((a_bug, there["Bug"]), (renamed, there["Task"])):
+        response = await client.post(
+            a.g(f"/tasks/{moving.id}/move"),
+            json={"target_project_id": elsewhere.id},
             headers=a.headers,
         )
         assert response.status_code == 200, response.text
-        return {t["id"] for t in response.json()["items"]}
+        assert response.json()["task_type_id"] == expected.id
 
-    nobody = {"field": "assignee_ids", "op": "is_null", "value": True}
-    me = {"field": "assignee_ids", "op": "in_", "value": ["me"]}
-    assert await listed(me) == {mine.id}
-    assert await listed(nobody) == {unassigned.id}
-    assert await listed({**nobody, "negate": True}) == {mine.id, theirs.id}
-    assert await listed({"logic": "or", "conditions": [nobody, me]}) == {
-        mine.id,
-        unassigned.id,
-    }
-    assert await listed(nobody, path="/api/v1/me/tasks") == set()
+    # A type fills the fields a new task left empty, keeps what was given or
+    # sent empty, and starts a repeat only once there is a date.
+    chore = (
+        await client.post(
+            a.g(f"/projects/{a.project.id}/task-types/"),
+            json={
+                "name": "Chore",
+                "starting_values": {
+                    "description": "**Where**\n\n",
+                    "checklist": ["Gloves"],
+                    "priority": "low",
+                    "recurrence": "RRULE:FREQ=WEEKLY",
+                    "recurrence_strategy": "rolling",
+                },
+            },
+            headers=a.headers,
+        )
+    ).json()
+
+    async def make_chore(**body: Any) -> dict[str, Any]:
+        response = await client.post(
+            a.g("/tasks/"),
+            headers=a.headers,
+            json={"project_id": a.project.id, "task_type_id": chore["id"], **body},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    blank = await make_chore(title="Gutters", due_date="2026-11-02T09:00:00Z")
+    assert blank["description"].startswith("**Where**")
+    assert [item["text"] for item in blank["checklist"]] == ["Gloves"]
+    assert blank["priority"] == "low"
+    assert blank["recurrence"].endswith("FREQ=WEEKLY")
+    assert blank["recurrence_strategy"] == "rolling"
+    given = await make_chore(
+        title="Lawn",
+        description="Front only",
+        checklist=[{"text": "Mower"}],
+        priority="urgent",
+    )
+    assert given["description"] == "Front only"
+    assert [item["text"] for item in given["checklist"]] == ["Mower"]
+    assert given["priority"] == "urgent"
+    assert given["recurrence"] is None
+    cleared = await make_chore(
+        title="Hedge",
+        description=None,
+        checklist=[],
+        recurrence=None,
+        due_date="2026-11-02T09:00:00Z",
+    )
+    assert cleared["description"] in (None, "")
+    assert cleared["checklist"] == []
+    assert cleared["recurrence"] is None
+    as_given = await client.post(
+        a.g("/tasks/"),
+        headers=a.headers,
+        json={"project_id": a.project.id, "title": "Plain"},
+    )
+    assert as_given.json()["description"] in (None, "")
+    assert as_given.json()["checklist"] == []
 
 
 # ---------------------------------------------------------------------------
@@ -1772,11 +1097,9 @@ async def test_filter_tasks_by_assignee(
 async def test_blocked_by_open_count_counts_only_what_is_unfinished(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Anything with a reading of "finished" can hold a task up, not just a
-    task, and a done blocker stops being one without anybody taking the link
-    back. A file has no such reading, so it is shown as a link and left out of
-    the count. The source of a dependency is the end that waits, so a task
-    this one holds up is not counted either."""
+    """An open task, a coming event and a project with open work count; a done
+    task, a file and a task waiting on this one do not; a project stops
+    counting once its work is done."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -1792,6 +1115,11 @@ async def test_blocked_by_open_count_counts_only_what_is_unfinished(
         session, calendar, a.user, start_at=soon, end_at=soon + timedelta(hours=1)
     )
     doc = await create_file(session, a.initiative, a.user)
+    waits_on_project = await create_task(session, a.project)
+    blocking_project = await create_project(session, a.initiative, a.user)
+    todo = await create_task(
+        session, blocking_project, status_category=TaskStatusCategory.todo
+    )
 
     for source, target in (
         (task.id, (SearchEntityType.task, still_going.id)),
@@ -1799,6 +1127,7 @@ async def test_blocked_by_open_count_counts_only_what_is_unfinished(
         (task.id, (SearchEntityType.calendar_event, coming.id)),
         (task.id, (SearchEntityType.file, doc.id)),
         (waiting_on_us.id, (SearchEntityType.task, task.id)),
+        (waits_on_project.id, (SearchEntityType.project, blocking_project.id)),
     ):
         await create_relationship(
             session,
@@ -1809,39 +1138,15 @@ async def test_blocked_by_open_count_counts_only_what_is_unfinished(
             created_by=a.user.id,
         )
 
-    response = await client.get(a.g(f"/tasks/{task.id}"), headers=a.headers)
+    async def open_count(of: Task) -> int:
+        response = await client.get(a.g(f"/tasks/{of.id}"), headers=a.headers)
+        assert response.status_code == 200
+        return response.json()["blocked_by_open_count"]
 
-    assert response.status_code == 200
     # The open task and the coming event.
-    assert response.json()["blocked_by_open_count"] == 2
+    assert await open_count(task) == 2
+    assert await open_count(waits_on_project) == 1
 
-
-async def test_a_project_blocks_until_the_work_in_it_is_done(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Waiting on a whole project is waiting on the tasks in it."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task = await create_task(session, a.project)
-    blocking_project = await create_project(session, a.initiative, a.user)
-    todo = await create_task(
-        session, blocking_project, status_category=TaskStatusCategory.todo
-    )
-    await create_relationship(
-        session,
-        a.guild,
-        source=(SearchEntityType.task, task.id),
-        target=(SearchEntityType.project, blocking_project.id),
-        relationship_type=RelationshipType.depends_on,
-        created_by=a.user.id,
-    )
-
-    response = await client.get(a.g(f"/tasks/{task.id}"), headers=a.headers)
-    assert response.status_code == 200
-    assert response.json()["blocked_by_open_count"] == 1
-
-    # Finish the work and the project stops holding anything up.
     await route_session_to_guild(session, a.guild.id)
     done = await create_task_status(
         session, blocking_project, category=TaskStatusCategory.done
@@ -1850,62 +1155,28 @@ async def test_a_project_blocks_until_the_work_in_it_is_done(
     todo.completed_at = datetime.now(UTC)
     session.add(todo)
     await session.commit()
-
-    response = await client.get(a.g(f"/tasks/{task.id}"), headers=a.headers)
-    assert response.status_code == 200
-    assert response.json()["blocked_by_open_count"] == 0
-
-
-async def test_a_blocker_the_reader_cannot_open_is_not_counted(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The relationships policy clears both ends, so a blocker in an initiative
-    the reader is not in is invisible — and an invisible blocker must not show
-    up as a number they cannot account for."""
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task = await create_task(session, owner.project)
-    elsewhere = await create_initiative(session, owner.guild, owner.user)
-    hidden_project = await create_project(session, elsewhere, owner.user)
-    hidden = await create_task(session, hidden_project)
-    await create_relationship(
-        session,
-        owner.guild,
-        source=(SearchEntityType.task, task.id),
-        target=(SearchEntityType.task, hidden.id),
-        relationship_type=RelationshipType.depends_on,
-        created_by=owner.user.id,
-    )
-
-    # The project is shared with the whole initiative, so the reader can open
-    # the task itself: what is being tested is the far end of its blocker.
-    await create_resource_grant(session, owner.project, all_initiative_members=True)
-
-    reader = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=owner.guild,
-        initiative=owner.initiative,
-        initiative_role="member",
-    )
-    response = await client.get(owner.g(f"/tasks/{task.id}"), headers=reader.headers)
-
-    assert response.status_code == 200
-    assert response.json()["blocked_by_open_count"] == 0
+    assert await open_count(waits_on_project) == 0
 
 
 # ---------------------------------------------------------------------------
-# Column limits
+# Column limits and order
 # ---------------------------------------------------------------------------
 
 
-async def test_a_full_column_takes_no_more_from_a_person(
+async def test_a_board_keeps_its_column_limits_and_order(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A person can't put a task into a column at its board's limit, by moving
-    one there or adding one; a task already in it still changes and moves
-    within it. A limited column reads as its limit and its open tasks, to
-    those who can open the project."""
+    """A column at its limit takes no task moved or added into it, while a
+    task in it still changes and moves within it, and the limit reads to those
+    who can open the project. A reorder takes finite positions, returns only
+    the moved tasks, and renumbers the project when positions collide without
+    touching the renumbered tasks' updated_at."""
+    for bad in (math.nan, math.inf, -math.inf):
+        with pytest.raises(ValidationError):
+            TaskReorderItem(id=1, task_status_id=1, position=bad)
+    assert TaskReorderItem(id=1, task_status_id=1, position=1.5).position == 1.5
+    assert TaskReorderItem(id=1, task_status_id=1, position=-0.5).position == -0.5
+
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -1959,7 +1230,6 @@ async def test_a_full_column_takes_no_more_from_a_person(
         )
         for reader in (a, outsider)
     ]
-
     for refused in (moved, added):
         assert refused.status_code == 409, refused.text
         assert refused.json()["detail"] == TaskMessages.STATUS_AT_LIMIT
@@ -1970,177 +1240,318 @@ async def test_a_full_column_takes_no_more_from_a_person(
         [],
     ]
 
+    async def three_tasks(*positions: float):
+        project = await create_project(session, a.initiative, a.user)
+        tasks = [
+            await create_task(session, project, title=f"Task {index}")
+            for index in (1, 2, 3)
+        ]
+        for task, position in zip(tasks, positions, strict=True):
+            task.position = position
+        session.add_all(tasks)
+        await session.commit()
+        return project, tasks
 
-async def _project_types(session: AsyncSession, project) -> dict:
-    from app.services.tenant import task_types as task_types_service
-
-    await route_session_to_guild(session, guild_of(project))
-    types = await task_types_service.ensure_default_types(
-        session, project.id, locale="en"
+    # Anchor task1/task2 at 1 and 2 so task3 can drop between them.
+    project, (task1, _task2, task3) = await three_tasks(1.0, 2.0, 3.0)
+    response = await client.post(
+        a.g("/tasks/reorder"),
+        headers=a.headers,
+        json={
+            "project_id": project.id,
+            "items": [
+                {
+                    "id": task3.id,
+                    "task_status_id": task3.task_status_id,
+                    "position": 1.5,
+                },
+                {
+                    "id": task1.id,
+                    "task_status_id": task1.task_status_id,
+                    "position": 2.5,
+                },
+            ],
+        },
     )
-    await session.commit()
-    return {task_type.name: task_type for task_type in types}
+    assert response.status_code == 200
+    assert [(t["id"], t["position"]) for t in response.json()] == [
+        (task3.id, 1.5),
+        (task1.id, 2.5),
+    ]
+
+    # task1/task2 sit one representable step apart, so a midpoint between them
+    # rounds onto a neighbor.
+    project, (_task1, task2, task3) = await three_tasks(1.0, 1.0000000001, 5.0)
+    task2_updated_before = task2.updated_at
+    response = await client.post(
+        a.g("/tasks/reorder"),
+        headers=a.headers,
+        json={
+            "project_id": project.id,
+            # task3's position collides with task2's.
+            "items": [
+                {
+                    "id": task3.id,
+                    "task_status_id": task3.task_status_id,
+                    "position": 1.0000000001,
+                },
+            ],
+        },
+    )
+    assert response.status_code == 200
+    data = {t["id"]: t for t in response.json()}
+    assert data[task2.id]["position"] == 2.0
+    assert data[task3.id]["position"] == 3.0
+    assert datetime.fromisoformat(data[task2.id]["updated_at"]) == task2_updated_before
+    assert datetime.fromisoformat(data[task3.id]["updated_at"]) > task2_updated_before
 
 
-async def test_a_new_task_is_its_projects_default_type_unless_it_names_one(
-    client: AsyncClient, session: AsyncSession, acting_user
+# ---------------------------------------------------------------------------
+# Repeating tasks
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def recurring_task_env(session: AsyncSession, acting_user):
+    """An actor, and a function that makes them a project with its default
+    statuses and returns it with its default and Done statuses."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+
+    async def _project():
+        project = await create_project(session, a.initiative, a.user)
+        statuses = await task_statuses_service.ensure_default_statuses(
+            session, project.id, locale="en"
+        )
+        todo = next(status for status in statuses if status.is_default)
+        done = next(status for status in statuses if status.name == "Done")
+        await session.commit()
+        return project, todo, done
+
+    return a, _project
+
+
+async def test_completing_a_recurring_task_opens_the_next_occurrence(
+    client: AsyncClient, session: AsyncSession, recurring_task_env
 ):
-    """A type it names has to be one of its own project's."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    types = await _project_types(session, a.project)
-    elsewhere = await create_project(session, a.initiative, a.user, name="Elsewhere")
-    foreign = (await _project_types(session, elsewhere))["Bug"]
+    """Completing a repeating task makes the next one at the same time of day:
+    fixed counts from the original due date, rolling from the user's local
+    calendar day of completion."""
+    a, new_project = recurring_task_env
 
-    async def make(**body: Any):
-        return await client.post(
+    for strategy, due, recurrence, next_time, next_date in (
+        # Rolling keeps the due time.
+        (
+            "rolling",
+            datetime(2026, 1, 20, 17, 0, 0, tzinfo=UTC),
+            "RRULE:FREQ=DAILY;INTERVAL=3",
+            time(17, 0),
+            None,
+        ),
+        # Fixed counts from the original due date.
+        (
+            "fixed",
+            datetime(2026, 1, 20, 9, 30, 0, tzinfo=UTC),
+            "RRULE:FREQ=DAILY;INTERVAL=2",
+            time(9, 30),
+            date(2026, 1, 22),
+        ),
+        # Rolling keeps midnight.
+        (
+            "rolling",
+            datetime(2026, 1, 20, 0, 0, 0, tzinfo=UTC),
+            "RRULE:FREQ=WEEKLY;BYDAY=MO",
+            time(0, 0),
+            None,
+        ),
+    ):
+        case = (strategy, recurrence)
+        project, _todo, done = await new_project()
+        task = await create_task(
+            session,
+            project,
+            title="Recurring Task",
+            due_date=due,
+            recurrence=recurrence,
+            recurrence_strategy=strategy,
+        )
+        response = await client.patch(
+            a.g(f"/tasks/{task.id}"),
+            headers=a.headers,
+            json={"task_status_id": done.id},
+        )
+        assert response.status_code == 200, case
+        listing = await client.get(
             a.g("/tasks/"),
-            json={"title": "Water the plants", "project_id": a.project.id, **body},
+            params={"conditions": json.dumps([_in_project(project)])},
             headers=a.headers,
         )
+        assert listing.status_code == 200, case
+        tasks = listing.json()["items"]
+        # The original, now completed, and the occurrence that replaces it.
+        assert len(tasks) == 2, case
+        successor = next(t for t in tasks if t["id"] != task.id)
+        assert successor["title"] == "Recurring Task", case
+        next_due = datetime.fromisoformat(successor["due_date"])
+        assert next_due.time() == next_time, case
+        if next_date is not None:
+            assert next_due.date() == next_date, case
 
-    plain = await make()
-    bug = await make(task_type_id=types["Bug"].id)
-    lost = await make(task_type_id=foreign.id)
+    for due, recurrence, completed_at, next_local in (
+        # The completion day is the user's, not UTC's: 5pm Los Angeles on
+        # Sunday 2026-05-03, which is already the 4th in UTC, completed at 9pm
+        # the same Sunday.
+        (
+            datetime(2026, 5, 4, 0, 0, 0, tzinfo=UTC),
+            "RRULE:FREQ=DAILY;INTERVAL=3",
+            datetime(2026, 5, 4, 4, 0, 0, tzinfo=UTC),
+            datetime(2026, 5, 6, 17, 0, 0, tzinfo=LOS_ANGELES),
+        ),
+        # 2:30 AM Los Angeles, completed on the US spring-forward day. 2:30 AM
+        # does not exist that night, so the day's time is 3:30, and the next
+        # occurrence is a day on from it.
+        (
+            datetime(2026, 1, 15, 10, 30, 0, tzinfo=UTC),
+            "RRULE:FREQ=DAILY",
+            datetime(2026, 3, 8, 18, 0, 0, tzinfo=UTC),
+            datetime(2026, 3, 9, 3, 30, 0, tzinfo=LOS_ANGELES),
+        ),
+    ):
+        project, _todo, done = await new_project()
+        task = await create_task(
+            session,
+            project,
+            title="Feed frogs",
+            due_date=due,
+            recurrence=recurrence,
+            recurrence_strategy="rolling",
+        )
+        # Eager-load every relationship the helper touches, so the call below
+        # doesn't trip SQLAlchemy's async-greenlet guard on a lazy load.
+        await session.refresh(task, attribute_names=["task_status", "assignees"])
+        task.task_status_id = done.id
+        task.task_status = done
+        advanced = await advance_recurrence_if_needed(
+            session,
+            task,
+            previous_status_category=TaskStatusCategory.todo,
+            now=completed_at,
+            user_timezone="America/Los_Angeles",
+        )
+        assert advanced is True, completed_at
+        await session.commit()
+        successor = (
+            await session.exec(
+                select(Task).where(Task.project_id == project.id, Task.id != task.id)
+            )
+        ).first()
+        assert successor is not None, completed_at
+        assert successor.due_date is not None, completed_at
+        assert successor.due_date.astimezone(LOS_ANGELES) == next_local, completed_at
 
-    assert plain.status_code == 201, plain.text
-    assert plain.json()["task_type_id"] == types["Task"].id
-    assert bug.status_code == 201, bug.text
-    assert bug.json()["task_type_id"] == types["Bug"].id
-    assert lost.status_code == 400
-    assert lost.json()["detail"] == "TASK_TYPE_NOT_FOUND_FOR_PROJECT"
 
-
-async def test_changing_a_tasks_type_keeps_what_it_holds(
-    client: AsyncClient, session: AsyncSession, acting_user
+async def test_a_task_changes_alone_or_with_its_series(
+    client: AsyncClient, session: AsyncSession, recurring_task_env
 ):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    types = await _project_types(session, a.project)
-    task = await create_task(
-        session,
-        a.project,
-        due_date=datetime(2026, 11, 2, tzinfo=UTC),
-        checklist=[{"id": "a", "text": "Pack", "done": False}],
-    )
-    await session.commit()
+    """Edits, type changes, skips and deletes scoped to one task or to its
+    whole series, and the next task made after each."""
+    a, new_project = recurring_task_env
 
-    response = await client.patch(
-        a.g(f"/tasks/{task.id}"),
-        json={"task_type_id": types["Idea"].id},
-        headers=a.headers,
-    )
-
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["task_type_id"] == types["Idea"].id
-    assert body["due_date"].startswith("2026-11-02")
-    assert [item["text"] for item in body["checklist"]] == ["Pack"]
-
-
-async def test_a_moved_task_keeps_a_type_of_the_same_name(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """With no type of the same name where it lands, it takes the default."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    elsewhere = await create_project(session, a.initiative, a.user, name="Elsewhere")
-    here = await _project_types(session, a.project)
-    there = await _project_types(session, elsewhere)
-    bug = await create_task(session, a.project, task_type_id=here["Bug"].id)
-    renamed = await create_task(session, a.project, task_type_id=here["Idea"].id)
-    here["Idea"].name = "Einfall"
-    session.add(here["Idea"])
-    await session.commit()
-
-    for task, expected in ((bug, there["Bug"]), (renamed, there["Task"])):
-        response = await client.post(
-            a.g(f"/tasks/{task.id}/move"),
-            json={"target_project_id": elsewhere.id},
-            headers=a.headers,
+    async def patch(task_id: int, **body):
+        response = await client.patch(
+            a.g(f"/tasks/{task_id}"), headers=a.headers, json=body
         )
         assert response.status_code == 200, response.text
-        assert response.json()["task_type_id"] == expected.id
-
-
-async def test_a_new_task_starts_with_what_its_type_starts_one_with(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Where whoever made the task left a field empty, its type fills it: a
-    description outline, checklist lines, a priority, and a repeat once there
-    is a date to count from. What they gave is kept."""
-    from app.services.tenant.task_types import ensure_default_types
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await ensure_default_types(session, a.project.id, locale="en")
-    await session.commit()
-    chore = (
-        await client.post(
-            a.g(f"/projects/{a.project.id}/task-types/"),
-            json={
-                "name": "Chore",
-                "starting_values": {
-                    "description": "**Where**\n\n",
-                    "checklist": ["Gloves"],
-                    "priority": "low",
-                    "recurrence": "RRULE:FREQ=WEEKLY",
-                    "recurrence_strategy": "rolling",
-                },
-            },
-            headers=a.headers,
-        )
-    ).json()
-
-    async def make(**body: Any) -> dict[str, Any]:
-        response = await client.post(
-            a.g("/tasks/"),
-            headers=a.headers,
-            json={"project_id": a.project.id, "task_type_id": chore["id"], **body},
-        )
-        assert response.status_code == 201, response.text
         return response.json()
 
-    blank = await make(title="Gutters", due_date="2026-11-02T09:00:00Z")
-    assert blank["description"].startswith("**Where**")
-    assert [item["text"] for item in blank["checklist"]] == ["Gloves"]
-    assert blank["priority"] == "low"
-    assert blank["recurrence"].endswith("FREQ=WEEKLY")
-    assert blank["recurrence_strategy"] == "rolling"
+    async def live(project) -> dict[int, dict]:
+        listing = await client.get(
+            a.g("/tasks/"),
+            params={"conditions": json.dumps([_in_project(project)])},
+            headers=a.headers,
+        )
+        return {task["id"]: task for task in listing.json()["items"]}
 
-    given = await make(
-        title="Lawn",
-        description="Front only",
-        checklist=[{"text": "Mower"}],
-        priority="urgent",
+    async def first_of_series(project, todo, **overrides):
+        task = await create_task(
+            session,
+            project,
+            task_status_id=todo.id,
+            due_date=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
+            recurrence="RRULE:FREQ=DAILY",
+            **overrides,
+        )
+        await session.commit()
+        return task
+
+    # Completing a tagged task makes the next one with its tags; an edit of
+    # this task stays on it; an edit of all reaches the series; a skip moves
+    # the task on; a delete is this task (a skip) or the whole series.
+    project, todo, done = await new_project()
+    tag = await create_tag(session, a.guild, name="garden")
+    first = await first_of_series(project, todo, title="Water plants")
+    await patch(first.id, task_status_id=done.id, tag_ids=[tag.id])
+    (second_id,) = set(await live(project)) - {first.id}
+    assert [t["id"] for t in (await live(project))[second_id]["tags"]] == [tag.id]
+    second = await patch(
+        second_id,
+        title="Water ferns",
+        due_date="2026-05-05T15:00:00Z",
+        scope="this",
     )
-    assert given["description"] == "Front only"
-    assert [item["text"] for item in given["checklist"]] == ["Mower"]
-    assert given["priority"] == "urgent"
-    # No date to count a repeat from.
-    assert given["recurrence"] is None
+    assert (second["series_id"], second["series_size"]) == (first.id, 2)
+    await patch(second_id, task_status_id=done.id)
+    (third_id,) = set(await live(project)) - {first.id, second_id}
+    third = (await live(project))[third_id]
+    assert third["title"] == "Water plants"
+    assert third["due_date"].startswith("2026-05-06T12:00")
+    third = await patch(third_id, title="Water everything", scope="all")
+    assert third["series_size"] == 3
+    assert {task["title"] for task in (await live(project)).values()} == {
+        "Water everything"
+    }
+    skipped = await client.post(a.g(f"/tasks/{third_id}/skip"), headers=a.headers)
+    assert skipped.json()["due_date"].startswith("2026-05-07T12:00")
+    refused = await client.post(a.g(f"/tasks/{first.id}/skip"), headers=a.headers)
+    assert refused.json()["detail"] == TaskMessages.NOT_REPEATING
+    await client.delete(a.g(f"/tasks/{third_id}?scope=this"), headers=a.headers)
+    assert (await live(project))[third_id]["due_date"].startswith("2026-05-08T12:00")
+    await client.delete(a.g(f"/tasks/{third_id}?scope=all"), headers=a.headers)
+    assert await live(project) == {}
 
-    # Sent empty is sent: a cleared outline, list or repeat stays cleared.
-    cleared = await make(
-        title="Hedge",
-        description=None,
-        checklist=[],
-        recurrence=None,
-        due_date="2026-11-02T09:00:00Z",
-    )
-    assert cleared["description"] in (None, "")
-    assert cleared["checklist"] == []
-    assert cleared["recurrence"] is None
+    # A type changed on this task stays on it and the next task is the
+    # series' type; changed on all, the whole series takes it.
+    project, todo, done = await new_project()
+    task_type, bug, idea = (await task_types_service.list_types(session, project.id))[
+        :3
+    ]
+    first = await first_of_series(project, todo, title="Water plants")
+    await patch(first.id, task_type_id=bug.id, scope="this")
+    await patch(first.id, task_status_id=done.id)
+    types = {i: t["task_type_id"] for i, t in (await live(project)).items()}
+    (second_id,) = set(types) - {first.id}
+    assert types == {first.id: bug.id, second_id: task_type.id}
+    await patch(second_id, task_type_id=idea.id, scope="all")
+    assert {t["task_type_id"] for t in (await live(project)).values()} == {idea.id}
 
-    # A type that starts nothing leaves a task as it was given.
-    plain = await client.post(
-        a.g("/tasks/"),
+    # When the series' type has since been deleted, the next task keeps the
+    # task's own type.
+    project, todo, done = await new_project()
+    task_type, bug, idea = (await task_types_service.list_types(session, project.id))[
+        :3
+    ]
+    first = await first_of_series(project, todo)
+    await patch(first.id, task_type_id=bug.id, scope="this")
+    gone = await client.request(
+        "DELETE",
+        a.g(f"/projects/{project.id}/task-types/{task_type.id}"),
         headers=a.headers,
-        json={"project_id": a.project.id, "title": "Plain"},
+        json={"fallback_type_id": idea.id},
     )
-    assert plain.json()["description"] in (None, "")
-    assert plain.json()["checklist"] == []
+    assert gone.status_code == 204, gone.text
+    await patch(first.id, task_status_id=done.id)
+    following = (
+        await session.exec(
+            select(Task).where(Task.project_id == project.id, Task.id != first.id)
+        )
+    ).one()
+    assert following.task_type_id == bug.id

@@ -41,6 +41,7 @@ from app.core.messages import GuildMessages, GuildPluginMessages, MarketplaceMes
 from app.models.platform.guild import CommunityRole
 from app.models.platform.plugin_install import PluginInstallClaim
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
+from app.models.tenant.plugin_connection_secret import PluginConnectionSecret
 from app.services.marketplace import plugin_installs
 from app.services.marketplace.registration_lookup import invalidate_registrations
 from app.services.tenant import plugin_revocation
@@ -225,255 +226,157 @@ def recorded_revocations(monkeypatch):
     return captured
 
 
-# ---------------------------------------------------------------------------
-# Installing a service plug-in
-# ---------------------------------------------------------------------------
-
-
-class TestInstallKind:
-    async def test_a_service_listing_installs_with_its_connections(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """Installing through the endpoint is what makes this whole file
-        reachable in production: the row pins the listing's definition, and the
-        form a guild fills in is read straight off it."""
-        uid = marketplace_uid("servicelisting")
-        await create_marketplace_listing(
-            session,
-            uid=uid,
-            public_id="tests.service",
-            kind="plugin",
-            definition=SERVICE_DEFINITION,
-        )
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        response = await client.post(
-            a.g("/plugins/"), headers=a.headers, json={"listing_uid": uid}
-        )
-        assert response.status_code == 201, response.text
-        plugin_id = response.json()["id"]
-
-        detail = (
-            await client.get(a.g(f"/plugins/{plugin_id}"), headers=a.headers)
-        ).json()
-        assert [c["id"] for c in detail["connections"]] == ["admin", "github"]
-
-
-class TestInstallIsNotGatedOnAConnection:
-    async def test_a_plugin_with_only_member_connections_needs_no_configuration(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """Nobody has to connect for the install to be valid."""
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a, MEMBER_ONLY_DEFINITION)
-
-        response = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["needs_config"] is False
-        assert body["config_state"] == "unverified"
-        assert [c["id"] for c in body["connections"]] == ["github"]
-        assert body["connections"][0]["satisfied"] is False
-
-    async def test_a_guild_credential_is_reported_as_outstanding(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        body = (
-            await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        ).json()
-        assert body["needs_config"] is True
+async def _connected_member(client, acting_user, session, admin):
+    plugin = await _install(session, admin)
+    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    await _connected(session, member, plugin)
+    return plugin, member
 
 
 # ---------------------------------------------------------------------------
-# Guild-scoped configuration
+# Installing a service plug-in, and its guild-scoped configuration
 # ---------------------------------------------------------------------------
 
 
-class TestConfig:
-    async def test_a_secret_is_stored_and_echoed_only_as_presence(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
+async def test_a_service_listing_installs_without_waiting_on_a_connection(
+    client: AsyncClient, acting_user, session: AsyncSession
+):
+    """Installing through the endpoint is what makes this whole file reachable
+    in production: the row pins the listing's definition, and the form a guild
+    fills in is read straight off it. A guild credential is reported as
+    outstanding; a plug-in with only member connections needs no configuration,
+    because nobody has to connect for the install to be valid."""
+    uid = marketplace_uid("servicelisting")
+    await create_marketplace_listing(
+        session,
+        uid=uid,
+        public_id="tests.service",
+        kind="plugin",
+        definition=SERVICE_DEFINITION,
+    )
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    response = await client.post(
+        a.g("/plugins/"), headers=a.headers, json={"listing_uid": uid}
+    )
+    assert response.status_code == 201, response.text
+    plugin_id = response.json()["id"]
 
+    detail = (await client.get(a.g(f"/plugins/{plugin_id}"), headers=a.headers)).json()
+    assert [c["id"] for c in detail["connections"]] == ["admin", "github"]
+    assert detail["needs_config"] is True
+
+    plugin = await _install(session, a, MEMBER_ONLY_DEFINITION)
+    response = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["needs_config"] is False
+    assert body["config_state"] == "unverified"
+    assert [c["id"] for c in body["connections"]] == ["github"]
+    assert body["connections"][0]["satisfied"] is False
+
+
+async def test_the_seat_configures_a_credential_that_reads_back_only_as_presence(
+    client: AsyncClient, acting_user, session: AsyncSession, recorded_revocations
+):
+    """Values are validated against the pinned schema, and writing them resets
+    whatever the plug-in said about the old ones. The seat reads back what it
+    set, to edit it; an administrator below the seat and a member are told only
+    that it is there, and the secret is in no payload. Clearing it revokes it."""
+    seat = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await create_guild_plugin(
+        session,
+        seat.guild,
+        seat.user,
+        definition=SERVICE_DEFINITION,
+        config_state="ok",
+    )
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
+    member = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
+    url = f"/plugins/{plugin.id}/config"
+
+    for actor, values, status, code in (
+        (
+            member,
+            {"admin": VALID_ADMIN_VALUES},
+            403,
+            GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED,
+        ),
+        (
+            seat,
+            {"admin": {**VALID_ADMIN_VALUES, "nope": "x"}},
+            400,
+            GuildPluginMessages.CONFIG_UNKNOWN_FIELD,
+        ),
+        (
+            seat,
+            {"stripe": {"key": "x"}},
+            400,
+            GuildPluginMessages.CONFIG_UNKNOWN_CONNECTION,
+        ),
+        # A per-member connection is that member's to make, and the plug-in
+        # writes the result.
+        (
+            seat,
+            {"github": {"access_token": "gho_x"}},
+            400,
+            GuildPluginMessages.CONNECTION_NOT_STATIC,
+        ),
+        (
+            seat,
+            {"admin": {"shop_domain": "example.test"}},
+            400,
+            GuildPluginMessages.CONFIG_REQUIRED_FIELD,
+        ),
+    ):
         response = await client.put(
-            a.g(f"/plugins/{plugin.id}/config"),
-            headers=a.headers,
-            json={"values": {"admin": VALID_ADMIN_VALUES}},
+            actor.g(url), headers=actor.headers, json={"values": values}
         )
-        assert response.status_code == 200, response.text
-        body = response.json()
+        assert response.status_code == status, values
+        assert response.json()["detail"] == code
+    detail = (
+        await client.get(seat.g(f"/plugins/{plugin.id}"), headers=seat.headers)
+    ).json()
+    assert detail["config_state"] == "ok"
 
-        admin = next(c for c in body["connections"] if c["id"] == "admin")
-        assert admin["has_value"] == {"shop_domain": True, "admin_token": True}
-        assert admin["satisfied"] is True
-        assert body["needs_config"] is False
-        # The whole payload, not just the field somebody remembered to hide.
-        assert SECRET not in response.text
+    response = await client.put(
+        seat.g(url),
+        headers=seat.headers,
+        json={"values": {"admin": VALID_ADMIN_VALUES}},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    block = next(c for c in body["connections"] if c["id"] == "admin")
+    assert block["has_value"] == {"shop_domain": True, "admin_token": True}
+    assert block["satisfied"] is True
+    assert body["needs_config"] is False
+    assert body["config_state"] == "unverified"
+    # The whole payload, not just the field somebody remembered to hide.
+    assert SECRET not in response.text
 
-    async def test_a_guild_value_is_read_back_by_the_seat_alone(
-        self, client: AsyncClient, acting_user, session: AsyncSession
+    for viewer, values in (
+        (seat, {"shop_domain": "example.test"}),
+        (admin, {}),
+        (member, {}),
     ):
-        """The seat reads back what it set, to edit it; an administrator below
-        the seat and a member are told only that it is there."""
-        seat = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, seat)
-        response = await client.put(
-            seat.g(f"/plugins/{plugin.id}/config"),
-            headers=seat.headers,
-            json={"values": {"admin": VALID_ADMIN_VALUES}},
+        read = await client.get(
+            viewer.g(f"/plugins/{plugin.id}"), headers=viewer.headers
         )
-        assert response.status_code == 200, response.text
-        admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
-        member = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
-
-        for viewer, values in (
-            (seat, {"shop_domain": "example.test"}),
-            (admin, {}),
-            (member, {}),
-        ):
-            body = (
-                await client.get(
-                    viewer.g(f"/plugins/{plugin.id}"), headers=viewer.headers
-                )
-            ).json()
-            block = next(c for c in body["connections"] if c["id"] == "admin")
-            assert block["values"] == values
-            assert block["has_value"] == {"shop_domain": True, "admin_token": True}
-
-    async def test_the_secret_is_not_in_the_list_payload_either(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        await client.put(
-            a.g(f"/plugins/{plugin.id}/config"),
-            headers=a.headers,
-            json={"values": {"admin": VALID_ADMIN_VALUES}},
-        )
-        listed = await client.get(a.g("/plugins/"), headers=a.headers)
+        block = next(c for c in read.json()["connections"] if c["id"] == "admin")
+        assert block["values"] == values
+        assert block["has_value"] == {"shop_domain": True, "admin_token": True}
+        assert SECRET not in read.text
+        listed = await client.get(viewer.g("/plugins/"), headers=viewer.headers)
         assert SECRET not in listed.text
 
-    async def test_configuring_is_a_guild_admin_action(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
-        response = await client.put(
-            member.g(f"/plugins/{plugin.id}/config"),
-            headers=member.headers,
-            json={"values": {"admin": VALID_ADMIN_VALUES}},
-        )
-        assert response.status_code == 403
-        assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
-
-    async def test_values_are_validated_against_the_pinned_schema(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-
-        response = await client.put(
-            a.g(f"/plugins/{plugin.id}/config"),
-            headers=a.headers,
-            json={"values": {"admin": {**VALID_ADMIN_VALUES, "nope": "x"}}},
-        )
-        assert response.status_code == 400
-        assert response.json()["detail"] == GuildPluginMessages.CONFIG_UNKNOWN_FIELD
-
-    async def test_an_unknown_connection_is_refused(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-        response = await client.put(
-            a.g(f"/plugins/{plugin.id}/config"),
-            headers=a.headers,
-            json={"values": {"stripe": {"key": "x"}}},
-        )
-        assert response.status_code == 400
-        assert (
-            response.json()["detail"] == GuildPluginMessages.CONFIG_UNKNOWN_CONNECTION
-        )
-
-    async def test_a_per_member_connection_is_not_set_through_the_form(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """It is that member's to make, and the plug-in writes the result."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-        response = await client.put(
-            a.g(f"/plugins/{plugin.id}/config"),
-            headers=a.headers,
-            json={"values": {"github": {"access_token": "gho_x"}}},
-        )
-        assert response.status_code == 400
-        assert response.json()["detail"] == GuildPluginMessages.CONNECTION_NOT_STATIC
-
-    async def test_a_required_field_left_empty_is_refused(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-        response = await client.put(
-            a.g(f"/plugins/{plugin.id}/config"),
-            headers=a.headers,
-            json={"values": {"admin": {"shop_domain": "example.test"}}},
-        )
-        assert response.status_code == 400
-        assert response.json()["detail"] == GuildPluginMessages.CONFIG_REQUIRED_FIELD
-
-    async def test_writing_configuration_resets_the_plugins_verdict(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """Whatever the plug-in said about the old values is not an answer about
-        the new ones."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await create_guild_plugin(
-            session,
-            a.guild,
-            a.user,
-            definition=SERVICE_DEFINITION,
-            config_state="ok",
-        )
-
-        body = (
-            await client.put(
-                a.g(f"/plugins/{plugin.id}/config"),
-                headers=a.headers,
-                json={"values": {"admin": VALID_ADMIN_VALUES}},
-            )
-        ).json()
-        assert body["config_state"] == "unverified"
-
-    async def test_clearing_a_guild_credential_revokes_it(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        recorded_revocations,
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-        await client.put(
-            a.g(f"/plugins/{plugin.id}/config"),
-            headers=a.headers,
-            json={"values": {"admin": VALID_ADMIN_VALUES}},
-        )
-
-        response = await client.delete(
-            a.g(f"/plugins/{plugin.id}/connections/admin"), headers=a.headers
-        )
-        assert response.status_code == 204
-        assert [i.connection_id for i in recorded_revocations] == ["admin"]
-
-        body = (
-            await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        ).json()
-        assert body["needs_config"] is True
+    response = await client.delete(
+        seat.g(f"/plugins/{plugin.id}/connections/admin"), headers=seat.headers
+    )
+    assert response.status_code == 204
+    assert [i.connection_id for i in recorded_revocations] == ["admin"]
+    body = (
+        await client.get(seat.g(f"/plugins/{plugin.id}"), headers=seat.headers)
+    ).json()
+    assert body["needs_config"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -529,26 +432,13 @@ def drawn(monkeypatch):
 
 
 class TestSettings:
-    @pytest.mark.parametrize(
-        ("name", "assigned"),
-        [
-            ("Acme Studio", "acmestudio"),
-            ("3M Café Society International", "mcafesocietyinte"),
-            ("42", "zqzq"),
-        ],
-    )
     async def test_installing_assigns_a_value_from_the_communitys_name(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        drawn,
-        name,
-        assigned,
+        self, client: AsyncClient, acting_user, session: AsyncSession, drawn
     ):
         """Its letters and digits, without accents, in lowercase, from its
         first letter, cut to 16; random letters for a name that gives fewer
-        than two. The value is claimed for the install."""
+        than two. The value is claimed for the install, and one another
+        community holds gets a random suffix, never the next number."""
         await create_marketplace_listing(
             session,
             uid=SETTINGS_UID,
@@ -556,62 +446,141 @@ class TestSettings:
             kind="plugin",
             definition=SETTINGS_DEFINITION,
         )
-        seat = await _seat(acting_user, session, name)
+        claims = set()
+        for name, assigned in (
+            ("Acme Studio", "acmestudio"),
+            ("3M Café Society International", "mcafesocietyinte"),
+            ("42", "zqzq"),
+        ):
+            seat = await _seat(acting_user, session, name)
+            response = await client.post(
+                seat.g("/plugins/"),
+                headers=seat.headers,
+                json={"listing_uid": SETTINGS_UID},
+            )
+            assert response.status_code == 201, response.text
+            plugin_id = response.json()["id"]
 
-        response = await client.post(
-            seat.g("/plugins/"),
-            headers=seat.headers,
-            json={"listing_uid": SETTINGS_UID},
-        )
-        assert response.status_code == 201, response.text
-        plugin_id = response.json()["id"]
+            body = (
+                await client.get(seat.g(f"/plugins/{plugin_id}"), headers=seat.headers)
+            ).json()
+            assert body["settings"] == [
+                {
+                    "key": "task_prefix",
+                    "label": {"en": "Task prefix"},
+                    "description": {},
+                    "unique": True,
+                    "value": assigned,
+                    "aliases": [],
+                },
+                {
+                    "key": "team",
+                    "label": {"en": "Team"},
+                    "description": {},
+                    "unique": False,
+                    "value": None,
+                    "aliases": [],
+                },
+            ], name
+            claims.add((seat.guild.id, plugin_id, assigned))
+            assert await _claims(session) == claims
 
-        body = (
-            await client.get(seat.g(f"/plugins/{plugin_id}"), headers=seat.headers)
-        ).json()
-        assert body["settings"] == [
-            {
-                "key": "task_prefix",
-                "label": {"en": "Task prefix"},
-                "description": {},
-                "unique": True,
-                "value": assigned,
-                "aliases": [],
-            },
-            {
-                "key": "team",
-                "label": {"en": "Team"},
-                "description": {},
-                "unique": False,
-                "value": None,
-                "aliases": [],
-            },
-        ]
-        assert await _claims(session) == {(seat.guild.id, plugin_id, assigned)}
-
-    async def test_a_value_another_community_holds_gets_a_random_suffix(
-        self, acting_user, session: AsyncSession, drawn
-    ):
-        """Never the next number."""
         first = await _seat(acting_user, session, "Acme")
         second = await _seat(acting_user, session, "ACME!")
-
         held = await create_guild_plugin(
             session, first.guild, first.user, definition=SETTINGS_DEFINITION
         )
         suffixed = await create_guild_plugin(
             session, second.guild, second.user, definition=SETTINGS_DEFINITION
         )
-
         assert suffixed.settings == {"task_prefix": "acmezq"}
-        assert await _claims(session) == {
+        assert await _claims(session) == claims | {
             (first.guild.id, held.id, "acme"),
             (second.guild.id, suffixed.id, "acmezq"),
         }
 
-    async def test_an_update_that_declares_an_assigned_setting_assigns_it(
+    async def test_the_seat_changes_a_setting_and_removal_gives_its_values_back(
         self, client: AsyncClient, acting_user, session: AsyncSession
     ):
+        """A rename keeps the value it replaces as an earlier one, which stays
+        the community's, and renaming back makes it current again; a unique
+        value is kept in lowercase. A setting that is not unique holds a line
+        and clears. One another community holds, now or as an earlier value,
+        whatever its case, is refused with one code that says nothing more; a
+        unique value not of its form, or none, with another, and the install
+        keeps its own. Removing the plug-in gives every value it held back."""
+        other = await _seat(acting_user, session, "Acme")
+        held = await create_guild_plugin(
+            session, other.guild, other.user, definition=SETTINGS_DEFINITION
+        )
+        url = other.g(f"/plugins/{held.id}/settings/task_prefix")
+
+        renamed = await client.put(url, headers=other.headers, json={"value": "AcmeCo"})
+        assert renamed.status_code == 200, renamed.text
+        assert _setting(renamed.json(), "task_prefix") == ("acmeco", ["acme"])
+        back = await client.put(url, headers=other.headers, json={"value": "acme"})
+        assert back.status_code == 200, back.text
+        assert _setting(back.json(), "task_prefix") == ("acme", ["acmeco"])
+        assert await _claims(session) == {
+            (other.guild.id, held.id, "acme"),
+            (other.guild.id, held.id, "acmeco"),
+        }
+
+        team = other.g(f"/plugins/{held.id}/settings/team")
+        typed = await client.put(team, headers=other.headers, json={"value": " Web "})
+        assert _setting(typed.json(), "team") == ("Web", [])
+        cleared = await client.put(team, headers=other.headers, json={"value": None})
+        assert _setting(cleared.json(), "team") == (None, [])
+
+        seat = await _seat(acting_user, session, "Beta")
+        plugin = await create_guild_plugin(
+            session, seat.guild, seat.user, definition=SETTINGS_DEFINITION
+        )
+        for key, value, status, code in (
+            ("task_prefix", "acme", 409, GuildPluginMessages.SETTING_UNAVAILABLE),
+            ("task_prefix", "ACMECO", 409, GuildPluginMessages.SETTING_UNAVAILABLE),
+            ("task_prefix", "acme-1", 400, GuildPluginMessages.SETTING_INVALID),
+            ("task_prefix", None, 400, GuildPluginMessages.SETTING_INVALID),
+            ("nope", "x", 404, GuildPluginMessages.SETTING_NOT_FOUND),
+        ):
+            response = await client.put(
+                seat.g(f"/plugins/{plugin.id}/settings/{key}"),
+                headers=seat.headers,
+                json={"value": value},
+            )
+            assert response.status_code == status, (key, value)
+            assert response.json()["detail"] == code, (key, value)
+        body = (
+            await client.get(seat.g(f"/plugins/{plugin.id}"), headers=seat.headers)
+        ).json()
+        assert _setting(body, "task_prefix") == ("beta", [])
+
+        removed = await client.delete(
+            other.g(f"/plugins/{held.id}"), headers=other.headers
+        )
+        assert removed.status_code == 204, removed.text
+        assert await _claims(session) == {(seat.guild.id, plugin.id, "beta")}
+        again = await _seat(acting_user, session, "Acme")
+        reinstalled = await create_guild_plugin(
+            session, again.guild, again.user, definition=SETTINGS_DEFINITION
+        )
+        assert reinstalled.settings == {"task_prefix": "acme"}
+
+    async def test_an_update_assigns_and_claims_what_a_unique_setting_holds(
+        self, client: AsyncClient, acting_user, session: AsyncSession
+    ):
+        """An update that declares an assigned setting assigns it. One that
+        makes a setting unique claims what each install holds: the first
+        community to update keeps its value and claims it, one whose value
+        another community claimed first is given a value of its own. A value
+        claimed when the setting was unique before is the install's own when
+        an update makes it unique again."""
+        plain = {
+            **MEMBER_ONLY_DEFINITION,
+            "settings": [
+                {"key": "task_prefix", "type": "string", "label": {"en": "P"}}
+            ],
+        }
         await create_marketplace_listing(
             session,
             uid=SETTINGS_UID,
@@ -620,138 +589,22 @@ class TestSettings:
             version="1.0.0",
             definition=MEMBER_ONLY_DEFINITION,
         )
-        seat = await _seat(acting_user, session, "Acme")
+        xeno = await _seat(acting_user, session, "Xeno")
         installed = await client.post(
-            seat.g("/plugins/"),
-            headers=seat.headers,
+            xeno.g("/plugins/"),
+            headers=xeno.headers,
             json={"listing_uid": SETTINGS_UID},
         )
-        plugin_id = installed.json()["id"]
+        installs = [(xeno, installed.json()["id"])]
+
         await create_marketplace_listing(
             session,
             uid=SETTINGS_UID,
             public_id="tests.gh",
             kind="plugin",
             version="1.1.0",
-            definition=SETTINGS_DEFINITION,
+            definition=plain,
         )
-
-        response = await client.post(
-            seat.g(f"/plugins/{plugin_id}/upgrade"), headers=seat.headers
-        )
-
-        assert response.status_code == 200, response.text
-        assert _setting(response.json(), "task_prefix") == ("acme", [])
-
-    async def test_a_rename_keeps_the_value_it_replaces_as_an_earlier_one(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """It stays the community's, and renaming back to it makes it current
-        again. A unique value is kept in lowercase."""
-        seat = await _seat(acting_user, session, "Acme")
-        plugin = await create_guild_plugin(
-            session, seat.guild, seat.user, definition=SETTINGS_DEFINITION
-        )
-        url = seat.g(f"/plugins/{plugin.id}/settings/task_prefix")
-
-        renamed = await client.put(url, headers=seat.headers, json={"value": "AcmeCo"})
-        assert renamed.status_code == 200, renamed.text
-        assert _setting(renamed.json(), "task_prefix") == ("acmeco", ["acme"])
-
-        back = await client.put(url, headers=seat.headers, json={"value": "acme"})
-        assert back.status_code == 200, back.text
-        assert _setting(back.json(), "task_prefix") == ("acme", ["acmeco"])
-        assert await _claims(session) == {
-            (seat.guild.id, plugin.id, "acme"),
-            (seat.guild.id, plugin.id, "acmeco"),
-        }
-
-    async def test_a_setting_that_is_not_unique_holds_a_line_and_clears(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        seat = await _seat(acting_user, session, "Acme")
-        plugin = await create_guild_plugin(
-            session, seat.guild, seat.user, definition=SETTINGS_DEFINITION
-        )
-        url = seat.g(f"/plugins/{plugin.id}/settings/team")
-
-        typed = await client.put(url, headers=seat.headers, json={"value": " Web "})
-        assert _setting(typed.json(), "team") == ("Web", [])
-        cleared = await client.put(url, headers=seat.headers, json={"value": None})
-        assert _setting(cleared.json(), "team") == (None, [])
-
-    @pytest.mark.parametrize(
-        ("key", "value", "status", "code"),
-        [
-            ("task_prefix", "acmenew", 409, GuildPluginMessages.SETTING_UNAVAILABLE),
-            ("task_prefix", "ACME", 409, GuildPluginMessages.SETTING_UNAVAILABLE),
-            ("task_prefix", "acme-1", 400, GuildPluginMessages.SETTING_INVALID),
-            ("task_prefix", None, 400, GuildPluginMessages.SETTING_INVALID),
-            ("nope", "x", 404, GuildPluginMessages.SETTING_NOT_FOUND),
-        ],
-    )
-    async def test_a_value_it_cannot_take_is_refused(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        key,
-        value,
-        status,
-        code,
-    ):
-        """One another community holds, now or as an earlier value, whatever
-        its case, is refused with one code that says nothing more; a unique
-        value not of its form, or none, with another. The install keeps its
-        own."""
-        other = await _seat(acting_user, session, "Acme")
-        held = await create_guild_plugin(
-            session, other.guild, other.user, definition=SETTINGS_DEFINITION
-        )
-        moved = await client.put(
-            other.g(f"/plugins/{held.id}/settings/task_prefix"),
-            headers=other.headers,
-            json={"value": "acmenew"},
-        )
-        assert moved.status_code == 200, moved.text
-        seat = await _seat(acting_user, session, "Beta")
-        plugin = await create_guild_plugin(
-            session, seat.guild, seat.user, definition=SETTINGS_DEFINITION
-        )
-
-        response = await client.put(
-            seat.g(f"/plugins/{plugin.id}/settings/{key}"),
-            headers=seat.headers,
-            json={"value": value},
-        )
-
-        assert response.status_code == status
-        assert response.json()["detail"] == code
-        body = (
-            await client.get(seat.g(f"/plugins/{plugin.id}"), headers=seat.headers)
-        ).json()
-        assert _setting(body, "task_prefix") == ("beta", [])
-
-    async def test_an_update_that_makes_a_setting_unique_claims_what_it_holds(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """The first community to update keeps its value and claims it; one
-        whose value another community claimed first is given a value of its
-        own."""
-        await create_marketplace_listing(
-            session,
-            uid=SETTINGS_UID,
-            public_id="tests.gh",
-            kind="plugin",
-            version="1.0.0",
-            definition={
-                **MEMBER_ONLY_DEFINITION,
-                "settings": [
-                    {"key": "task_prefix", "type": "string", "label": {"en": "P"}}
-                ],
-            },
-        )
-        installs = []
         for name in ("Acme", "Beta"):
             seat = await _seat(acting_user, session, name)
             installed = await client.post(
@@ -768,48 +621,36 @@ class TestSettings:
             assert typed.status_code == 200, typed.text
             installs.append((seat, plugin_id))
         assert await _claims(session) == set()
+
         await create_marketplace_listing(
             session,
             uid=SETTINGS_UID,
             public_id="tests.gh",
             kind="plugin",
-            version="1.1.0",
+            version="1.2.0",
             definition=SETTINGS_DEFINITION,
         )
-
         upgraded = [
             await client.post(
                 seat.g(f"/plugins/{plugin_id}/upgrade"), headers=seat.headers
             )
             for seat, plugin_id in installs
         ]
-
         assert [_setting(one.json(), "task_prefix") for one in upgraded] == [
+            ("xeno", []),
             ("acme", []),
             ("beta", []),
         ]
-        (first, first_id), (second, second_id) = installs
-        assert await _claims(session) == {
-            (first.guild.id, first_id, "acme"),
-            (second.guild.id, second_id, "beta"),
+        claimed = {
+            (seat.guild.id, plugin_id, value)
+            for (seat, plugin_id), value in zip(
+                installs, ("xeno", "acme", "beta"), strict=True
+            )
         }
+        assert await _claims(session) == claimed
 
-    async def test_a_setting_unique_once_before_keeps_its_value(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """A value the install claimed when the setting was unique is its own
-        when an update makes the setting unique again."""
-        plain = {
-            **MEMBER_ONLY_DEFINITION,
-            "settings": [
-                {"key": "task_prefix", "type": "string", "label": {"en": "P"}}
-            ],
-        }
-        for version, definition in (
-            ("1.0.0", SETTINGS_DEFINITION),
-            ("1.1.0", plain),
-            ("1.2.0", SETTINGS_DEFINITION),
-        ):
+        (first, first_id) = installs[1]
+        for version, definition in (("1.3.0", plain), ("1.4.0", SETTINGS_DEFINITION)):
             await create_marketplace_listing(
                 session,
                 uid=SETTINGS_UID,
@@ -818,537 +659,336 @@ class TestSettings:
                 version=version,
                 definition=definition,
             )
-            if version == "1.0.0":
-                seat = await _seat(acting_user, session, "Acme")
-                installed = await client.post(
-                    seat.g("/plugins/"),
-                    headers=seat.headers,
-                    json={"listing_uid": SETTINGS_UID},
-                )
-                plugin_id = installed.json()["id"]
-                continue
-            upgraded = await client.post(
-                seat.g(f"/plugins/{plugin_id}/upgrade"), headers=seat.headers
+            again = await client.post(
+                first.g(f"/plugins/{first_id}/upgrade"), headers=first.headers
             )
-            assert upgraded.status_code == 200, upgraded.text
-
-        assert _setting(upgraded.json(), "task_prefix") == ("acme", [])
-        assert await _claims(session) == {(seat.guild.id, plugin_id, "acme")}
-
-    async def test_removing_the_plugin_gives_its_values_back(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """Every value it held, the earlier ones too, goes with it, and another
-        community may take one."""
-        first = await _seat(acting_user, session, "Acme")
-        plugin = await create_guild_plugin(
-            session, first.guild, first.user, definition=SETTINGS_DEFINITION
-        )
-        renamed = await client.put(
-            first.g(f"/plugins/{plugin.id}/settings/task_prefix"),
-            headers=first.headers,
-            json={"value": "acmeco"},
-        )
-        assert renamed.status_code == 200, renamed.text
-
-        removed = await client.delete(
-            first.g(f"/plugins/{plugin.id}"), headers=first.headers
-        )
-        assert removed.status_code == 204, removed.text
-        assert await _claims(session) == set()
-
-        second = await _seat(acting_user, session, "Acme")
-        again = await create_guild_plugin(
-            session, second.guild, second.user, definition=SETTINGS_DEFINITION
-        )
-        assert again.settings == {"task_prefix": "acme"}
+            assert again.status_code == 200, again.text
+        assert _setting(again.json(), "task_prefix") == ("acme", [])
+        assert await _claims(session) == claimed
 
 
 # ---------------------------------------------------------------------------
-# A member's own connection
+# A member's own connection, and what each viewer sees of it
 # ---------------------------------------------------------------------------
 
 
-class TestConnect:
-    async def test_any_member_may_connect_their_own_account(
-        self, client: AsyncClient, acting_user, session: AsyncSession
+async def test_a_member_connects_their_own_account_and_sees_only_their_own(
+    client: AsyncClient, acting_user, session: AsyncSession, recorded_revocations
+):
+    """The vendor is going to authorize *them*: what the credential reaches is
+    what they already reach, so this is not an admin's decision. Initiative
+    runs the flow, so the address is the vendor's authorization endpoint with
+    this deployment's client and callback, and nothing is stored until the
+    vendor sends the member back.
+
+    One member's vendor account is not another member's business. The gate is
+    the table's own-row policy, so there is no endpoint branch that could be
+    forgotten."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _install(session, a)
+    member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    second = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    stranger = await acting_user(guild_role=CommunityRole.admin)
+
+    response = await client.post(
+        member.g(f"/plugins/{plugin.id}/connections/github/connect"),
+        headers=member.headers,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "pending"
+    assert "connection_ref" not in body
+    connect = urlparse(body["connect_url"])
+    assert f"{connect.scheme}://{connect.netloc}{connect.path}" == (
+        "https://github.test/login/oauth/authorize"
+    )
+    query = parse_qs(connect.query)
+    # Pinned exactly, so anything added to this URL is added deliberately.
+    assert set(query) == {
+        "response_type",
+        "client_id",
+        "redirect_uri",
+        "state",
+        "code_challenge",
+        "code_challenge_method",
+    }
+    assert query["client_id"] == ["client-123"]
+    assert query["redirect_uri"] == [callback_url()]
+    assert query["response_type"] == ["code"]
+    assert query["code_challenge_method"] == ["S256"]
+    assert query["state"][0]
+    # The client's secret is the deployment's, and never in an address.
+    for smell in ("client-secret-456", "Bearer", "iat_"):
+        assert smell not in body["connect_url"]
+    assert await _rows(session, a.guild.id) == []
+
+    # A typed connection declares no ``flow``, so there is no vendor to send
+    # anybody to; the scope is not what decides this.
+    for connection_id, status, code in (
+        ("admin", 409, GuildPluginMessages.CONNECTION_NOT_INTERACTIVE),
+        ("nope", 404, GuildPluginMessages.CONNECTION_NOT_FOUND),
     ):
-        """The vendor is going to authorize *them*: what the credential reaches
-        is what they already reach, so this is not an admin's decision.
-
-        Initiative runs the flow, so the address is the vendor's authorization
-        endpoint with this deployment's client and callback, and nothing is
-        stored until the vendor sends the member back."""
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
         response = await client.post(
-            member.g(f"/plugins/{plugin.id}/connections/github/connect"),
-            headers=member.headers,
-        )
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["status"] == "pending"
-        assert "connection_ref" not in body
-
-        connect = urlparse(body["connect_url"])
-        assert f"{connect.scheme}://{connect.netloc}{connect.path}" == (
-            "https://github.test/login/oauth/authorize"
-        )
-        query = parse_qs(connect.query)
-        # Pinned exactly, so anything added to this URL is added deliberately.
-        assert set(query) == {
-            "response_type",
-            "client_id",
-            "redirect_uri",
-            "state",
-            "code_challenge",
-            "code_challenge_method",
-        }
-        assert query["client_id"] == ["client-123"]
-        assert query["redirect_uri"] == [callback_url()]
-        assert query["response_type"] == ["code"]
-        assert query["code_challenge_method"] == ["S256"]
-        assert query["state"][0]
-        # The client's secret is the deployment's, and never in an address.
-        for smell in ("client-secret-456", "Bearer", "iat_"):
-            assert smell not in body["connect_url"]
-        assert await _rows(session, a.guild.id) == []
-
-    async def test_a_typed_connection_is_not_connected_to(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """No ``flow``, so there is no vendor to send anybody to.
-
-        The scope is not what decides this — a guild-wide connection may run a
-        flow of its own. Declaring one is.
-        """
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/connections/admin/connect"), headers=a.headers
-        )
-        assert response.status_code == 409
-        assert (
-            response.json()["detail"] == GuildPluginMessages.CONNECTION_NOT_INTERACTIVE
-        )
-
-    async def test_an_admin_starts_the_guild_s_own_vendor_flow(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """One credential for everybody, obtained rather than typed: the seat
-        signs in at the vendor first, installation-style or not."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a, definition=WORKSPACE_DEFINITION)
-
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/connections/workspace/connect"),
+            a.g(f"/plugins/{plugin.id}/connections/{connection_id}/connect"),
             headers=a.headers,
         )
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["status"] == "pending"
+        assert response.status_code == status, connection_id
+        assert response.json()["detail"] == code
 
-        connect = urlparse(body["connect_url"])
-        assert f"{connect.scheme}://{connect.netloc}{connect.path}" == (
-            "https://github.test/login/oauth/authorize"
-        )
-        assert parse_qs(connect.query)["state"][0]
+    await _connected(session, member, plugin)
+    body = (
+        await client.get(member.g(f"/plugins/{plugin.id}"), headers=member.headers)
+    ).json()
+    github = next(c for c in body["connections"] if c["id"] == "github")
+    assert github["status"] == "connected"
+    assert github["values"] == {"login": "someone"}
+    assert "gho_member" not in str(body)
 
-        # Nothing is stored while the flow is in progress.
-        await route_session_to_guild(session, a.guild.id)
-        await session.refresh(plugin)
-        assert plugin.connection_refs == {}
-        assert await _rows(session, a.guild.id) == []
+    body = (
+        await client.get(second.g(f"/plugins/{plugin.id}"), headers=second.headers)
+    ).json()
+    github = next(c for c in body["connections"] if c["id"] == "github")
+    assert github["status"] is None
+    assert github["satisfied"] is False
+    assert github["blocked"] is False
 
-    async def test_a_member_may_not_start_the_guild_s_flow(
-        self, client: AsyncClient, acting_user, session: AsyncSession
+    response = await client.get(
+        member.g(f"/plugins/{plugin.id}/members"), headers=member.headers
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+    response = await client.get(
+        stranger.g(f"/plugins/{plugin.id}"), headers=stranger.headers
+    )
+    assert response.status_code == 404
+
+    response = await client.delete(
+        member.g(f"/plugins/{plugin.id}/connections/github"), headers=member.headers
+    )
+    assert response.status_code == 204
+    assert await _rows(session, a.guild.id) == []
+    assert [i.reason for i in recorded_revocations] == ["disconnected"]
+
+    await client.patch(
+        a.g(f"/plugins/{plugin.id}"), headers=a.headers, json={"enabled": False}
+    )
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/connections/github/connect"), headers=a.headers
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == GuildPluginMessages.DISABLED
+
+
+async def test_the_guilds_own_vendor_flow_is_the_seats_and_needs_the_vendor_values(
+    client: AsyncClient, acting_user, session: AsyncSession
+):
+    """One credential for everybody, obtained rather than typed: the seat signs
+    in at the vendor first, installation-style or not. The install it produces
+    is the guild's boundary, which is the seat's to decide, exactly as typing
+    the same connection would be. A flow names the operator's client values;
+    without them there is no address to send anybody to."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _install(session, a, definition=WORKSPACE_DEFINITION)
+    member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+
+    response = await client.post(
+        member.g(f"/plugins/{plugin.id}/connections/workspace/connect"),
+        headers=member.headers,
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/connections/workspace/connect"),
+        headers=a.headers,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "pending"
+    connect = urlparse(body["connect_url"])
+    assert f"{connect.scheme}://{connect.netloc}{connect.path}" == (
+        "https://github.test/login/oauth/authorize"
+    )
+    assert parse_qs(connect.query)["state"][0]
+    # Nothing is stored while the flow is in progress.
+    await route_session_to_guild(session, a.guild.id)
+    await session.refresh(plugin)
+    assert plugin.connection_refs == {}
+    assert await _rows(session, a.guild.id) == []
+
+    await create_plugin_service_registration(
+        session,
+        public_id="tests.bare",
+        base_url="https://bare.example.test",
+    )
+    bare = await create_guild_plugin(
+        session,
+        a.guild,
+        a.user,
+        definition={**MEMBER_ONLY_DEFINITION, "service": {"public_id": "tests.bare"}},
+        listing_uid=marketplace_uid("bare"),
+    )
+    response = await client.post(
+        a.g(f"/plugins/{bare.id}/connections/github/connect"), headers=a.headers
+    )
+    assert response.status_code == 409
+    assert (
+        response.json()["detail"]
+        == GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED
+    )
+
+
+# ---------------------------------------------------------------------------
+# The seat's governance
+# ---------------------------------------------------------------------------
+
+
+async def test_the_seat_sees_every_members_connection_and_only_its_member_its_values(
+    client: AsyncClient, acting_user, session: AsyncSession, reading_as
+):
+    """Admins have full authority over their guild, and knowing who reaches an
+    outside system through it is part of that. Revoking beats reading: no admin
+    workflow needs the bytes, and the handle is between the platform and the
+    plug-in, so the view carries neither. The member reads what their connection
+    holds; the seat sees that they connected; a plain admin and another member
+    see nothing, and a member governs nobody's."""
+    seat = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _install(session, seat)
+    first = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
+    second = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
+    refs = [(await _connected(session, first, plugin)).connection_ref]
+
+    for reader, values, rows in (
+        (first, 1, 1),
+        (seat, 0, 1),
+        (admin, 0, 0),
+        (second, 0, 0),
     ):
-        """The install it produces is the guild's boundary, which is the seat's
-        to decide, exactly as typing the same connection would be."""
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a, definition=WORKSPACE_DEFINITION)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+        asking = await reading_as(reader.user.id, seat.guild.id)
+        held = (await asking.exec(select(PluginConnectionSecret))).all()
+        seen = (await asking.exec(select(GuildPluginUserConnection))).all()
+        assert (len(held), len(seen)) == (values, rows), reader
 
-        response = await client.post(
-            member.g(f"/plugins/{plugin.id}/connections/workspace/connect"),
-            headers=member.headers,
-        )
-        assert response.status_code == 403
-        assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+    refs.append((await _connected(session, second, plugin)).connection_ref)
+    response = await client.get(
+        seat.g(f"/plugins/{plugin.id}/members"), headers=seat.headers
+    )
+    assert response.status_code == 200, response.text
+    for ref in refs:
+        assert ref not in response.text
+    assert "config_secrets" not in response.text
+    assert "gho_member" not in response.text
+    body = response.json()
+    assert sorted(item["user_id"] for item in body["items"]) == sorted(
+        [first.user.id, second.user.id]
+    )
+    github = next(s for s in body["summary"] if s["connection_id"] == "github")
+    assert github["connected_count"] == 2
+    assert github["blocked_count"] == 0
+    # Four members in the guild: the seat, the admin and the two who connected.
+    assert github["member_count"] == 4
 
-    async def test_a_flow_needs_the_vendor_values(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """The flow names the operator's client values; without them there is
-        no address to send anybody to."""
-        await create_plugin_service_registration(
-            session,
-            public_id="tests.bare",
-            base_url="https://bare.example.test",
+    # A page holds some of the members; the counts still cover everyone.
+    paged = (
+        await client.get(
+            seat.g(f"/plugins/{plugin.id}/members"),
+            params={"page_size": 1, "page": 2},
+            headers=seat.headers,
         )
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(
-            session,
-            a,
-            {**MEMBER_ONLY_DEFINITION, "service": {"public_id": "tests.bare"}},
-        )
+    ).json()
+    assert paged["total_count"] == 2
+    assert [item["user_id"] for item in paged["items"]] == [
+        max(first.user.id, second.user.id)
+    ]
+    github = next(s for s in paged["summary"] if s["connection_id"] == "github")
+    assert github["connected_count"] == 2
 
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/connections/github/connect"), headers=a.headers
+    base = f"/plugins/{plugin.id}/members/{first.user.id}/connections/github"
+    assert (
+        await client.delete(second.g(base), headers=second.headers)
+    ).status_code == 403
+    assert (
+        await client.post(second.g(f"{base}/block"), headers=second.headers)
+    ).status_code == 403
+    assert (
+        await client.post(
+            second.g(f"/plugins/{plugin.id}/revoke-all"), headers=second.headers
         )
-        assert response.status_code == 409
-        assert (
-            response.json()["detail"]
-            == GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED
-        )
+    ).status_code == 403
 
-    async def test_an_unknown_connection_is_a_404(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/connections/nope/connect"), headers=a.headers
-        )
-        assert response.status_code == 404
-        assert response.json()["detail"] == GuildPluginMessages.CONNECTION_NOT_FOUND
 
-    async def test_a_disabled_plugin_accepts_no_new_connections(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-        await client.patch(
-            a.g(f"/plugins/{plugin.id}"), headers=a.headers, json={"enabled": False}
-        )
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/connections/github/connect"),
-            headers=a.headers,
-        )
-        assert response.status_code == 409
-        assert response.json()["detail"] == GuildPluginMessages.DISABLED
+async def test_the_seat_revokes_blocks_and_lifts_a_block(
+    client: AsyncClient, acting_user, session: AsyncSession, recorded_revocations
+):
+    """A revoke is not a block: they may connect again. Blocking revokes and
+    refuses the next attempt, and a member can be blocked before ever
+    connecting. Revoking everyone's is for a suspected compromise: reacting
+    fast should not cost the guild its configuration."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _install(session, a)
+    revoked, blocked, later = [
+        await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+        for _ in range(3)
+    ]
+    members = f"/plugins/{plugin.id}/members"
+    connect = f"/plugins/{plugin.id}/connections/github/connect"
 
-    async def test_a_member_disconnects_their_own(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        recorded_revocations,
-    ):
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    await _connected(session, revoked, plugin)
+    response = await client.delete(
+        a.g(f"{members}/{revoked.user.id}/connections/github"), headers=a.headers
+    )
+    assert response.status_code == 204
+    assert await _rows(session, a.guild.id) == []
+    assert [i.reason for i in recorded_revocations] == ["admin_revoked"]
+    again = await client.post(revoked.g(connect), headers=revoked.headers)
+    assert again.status_code == 200
+
+    await client.put(
+        a.g(f"/plugins/{plugin.id}/config"),
+        headers=a.headers,
+        json={"values": {"admin": VALID_ADMIN_VALUES}},
+    )
+    for member in (revoked, blocked):
         await _connected(session, member, plugin)
+    recorded_revocations.clear()
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/revoke-all"), headers=a.headers
+    )
+    assert response.status_code == 204
+    assert await _rows(session, a.guild.id) == []
+    assert len(recorded_revocations) == 2
+    # The install and its guild credential are still standing.
+    body = (await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)).json()
+    assert body["needs_config"] is False
 
-        response = await client.delete(
-            member.g(f"/plugins/{plugin.id}/connections/github"), headers=member.headers
-        )
-        assert response.status_code == 204
-        assert await _rows(session, a.guild.id) == []
-        assert [i.reason for i in recorded_revocations] == ["disconnected"]
+    await _connected(session, blocked, plugin)
+    recorded_revocations.clear()
+    response = await client.post(
+        a.g(f"{members}/{blocked.user.id}/connections/github/block"),
+        headers=a.headers,
+    )
+    assert response.status_code == 204
+    assert [i.reason for i in recorded_revocations] == ["blocked"]
+    (row,) = await _rows(session, a.guild.id)
+    assert row.blocked_at is not None
+    assert row.blocked_by_id == a.user.id
+    assert row.secret_fields == {}
+    assert await load_connection_secrets(session, row) == {}
+    assert row.status == "blocked"
+    retry = await client.post(blocked.g(connect), headers=blocked.headers)
+    assert retry.status_code == 403
+    assert retry.json()["detail"] == GuildPluginMessages.CONNECTION_BLOCKED
 
-
-# ---------------------------------------------------------------------------
-# Own row, or guild admin — and nothing in between
-# ---------------------------------------------------------------------------
-
-
-class TestConnectionVisibility:
-    async def test_a_member_sees_their_own_connection_and_not_anothers(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """One member's vendor account is not another member's business. The
-        gate is the table's own-row policy, so there is no endpoint branch that
-        could be forgotten."""
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        first = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        second = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
-        await _connected(session, first, plugin)
-
-        body = (
-            await client.get(first.g(f"/plugins/{plugin.id}"), headers=first.headers)
-        ).json()
-        github = next(c for c in body["connections"] if c["id"] == "github")
-        assert github["status"] == "connected"
-        assert github["values"] == {"login": "someone"}
-        assert "gho_member" not in str(body)
-
-        body = (
-            await client.get(second.g(f"/plugins/{plugin.id}"), headers=second.headers)
-        ).json()
-        github = next(c for c in body["connections"] if c["id"] == "github")
-        assert github["status"] is None
-        assert github["satisfied"] is False
-        assert github["blocked"] is False
-
-    async def test_a_member_may_not_read_the_members_view(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
-        response = await client.get(
-            member.g(f"/plugins/{plugin.id}/members"), headers=member.headers
-        )
-        assert response.status_code == 403
-        assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
-
-    async def test_a_guild_admin_sees_every_members_connection(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """Admins have full authority over their guild, and knowing who reaches
-        an outside system through it is part of that. Revoking beats reading:
-        no admin workflow needs the bytes, and the handle is between the
-        platform and the plug-in, so the view carries neither."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-        first = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        second = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        refs = [
-            (await _connected(session, actor, plugin)).connection_ref
-            for actor in (first, second)
-        ]
-
-        response = await client.get(
-            a.g(f"/plugins/{plugin.id}/members"), headers=a.headers
-        )
-        assert response.status_code == 200, response.text
-        for ref in refs:
-            assert ref not in response.text
-        assert "config_secrets" not in response.text
-        assert "gho_member" not in response.text
-        body = response.json()
-        assert sorted(item["user_id"] for item in body["items"]) == sorted(
-            [first.user.id, second.user.id]
-        )
-        github = next(s for s in body["summary"] if s["connection_id"] == "github")
-        assert github["connected_count"] == 2
-        assert github["blocked_count"] == 0
-        # Three members in the guild: the admin plus the two who connected.
-        assert github["member_count"] == 3
-
-        # A page holds some of the members; the counts still cover everyone.
-        paged = (
-            await client.get(
-                a.g(f"/plugins/{plugin.id}/members"),
-                params={"page_size": 1, "page": 2},
-                headers=a.headers,
-            )
-        ).json()
-        assert paged["total_count"] == 2
-        assert [item["user_id"] for item in paged["items"]] == [
-            max(first.user.id, second.user.id)
-        ]
-        github = next(s for s in paged["summary"] if s["connection_id"] == "github")
-        assert github["connected_count"] == 2
-
-    async def test_another_guilds_admin_sees_nothing(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        await _connected(session, a, plugin)
-        stranger = await acting_user(guild_role=CommunityRole.admin)
-
-        response = await client.get(
-            stranger.g(f"/plugins/{plugin.id}"), headers=stranger.headers
-        )
-        assert response.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# Admin governance
-# ---------------------------------------------------------------------------
-
-
-class TestGovernance:
-    async def test_an_admin_revokes_one_members_connection(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        recorded_revocations,
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        await _connected(session, member, plugin)
-
-        response = await client.delete(
-            a.g(f"/plugins/{plugin.id}/members/{member.user.id}/connections/github"),
-            headers=a.headers,
-        )
-        assert response.status_code == 204
-        assert await _rows(session, a.guild.id) == []
-        assert [i.reason for i in recorded_revocations] == ["admin_revoked"]
-
-        # A revoke is not a block: they may connect again.
-        again = await client.post(
-            member.g(f"/plugins/{plugin.id}/connections/github/connect"),
-            headers=member.headers,
-        )
-        assert again.status_code == 200
-
-    async def test_blocking_revokes_and_refuses_the_next_attempt(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        recorded_revocations,
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        await _connected(session, member, plugin)
-
-        blocked = await client.post(
-            a.g(
-                f"/plugins/{plugin.id}/members/{member.user.id}/connections/github/block"
-            ),
-            headers=a.headers,
-        )
-        assert blocked.status_code == 204
-        assert [i.reason for i in recorded_revocations] == ["blocked"]
-        (row,) = await _rows(session, a.guild.id)
-        assert row.blocked_at is not None
-        assert row.blocked_by_id == a.user.id
-        assert row.secret_fields == {}
-        assert await load_connection_secrets(session, row) == {}
-        assert row.status == "blocked"
-
-        retry = await client.post(
-            member.g(f"/plugins/{plugin.id}/connections/github/connect"),
-            headers=member.headers,
-        )
-        assert retry.status_code == 403
-        assert retry.json()["detail"] == GuildPluginMessages.CONNECTION_BLOCKED
-
-    async def test_a_members_values_are_theirs_alone(
-        self, acting_user, session: AsyncSession, reading_as
-    ):
-        """The member reads what their connection holds. The seat sees that
-        they connected, and a plain admin and another member see nothing."""
-        from sqlmodel import select
-
-        from app.models.tenant.guild_plugin_user_connection import (
-            GuildPluginUserConnection,
-        )
-        from app.models.tenant.plugin_connection_secret import PluginConnectionSecret
-
-        seat = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, seat)
-        member, other = [
-            await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
-            for _ in range(2)
-        ]
-        admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
-        await _connected(session, member, plugin)
-
-        for reader, values, rows in (
-            (member, 1, 1),
-            (seat, 0, 1),
-            (admin, 0, 0),
-            (other, 0, 0),
-        ):
-            asking = await reading_as(reader.user.id, seat.guild.id)
-            held = (await asking.exec(select(PluginConnectionSecret))).all()
-            seen = (await asking.exec(select(GuildPluginUserConnection))).all()
-            assert (len(held), len(seen)) == (values, rows), reader
-
-    async def test_lifting_a_block_lets_them_connect_again(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """A member can be blocked before ever connecting."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        blocked = await client.post(
-            a.g(
-                f"/plugins/{plugin.id}/members/{member.user.id}/connections/github/block"
-            ),
-            headers=a.headers,
-        )
-        assert blocked.status_code == 204
-        refused = await client.post(
-            member.g(f"/plugins/{plugin.id}/connections/github/connect"),
-            headers=member.headers,
-        )
-        assert refused.status_code == 403
-
-        lifted = await client.delete(
-            a.g(
-                f"/plugins/{plugin.id}/members/{member.user.id}/connections/github/block"
-            ),
-            headers=a.headers,
-        )
-        assert lifted.status_code == 204
-        retry = await client.post(
-            member.g(f"/plugins/{plugin.id}/connections/github/connect"),
-            headers=member.headers,
-        )
-        assert retry.status_code == 200
-
-    async def test_revoke_all_ends_everyones_without_touching_the_install(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        recorded_revocations,
-    ):
-        """For a suspected compromise: reacting fast should not cost the guild
-        its configuration."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(session, a)
-        await client.put(
-            a.g(f"/plugins/{plugin.id}/config"),
-            headers=a.headers,
-            json={"values": {"admin": VALID_ADMIN_VALUES}},
-        )
-        members = [
-            await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-            for _ in range(2)
-        ]
-        for member in members:
-            await _connected(session, member, plugin)
-
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/revoke-all"), headers=a.headers
-        )
-        assert response.status_code == 204
-        assert await _rows(session, a.guild.id) == []
-        assert len(recorded_revocations) == 2
-
-        # The install and its guild credential are still standing.
-        body = (
-            await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        ).json()
-        assert body["needs_config"] is False
-
-    async def test_governance_is_admin_only(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        other = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
-        base = f"/plugins/{plugin.id}/members/{other.user.id}/connections/github"
-        assert (
-            await client.delete(member.g(base), headers=member.headers)
-        ).status_code == 403
-        assert (
-            await client.post(member.g(f"{base}/block"), headers=member.headers)
-        ).status_code == 403
-        assert (
-            await client.post(
-                member.g(f"/plugins/{plugin.id}/revoke-all"), headers=member.headers
-            )
-        ).status_code == 403
+    block = a.g(f"{members}/{later.user.id}/connections/github/block")
+    response = await client.post(block, headers=a.headers)
+    assert response.status_code == 204
+    refused = await client.post(later.g(connect), headers=later.headers)
+    assert refused.status_code == 403
+    lifted = await client.delete(block, headers=a.headers)
+    assert lifted.status_code == 204
+    retry = await client.post(later.g(connect), headers=later.headers)
+    assert retry.status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -1363,135 +1003,100 @@ def _tool_definition() -> dict:
     return {"plugin_kind": "tool_instance", "tool": "calendar", "default_name": "Cal"}
 
 
-class TestUpgrade:
-    async def test_upgrading_re_pins_to_the_current_version(
-        self, client: AsyncClient, acting_user, session: AsyncSession, capfd
+async def test_the_seat_upgrades_an_install_to_the_current_version(
+    client: AsyncClient,
+    acting_user,
+    session: AsyncSession,
+    wired_plugin_services,
+    capfd,
+):
+    """Re-pinned, once, and recorded. Whether this deployment runs a service
+    decides whether a guild may *take* the plug-in; the install this guild
+    already has stays theirs and keeps following the versions its publisher
+    ships, so putting the service back in service finds it current rather than
+    a version behind."""
+    service_uid = marketplace_uid("offbutinstalled")
+    for uid, public_id, definition in (
+        (UPGRADE_UID, "tests.upgradeable", _tool_definition()),
+        (service_uid, "tests.offbutinstalled", SERVICE_DEFINITION),
     ):
-        await create_marketplace_listing(
-            session,
-            uid=UPGRADE_UID,
-            public_id="tests.upgradeable",
-            kind="plugin",
-            version="1.0.0",
-            definition=_tool_definition(),
-        )
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        installed = await client.post(
-            a.g("/plugins/"), headers=a.headers, json={"listing_uid": UPGRADE_UID}
-        )
-        plugin_id = installed.json()["id"]
-        assert installed.json()["listing_version"] == "1.0.0"
-
-        await create_marketplace_listing(
-            session,
-            uid=UPGRADE_UID,
-            public_id="tests.upgradeable",
-            kind="plugin",
-            version="1.1.0",
-            definition={**_tool_definition(), "default_name": "Cal v2"},
-        )
-
-        # What the settings page draws its Update button from.
-        offered = await client.get(a.g(f"/plugins/{plugin_id}"), headers=a.headers)
-        assert offered.json()["update_version"] == "1.1.0"
-
-        capfd.readouterr()
-        response = await client.post(
-            a.g(f"/plugins/{plugin_id}/upgrade"), headers=a.headers
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["listing_version"] == "1.1.0"
-        # And the button goes away rather than offering the version just taken.
-        assert response.json()["update_version"] is None
-
-        (row,) = emitted(capfd, AuditEventType.PLUGIN_UPDATED)
-        assert row["actor_user_id"] == a.user.id
-        assert row["target"] == {"type": "plugin", "id": plugin_id}
-        assert row["detail"] == {"area": "version", "from": "1.0.0", "to": "1.1.0"}
-
-    async def test_a_service_out_of_service_still_upgrades_its_installs(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        wired_plugin_services,
-    ):
-        """Whether this deployment runs the service decides whether a guild may
-        *take* the plug-in. The install this guild already has stays theirs, and
-        keeps following the versions its publisher ships, so putting the
-        service back in service finds it current rather than a version behind."""
-        uid = marketplace_uid("offbutinstalled")
         await create_marketplace_listing(
             session,
             uid=uid,
-            public_id="tests.offbutinstalled",
+            public_id=public_id,
             kind="plugin",
             version="1.0.0",
-            definition=SERVICE_DEFINITION,
+            definition=definition,
         )
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        installed = await client.post(
-            a.g("/plugins/"), headers=a.headers, json={"listing_uid": uid}
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    installed = await client.post(
+        a.g("/plugins/"), headers=a.headers, json={"listing_uid": UPGRADE_UID}
+    )
+    plugin_id = installed.json()["id"]
+    assert installed.json()["listing_version"] == "1.0.0"
+    service_id = (
+        await client.post(
+            a.g("/plugins/"), headers=a.headers, json={"listing_uid": service_uid}
         )
-        plugin_id = installed.json()["id"]
+    ).json()["id"]
 
-        shop, _ = wired_plugin_services
-        shop.jwks = None
-        session.add(shop)
-        await session.commit()
-        invalidate_registrations()
+    shop, _ = wired_plugin_services
+    shop.jwks = None
+    session.add(shop)
+    await session.commit()
+    invalidate_registrations()
 
+    for uid, public_id, definition in (
+        (
+            UPGRADE_UID,
+            "tests.upgradeable",
+            {**_tool_definition(), "default_name": "Cal v2"},
+        ),
+        (service_uid, "tests.offbutinstalled", SERVICE_DEFINITION),
+    ):
         await create_marketplace_listing(
             session,
             uid=uid,
-            public_id="tests.offbutinstalled",
+            public_id=public_id,
             kind="plugin",
             version="1.1.0",
-            definition=SERVICE_DEFINITION,
+            definition=definition,
         )
 
-        detail = await client.get(a.g(f"/plugins/{plugin_id}"), headers=a.headers)
-        assert detail.json()["update_version"] == "1.1.0"
-        assert detail.json()["available"] is False
+    # What the settings page draws its Update button from.
+    offered = await client.get(a.g(f"/plugins/{plugin_id}"), headers=a.headers)
+    assert offered.json()["update_version"] == "1.1.0"
+    refused = await client.post(
+        member.g(f"/plugins/{plugin_id}/upgrade"), headers=member.headers
+    )
+    assert refused.status_code == 403
 
-        response = await client.post(
-            a.g(f"/plugins/{plugin_id}/upgrade"), headers=a.headers
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["listing_version"] == "1.1.0"
+    capfd.readouterr()
+    response = await client.post(
+        a.g(f"/plugins/{plugin_id}/upgrade"), headers=a.headers
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["listing_version"] == "1.1.0"
+    # And the button goes away rather than offering the version just taken.
+    assert response.json()["update_version"] is None
+    (row,) = emitted(capfd, AuditEventType.PLUGIN_UPDATED)
+    assert row["actor_user_id"] == a.user.id
+    assert row["target"] == {"type": "plugin", "id": plugin_id}
+    assert row["detail"] == {"area": "version", "from": "1.0.0", "to": "1.1.0"}
 
-    async def test_upgrading_to_the_pinned_version_is_refused(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        await create_marketplace_listing(
-            session,
-            uid=marketplace_uid("alreadylatest"),
-            public_id="tests.alreadylatest",
-            kind="plugin",
-            definition=_tool_definition(),
-        )
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        installed = await client.post(
-            a.g("/plugins/"),
-            headers=a.headers,
-            json={"listing_uid": marketplace_uid("alreadylatest")},
-        )
-        response = await client.post(
-            a.g(f"/plugins/{installed.json()['id']}/upgrade"), headers=a.headers
-        )
-        assert response.status_code == 409
-        assert response.json()["detail"] == MarketplaceMessages.ALREADY_LATEST_VERSION
+    again = await client.post(a.g(f"/plugins/{plugin_id}/upgrade"), headers=a.headers)
+    assert again.status_code == 409
+    assert again.json()["detail"] == MarketplaceMessages.ALREADY_LATEST_VERSION
 
-    async def test_upgrading_is_admin_only(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await _install(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        response = await client.post(
-            member.g(f"/plugins/{plugin.id}/upgrade"), headers=member.headers
-        )
-        assert response.status_code == 403
+    detail = await client.get(a.g(f"/plugins/{service_id}"), headers=a.headers)
+    assert detail.json()["update_version"] == "1.1.0"
+    assert detail.json()["available"] is False
+    response = await client.post(
+        a.g(f"/plugins/{service_id}/upgrade"), headers=a.headers
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["listing_version"] == "1.1.0"
 
 
 # ---------------------------------------------------------------------------
@@ -1499,176 +1104,141 @@ class TestUpgrade:
 # ---------------------------------------------------------------------------
 
 
-async def _connected_member(client, acting_user, session, admin):
-    plugin = await _install(session, admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    await _connected(session, member, plugin)
-    return plugin, member
+async def test_uninstalling_deletes_every_members_connection(
+    client: AsyncClient, acting_user, session: AsyncSession, recorded_revocations
+):
+    """An uninstalled plug-in still receiving a guild's data is the thing this
+    prevents — so the values go, and the plug-in is told."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin, _member = await _connected_member(client, acting_user, session, a)
+    await client.put(
+        a.g(f"/plugins/{plugin.id}/config"),
+        headers=a.headers,
+        json={"values": {"admin": VALID_ADMIN_VALUES}},
+    )
+    # A block on a plug-in that is no longer installed constrains nothing, so
+    # its tombstone goes too.
+    blocked = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    await client.post(
+        a.g(f"/plugins/{plugin.id}/members/{blocked.user.id}/connections/github/block"),
+        headers=a.headers,
+    )
+    recorded_revocations.clear()
+
+    response = await client.delete(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
+    assert response.status_code == 204
+    assert await _rows(session, a.guild.id) == []
+    reasons = {i.reason for i in recorded_revocations}
+    assert reasons == {"uninstalled"}
+    # Both halves: the member's handle, and the guild-scoped credential.
+    assert any(i.connection_ref for i in recorded_revocations)
+    assert any(i.connection_ref is None for i in recorded_revocations)
 
 
-class TestUninstallKillsAccess:
-    async def test_uninstalling_deletes_every_members_connection(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        recorded_revocations,
-    ):
-        """An uninstalled plug-in still receiving a guild's data is the thing this
-        prevents — so the values go, and the plug-in is told."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin, _member = await _connected_member(client, acting_user, session, a)
-        await client.put(
-            a.g(f"/plugins/{plugin.id}/config"),
-            headers=a.headers,
-            json={"values": {"admin": VALID_ADMIN_VALUES}},
-        )
-        # A block on a plug-in that is no longer installed constrains nothing,
-        # so its tombstone goes too.
-        blocked = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        await client.post(
-            a.g(
-                f"/plugins/{plugin.id}/members/{blocked.user.id}/connections/github/block"
-            ),
-            headers=a.headers,
-        )
-        recorded_revocations.clear()
+async def test_leaving_or_being_removed_ends_a_members_connections_but_not_a_block(
+    client: AsyncClient, acting_user, session: AsyncSession, recorded_revocations
+):
+    """Their access in another guild is a relationship that has not ended. A
+    plain admin never reads the member's values; the platform hands the vendor
+    the token all the same. Somebody removed and later re-invited must not come
+    back with the block quietly lifted."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    b = await acting_user(guild_role=CommunityRole.admin)
+    plugin, leaver = await _connected_member(client, acting_user, session, a)
+    removed, blocked = [
+        await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+        for _ in range(2)
+    ]
+    for member in (removed, blocked):
+        await _connected(session, member, plugin)
+    plugin_b = await _install(session, b)
+    await _connected(session, b, plugin_b)
+    await client.post(
+        a.g(f"/plugins/{plugin.id}/members/{blocked.user.id}/connections/github/block"),
+        headers=a.headers,
+    )
+    recorded_revocations.clear()
 
-        response = await client.delete(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        assert response.status_code == 204
-        assert await _rows(session, a.guild.id) == []
-        reasons = {i.reason for i in recorded_revocations}
-        assert reasons == {"uninstalled"}
-        # Both halves: the member's handle, and the guild-scoped credential.
-        assert any(i.connection_ref for i in recorded_revocations)
-        assert any(i.connection_ref is None for i in recorded_revocations)
+    response = await client.delete(
+        f"/api/v1/communities/{a.guild.id}/leave", headers=leaver.headers
+    )
+    assert response.status_code == 204, response.text
+    assert {row.user_id for row in await _rows(session, a.guild.id)} == {
+        removed.user.id,
+        blocked.user.id,
+    }
+    assert [i.reason for i in recorded_revocations] == ["left_guild"]
+    assert len(await _rows(session, b.guild.id)) == 1
 
+    recorded_revocations.clear()
+    response = await client.delete(
+        admin.g(f"/users/{removed.user.id}"), headers=admin.headers
+    )
+    assert response.status_code == 204, response.text
+    assert {row.user_id for row in await _rows(session, a.guild.id)} == {
+        blocked.user.id
+    }
+    assert [i.reason for i in recorded_revocations] == ["removed_from_guild"]
+    assert set(recorded_revocations[0].sealed_tokens) == {"access_token"}
 
-class TestRelationshipCascades:
-    async def test_leaving_a_guild_ends_the_connections_made_in_it(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        recorded_revocations,
-    ):
-        """Their access elsewhere is a relationship that has not ended."""
-        a = await acting_user(guild_role=CommunityRole.admin)
-        b = await acting_user(guild_role=CommunityRole.admin)
-        _, member = await _connected_member(client, acting_user, session, a)
-        plugin_b = await _install(session, b)
-        await _connected(session, b, plugin_b)
-
-        response = await client.delete(
-            f"/api/v1/communities/{a.guild.id}/leave", headers=member.headers
-        )
-        assert response.status_code == 204, response.text
-        assert await _rows(session, a.guild.id) == []
-        assert [i.reason for i in recorded_revocations] == ["left_guild"]
-        assert len(await _rows(session, b.guild.id)) == 1
-
-    async def test_being_removed_from_a_guild_ends_them_too(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        recorded_revocations,
-    ):
-        a = await acting_user(guild_role=CommunityRole.admin)
-        _, member = await _connected_member(client, acting_user, session, a)
-
-        response = await client.delete(
-            a.g(f"/users/{member.user.id}"), headers=a.headers
-        )
-        assert response.status_code == 204, response.text
-        assert await _rows(session, a.guild.id) == []
-        assert [i.reason for i in recorded_revocations] == ["removed_from_guild"]
-        # A plain admin never reads the member's values; the platform hands
-        # the vendor the token all the same.
-        assert set(recorded_revocations[0].sealed_tokens) == {"access_token"}
-
-    async def test_a_block_survives_the_member_leaving(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """Somebody removed and later re-invited must not come back with the
-        block quietly lifted."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin, member = await _connected_member(client, acting_user, session, a)
-        await client.post(
-            a.g(
-                f"/plugins/{plugin.id}/members/{member.user.id}/connections/github/block"
-            ),
-            headers=a.headers,
-        )
-
-        await client.delete(
-            f"/api/v1/communities/{a.guild.id}/leave", headers=member.headers
-        )
-        rows = await _rows(session, a.guild.id)
-        assert len(rows) == 1
-        assert rows[0].blocked_at is not None
-
-    async def test_deleting_a_guild_revokes_before_the_schema_goes(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        recorded_revocations,
-    ):
-        """The DROP would take the rows silently, leaving vendor grants
-        outliving the guild that authorized them."""
-        # Deleting a community belongs to the seat.
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        await _connected_member(client, acting_user, session, a)
-
-        response = await client.request(
-            "DELETE",
-            f"/api/v1/communities/{a.guild.id}",
-            headers=a.headers,
-            json={
-                "password": "testpassword123",
-                "confirmation_text": f"DELETE COMMUNITY {a.guild.name.upper()}",
-            },
-        )
-        assert response.status_code == 204, response.text
-        assert [i.reason for i in recorded_revocations] == ["guild_deleted"]
+    await client.delete(
+        f"/api/v1/communities/{a.guild.id}/leave", headers=blocked.headers
+    )
+    (row,) = await _rows(session, a.guild.id)
+    assert row.user_id == blocked.user.id
+    assert row.blocked_at is not None
 
 
-class TestAccountDeletionSweep:
-    async def test_closing_an_account_ends_connections_in_every_guild(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        recorded_revocations,
-    ):
-        """One sweep across all their memberships, not a per-guild chore."""
-        admin_a = await acting_user(guild_role=CommunityRole.admin)
-        admin_b = await acting_user(guild_role=CommunityRole.admin)
-        _, member = await _connected_member(client, acting_user, session, admin_a)
+async def test_closing_an_account_or_deleting_the_guild_revokes_what_it_ends(
+    client: AsyncClient, acting_user, session: AsyncSession, recorded_revocations
+):
+    """Closing an account is one sweep across all their memberships, not a
+    per-guild chore. Deleting a guild revokes before the schema goes: the DROP
+    would take the rows silently, leaving vendor grants outliving the guild that
+    authorized them."""
+    # Deleting a community belongs to the seat.
+    seat = await acting_user(guild_role=CommunityRole.superadmin)
+    admin_b = await acting_user(guild_role=CommunityRole.admin)
+    plugin, member = await _connected_member(client, acting_user, session, seat)
+    staying = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
+    await _connected(session, staying, plugin)
 
-        # The same person, in a second guild, connected there too.
-        plugin_b = await _install(session, admin_b)
-        await create_guild_membership(session, user=member.user, guild=admin_b.guild)
-        await _connected(
-            session, SimpleNamespace(guild=admin_b.guild, user=member.user), plugin_b
-        )
+    # The same person, in a second guild, connected there too.
+    plugin_b = await _install(session, admin_b)
+    await create_guild_membership(session, user=member.user, guild=admin_b.guild)
+    await _connected(
+        session, SimpleNamespace(guild=admin_b.guild, user=member.user), plugin_b
+    )
 
-        response = await client.post(
-            "/api/v1/me/delete-account",
-            headers=member.headers,
-            json={
-                "password": "testpassword123",
-                "action": "soft_delete",
-                "confirmation_text": "DELETE MY ACCOUNT",
-            },
-        )
-        assert response.status_code == 200, response.text
+    response = await client.post(
+        "/api/v1/me/delete-account",
+        headers=member.headers,
+        json={
+            "password": "testpassword123",
+            "action": "soft_delete",
+            "confirmation_text": "DELETE MY ACCOUNT",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert {row.user_id for row in await _rows(session, seat.guild.id)} == {
+        staying.user.id
+    }
+    assert await _rows(session, admin_b.guild.id) == []
+    assert [i.reason for i in recorded_revocations] == [
+        "account_closed",
+        "account_closed",
+    ]
 
-        # Both guilds, in one sweep.
-        assert await _rows(session, admin_a.guild.id) == []
-        assert await _rows(session, admin_b.guild.id) == []
-        assert [i.reason for i in recorded_revocations] == [
-            "account_closed",
-            "account_closed",
-        ]
+    recorded_revocations.clear()
+    response = await client.request(
+        "DELETE",
+        f"/api/v1/communities/{seat.guild.id}",
+        headers=seat.headers,
+        json={
+            "password": "testpassword123",
+            "confirmation_text": f"DELETE COMMUNITY {seat.guild.name.upper()}",
+        },
+    )
+    assert response.status_code == 204, response.text
+    assert [i.reason for i in recorded_revocations] == ["guild_deleted"]

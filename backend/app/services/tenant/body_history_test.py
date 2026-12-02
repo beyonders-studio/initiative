@@ -93,11 +93,15 @@ async def _write(client, actor, file_id: int, content: dict[str, Any]) -> None:
     await post_commit.settle_all()
 
 
-async def test_each_save_of_a_room_reads_back_as_it_was_saved(
+async def test_each_save_reads_back_as_it_was_saved(
     client, session, acting_user, role_session
 ):
     """A room's saves are revisions of their own, naming who wrote in them, and
-    an edit the API hands the room is one of its writers' too."""
+    an edit the API hands the room is one of its writers' too. A write outside
+    any room is kept as its writer's, and keeps the state it stored even where a
+    later write stored over it before its history recorded; one whose state the
+    history already holds keeps nothing. A cell's history lists each change to
+    it, and the oldest revision kept past the window reads alone."""
     owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
     doc = await create_file(
         session, owner.initiative, owner.user, content=lexical_body("first")
@@ -137,64 +141,45 @@ async def test_each_save_of_a_room_reads_back_as_it_was_saved(
     ]
     assert await _whole(session, owner.guild.id, doc.id) == [True, False]
 
-
-async def test_a_write_outside_any_room_is_kept_as_its_writers(
-    client, session, acting_user
-):
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    doc = await create_file(
+    outside = await create_file(
         session, owner.initiative, owner.user, content=lexical_body("first")
     )
     for words in ("second", "third"):
-        await _write(client, owner, doc.id, lexical_body(words))
-
-    edits = await _edits(client, owner, doc.id)
+        await _write(client, owner, outside.id, lexical_body(words))
+    edits = await _edits(client, owner, outside.id)
     assert [r["editors"] for r in edits] == [[owner.user.id], [owner.user.id]]
-    assert [_words(await _body(client, owner, doc.id, r["id"])) for r in edits] == [
+    assert [_words(await _body(client, owner, outside.id, r["id"])) for r in edits] == [
         "third",
         "second",
     ]
     # Only a body revision reads back as a body.
     other = await client.get(
-        owner.g(f"/history/file/{doc.id}/{edits[0]['id'] + 1000}/body"),
+        owner.g(f"/history/file/{outside.id}/{edits[0]['id'] + 1000}/body"),
         headers=owner.headers,
     )
     assert other.status_code == 404
 
-
-async def test_the_oldest_revision_kept_past_the_window_reads_alone(
-    client, session, acting_user
-):
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    doc = await create_file(
+    stored = await create_file(
         session, owner.initiative, owner.user, content=lexical_body("first")
     )
-    for words in ("second", "third", "fourth"):
-        await _write(client, owner, doc.id, lexical_body(words))
-    edits = await _edits(client, owner, doc.id)
-    now = datetime.now(UTC)
-    await route_session_to_guild(session, owner.guild.id)
-    await session.exec(
-        update(Revision)
-        .where(col(Revision.id).in_([r["id"] for r in edits[1:]]))
-        .values(occurred_at=now - timedelta(days=40))
-    )
-    await session.commit()
-
-    async with cohorts.system_session(owner.guild.id) as routed:
-        await route_system(routed, guild_id=owner.guild.id)
-        await revisions_service.expire(
-            routed, Expiring(now=now, tab_limits={}, history_days=30)
+    one = await LEXICAL.bootstrap(lexical_body("one"))
+    two = await written_into(LEXICAL, one, lexical_body("two"))
+    assert two is not None
+    for state in (one, two, one):
+        await record_save(
+            owner.guild.id,
+            FILE,
+            stored.id,
+            state,
+            editors=[owner.user.id],
+            install_id=None,
         )
-        await routed.commit()
+    edits = await _edits(client, owner, stored.id)
+    assert [_words(await _body(client, owner, stored.id, r["id"])) for r in edits] == [
+        "two",
+        "one",
+    ]
 
-    (kept,) = await _edits(client, owner, doc.id)
-    assert _words(await _body(client, owner, doc.id, kept["id"])) == "fourth"
-    assert await _whole(session, owner.guild.id, doc.id) == [True]
-
-
-async def test_a_cells_history_lists_each_change_to_it(client, session, acting_user):
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
     sheet = await create_file(
         session,
         owner.initiative,
@@ -204,7 +189,6 @@ async def test_a_cells_history_lists_each_change_to_it(client, session, acting_u
     )
     for cells in ({"0:0": "Rent"}, {"0:0": "Rent", "0:1": 1200}, {"0:0": "Lease"}):
         await _write(client, owner, sheet.id, _workbook(deepcopy(cells)))
-
     listed = await client.get(
         owner.g(f"/history/file/{sheet.id}/cell"),
         params={"sheet": "s1", "cell": "0:0"},
@@ -216,32 +200,28 @@ async def test_a_cells_history_lists_each_change_to_it(client, session, acting_u
         ("Rent", [owner.user.id]),
     ]
 
-
-async def test_a_write_keeps_what_it_stored_whatever_came_after(
-    client, session, acting_user
-):
-    """A write outside any room keeps the state it stored, even where a later
-    write stored over it before its history recorded; one whose state the
-    history already holds keeps nothing."""
-    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    doc = await create_file(
+    aged = await create_file(
         session, owner.initiative, owner.user, content=lexical_body("first")
     )
-    one = await LEXICAL.bootstrap(lexical_body("one"))
-    two = await written_into(LEXICAL, one, lexical_body("two"))
-    assert two is not None
-    for state in (one, two, one):
-        await record_save(
-            owner.guild.id,
-            FILE,
-            doc.id,
-            state,
-            editors=[owner.user.id],
-            install_id=None,
-        )
+    for words in ("second", "third", "fourth"):
+        await _write(client, owner, aged.id, lexical_body(words))
+    edits = await _edits(client, owner, aged.id)
+    now = datetime.now(UTC)
+    await route_session_to_guild(session, owner.guild.id)
+    await session.exec(
+        update(Revision)
+        .where(col(Revision.id).in_([r["id"] for r in edits[1:]]))
+        .values(occurred_at=now - timedelta(days=40))
+    )
+    await session.commit()
 
-    edits = await _edits(client, owner, doc.id)
-    assert [_words(await _body(client, owner, doc.id, r["id"])) for r in edits] == [
-        "two",
-        "one",
-    ]
+    async with cohorts.system_session(owner.guild.id) as system:
+        await route_system(system, guild_id=owner.guild.id)
+        await revisions_service.expire(
+            system, Expiring(now=now, tab_limits={}, history_days=30)
+        )
+        await system.commit()
+
+    (kept,) = await _edits(client, owner, aged.id)
+    assert _words(await _body(client, owner, aged.id, kept["id"])) == "fourth"
+    assert await _whole(session, owner.guild.id, aged.id) == [True]

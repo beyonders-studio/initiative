@@ -134,15 +134,18 @@ def test_the_tree_comes_from_the_index_and_the_breadcrumbs():
     assert by_title["Home"].created_at == "2026-09-20"
     assert space.users == {"name:Robin Ade": "Robin Ade", "name:Sam Bee": "Sam Bee"}
     assert space.site_url == "https://acme.atlassian.net"
-
-
-def test_the_attachments_section_names_each_file():
-    space = ce.read_export(export_zip())
-    home = next(page for page in space.pages if page.title == "Home")
-    assert [(a.filename, a.media_type) for a in home.attachments] == [
+    # The attachments section names each file.
+    assert [(a.filename, a.media_type) for a in by_title["Home"].attachments] == [
         ("chart.png", "image/png"),
         ("spec.pdf", "application/pdf"),
     ]
+
+    # A zip with no pages is not an export.
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("notes.txt", "hello")
+    with pytest.raises(ce.ImportEngineError):
+        ce.read_export(zipfile.ZipFile(io.BytesIO(buffer.getvalue())))
 
 
 def _children(node):
@@ -201,7 +204,9 @@ async def _discard(stored, data):
     pass
 
 
-async def test_the_export_maps_to_a_wiki_with_its_files():
+async def test_the_export_maps_to_a_wiki_with_its_files_within_its_bounds(
+    monkeypatch,
+):
     fetched, site = await ce.export_to_fetched(
         export_zip(),
         guild_id=1,
@@ -222,8 +227,18 @@ async def test_the_export_maps_to_a_wiki_with_its_files():
     assert fetched.report.pages == 4
     assert site == "https://acme.atlassian.net"
 
+    # Without a budget no file is read.
+    fetched, _site = await ce.export_to_fetched(
+        export_zip(),
+        guild_id=1,
+        app_version="0.78.0-test",
+        asset_budget=None,
+        files_allowed=True,
+    )
+    assert fetched.images == [] and fetched.files == {}
+    assert fetched.report.attachments == 2
 
-async def test_pages_past_what_may_be_held_are_left_out_and_counted(monkeypatch):
+    # Pages past what may be held are left out and counted.
     import sys
 
     from app.services.import_engine import limits as import_limits
@@ -244,26 +259,6 @@ async def test_pages_past_what_may_be_held_are_left_out_and_counted(monkeypatch)
     )
 
     assert (fetched.report.pages, fetched.report.pages_over_limit) == (1, 4)
-
-
-async def test_without_a_budget_no_file_is_read():
-    fetched, _site = await ce.export_to_fetched(
-        export_zip(),
-        guild_id=1,
-        app_version="0.78.0-test",
-        asset_budget=None,
-        files_allowed=True,
-    )
-    assert fetched.images == [] and fetched.files == {}
-    assert fetched.report.attachments == 2
-
-
-def test_a_zip_with_no_pages_is_not_an_export():
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("notes.txt", "hello")
-    with pytest.raises(ce.ImportEngineError):
-        ce.read_export(zipfile.ZipFile(io.BytesIO(buffer.getvalue())))
 
 
 # --- the real IMPTEST export -------------------------------------------------------
@@ -301,7 +296,7 @@ def _texts(node) -> str:
     return (node.get("text") or "") + "".join(_texts(c) for c in _children(node))
 
 
-def test_a_real_export_opens_despite_its_root_entry():
+async def test_a_real_export_opens_converts_its_macros_and_files_its_files():
     space = ce.read_export(zipfile.ZipFile(io.BytesIO(real_export_bytes())))
     assert (space.key, space.name) == ("IMPTEST", "Initiative Import Test")
     assert space.site_url == "https://morels.atlassian.net"
@@ -328,8 +323,6 @@ def test_a_real_export_opens_despite_its_root_entry():
     ]
     assert by_title["Q&A: What / Why? <Special> \"Chars\" & 'Quotes' #1 %20"]
 
-
-async def test_a_real_export_converts_its_macros():
     fetched, _site = await _real_fetched()
     ((_key, wiki),) = fetched.envelopes
     pages = {page["title"]: page for page in wiki["pages"]}
@@ -367,9 +360,7 @@ async def test_a_real_export_converts_its_macros():
         "2026-09-15 Sprint Review",
     ]
 
-
-async def test_a_real_exports_files_come_under_their_pages():
-    fetched, _site = await _real_fetched()
+    # Its files come under their pages.
     assert sorted(image.filename for image in fetched.images) == [
         "architecture-diagram.png",
         "guepinia-helvelloides6.jpg",

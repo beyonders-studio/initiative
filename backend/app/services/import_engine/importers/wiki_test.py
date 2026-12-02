@@ -36,7 +36,19 @@ def _person(name, user_id=None):
     }
 
 
-def test_a_mention_of_a_page_that_did_not_arrive_is_its_words_again():
+def _file_mention(ref, text="spec.pdf"):
+    return {
+        "type": "entity-mention",
+        "version": 1,
+        "entityType": "file",
+        "entityId": 0,
+        "text": text,
+        "importRef": ref,
+    }
+
+
+def test_what_a_page_names_is_placed_or_is_its_words_again():
+    # A mention of a page that did not arrive is its words again.
     placed = _place_references(
         _doc(_page_mention("gone", "The old page")), page_ids={}, mentioned={}
     )
@@ -44,8 +56,18 @@ def test_a_mention_of_a_page_that_did_not_arrive_is_its_words_again():
     (node,) = placed["root"]["children"][0]["children"]
     assert node["type"] == "text" and node["text"] == "The old page"
 
+    # A file that did not arrive is its name again.
+    placed = _place_references(
+        _doc(_file_mention("entry:assets/b.pdf")),
+        page_ids={},
+        mentioned={},
+        file_ids={"entry:assets/a.pdf": 31},
+    )
+    assert placed is not None
+    (missing,) = placed["root"]["children"][0]["children"]
+    assert missing["type"] == "text" and missing["text"] == "spec.pdf"
 
-def test_a_person_placed_by_the_people_step_is_linked_and_nobody_else_is():
+    # A person placed by the people step is linked, and nobody else is.
     placed = _place_references(
         _doc(_person("Sam Bee"), _person("Nobody"), _person("Already", 3)),
         page_ids={},
@@ -58,8 +80,7 @@ def test_a_person_placed_by_the_people_step_is_linked_and_nobody_else_is():
     # A mention that already names an account is somebody else's to change.
     assert already["mentionUserId"] == 3
 
-
-def test_content_with_nothing_to_place_is_left_as_it_was():
+    # Content with nothing to place is left as it was.
     assert (
         _place_references(
             _doc({"type": "text", "text": "x"}), page_ids={}, mentioned={}
@@ -98,26 +119,3 @@ def test_the_people_a_wiki_names_are_asked_about_most_named_first():
         ("Robin", "Robin Ade"),
         ("Sam", None),
     ]
-
-
-def _file_mention(ref, text="spec.pdf"):
-    return {
-        "type": "entity-mention",
-        "version": 1,
-        "entityType": "file",
-        "entityId": 0,
-        "text": text,
-        "importRef": ref,
-    }
-
-
-def test_a_file_that_did_not_arrive_is_its_name_again():
-    placed = _place_references(
-        _doc(_file_mention("entry:assets/b.pdf")),
-        page_ids={},
-        mentioned={},
-        file_ids={"entry:assets/a.pdf": 31},
-    )
-    assert placed is not None
-    (missing,) = placed["root"]["children"][0]["children"]
-    assert missing["type"] == "text" and missing["text"] == "spec.pdf"

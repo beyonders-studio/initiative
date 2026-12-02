@@ -32,41 +32,129 @@ async def _posts_enabled(session: AsyncSession, initiative) -> None:
     await switch_tools(session, initiative, {Tool.post: True})
 
 
-async def _board(session: AsyncSession, actor):
-    """Three months, one notice each, oldest first."""
-    await _posts_enabled(session, actor.initiative)
+async def test_the_rail_and_the_anchored_feed_agree(
+    client: AsyncClient, acting_user, session
+):
+    """The rail lists the months holding notices, newest first, and lands on a
+    month's first notice; the anchored feed is inclusive, keeps the other
+    filters and steps the pinned band aside. A lifted pin still counts in its
+    own month, a zone the server does not know falls back to UTC, and the rail
+    narrows with the unread, tag, property and archive filters and shows only
+    months the reader can open."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    reader = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=a.initiative
+    )
+    await _posts_enabled(session, a.initiative)
     made = {}
     for label, when in (("jan", _JANUARY), ("feb", _FEBRUARY), ("mar", _MARCH)):
         made[label] = await create_post(
-            session, actor.initiative, actor.user, name=label, published_at=when
+            session, a.initiative, a.user, name=label, published_at=when
         )
-    return made
+    scope = {"initiative_id": a.initiative.id}
 
+    async def periods(actor=a, **params) -> list[str]:
+        response = await client.get(
+            a.g("/posts/timeline"), headers=actor.headers, params={**scope, **params}
+        )
+        assert response.status_code == 200, response.text
+        return [b["period"] for b in response.json()["buckets"]]
 
-# ---------------------------------------------------------------------------
-# The rail
-# ---------------------------------------------------------------------------
-
-
-async def test_the_rail_lists_a_months_notices_newest_first(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _board(session, a)
-
-    response = await client.get(
-        a.g("/posts/timeline"),
-        headers=a.headers,
-        params={"initiative_id": a.initiative.id},
-    )
-
-    assert response.status_code == 200, response.text
-    buckets = response.json()["buckets"]
+    rail = await client.get(a.g("/posts/timeline"), headers=a.headers, params=scope)
+    assert rail.status_code == 200, rail.text
+    buckets = rail.json()["buckets"]
     assert [b["period"] for b in buckets] == ["2026-03", "2026-02", "2026-01"]
     assert [b["count"] for b in buckets] == [1, 1, 1]
 
+    zones = [
+        await client.get(
+            a.g("/posts/timeline"), headers=a.headers, params={**scope, "tz": tz}
+        )
+        for tz in ("Not/AZone", "UTC")
+    ]
+    assert [r.status_code for r in zones] == [200, 200]
+    assert zones[0].json() == zones[1].json()
 
-async def test_a_months_count_is_its_notices(client: AsyncClient, acting_user, session):
+    # The rail's anchor is the newest instant in the month, so the feed read
+    # "at or before this" starts with that month.
+    february = next(b for b in buckets if b["period"] == "2026-02")
+    feed = await client.get(
+        a.g("/posts/"), headers=a.headers, params={**scope, "until": february["anchor"]}
+    )
+    assert feed.status_code == 200, feed.text
+    assert [item["name"] for item in feed.json()["items"]] == ["feb", "jan"]
+    inclusive = await client.get(
+        a.g("/posts/"),
+        headers=a.headers,
+        params={**scope, "until": _FEBRUARY.isoformat()},
+    )
+    assert next(p["name"] for p in inclusive.json()["items"]) == "feb"
+    searched = await client.get(
+        a.g("/posts/"),
+        headers=a.headers,
+        params={**scope, "until": _MARCH.isoformat(), "search": "feb"},
+    )
+    assert [p["name"] for p in searched.json()["items"]] == ["feb"]
+
+    pinned = await client.put(
+        a.g(f"/posts/{made['jan'].id}/pin"), headers=a.headers, json={"pinned": True}
+    )
+    assert pinned.status_code == 200, pinned.text
+    unanchored = await client.get(a.g("/posts/"), headers=a.headers, params=scope)
+    assert next(p["name"] for p in unanchored.json()["items"]) == "jan"
+    anchored = await client.get(
+        a.g("/posts/"),
+        headers=a.headers,
+        params={**scope, "until": _FEBRUARY.isoformat()},
+    )
+    assert [p["name"] for p in anchored.json()["items"]] == ["feb", "jan"]
+    lifted = await client.get(a.g("/posts/timeline"), headers=a.headers, params=scope)
+    assert {b["period"]: b["count"] for b in lifted.json()["buckets"]} == {
+        "2026-03": 1,
+        "2026-02": 1,
+        "2026-01": 1,
+    }
+
+    await client.post(
+        a.g("/posts/read"),
+        headers=reader.headers,
+        json={"post_ids": [made["mar"].id]},
+    )
+    assert await periods(reader, unread=True) == ["2026-02", "2026-01"]
+    tag = await create_tag(session, a.guild, name="raid")
+    await assign_tag(session, made["feb"], tag, commit=True)
+    assert await periods(tag_ids=[tag.id]) == ["2026-02"]
+    stage = await create_property_definition(session, a.initiative, name="Stage")
+    await create_property_value(session, made["jan"], stage, value_text="live")
+    filters = [{"property_id": stage.id, "op": "eq", "value": "live"}]
+    assert await periods(property_filters=json.dumps(filters)) == ["2026-01"]
+
+    made["jan"].archived_at = datetime.now(UTC)
+    session.add(made["jan"])
+    await session.commit()
+    assert await periods() == ["2026-03", "2026-02"]
+    assert await periods(archived=True) == ["2026-01"]
+
+    # A month whose only notice is a draft is not a stop on somebody else's
+    # rail.
+    await create_post(
+        session,
+        a.initiative,
+        a.user,
+        name="Draft",
+        published_at=None,
+        scheduled_for=datetime.now(UTC) + timedelta(days=40),
+    )
+    others = await periods(reader)
+    assert others == ["2026-03", "2026-02"]
+    assert len(await periods()) == len(others) + 1
+
+
+async def test_a_months_count_is_its_notices_in_the_readers_zone(
+    client: AsyncClient, acting_user, session
+):
+    """A month counts every notice in it, and the month boundary is cut in the
+    reader's zone: 23:00 UTC on the 31st is the 1st in Auckland."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     await _posts_enabled(session, a.initiative)
     for day in (2, 9, 16):
@@ -75,55 +163,8 @@ async def test_a_months_count_is_its_notices(client: AsyncClient, acting_user, s
             a.initiative,
             a.user,
             name=f"March {day}",
-            published_at=datetime(2026, 3, day, tzinfo=UTC),
+            published_at=datetime(2026, 3, day, 12, 0, tzinfo=UTC),
         )
-
-    response = await client.get(
-        a.g("/posts/timeline"),
-        headers=a.headers,
-        params={"initiative_id": a.initiative.id},
-    )
-
-    buckets = response.json()["buckets"]
-    assert [b["period"] for b in buckets] == ["2026-03"]
-    assert buckets[0]["count"] == 3
-
-
-async def test_the_anchor_lands_on_the_months_first_notice(
-    client: AsyncClient, acting_user, session
-):
-    """The rail's anchor is the newest instant in the month, so asking the feed
-    for "at or before this" puts that month at the top rather than the one
-    above it."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    made = await _board(session, a)
-
-    rail = await client.get(
-        a.g("/posts/timeline"),
-        headers=a.headers,
-        params={"initiative_id": a.initiative.id},
-    )
-    february = next(b for b in rail.json()["buckets"] if b["period"] == "2026-02")
-
-    feed = await client.get(
-        a.g("/posts/"),
-        headers=a.headers,
-        params={"initiative_id": a.initiative.id, "until": february["anchor"]},
-    )
-
-    assert feed.status_code == 200, feed.text
-    names = [item["name"] for item in feed.json()["items"]]
-    assert names == ["feb", "jan"]
-    assert made["mar"].name not in names
-
-
-async def test_the_month_boundary_is_cut_in_the_readers_zone(
-    client: AsyncClient, acting_user, session
-):
-    """A notice posted at 23:00 UTC on the 31st is the 1st in Auckland, and a
-    reader there should find it filed under the month they posted it in."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _posts_enabled(session, a.initiative)
     await create_post(
         session,
         a.initiative,
@@ -143,225 +184,8 @@ async def test_the_month_boundary_is_cut_in_the_readers_zone(
         params={"initiative_id": a.initiative.id, "tz": "Pacific/Auckland"},
     )
 
-    assert [b["period"] for b in utc.json()["buckets"]] == ["2026-01"]
-    assert [b["period"] for b in auckland.json()["buckets"]] == ["2026-02"]
-
-
-async def test_the_rail_shows_only_months_the_reader_can_open(
-    client: AsyncClient, acting_user, session
-):
-    """The rail and the feed run through one scoping helper, so a month whose
-    only notice is a draft is not a stop on somebody else's rail."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _posts_enabled(session, a.initiative)
-    await create_post(
-        session,
-        a.initiative,
-        a.user,
-        name="Draft",
-        published_at=None,
-        scheduled_for=datetime.now(UTC) + timedelta(days=40),
-    )
-    reader = await acting_user(
-        guild_role=CommunityRole.member, guild=a.guild, initiative=a.initiative
-    )
-
-    author = await client.get(
-        a.g("/posts/timeline"),
-        headers=a.headers,
-        params={"initiative_id": a.initiative.id},
-    )
-    other = await client.get(
-        a.g("/posts/timeline"),
-        headers=reader.headers,
-        params={"initiative_id": a.initiative.id},
-    )
-
-    assert len(author.json()["buckets"]) == 1
-    assert other.json()["buckets"] == []
-
-
-async def test_the_rail_narrows_with_the_filters(
-    client: AsyncClient, acting_user, session
-):
-    """The rail is a picture of the feed as it stands: with the unread filter
-    on, a month that is fully read has nothing to offer, and with a tag or a
-    property only the months holding a notice that carries it."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    made = await _board(session, a)
-    reader = await acting_user(
-        guild_role=CommunityRole.member, guild=a.guild, initiative=a.initiative
-    )
-    board = await client.get(
-        a.g("/posts/"),
-        headers=reader.headers,
-        params={"initiative_id": a.initiative.id},
-    )
-    march = next(p for p in board.json()["items"] if p["name"] == "mar")
-    await client.post(
-        a.g("/posts/read"), headers=reader.headers, json={"post_ids": [march["id"]]}
-    )
-
-    response = await client.get(
-        a.g("/posts/timeline"),
-        headers=reader.headers,
-        params={"initiative_id": a.initiative.id, "unread": True},
-    )
-
-    assert [b["period"] for b in response.json()["buckets"]] == ["2026-02", "2026-01"]
-
-    tag = await create_tag(session, a.guild, name="raid")
-    await assign_tag(session, made["feb"], tag, commit=True)
-    tagged = await client.get(
-        a.g("/posts/timeline"),
-        headers=a.headers,
-        params={"initiative_id": a.initiative.id, "tag_ids": [tag.id]},
-    )
-    assert [b["period"] for b in tagged.json()["buckets"]] == ["2026-02"]
-
-    stage = await create_property_definition(session, a.initiative, name="Stage")
-    await create_property_value(session, made["jan"], stage, value_text="live")
-    with_property = await client.get(
-        a.g("/posts/timeline"),
-        headers=a.headers,
-        params={
-            "initiative_id": a.initiative.id,
-            "property_filters": json.dumps(
-                [{"property_id": stage.id, "op": "eq", "value": "live"}]
-            ),
-        },
-    )
-    assert [b["period"] for b in with_property.json()["buckets"]] == ["2026-01"]
-
-
-async def test_the_rail_follows_the_archive_view(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    made = await _board(session, a)
-    made["jan"].archived_at = datetime.now(UTC)
-    session.add(made["jan"])
-    await session.commit()
-
-    async def periods(**params) -> list[str]:
-        response = await client.get(
-            a.g("/posts/timeline"),
-            headers=a.headers,
-            params={"initiative_id": a.initiative.id, **params},
-        )
-        assert response.status_code == 200, response.text
-        return [b["period"] for b in response.json()["buckets"]]
-
-    assert await periods() == ["2026-03", "2026-02"]
-    assert await periods(archived=True) == ["2026-01"]
-
-
-# ---------------------------------------------------------------------------
-# The anchored feed
-# ---------------------------------------------------------------------------
-
-
-async def test_an_anchored_board_is_strictly_chronological(
-    client: AsyncClient, acting_user, session
-):
-    """A pin says what matters now. A reader who has jumped to January is
-    reading what mattered then, so the pinned band steps aside rather than
-    following them into every month they visit."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    made = await _board(session, a)
-    pinned = await client.put(
-        a.g(f"/posts/{made['mar'].id}/pin"), headers=a.headers, json={"pinned": True}
-    )
-    assert pinned.status_code == 200, pinned.text
-
-    unanchored = await client.get(
-        a.g("/posts/"), headers=a.headers, params={"initiative_id": a.initiative.id}
-    )
-    anchored = await client.get(
-        a.g("/posts/"),
-        headers=a.headers,
-        params={
-            "initiative_id": a.initiative.id,
-            "until": _FEBRUARY.isoformat(),
-        },
-    )
-
-    assert next(p["name"] for p in unanchored.json()["items"]) == "mar"
-    assert [p["name"] for p in anchored.json()["items"]] == ["feb", "jan"]
-
-
-async def test_the_anchor_is_inclusive(client: AsyncClient, acting_user, session):
-    """The instant a rail names is a notice's own, so the notice it names has
-    to be the first one back — not the one just above it."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _board(session, a)
-
-    response = await client.get(
-        a.g("/posts/"),
-        headers=a.headers,
-        params={"initiative_id": a.initiative.id, "until": _FEBRUARY.isoformat()},
-    )
-
-    assert next(p["name"] for p in response.json()["items"]) == "feb"
-
-
-async def test_anchoring_keeps_the_other_filters(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _board(session, a)
-
-    response = await client.get(
-        a.g("/posts/"),
-        headers=a.headers,
-        params={
-            "initiative_id": a.initiative.id,
-            "until": _MARCH.isoformat(),
-            "search": "feb",
-        },
-    )
-
-    assert [p["name"] for p in response.json()["items"]] == ["feb"]
-
-
-async def test_a_zone_that_is_not_one_falls_back_to_utc(
-    client: AsyncClient, acting_user, session
-):
-    """The zone only draws month lines; a browser sending one the server does
-    not know still gets its rail, cut in UTC."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _board(session, a)
-
-    responses = [
-        await client.get(
-            a.g("/posts/timeline"),
-            headers=a.headers,
-            params={"initiative_id": a.initiative.id, "tz": tz},
-        )
-        for tz in ("Not/AZone", "UTC")
+    assert [(b["period"], b["count"]) for b in utc.json()["buckets"]] == [
+        ("2026-03", 3),
+        ("2026-01", 1),
     ]
-
-    assert [r.status_code for r in responses] == [200, 200]
-    assert responses[0].json() == responses[1].json()
-
-
-async def test_a_lifted_pin_is_still_in_its_own_month(
-    client: AsyncClient, acting_user, session
-):
-    """The board lifts a pin to the top, but the rail counts it where it was
-    written — otherwise pinning a notice would empty its month from the rail
-    and add a phantom to whichever month is current."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    made = await _board(session, a)
-    await client.put(
-        a.g(f"/posts/{made['jan'].id}/pin"), headers=a.headers, json={"pinned": True}
-    )
-
-    response = await client.get(
-        a.g("/posts/timeline"),
-        headers=a.headers,
-        params={"initiative_id": a.initiative.id},
-    )
-
-    buckets = {b["period"]: b["count"] for b in response.json()["buckets"]}
-    assert buckets == {"2026-03": 1, "2026-02": 1, "2026-01": 1}
+    assert [b["period"] for b in auckland.json()["buckets"]] == ["2026-03", "2026-02"]
