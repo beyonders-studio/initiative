@@ -20,7 +20,7 @@
 import type { TFunction } from "i18next";
 
 import { formatTimeBucket } from "./format";
-import type { SceneNode, TableCell, TableColumn, TimelineLane } from "./sceneSpec";
+import type { BoardCard, SceneNode, TableCell, TableColumn, TimelineLane } from "./sceneSpec";
 
 type TableScene = Extract<SceneNode, { kind: "table" }>;
 
@@ -59,6 +59,15 @@ const flattenLanes = (
  * Returns an empty list for a scene with nothing in it — the caller draws the
  * scene's own empty state rather than an empty grid.
  */
+/** A card's date for a column of local dates: a calendar date (UTC midnight)
+ *  moves to its own day's local midnight, so it reads as that day anywhere. */
+function cardDate(card: BoardCard): number | null {
+  if (card.date === undefined) return null;
+  if (!card.date_only) return card.date;
+  const day = new Date(card.date);
+  return new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()).getTime();
+}
+
 export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
   switch (node.kind) {
     case "table":
@@ -201,7 +210,7 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
               column: column.label,
               card: card.title,
               chips: card.chips?.length ? card.chips.join(", ") : null,
-              date: card.date ?? null,
+              date: cardDate(card),
             }))
           )
         ),
@@ -218,7 +227,7 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
           node.items.map((card) => ({
             card: card.title,
             chips: card.chips?.length ? card.chips.join(", ") : null,
-            date: card.date ?? null,
+            date: cardDate(card),
           }))
         ),
       ];

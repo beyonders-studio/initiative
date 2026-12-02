@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 import { isOwnOrigin } from "@/api/client";
 import { previewRecurrence } from "@/api/generated/recurrence/recurrence";
 import { communityPath } from "@/lib/communityUrl";
+import { entityRefTypeFor } from "@/lib/entityResolver";
 import { toast } from "@/lib/mascotToast";
 import { canCapturePhoto, capturePhoto } from "@/lib/nativeCamera";
 import { openExternal } from "@/lib/openExternal";
@@ -49,7 +50,10 @@ export const connectKit = (): void =>
     },
     camera: canCapturePhoto() ? { capture: (source) => capturePhoto(source) } : null,
     Link: Link as unknown as ComponentType<HostLinkProps>,
-    itemPath: (ref) => communityPath(ref.community_id, entityRefRoute(ref.kind, ref.id)),
+    itemPath: (ref) => {
+      const refType = entityRefTypeFor(ref.kind);
+      return refType && communityPath(ref.community_id, entityRefRoute(refType, ref.id));
+    },
     useBlocker: useRouterBlocker,
     openExternal: (url) => openExternal(url),
     storage: { getItem: (key) => getItem(key), setItem: (key, value) => setItem(key, value) },
