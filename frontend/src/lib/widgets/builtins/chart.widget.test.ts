@@ -10,11 +10,12 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { SeriesNode } from "@/ui/scene/sceneSpec";
+import { validateScene } from "@/ui/scene/validateScene";
+
 import type { CellValue, TabularData } from "../dataShapes";
 import { builtinWidgetSource } from "../registry";
 import { renderInSandbox } from "../runtime/sandbox";
-import type { SeriesNode } from "../sceneSpec";
-import { validateScene } from "../validateScene";
 
 const draw = async (
   data: TabularData,

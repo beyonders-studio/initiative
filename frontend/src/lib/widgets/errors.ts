@@ -9,8 +9,9 @@
  * failure mode cannot ship without a message in every language.
  */
 
+import { SceneErrorCode } from "@/ui/scene/validateScene";
+
 import { SandboxErrorCode } from "./runtime/sandbox";
-import { SceneErrorCode } from "./validateScene";
 
 export const WidgetErrorCode = {
   ...SandboxErrorCode,

@@ -13,7 +13,7 @@ import type {
   TaskListRead,
   TaskUpdate,
 } from "@/api/generated/initiativeAPI.schemas";
-import { addUnits, floorToUnit, type TimelineRange } from "@/lib/widgets/timelineAxis";
+import { addUnits, floorToUnit, type TimelineRange } from "@/ui/scene/timelineAxis";
 
 export const DAY = 86_400_000;
 

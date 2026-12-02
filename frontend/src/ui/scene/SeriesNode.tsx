@@ -39,9 +39,9 @@ import {
   YAxis,
 } from "recharts";
 
-import { formatAxisValue, formatTimeBucket, formatValue } from "@/lib/widgets/format";
-import type { NumberFormat, SceneNode, SeriesTimeUnit } from "@/lib/widgets/sceneSpec";
-import { seriesColor, toneColor } from "@/lib/widgets/tone";
+import { formatAxisValue, formatTimeBucket, formatValue } from "./format";
+import type { NumberFormat, SceneNode, SeriesTimeUnit } from "./sceneSpec";
+import { seriesColor, toneColor } from "./tone";
 
 type Node = Extract<SceneNode, { kind: "series" }>;
 

@@ -3,10 +3,12 @@ import type { ComponentType } from "react";
 
 import { isOwnOrigin } from "@/api/client";
 import { previewRecurrence } from "@/api/generated/recurrence/recurrence";
+import { communityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
 import { canCapturePhoto, capturePhoto } from "@/lib/nativeCamera";
 import { openExternal } from "@/lib/openExternal";
 import { getItem, setItem } from "@/lib/storage";
+import { entityRefRoute } from "@/lib/tools";
 import { getUserDisplayName, toMember } from "@/lib/userDisplay";
 import { type Blocker, type HostLinkProps, setHost } from "@/ui/host";
 import type { UserValue } from "@/ui/properties/propertyHelpers";
@@ -27,7 +29,8 @@ const useRouterBlocker = (when: () => boolean): Blocker => {
 
 /**
  * Hand the UI kit what it takes from Initiative: the mascot's toasts, the
- * phone's camera, the router's links and blocker, the phone's browser sheet,
+ * phone's camera, the router's links (an item's through its resolver) and
+ * blocker, the phone's browser sheet,
  * the device's storage, the emoji data this app serves, the spelling
  * dictionary, the origins that are its own, how a person a field names is
  * drawn and the server's preview of a repeat's dates.
@@ -46,6 +49,7 @@ export const connectKit = (): void =>
     },
     camera: canCapturePhoto() ? { capture: (source) => capturePhoto(source) } : null,
     Link: Link as unknown as ComponentType<HostLinkProps>,
+    itemPath: (ref) => communityPath(ref.community_id, entityRefRoute(ref.kind, ref.id)),
     useBlocker: useRouterBlocker,
     openExternal: (url) => openExternal(url),
     storage: { getItem: (key) => getItem(key), setItem: (key, value) => setItem(key, value) },

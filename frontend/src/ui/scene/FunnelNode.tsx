@@ -1,6 +1,6 @@
-import { formatValue } from "@/lib/widgets/format";
-import type { SceneNode } from "@/lib/widgets/sceneSpec";
-import { toneColor } from "@/lib/widgets/tone";
+import { formatValue } from "./format";
+import type { SceneNode } from "./sceneSpec";
+import { toneColor } from "./tone";
 
 type Node = Extract<SceneNode, { kind: "funnel" }>;
 
@@ -35,11 +35,7 @@ export function FunnelNode({ node }: { node: Node }) {
         const conversion = previous && previous > 0 ? stage.value / previous : undefined;
 
         return (
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: stage labels may legally repeat, so position is the only stable identity a stage has
-            key={`${stage.label}-${index}`}
-            className="flex flex-col gap-0.5"
-          >
+          <div key={`${stage.label}-${index}`} className="flex flex-col gap-0.5">
             <div className="flex items-baseline justify-between gap-2 text-xs">
               <span className="truncate font-medium">{stage.label}</span>
               <span className="shrink-0 text-muted-foreground tabular-nums">

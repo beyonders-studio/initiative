@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { SceneNode } from "@/lib/widgets/sceneSpec";
-import { type SceneTableT, sceneToTables } from "@/lib/widgets/sceneTable";
+import type { SceneNode } from "./sceneSpec";
+import { type SceneTableT, sceneToTables } from "./sceneTable";
 
 const t = ((key: string) => key) as unknown as SceneTableT;
 

@@ -7,6 +7,7 @@ import type {
 import { BLOCKED_URL, sanitizeUrl } from "@/ui/lib/safeUrl";
 import type { Member, MemberId } from "@/ui/member-picker";
 import type { UserValue } from "@/ui/properties/propertyHelpers";
+import type { ItemRef } from "@/ui/scene/sceneSpec";
 
 /**
  * What the app hands the kit.
@@ -15,7 +16,7 @@ import type { UserValue } from "@/ui/properties/propertyHelpers";
  * needs from that app arrives here. The reader's clock and week start change
  * while the app runs: the app writes them and components subscribe. The rest
  * is set once, at boot, with `setHost`: how to show a notice, take a picture,
- * link to a page, hold a move away from one, open another site, keep a
+ * link to a page or an item, hold a move away from one, open another site, keep a
  * preference, find the emoji data, load the spelling dictionary, recognise the
  * app's own origin, draw a person a field names and preview a repeat's dates.
  */
@@ -79,6 +80,9 @@ export interface Host {
   camera: { capture: (source: PhotoSource) => Promise<File | null> } | null;
   /** A link to one of the app's own pages. */
   Link: ComponentType<HostLinkProps>;
+  /** The page of the app an item a scene names opens on; a card that names
+   *  one opens nothing when unset. */
+  itemPath?: (ref: ItemRef) => string;
   /** Holds a move to another of the app's pages while `when` says, and asks
    *  the browser's own question before the tab closes then. A hook. */
   useBlocker: (when: () => boolean) => Blocker;

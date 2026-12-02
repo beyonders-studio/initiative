@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { SceneNode } from "@/lib/widgets/sceneSpec";
-import { toneColor } from "@/lib/widgets/tone";
+import type { SceneNode } from "./sceneSpec";
+import { toneColor } from "./tone";
 
 type Node = Extract<SceneNode, { kind: "matrix" }>;
 
@@ -17,7 +17,7 @@ const GAP = 2;
  * rather than a hard-coded ramp that would fight the theme.
  */
 export function MatrixNode({ node }: { node: Node }) {
-  const { t } = useTranslation("dashboards");
+  const { t } = useTranslation("ui");
   const { columns, rows, max } = useMemo(() => {
     let maxX = 0;
     let maxY = 0;
@@ -60,7 +60,7 @@ export function MatrixNode({ node }: { node: Node }) {
         width={labelWidth + columns * (CELL + GAP)}
         height={headerHeight + rows * (CELL + GAP)}
         role="img"
-        aria-label={t("matrix.label")}
+        aria-label={t("scene.matrix.label")}
       >
         {xLabels.map(({ label, column }) => (
           <text

@@ -19,12 +19,12 @@
 
 import type { TFunction } from "i18next";
 
-import { formatTimeBucket } from "@/lib/widgets/format";
-import type { SceneNode, TableCell, TableColumn, TimelineLane } from "@/lib/widgets/sceneSpec";
+import { formatTimeBucket } from "./format";
+import type { SceneNode, TableCell, TableColumn, TimelineLane } from "./sceneSpec";
 
 type TableScene = Extract<SceneNode, { kind: "table" }>;
 
-export type SceneTableT = TFunction<["dashboards", "common"]>;
+export type SceneTableT = TFunction<"ui">;
 
 const table = (columns: TableColumn[], rows: Record<string, TableCell>[]): TableScene => ({
   kind: "table",
@@ -68,10 +68,10 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
       return [
         table(
           [
-            { key: "label", label: t("dashboards:tableView.label") },
+            { key: "label", label: t("scene.table.label") },
             {
               key: "value",
-              label: t("dashboards:tableView.value"),
+              label: t("scene.table.value"),
               align: "end",
               format: node.format,
             },
@@ -99,10 +99,10 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
         }
       });
       const columns: TableColumn[] = [
-        { key: "x", label: node.xLabel ?? t("dashboards:tableView.category") },
+        { key: "x", label: node.xLabel ?? t("scene.table.category") },
         ...node.series.map((series, index) => ({
           key: `s${index}`,
-          label: series.name ?? `${t("dashboards:tableView.series")} ${index + 1}`,
+          label: series.name ?? `${t("scene.table.series")} ${index + 1}`,
           align: "end" as const,
           format: node.format,
         })),
@@ -121,12 +121,12 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
       return [
         table(
           [
-            { key: "lane", label: t("dashboards:tableView.lane") },
-            { key: "start", label: t("dashboards:tableView.start"), align: "end", format: "date" },
-            { key: "end", label: t("dashboards:tableView.end"), align: "end", format: "date" },
+            { key: "lane", label: t("scene.table.lane") },
+            { key: "start", label: t("scene.table.start"), align: "end", format: "date" },
+            { key: "end", label: t("scene.table.end"), align: "end", format: "date" },
             {
               key: "progress",
-              label: t("dashboards:tableView.progress"),
+              label: t("scene.table.progress"),
               align: "end",
               format: "percent",
             },
@@ -140,10 +140,10 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
       return [
         table(
           [
-            { key: "stage", label: t("dashboards:tableView.stage") },
+            { key: "stage", label: t("scene.table.stage") },
             {
               key: "value",
-              label: t("dashboards:tableView.value"),
+              label: t("scene.table.value"),
               align: "end",
               format: node.format,
             },
@@ -156,10 +156,10 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
       return [
         table(
           [
-            { key: "label", label: t("dashboards:tableView.label") },
+            { key: "label", label: t("scene.table.label") },
             {
               key: "value",
-              label: t("dashboards:tableView.value"),
+              label: t("scene.table.value"),
               align: "end",
               format: node.format,
             },
@@ -172,9 +172,9 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
       return [
         table(
           [
-            { key: "x", label: node.xLabels?.length ? "" : t("dashboards:tableView.column") },
-            { key: "y", label: t("dashboards:tableView.lane") },
-            { key: "value", label: t("dashboards:tableView.value"), align: "end" },
+            { key: "x", label: node.xLabels?.length ? "" : t("scene.table.column") },
+            { key: "y", label: t("scene.table.lane") },
+            { key: "value", label: t("scene.table.value"), align: "end" },
           ],
           node.cells.map((cell) => ({
             x: node.xLabels?.[cell.x] ?? cell.x,
@@ -191,10 +191,10 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
       return [
         table(
           [
-            { key: "column", label: t("dashboards:tableView.column") },
-            { key: "card", label: t("dashboards:tableView.card") },
-            { key: "chips", label: t("dashboards:tableView.label") },
-            { key: "date", label: t("common:calendar.due"), align: "end", format: "date" },
+            { key: "column", label: t("scene.table.column") },
+            { key: "card", label: t("scene.table.card") },
+            { key: "chips", label: t("scene.table.label") },
+            { key: "date", label: t("scene.due"), align: "end", format: "date" },
           ],
           node.columns.flatMap((column) =>
             column.cards.map((card) => ({
@@ -207,10 +207,24 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
         ),
       ];
 
-    case "text":
+    case "list":
       return [
-        table([{ key: "text", label: t("dashboards:tableView.label") }], [{ text: node.text }]),
+        table(
+          [
+            { key: "card", label: t("scene.table.card") },
+            { key: "chips", label: t("scene.table.label") },
+            { key: "date", label: t("scene.due"), align: "end", format: "date" },
+          ],
+          node.items.map((card) => ({
+            card: card.title,
+            chips: card.chips?.length ? card.chips.join(", ") : null,
+            date: card.date ?? null,
+          }))
+        ),
       ];
+
+    case "text":
+      return [table([{ key: "text", label: t("scene.table.label") }], [{ text: node.text }])];
 
     case "stack":
       return node.children.flatMap((child) => sceneToTables(child, t));

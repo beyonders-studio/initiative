@@ -1,6 +1,6 @@
-import { formatValue } from "@/lib/widgets/format";
-import type { SceneNode } from "@/lib/widgets/sceneSpec";
-import { toneColor } from "@/lib/widgets/tone";
+import { formatValue } from "./format";
+import type { SceneNode } from "./sceneSpec";
+import { toneColor } from "./tone";
 
 type Node = Extract<SceneNode, { kind: "progress" }>;
 

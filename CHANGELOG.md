@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A community dashboard as a member sees it: open tasks, work by status and projects counted across their initiatives, beside the community calendar's next events](docs/images/releases/community-dashboards.webp)
 
+- **Dashboard widgets can list cards that open their items.** A widget's scene can be a list of cards, and a card can name the Initiative item it opens (widget API version 2).
 - **AI assistants can read an item's history.** An assistant connected to Initiative can list the changes to an item you can edit and read a document, spreadsheet, whiteboard or wiki page as it was at any of its versions.
 - **AI writes a widget's query.** When AI is on, describe what a dashboard widget should show in the box above **Build** and **SQL**, then select **Write query**. The query is checked before it lands in **SQL**, and asking again changes it. AI is sent the names of your community's tables and columns, never its data.
 - **The query builder sorts, stops at a top few and filters on counts.** On a widget's **Build** tab, **Sort by** and **Show at most** make a top-five list, **Count unique** counts the different values in a column, and **Only groups where** keeps the groups whose count or total you ask for, such as projects with more than 5 tasks.

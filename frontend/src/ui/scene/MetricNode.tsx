@@ -1,9 +1,10 @@
 import { TrendingDown, TrendingUp } from "lucide-react";
 
-import { formatValue } from "@/lib/widgets/format";
-import type { SceneNode } from "@/lib/widgets/sceneSpec";
-import { toneTextClass } from "@/lib/widgets/tone";
 import { cn } from "@/ui/lib/utils";
+
+import { formatValue } from "./format";
+import type { SceneNode } from "./sceneSpec";
+import { toneTextClass } from "./tone";
 
 type Node = Extract<SceneNode, { kind: "metric" }>;
 
