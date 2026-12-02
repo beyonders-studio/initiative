@@ -166,6 +166,7 @@
     "editLineRemoved": "Die Zeile oder Spalte, die du bearbeitet hast, wurde gelöscht, deshalb wurde deine Eingabe nicht gespeichert.",
     "maxRowsReached": "Hier einzufügen würde Zellen über die letzte mögliche Zeile hinausschieben.",
     "maxColumnsReached": "Hier einzufügen würde Zellen über die letzte mögliche Spalte hinausschieben.",
+    "sortMergedBlocked": "Hebe vor dem Sortieren die Verbindung der Zellen auf, die mehr als eine Zeile umfassen.",
     "formula": {
       "menu": "Funktionen",
       "menuLabel": "Funktion einfügen",

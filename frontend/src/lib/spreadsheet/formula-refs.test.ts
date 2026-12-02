@@ -195,12 +195,15 @@ describe("stored formulas", () => {
   });
 
   it("keep a range whole when a sort swaps its ends", () => {
-    const stored = storeFormula("=SUM(A1:A3)+A2", sheets());
-    // Sorted descending: row 3 on top, row 1 at the bottom.
+    const stored = storeFormula("=SUM(A1:A3)+A2+SUM(A$1:A3)", sheets());
+    // Sorted descending: row 3 on top, row 1 at the bottom. Row 1 keeps its
+    // ``$``, now on the range's lower end.
     const entries = [...reorderEntries(new Axis(), [2, 1, 0])].filter(
       (entry): entry is [string, LineEntry] => entry[1] !== null
     );
-    expect(showFormula(stored, sheets(Object.fromEntries(entries)))).toBe("=SUM(A1:A3)+A2");
+    expect(showFormula(stored, sheets(Object.fromEntries(entries)))).toBe(
+      "=SUM(A1:A3)+A2+SUM(A1:A$3)"
+    );
   });
 
   it("read a sheet whose quoted name holds a double quote", () => {

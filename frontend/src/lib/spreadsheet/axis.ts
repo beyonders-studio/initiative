@@ -212,11 +212,12 @@ export class Axis {
     return this.placedBefore(entry.key, id) + this.implicitBefore(entry.key, id);
   }
 
-  /** The lines from ``start`` to ``end``, in either order, as positions. Two
+  /** The lines from ``start`` to ``end``, in either order, as positions, and
+   *  whether ``end`` now lies before ``start`` (a sort can swap them). Two
    *  lines still here span whatever lies between them now; an end that was
    *  deleted narrows the span to the lines still inside where it was. ``null``
    *  when nothing is left, or for an id never seen. */
-  span(start: string, end: string): [number, number] | null {
+  span(start: string, end: string): [number, number, boolean] | null {
     // A deleted line sits between the lines either side of where it was.
     const at = (id: string): number | null => {
       const slot = this.slotOf(id);
@@ -227,7 +228,7 @@ export class Axis {
     if (a === null || b === null) return null;
     const lo = Math.ceil(Math.min(a, b));
     const hi = Math.floor(Math.max(a, b));
-    return lo <= hi ? [lo, hi] : null;
+    return lo <= hi ? [lo, hi, b < a] : null;
   }
 
   /** The key the line ``id`` sorts by now. */
