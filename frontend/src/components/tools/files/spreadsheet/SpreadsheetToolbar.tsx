@@ -51,6 +51,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { FONTS, fontOf } from "@/ui/fonts";
 import { cn } from "@/ui/lib/utils";
 import {
   OverflowMenuItem,
@@ -367,6 +368,27 @@ export const SpreadsheetToolbar = ({
 
   const fontControls = (
     <div className="flex flex-wrap items-center gap-1.5">
+      <Select
+        value={scopeStyle.fontFamily ?? "default"}
+        onValueChange={(v) => applyStyle({ fontFamily: v === "default" ? undefined : v })}
+        disabled={readOnly}
+      >
+        <SelectTrigger className="h-8 w-36" aria-label={t("files:spreadsheet.format.font")}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="default">{t("files:spreadsheet.format.fontDefault")}</SelectItem>
+          {FONTS.map((font) => (
+            <SelectItem key={font.name} value={font.name} style={{ fontFamily: font.family }}>
+              {font.name}
+            </SelectItem>
+          ))}
+          {/* A font a workbook brought in that the menu does not offer. */}
+          {scopeStyle.fontFamily && !fontOf(scopeStyle.fontFamily) ? (
+            <SelectItem value={scopeStyle.fontFamily}>{scopeStyle.fontFamily}</SelectItem>
+          ) : null}
+        </SelectContent>
+      </Select>
       <Select
         value={scopeStyle.fontSize ? String(scopeStyle.fontSize) : "14"}
         onValueChange={(v) => applyStyle({ fontSize: Number(v) })}

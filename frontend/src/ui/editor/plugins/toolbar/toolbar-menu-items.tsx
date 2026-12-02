@@ -1,4 +1,5 @@
 import {
+  CaseSensitiveIcon,
   EraserIcon,
   LinkIcon,
   PaintBucketIcon,
@@ -34,6 +35,7 @@ import {
   useTextFormatActions,
   useToggleLink,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { FONTS } from "@/ui/fonts";
 import { OverflowMenuItem, OverflowSubmenu } from "@/ui/overflow-toolbar";
 
 /**
@@ -123,6 +125,24 @@ export const CodeLanguageMenuItems = () => {
     >
       {actions.map((action) => (
         <ActionItem key={action.id} action={action} />
+      ))}
+    </OverflowSubmenu>
+  );
+};
+
+export const FontFamilyMenuItems = () => {
+  const applyStyle = useApplyStyle();
+  const { t } = useTranslation("editor");
+
+  return (
+    <OverflowSubmenu icon={<CaseSensitiveIcon className="size-4" />} id="font" label={t("font")}>
+      <OverflowMenuItem onSelect={() => applyStyle("font-family", "")}>
+        <span>{t("fontDefault")}</span>
+      </OverflowMenuItem>
+      {FONTS.map((font) => (
+        <OverflowMenuItem key={font.name} onSelect={() => applyStyle("font-family", font.family)}>
+          <span style={{ fontFamily: font.family }}>{font.name}</span>
+        </OverflowMenuItem>
       ))}
     </OverflowSubmenu>
   );

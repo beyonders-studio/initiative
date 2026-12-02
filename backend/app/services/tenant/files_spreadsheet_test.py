@@ -109,3 +109,36 @@ def test_only_a_set_hidden_flag_is_stored_and_one_sheet_stays_on_show() -> None:
     )
     states = [sheet.get("hidden") for sheet in normalized["sheets"]]
     assert states == [None, True]
+
+
+def test_a_font_is_kept_only_as_a_name_the_grid_can_quote() -> None:
+    names = {
+        "0": "Georgia",
+        "1": 'Arial", red',
+        "2": "Back\\slash",
+        "3": "Line\nbreak",
+        "4": "   ",
+        "5": "x" * 65,
+    }
+    normalized = normalize_spreadsheet_content(
+        {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [
+                {
+                    "id": "s1",
+                    "name": "S",
+                    "cells": {},
+                    "columns": {
+                        key: {"width": 90, "style": {"fontFamily": name}}
+                        for key, name in names.items()
+                    },
+                }
+            ],
+        }
+    )
+    columns = normalized["sheets"][0]["columns"]
+    assert {key: column.get("style") for key, column in columns.items()} == {
+        "0": {"fontFamily": "Georgia"},
+        **{key: None for key in "12345"},
+    }

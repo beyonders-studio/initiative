@@ -9,9 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Suggest changes.** In a text document or wiki page, pick **Suggesting** at the start of the toolbar and your edits become suggestions: what you type shows in your color, underlined, what you delete stays, struck through, and bold, italic, underline, strikethrough and paragraph breaks can be suggested too. Each suggestion gets a card in the margin with **Accept**, **Reject** and a conversation only the document's editors see, and **Accept all** or **Reject all** settles them at once. Readers see the document as it stands, and so do search, exports and the API.
+- **Suggest changes.** In a text document or wiki page, pick **Suggesting** at the start of the toolbar and your edits become suggestions: what you type shows in your color, underlined, what you delete stays, struck through, and bold, italic, underline, strikethrough and paragraph breaks can be suggested too. Each suggestion gets a card in the margin with **Accept**, **Reject** and a conversation only the document's editors see, and **Accept all** or **Reject all** settles them at once. **Viewing** shows the document as it stands, the way search, exports and the API read it, and anyone viewing, readers included, can pick **Show suggestions**.
 
   ![A document being suggested in: a sentence added and a word taken away, each in its suggester's color, with a card for each in the margin](docs/images/releases/suggestions.webp)
+
+- **Pick a font.** Documents, wiki pages and spreadsheets have a font menu beside the size: Arial, Courier New, Georgia, Times New Roman, Trebuchet MS and Verdana. On a device without Arial, Courier New, Georgia or Times New Roman, Initiative draws it in an open look-alike of the same width, so lines break in the same place everywhere. A document exported to Word keeps its fonts, and so does a spreadsheet exported to Excel and imported back.
+
+  ![The font menu open over a document whose first paragraph is set in Georgia, each font in the list drawn in itself](docs/images/releases/font-menu.webp)
 
 - **Jane links.** A smart link to a clinic's Jane site (`yourclinic.janeapp.com`, or `.janeapp.co.uk` in the UK) shows Jane's mark on its card, in file lists and pinned in the sidebar, where it opens the clinic's Jane in a new tab.
 - **Forms.** A new tool for asking people for something and keeping their answers. A form asks questions of any field type, in sections that can show only on a certain answer, and you publish it as a numbered version that never changes; when you publish a new one you can ask people who answered before to answer again. People save a draft and submit once every required question is answered, and whoever can edit the form sees every response, with a summary, and can send one back to be corrected. **People can edit after submitting** lets people change their own answers freely. A form can be required in more places:

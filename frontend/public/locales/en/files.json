@@ -240,6 +240,7 @@
       "underline": "Underline",
       "strike": "Strikethrough",
       "fontSize": "Font size",
+      "fontDefault": "Default",
       "valignment": "Vertical alignment",
       "alignTop": "Align top",
       "alignMiddle": "Align middle",

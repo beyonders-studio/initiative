@@ -52,6 +52,8 @@
   "embed": "Einbetten",
   "embedContent": "{{contentName}} einbetten",
   "expandCallout": "Hinweisbox aufklappen",
+  "font": "Schriftart",
+  "fontDefault": "Standard",
   "fontSize": "Schriftgröße",
   "format": "Format",
   "horizontalRule": "Horizontale Linie",
@@ -322,9 +324,10 @@
     "hints": {
       "editing": "Das Dokument direkt bearbeiten",
       "suggesting": "Deine Änderungen werden zu Vorschlägen",
-      "viewing": "So lesen, wie es steht, ohne Vorschläge"
+      "viewing": "Lesen, ohne zu tippen"
     },
     "needsLive": "Schalte die Live-Bearbeitung ein, um vorzuschlagen",
+    "show": "Vorschläge anzeigen",
     "acceptAll": "Alle annehmen",
     "rejectAll": "Alle ablehnen",
     "accept": "Annehmen",

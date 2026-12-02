@@ -240,6 +240,7 @@
       "underline": "Unterstrichen",
       "strike": "Durchgestrichen",
       "fontSize": "Schriftgröße",
+      "fontDefault": "Standard",
       "valignment": "Vertikale Ausrichtung",
       "alignTop": "Oben ausrichten",
       "alignMiddle": "Mittig ausrichten",
