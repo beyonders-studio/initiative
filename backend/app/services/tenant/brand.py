@@ -26,7 +26,15 @@ async def settings_row(session) -> GuildSetting:
 
 
 def read(settings: GuildSetting) -> Brand:
-    return Brand.model_validate(settings.brand or {})
+    """The stored brand, in role order: a JSONB object keeps no order of its
+    own."""
+    brand = Brand.model_validate(settings.brand or {})
+    return Brand(
+        colors={
+            r: brand.colors[r] for r in get_args(BrandColorRole) if r in brand.colors
+        },
+        fonts={r: brand.fonts[r] for r in get_args(BrandFontRole) if r in brand.fonts},
+    )
 
 
 async def font_names(session) -> dict[str, str]:
@@ -63,16 +71,11 @@ def keeps_files(old: Brand, new: Brand) -> bool:
 
 
 async def write(session, settings: GuildSetting, brand: Brand) -> set[str]:
-    """Store ``brand`` in role order and claim its fonts for the community.
-    Returns the stored names of the fonts it let go, released, whose blobs
-    the caller deletes after its commit."""
+    """Store ``brand`` and claim its fonts for the community. Returns the
+    stored names of the fonts it let go, released, whose blobs the caller
+    deletes after its commit."""
     old = read(settings)
-    settings.brand = Brand(
-        colors={
-            r: brand.colors[r] for r in get_args(BrandColorRole) if r in brand.colors
-        },
-        fonts={r: brand.fonts[r] for r in get_args(BrandFontRole) if r in brand.fonts},
-    ).model_dump(mode="json", exclude_none=True)
+    settings.brand = brand.model_dump(mode="json", exclude_none=True)
     settings.updated_at = datetime.now(UTC)
     session.add(settings)
     await claim_uploads(session, settings)
