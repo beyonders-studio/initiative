@@ -5,6 +5,7 @@
     <string name="phone_widget_description">One of your Home widgets</string>
     <string name="phone_widget_sign_in">Open Initiative to sign in</string>
     <string name="phone_widget_set_up">Open Initiative to finish setting up widgets</string>
+    <string name="phone_widget_off">Phone widgets are off on this server</string>
     <string name="phone_widget_removed">This widget was removed from Home</string>
     <string name="phone_widget_choose">Choose a Home widget</string>
     <string name="phone_widget_open_app">Open Initiative</string>
