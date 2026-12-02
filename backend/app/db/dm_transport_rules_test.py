@@ -123,240 +123,167 @@ async def _deliverable(session: AsyncSession, actor: User, target: User) -> bool
     ).scalar_one()
 
 
-class TestInConversation:
-    async def test_member_is_in_it(self, session):
-        alice = await create_user(session)
-        bob = await create_user(session)
-        conversation = await _conversation(session, alice, bob)
-
-        assert await _in_conversation(session, alice, conversation) is True
-        assert await _in_conversation(session, bob, conversation) is True
-
-    async def test_everybody_else_is_not(self, session):
-        alice = await create_user(session)
-        bob = await create_user(session)
-        carol = await create_user(session)
-        conversation = await _conversation(session, alice, bob)
-
-        assert await _in_conversation(session, carol, conversation) is False
-
-    async def test_unknown_conversation_is_not_an_error(self, session):
-        alice = await create_user(session)
-
-        await _as(session, alice)
-        answer = (
-            await session.exec(
-                text("SELECT public.dm_in_conversation(:c)").bindparams(c=uuid.uuid4())
-            )
-        ).scalar_one()
-        assert answer is False
-
-
-class TestDeviceInConversation:
-    async def test_a_members_device_belongs(self, session):
-        alice = await create_user(session)
-        bob = await create_user(session)
-        conversation = await _conversation(session, alice, bob)
-        device = await _device(session, bob)
-
-        answer = (
-            await session.exec(
-                text("SELECT public.dm_device_in_conversation(:d, :c)").bindparams(
-                    d=device.id, c=conversation.id
-                )
-            )
-        ).scalar_one()
-        assert answer is True
-
-    async def test_an_outsiders_device_does_not(self, session):
-        alice = await create_user(session)
-        bob = await create_user(session)
-        carol = await create_user(session)
-        conversation = await _conversation(session, alice, bob)
-        device = await _device(session, carol)
-
-        answer = (
-            await session.exec(
-                text("SELECT public.dm_device_in_conversation(:d, :c)").bindparams(
-                    d=device.id, c=conversation.id
-                )
-            )
-        ).scalar_one()
-        assert answer is False
-
-
-class TestDeliverable:
-    async def test_an_open_pair_is_deliverable(self, session):
-        alice = await create_user(session)
-        bob = await create_user(session)
-        await _policy(session, alice, DmPolicy.public)
-        await _policy(session, bob, DmPolicy.public)
-        await _open_channel(session, alice, bob)
-
-        assert await _deliverable(session, alice, bob) is True
-
-    async def test_without_an_accepted_grant_it_is_not(self, session):
-        alice = await create_user(session)
-        bob = await create_user(session)
-        await _policy(session, alice, DmPolicy.public)
-        await _policy(session, bob, DmPolicy.public)
-
-        assert await _deliverable(session, alice, bob) is False
-
-    async def test_an_ignore_stops_delivery_one_way_only(self, session):
-        alice = await create_user(session)
-        bob = await create_user(session)
-        await _policy(session, alice, DmPolicy.public)
-        await _policy(session, bob, DmPolicy.public)
-        await _open_channel(session, alice, bob)
-        session.add(UserIgnore(user_id=bob.id, ignored_user_id=alice.id))
-        await session.flush()
-
-        # Nothing Alice sends arrives, and Bob may still reach her.
-        assert await _deliverable(session, alice, bob) is False
-        assert await _deliverable(session, bob, alice) is True
-
-    async def test_the_sender_is_not_told(self, session):
-        """An ignore never changes the answer the *actor* can see.
-
-        ``dm_apparent_permission`` is what the sender's own request reads, and
-        it stays ``open`` — the difference lives only in ``dm_deliverable``,
-        which the send path asks about somebody else and never returns.
-        """
-        alice = await create_user(session)
-        bob = await create_user(session)
-        await _policy(session, alice, DmPolicy.public)
-        await _policy(session, bob, DmPolicy.public)
-        await _open_channel(session, alice, bob)
-        session.add(UserIgnore(user_id=bob.id, ignored_user_id=alice.id))
-        await session.flush()
-
-        await _as(session, alice)
-        apparent = (
-            await session.exec(
-                text("SELECT public.dm_apparent_permission(:t)").bindparams(t=bob.id)
-            )
-        ).scalar_one()
-        assert apparent == "open"
-
-
-class TestRosterBoundary:
-    """A conversation is its roster, and there is one per roster.
-
-    Held by a unique key rather than by counting rows: a lookup read before an
-    insert is a race two concurrent inserts both win, and a unique index is the
-    same test taken at the moment it matters.
-    """
-
-    async def test_two_conversations_cannot_share_a_roster(
-        self, session: AsyncSession
-    ) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        carol = await create_user(session)
-        await _conversation(session, alice, bob, carol)
-
+async def _publish(session: AsyncSession, device: DmDevice, count: int) -> None:
+    for index in range(count):
         session.add(
-            DmConversation(
-                kind=DmConversationKind.group,
-                roster_key=roster_key([alice.id, bob.id, carol.id]),
+            DmOneTimeKey(
+                device_id=device.id,
+                key_id=f"otk-{index}",
+                public_key=f"key-{index}".encode(),
+                signature=b"signature",
             )
         )
-        with pytest.raises(Exception, match="uq_dm_conversations_roster"):
-            await session.flush()
-        await session.rollback()
-
-    async def test_the_order_people_are_named_in_does_not_matter(
-        self, session: AsyncSession
-    ) -> None:
-        """The same three people are the same thread, however they were typed."""
-        alice = await create_user(session)
-        bob = await create_user(session)
-        carol = await create_user(session)
-
-        assert roster_key([carol.id, alice.id, bob.id]) == roster_key(
-            [alice.id, bob.id, carol.id]
+    session.add(
+        DmOneTimeKey(
+            device_id=device.id,
+            key_id="fb",
+            public_key=b"fallback",
+            fallback=True,
+            signature=b"signature",
         )
+    )
+    await session.flush()
 
-    async def test_a_pair_and_a_group_do_not_contend_for_a_key(
-        self, session: AsyncSession
-    ) -> None:
-        """The index is composite with kind, so the two namespaces are separate."""
-        alice = await create_user(session)
-        bob = await create_user(session)
-        await _conversation(session, alice, bob)
 
-        session.add(
-            DmConversation(
-                kind=DmConversationKind.group,
-                roster_key=roster_key([alice.id, bob.id]),
+async def _claim(session: AsyncSession, actor: User, device: DmDevice) -> str | None:
+    await _as(session, actor)
+    row = (
+        await session.exec(
+            text("SELECT key_id FROM public.dm_claim_one_time_key(:d)").bindparams(
+                d=device.id
             )
         )
-        await session.flush()
-
-    async def test_a_roster_with_more_than_two_is_allowed(
-        self, session: AsyncSession
-    ) -> None:
-        """The pair constraint is gone; nothing holds a conversation to two."""
-        users = [await create_user(session) for _ in range(4)]
-        conversation = await _conversation(session, *users)
-
-        rows = (
-            await session.exec(
-                text(
-                    "SELECT count(*) FROM public.dm_conversation_members "
-                    "WHERE conversation_id = :c"
-                ).bindparams(c=conversation.id)
-            )
-        ).scalar_one()
-        assert rows == 4
+    ).first()
+    return row[0] if row else None
 
 
-class TestPendingMembership:
-    """Being named on a roster is not being on the conversation."""
-
-    async def test_a_pending_member_is_not_in_the_conversation(
-        self, session: AsyncSession
-    ) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        conversation = await _conversation(session, alice, bob, accepted=False)
-
-        assert await _in_conversation(session, alice, conversation) is False
-
-    async def test_answering_puts_them_in_it(self, session: AsyncSession) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        conversation = await _conversation(session, alice, bob, accepted=False)
-
+async def _unspent(session: AsyncSession, device: DmDevice) -> int:
+    return (
         await session.exec(
             text(
-                "UPDATE public.dm_conversation_members SET accepted_at = now() "
-                "WHERE conversation_id = :c AND user_id = :u"
-            ).bindparams(c=conversation.id, u=alice.id)
+                "SELECT count(*) FROM public.dm_one_time_keys "
+                "WHERE device_id = :d AND fallback IS FALSE"
+            ).bindparams(d=device.id)
         )
-        await session.flush()
+    ).scalar_one()
 
-        assert await _in_conversation(session, alice, conversation) is True
 
-    async def test_an_invitation_is_answered_once_by_its_owner(
-        self, session: AsyncSession
-    ) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        conversation = await _conversation(session, alice, bob, accepted=False)
-        answer = text(
+async def test_who_and_which_device_is_in_a_conversation(session):
+    """Its members are in it and everybody else is not; an unknown
+    conversation is not an error. A member's device belongs and an
+    outsider's does not. Being named on a roster is not being on the
+    conversation: a pending member is not in it until they answer."""
+    alice = await create_user(session)
+    bob = await create_user(session)
+    carol = await create_user(session)
+    conversation = await _conversation(session, alice, bob)
+
+    assert await _in_conversation(session, alice, conversation) is True
+    assert await _in_conversation(session, bob, conversation) is True
+    assert await _in_conversation(session, carol, conversation) is False
+    await _as(session, alice)
+    answer = (
+        await session.exec(
+            text("SELECT public.dm_in_conversation(:c)").bindparams(c=uuid.uuid4())
+        )
+    ).scalar_one()
+    assert answer is False
+
+    for owner, belongs in ((bob, True), (carol, False)):
+        device = await _device(session, owner)
+        answer = (
+            await session.exec(
+                text("SELECT public.dm_device_in_conversation(:d, :c)").bindparams(
+                    d=device.id, c=conversation.id
+                )
+            )
+        ).scalar_one()
+        assert answer is belongs, owner
+
+    pending = await _conversation(session, alice, carol, accepted=False)
+    assert await _in_conversation(session, alice, pending) is False
+    await session.exec(
+        text(
             "UPDATE public.dm_conversation_members SET accepted_at = now() "
             "WHERE conversation_id = :c AND user_id = :u"
-        )
+        ).bindparams(c=pending.id, u=alice.id)
+    )
+    await session.flush()
+    assert await _in_conversation(session, alice, pending) is True
 
-        await _route(session, alice)
-        other = await session.exec(answer.bindparams(c=conversation.id, u=bob.id))
-        assert other.rowcount == 0
-        first = await session.exec(answer.bindparams(c=conversation.id, u=alice.id))
-        assert first.rowcount == 1
-        again = await session.exec(answer.bindparams(c=conversation.id, u=alice.id))
-        assert again.rowcount == 0
+
+async def test_an_open_pair_is_deliverable_and_an_ignore_stops_it_one_way(session):
+    """Without an accepted grant a pair is not deliverable. With one, an
+    ignore stops what the ignored account sends, and the other may still
+    reach them. The sender is not told: ``dm_apparent_permission``, what the
+    sender's own request reads, stays ``open`` — the difference lives only in
+    ``dm_deliverable``, which the send path asks about somebody else and
+    never returns."""
+    alice, bob, carol, dave = [await create_user(session) for _ in range(4)]
+    for user in (alice, bob, carol, dave):
+        await _policy(session, user, DmPolicy.public)
+    await _open_channel(session, alice, bob)
+
+    assert await _deliverable(session, alice, bob) is True
+    assert await _deliverable(session, carol, dave) is False
+
+    session.add(UserIgnore(user_id=bob.id, ignored_user_id=alice.id))
+    await session.flush()
+    assert await _deliverable(session, alice, bob) is False
+    assert await _deliverable(session, bob, alice) is True
+    await _as(session, alice)
+    apparent = (
+        await session.exec(
+            text("SELECT public.dm_apparent_permission(:t)").bindparams(t=bob.id)
+        )
+    ).scalar_one()
+    assert apparent == "open"
+
+
+async def test_a_conversation_is_its_roster_and_there_is_one_per_roster(
+    session: AsyncSession,
+) -> None:
+    """Held by a unique key rather than by counting rows: a lookup read before
+    an insert is a race two concurrent inserts both win. The same people are
+    the same thread however they were typed; the key is composite with kind,
+    so a pair and a group do not contend; and nothing holds a conversation to
+    two."""
+    users = [await create_user(session) for _ in range(4)]
+    alice, bob, carol, _dave = users
+    assert roster_key([carol.id, alice.id, bob.id]) == roster_key(
+        [alice.id, bob.id, carol.id]
+    )
+
+    await _conversation(session, alice, bob)
+    session.add(
+        DmConversation(
+            kind=DmConversationKind.group,
+            roster_key=roster_key([alice.id, bob.id]),
+        )
+    )
+    await session.flush()
+
+    conversation = await _conversation(session, *users)
+    rows = (
+        await session.exec(
+            text(
+                "SELECT count(*) FROM public.dm_conversation_members "
+                "WHERE conversation_id = :c"
+            ).bindparams(c=conversation.id)
+        )
+    ).scalar_one()
+    assert rows == 4
+
+    await _conversation(session, alice, bob, carol)
+    session.add(
+        DmConversation(
+            kind=DmConversationKind.group,
+            roster_key=roster_key([alice.id, bob.id, carol.id]),
+        )
+    )
+    with pytest.raises(Exception, match="uq_dm_conversations_roster"):
+        await session.flush()
+    await session.rollback()
 
 
 async def _route(session: AsyncSession, user: User) -> None:
@@ -392,234 +319,93 @@ async def _refused(session: AsyncSession, write) -> None:
             await write()
 
 
-class TestWritingAMembership:
-    """What the request path may write into a roster: its own row only while
-    nobody on the conversation has accepted, somebody else's as an invitation,
-    and somebody else's already accepted only on a pair — and only on a
-    conversation whose roster names both of them."""
-
-    async def test_nobody_is_written_onto_a_roster_that_does_not_name_them(
-        self, session: AsyncSession
-    ) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        carol = await create_user(session)
-        dave = await create_user(session)
-        for user in (carol, dave):
-            await _policy(session, user, DmPolicy.public)
-        await _open_channel(session, carol, dave)
-        conversation = await _conversation(session, alice, bob)
-
-        await _route(session, carol)
-        await _refused(
-            session, lambda: _add_member(session, conversation, dave, accepted=True)
+async def test_what_the_request_path_may_write_into_a_roster(
+    session: AsyncSession,
+) -> None:
+    """Its own row only while nobody on the conversation has accepted,
+    somebody else's as an invitation, and somebody else's already accepted
+    only on a pair — and only on a conversation whose roster names both of
+    them. An invitation is answered once, by its owner. A member only
+    releases the roster, never renames it."""
+    alice, bob, carol, dave = [await create_user(session) for _ in range(4)]
+    for user in (alice, carol, dave):
+        await _policy(session, user, DmPolicy.public)
+    await _open_channel(session, carol, dave)
+    await _open_channel(session, alice, carol)
+    pair = await _conversation(session, alice, bob)
+    group = await _conversation(session, alice, bob, carol, dave)
+    invited = await _conversation(session, alice, dave, accepted=False)
+    # Carol declined the group, and is asked again.
+    await session.exec(
+        delete(DmConversationMember).where(
+            DmConversationMember.conversation_id == group.id,
+            DmConversationMember.user_id == carol.id,
         )
-        await _refused(
-            session, lambda: _add_member(session, conversation, dave, accepted=False)
-        )
+    )
 
-    async def test_a_member_only_releases_the_roster(
-        self, session: AsyncSession
-    ) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        carol = await create_user(session)
-        conversation = await _conversation(session, alice, bob)
-        rename = text(
-            "UPDATE public.dm_conversations SET roster_key = :key WHERE id = :c"
-        )
-
-        await _route(session, alice)
+    await _route(session, carol)
+    for accepted in (True, False):
         await _refused(
             session,
-            lambda: session.exec(
-                rename.bindparams(
-                    key=roster_key([alice.id, bob.id, carol.id]), c=conversation.id
-                )
+            lambda accepted=accepted: _add_member(
+                session, pair, dave, accepted=accepted
             ),
         )
-        released = await session.exec(rename.bindparams(key=None, c=conversation.id))
-        assert released.rowcount == 1
+    # Nobody joins a conversation somebody has accepted.
+    await _refused(session, lambda: _add_member(session, pair, carol, accepted=True))
 
-    async def test_nobody_joins_a_conversation_somebody_has_accepted(
-        self, session: AsyncSession
-    ) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        carol = await create_user(session)
-        conversation = await _conversation(session, alice, bob)
+    await _route(session, alice)
+    # A group member is invited, not added.
+    await _refused(session, lambda: _add_member(session, group, carol, accepted=True))
+    await _add_member(session, group, carol, accepted=False)
 
-        await _route(session, carol)
-        await _refused(
-            session,
-            lambda: _add_member(session, conversation, carol, accepted=True),
-        )
+    answer = text(
+        "UPDATE public.dm_conversation_members SET accepted_at = now() "
+        "WHERE conversation_id = :c AND user_id = :u"
+    )
+    other = await session.exec(answer.bindparams(c=invited.id, u=dave.id))
+    assert other.rowcount == 0
+    first = await session.exec(answer.bindparams(c=invited.id, u=alice.id))
+    assert first.rowcount == 1
+    again = await session.exec(answer.bindparams(c=invited.id, u=alice.id))
+    assert again.rowcount == 0
 
-    async def test_a_group_member_is_invited_not_added(
-        self, session: AsyncSession
-    ) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        carol = await create_user(session)
-        dave = await create_user(session)
-        for user in (alice, carol):
-            await _policy(session, user, DmPolicy.public)
-        await _open_channel(session, alice, carol)
-        conversation = await _conversation(session, alice, bob, carol, dave)
-        # Carol declined, and is asked again.
-        await session.exec(
-            delete(DmConversationMember).where(
-                DmConversationMember.conversation_id == conversation.id,
-                DmConversationMember.user_id == carol.id,
-            )
-        )
-
-        await _route(session, alice)
-        await _refused(
-            session,
-            lambda: _add_member(session, conversation, carol, accepted=True),
-        )
-        await _add_member(session, conversation, carol, accepted=False)
+    rename = text("UPDATE public.dm_conversations SET roster_key = :key WHERE id = :c")
+    await _refused(
+        session,
+        lambda: session.exec(
+            rename.bindparams(key=roster_key([alice.id, bob.id, carol.id]), c=pair.id)
+        ),
+    )
+    released = await session.exec(rename.bindparams(key=None, c=pair.id))
+    assert released.rowcount == 1
 
 
-class TestClaimingAPrekey:
-    """Spending one key, and only one, and only where allowed."""
+async def test_a_claim_spends_one_key_and_only_where_allowed(
+    session: AsyncSession,
+) -> None:
+    """Each claim spends exactly one, and the fallback answers once the pool
+    is empty. An account outside the pair claims nothing. An account the
+    device's owner ignores spends no keys: its claim answers with the
+    reusable fallback, as an emptied pool does."""
+    alice, bob, carol, dave = [await create_user(session) for _ in range(4)]
+    for user in (alice, bob, carol, dave):
+        await _policy(session, user, DmPolicy.public)
+    await _open_channel(session, alice, bob)
+    await _open_channel(session, carol, dave)
+    device = await _device(session, bob)
+    await _publish(session, device, 2)
 
-    async def _publish(
-        self, session: AsyncSession, device: DmDevice, count: int
-    ) -> None:
-        for index in range(count):
-            session.add(
-                DmOneTimeKey(
-                    device_id=device.id,
-                    key_id=f"otk-{index}",
-                    public_key=f"key-{index}".encode(),
-                    signature=b"signature",
-                )
-            )
-        session.add(
-            DmOneTimeKey(
-                device_id=device.id,
-                key_id="fb",
-                public_key=b"fallback",
-                fallback=True,
-                signature=b"signature",
-            )
-        )
-        await session.flush()
+    assert await _claim(session, carol, device) is None
+    first = await _claim(session, alice, device)
+    second = await _claim(session, alice, device)
+    assert first != second
+    assert await _unspent(session, device) == 0
+    assert await _claim(session, alice, device) == "fb"
 
-    async def _claim(
-        self, session: AsyncSession, actor: User, device: DmDevice
-    ) -> str | None:
-        await _as(session, actor)
-        row = (
-            await session.exec(
-                text("SELECT key_id FROM public.dm_claim_one_time_key(:d)").bindparams(
-                    d=device.id
-                )
-            )
-        ).first()
-        return row[0] if row else None
-
-    async def test_each_claim_spends_exactly_one(self, session: AsyncSession) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        await _policy(session, alice, DmPolicy.public)
-        await _policy(session, bob, DmPolicy.public)
-        await _open_channel(session, alice, bob)
-        device = await _device(session, bob)
-        await self._publish(session, device, 2)
-
-        first = await self._claim(session, alice, device)
-        second = await self._claim(session, alice, device)
-        assert first != second
-
-        remaining = (
-            await session.exec(
-                text(
-                    "SELECT count(*) FROM public.dm_one_time_keys "
-                    "WHERE device_id = :d AND fallback IS FALSE"
-                ).bindparams(d=device.id)
-            )
-        ).scalar_one()
-        assert remaining == 0
-
-    async def test_the_fallback_answers_once_the_pool_is_empty(
-        self, session: AsyncSession
-    ) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        await _policy(session, alice, DmPolicy.public)
-        await _policy(session, bob, DmPolicy.public)
-        await _open_channel(session, alice, bob)
-        device = await _device(session, bob)
-        await self._publish(session, device, 1)
-
-        await self._claim(session, alice, device)
-        assert await self._claim(session, alice, device) == "fb"
-
-    async def test_a_stranger_claims_nothing(self, session: AsyncSession) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        device = await _device(session, bob)
-        await self._publish(session, device, 2)
-
-        assert await self._claim(session, alice, device) is None
-
-
-class TestIgnoredClaimerSpendsNothing:
-    """An account that has stopped hearing from somebody does not spend keys on
-    them -- and is not detectable for it.
-
-    The claim answers with the reusable fallback, which is what an emptied pool
-    answers with anyway, so the caller cannot tell the two apart.
-    """
-
-    async def _publish(self, session: AsyncSession, device: DmDevice) -> None:
-        session.add(
-            DmOneTimeKey(
-                device_id=device.id, key_id="otk-0", public_key=b"k0", signature=b"s"
-            )
-        )
-        session.add(
-            DmOneTimeKey(
-                device_id=device.id,
-                key_id="fb",
-                public_key=b"fallback",
-                fallback=True,
-                signature=b"signature",
-            )
-        )
-        await session.flush()
-
-    async def test_the_pool_is_untouched(self, session: AsyncSession) -> None:
-        alice = await create_user(session)
-        bob = await create_user(session)
-        await _policy(session, alice, DmPolicy.public)
-        await _policy(session, bob, DmPolicy.public)
-        await _open_channel(session, alice, bob)
-        device = await _device(session, bob)
-        await self._publish(session, device)
-        session.add(UserIgnore(user_id=bob.id, ignored_user_id=alice.id))
-        await session.flush()
-
-        await _as(session, alice)
-        row = (
-            await session.exec(
-                text("SELECT key_id FROM public.dm_claim_one_time_key(:d)").bindparams(
-                    d=device.id
-                )
-            )
-        ).first()
-
-        # The answer an emptied pool would give, so nothing is disclosed.
-        assert row is not None and row[0] == "fb"
-        remaining = (
-            await session.exec(
-                text(
-                    "SELECT count(*) FROM public.dm_one_time_keys "
-                    "WHERE device_id = :d AND fallback IS FALSE"
-                ).bindparams(d=device.id)
-            )
-        ).scalar_one()
-        assert remaining == 1
+    ignoring = await _device(session, dave)
+    await _publish(session, ignoring, 1)
+    session.add(UserIgnore(user_id=dave.id, ignored_user_id=carol.id))
+    await session.flush()
+    assert await _claim(session, carol, ignoring) == "fb"
+    assert await _unspent(session, ignoring) == 1
