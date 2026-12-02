@@ -15,12 +15,15 @@
  * The first row is the header when the range has more than one row and every
  * cell in it is text, which is Google QUERY's default guess. Columns are named
  * by the header, or by their letters without one, and typed by their values.
+ * A date is stored as a number under a date format, and is read as the ISO
+ * date (and time of day) it shows.
  */
 
 import { parseSpreadsheetContent } from "./content";
 import { boundingBox, type CellValue, colIndexToLetter, letterToColIndex } from "./coords";
 import { createEvaluator } from "./formula";
 import { quoteSheetName, sheetNameKey, unquoteSheetName } from "./sheets";
+import { formatCellValue, type NumberFormat, resolveCellFormat } from "./styles";
 
 /** The most cells one range reads. */
 export const MAX_RANGE_CELLS = 100_000;
@@ -74,6 +77,7 @@ const span = (start: number | null, end: number | null, last: number): [number, 
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+const AS_ISO_DATE: NumberFormat = { type: "date", pattern: "iso" };
 
 const isDate = (value: string, pattern: RegExp) =>
   pattern.test(value) && !Number.isNaN(Date.parse(value.replace(" ", "T")));
@@ -148,7 +152,8 @@ export const readRange = (content: unknown, range: string | null): RangeRead => 
       // A formula that gives "" shows as an empty cell, and reads as one.
       const result = evaluator.evaluate(row, col, sheet.id);
       const value = result.error ?? result.value ?? null;
-      line.push(value === "" ? null : value);
+      const date = typeof value === "number" && resolveCellFormat(row, col, sheet)?.type === "date";
+      line.push(value === "" ? null : date ? formatCellValue(value, AS_ISO_DATE) : value);
     }
     read.push(line);
   }
