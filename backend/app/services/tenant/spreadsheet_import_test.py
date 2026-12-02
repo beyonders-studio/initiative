@@ -56,21 +56,28 @@ def test_csv_and_text_read_as_what_they_say() -> None:
             {"0:0": True, "0:1": False, "0:2": "Maybe"},
         ),
         # The rule lives twice — here and in ``coerceScalar`` on the client —
-        # so this is the check that the two still say the same thing. ``=``
-        # text is how this app stores a formula; the grid evaluates it.
+        # so this is the check that the two still say the same thing.
         (
             "clipboard-rule",
             "x.csv",
-            b" 42 ,1e3,-7,=A1,.7,-.25,1e309\n",
+            b" 42 ,1e3,-7,.7,-.25,1e309\n",
             {
                 "0:0": 42,
                 "0:1": 1000.0,
                 "0:2": -7,
-                "0:3": "=A1",
-                "0:4": 0.7,
-                "0:5": -0.25,
-                "0:6": "1e309",
+                "0:3": 0.7,
+                "0:4": -0.25,
+                "0:5": "1e309",
             },
+        ),
+        # A field is data: one that would read as a formula stays the text it
+        # is, behind the apostrophe that marks text, and one that starts with
+        # an apostrophe keeps it.
+        (
+            "formula-text",
+            "x.csv",
+            b"=A1,=1+1,'quoted, =A1\n",
+            {"0:0": "'=A1", "0:1": "'=1+1", "0:2": "''quoted", "0:3": " =A1"},
         ),
     ]:
         got = parse_spreadsheet_file(filename, data)[0]["cells"]
@@ -173,6 +180,96 @@ def test_an_xlsx_round_trip_keeps_values_looks_formats_panes_and_tabs() -> None:
     assert [s["cells"]["0:0"] for s in back] == ["one", "two"]
 
 
+def test_an_xlsx_keeps_what_another_app_wrote_into_it() -> None:
+    """Formulas with their last results and without Excel's prefixes, an
+    array formula's text on its first cell, dates as serial numbers, locale
+    currencies, text that only looks like a formula, lines with no colour of
+    their own, column ranges, merged cells, and a sheet renamed on the way in
+    taking the formulas that name it along."""
+    import io
+    from datetime import datetime
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Border, Side
+    from openpyxl.worksheet.dimensions import ColumnDimension
+    from openpyxl.worksheet.formula import ArrayFormula
+
+    from app.services.export.spreadsheet import _with_results
+
+    book = Workbook()
+    ws = book.active
+    ws.title = "A  B"  # two spaces, which a sheet name collapses to one
+    book.create_sheet("A B")  # so this one has to give way
+    ws["A1"] = 2
+    ws["B1"] = '=_xlfn.CONCAT("_xlfn.",A1)'
+    ws["C1"] = ArrayFormula("C1:C2", "=A1:A2*2")
+    ws["D1"] = "='A B'!A1+'A  B'!A1+A1"
+    ws["E1"] = datetime(2026, 1, 5)
+    ws["E1"].number_format = "yyyy-mm-dd"
+    for cell, number_format in [
+        ("F1", "[$€-407] #,##0.00"),
+        ("G1", "#,##0.00 [$CHF]"),
+        ("H1", '"$"#,##0.00_);[Red]("$"#,##0.00)'),
+        ("I1", "#,##0.0_);(#,##0.0)"),
+    ]:
+        ws[cell] = -1234.5
+        ws[cell].number_format = number_format
+    for cell, text, typed in [("J1", "=not", True), ("J2", "'kept", False)]:
+        ws[cell] = text
+        ws[cell].data_type = "s"
+        ws[cell].quotePrefix = typed
+    ws["K1"].border = Border(
+        left=Side(style="thin"), top=Side(style="hair", color="FF0000FF")
+    )
+    ws.column_dimensions["L"] = ColumnDimension(ws, min=12, max=14, width=20)
+    ws.merge_cells("A3:B4")
+    out = io.BytesIO()
+    book.save(out)
+    package = _with_results(
+        out.getvalue(), [{"0:1": {"value": "_xlfn.2"}, "0:2": {"value": 4}}]
+    )
+
+    first, second = parse_spreadsheet_file("b.xlsx", package)
+    assert (first["name"], second["name"]) == ("A B", "A B 2")
+    cells = first["cells"]
+    assert cells["0:1"] == '=CONCAT("_xlfn.",A1)'
+    assert cells["0:2"] == "=A1:A2*2"
+    assert cells["0:3"] == "='A B 2'!A1+'A B'!A1+A1"
+    assert first["cached"] == {"0:1": "_xlfn.2", "0:2": 4}
+    assert cells["0:4"] == (datetime(2026, 1, 5) - datetime(1899, 12, 30)).days
+    assert (cells["0:9"], cells["1:9"]) == ("'=not", "''kept")
+    formats = {key: entry.get("format") for key, entry in first["cellStyles"].items()}
+    assert formats["0:4"] == {"type": "date", "pattern": "iso"}
+    assert formats["0:5"] == {
+        "type": "currency",
+        "currency": "EUR",
+        "decimals": 2,
+        "grouping": True,
+    }
+    assert formats["0:6"]["currency"] == "CHF"
+    assert formats["0:7"] == {
+        "type": "currency",
+        "currency": "USD",
+        "decimals": 2,
+        "grouping": True,
+        "negatives": "redParens",
+    }
+    assert formats["0:8"] == {
+        "type": "fixed",
+        "decimals": 1,
+        "grouping": True,
+        "negatives": "parens",
+    }
+    assert first["cellStyles"]["0:10"]["style"]["border"] == {
+        "left": {"style": "thin", "color": "#000000"},
+        "top": {"style": "thin", "color": "#0000ff"},
+    }
+    assert [first["columns"][str(index)]["width"] for index in (11, 12, 13)] == [
+        140
+    ] * 3
+    assert first["merges"] == {"2:0": {"rows": 2, "cols": 2}}
+
+
 # ── refusing what cannot be carried whole ────────────────────────────────────
 
 
@@ -181,6 +278,7 @@ def test_what_cannot_be_read_or_carried_whole_is_refused(monkeypatch) -> None:
     as imported, is worse than one that did not come back. The shape is judged
     from what the file declares, before anything in it is read."""
     import io
+    import zipfile
 
     from openpyxl import Workbook
 
@@ -206,15 +304,9 @@ def test_what_cannot_be_read_or_carried_whole_is_refused(monkeypatch) -> None:
         too_many_tabs.create_sheet(f"S{index}")
     past_the_grid = Workbook()
     past_the_grid.active["A200000"] = 1  # one cell, a rectangle past the grid
-    # Two cells can declare a rectangle of millions of coordinates. The cost
-    # is in the rectangle, not in what is stored.
-    distant_corner = Workbook()
-    distant_corner.active["A1"] = 1
-    distant_corner.active.cell(row=50_000, column=100, value=1)
     for case, book in [
         ("too-many-tabs", too_many_tabs),
         ("past-the-grid", past_the_grid),
-        ("distant-corner", distant_corner),
     ]:
         with pytest.raises(FileContentError) as refused:
             parse_spreadsheet_file("big.xlsx", xlsx(book))
@@ -233,12 +325,40 @@ def test_what_cannot_be_read_or_carried_whole_is_refused(monkeypatch) -> None:
         patch.setattr(spreadsheet_import, "MAX_IMPORT_XLSX_BYTES", 1024)
         patch.setattr(
             spreadsheet_import,
-            "load_workbook",
-            lambda *a, **k: pytest.fail("the workbook was opened"),
+            "_the_pool",
+            lambda: pytest.fail("the workbook was opened"),
         )
         with pytest.raises(FileContentError) as refused:
             parse_spreadsheet_file("big.xlsx", xlsx(Workbook()))
         assert refused.value.code == FileMessages.SPREADSHEET_FILE_TOO_LARGE
+
+    # A small file can declare a sheet of more cells than an import takes. It
+    # is read a cell at a time and refused once past the budget, without
+    # reading the rest: what follows here is not even finished XML, which
+    # reading on would have found.
+    cells = "<c><v>1</v></c>" * 12
+    sheet = (
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        "<sheetData>"
+        + "".join(f'<row r="{r}">{cells}</row>' for r in range(1, 50_001))
+        + "<row"
+    )
+    out = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(xlsx(Workbook()))) as small,
+        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as declaring,
+    ):
+        for info in small.infolist():
+            declaring.writestr(
+                info.filename,
+                sheet
+                if info.filename == "xl/worksheets/sheet1.xml"
+                else small.read(info),
+            )
+    assert len(out.getvalue()) < 200_000 < len(sheet) // 40
+    with pytest.raises(FileContentError) as refused:
+        parse_spreadsheet_file("declaring.xlsx", out.getvalue())
+    assert refused.value.code == FileMessages.SPREADSHEET_FILE_TOO_LARGE
 
 
 def _ods(rows: list[list[str]], *, name: str = "Budget", repeat_last: int = 1) -> bytes:
@@ -306,10 +426,17 @@ def _ods(rows: list[list[str]], *, name: str = "Budget", repeat_last: int = 1) -
 
 def test_an_ods_is_read_in_a_worker_as_its_values_and_formulas(monkeypatch) -> None:
     (sheet,) = parse_spreadsheet_file(
-        "budget.ods", _ods([["Item", "Cost"], ["Tea", "3"]])
+        "budget.ods", _ods([["Item", "Cost", "=text"], ["Tea", "3"]])
     )
     assert sheet["name"] == "Budget"
-    assert sheet["cells"] == {"0:0": "Item", "0:1": "Cost", "1:0": "Tea", "1:1": 3}
+    # Text that would read as a formula stays text.
+    assert sheet["cells"] == {
+        "0:0": "Item",
+        "0:1": "Cost",
+        "0:2": "'=text",
+        "1:0": "Tea",
+        "1:1": 3,
+    }
 
     # Two empty cells, written as one repeated, put the formula in column C.
     rows = [["2", "3"], ["", "of:=SUM([.A1:.B1])"]]
