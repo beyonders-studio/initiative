@@ -31,17 +31,16 @@ def no_held_readiness_answer(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(health, "_ready_run", None)
 
 
-async def test_healthz_answers_without_touching_anything(client: AsyncClient):
+async def test_healthz_and_readyz_answer(client: AsyncClient):
     """Liveness is about this process only, so it answers the same whether or
-    not its dependencies are reachable."""
+    not its dependencies are reachable. Readiness names each dependency it
+    pinged; the three engines are reachable under test, so the verdict is
+    never ``unavailable``. Both are infrastructure routes, kept out of the API
+    schema with no client generated for them."""
     resp = await client.get("/api/v1/healthz")
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"status": "ok"}
 
-
-async def test_readyz_reports_every_dependency(client: AsyncClient):
-    """Readiness names each dependency it pinged. The three engines are
-    reachable under test, so the verdict is never ``unavailable``."""
     resp = await client.get("/api/v1/readyz")
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -50,54 +49,24 @@ async def test_readyz_reports_every_dependency(client: AsyncClient):
         assert body["checks"][name] == "ok", body
     assert body["status"] in {"ok", "degraded"}
 
+    resp = await client.get("/api/v1/openapi.json")
+    assert resp.status_code == 200, resp.text
+    paths = resp.json()["paths"]
+    assert "/api/v1/healthz" not in paths
+    assert "/api/v1/readyz" not in paths
 
-def test_a_read_replica_is_reported_and_does_not_decide(monkeypatch):
+
+async def test_what_is_reported_and_what_decides(monkeypatch: pytest.MonkeyPatch):
+    """A read replica is reported once configured and does not decide. A rate
+    limit store that cannot be reached is reported while the limiter counts in
+    memory."""
     assert "database_query" not in health.declared_checks()
-
     monkeypatch.setattr(
         health.settings, "DATABASE_URL_QUERY", "postgresql+asyncpg://r/initiative"
     )
     assert "database_query" in health.declared_checks()
     assert "database_query" not in health.REQUIRED
 
-
-async def test_readyz_is_503_when_a_database_is_unreachable(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
-):
-    """A pod that cannot reach Postgres can serve nothing, so it leaves the
-    Service's endpoints."""
-
-    async def unreachable() -> None:
-        raise RuntimeError("down")
-
-    monkeypatch.setitem(health.CHECKS, "database", unreachable)
-    resp = await client.get("/api/v1/readyz")
-    assert resp.status_code == 503, resp.text
-    body = resp.json()
-    assert body["status"] == "unavailable"
-    assert body["checks"]["database"] == "error"
-
-
-async def test_readyz_stays_in_rotation_when_only_a_reported_check_fails(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
-):
-    """Object storage, the bus and the rate-limit counters are reported, not
-    voted on: losing one leaves most of the app serving, and removing every
-    pod over it would leave none."""
-
-    async def unreachable() -> None:
-        raise RuntimeError("down")
-
-    for name in set(health.CHECKS) - health.REQUIRED:
-        monkeypatch.setitem(health.CHECKS, name, unreachable)
-    resp = await client.get("/api/v1/readyz")
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "degraded"
-
-
-async def test_an_unreachable_rate_limit_store_is_reported_while_counting_in_memory(
-    monkeypatch: pytest.MonkeyPatch,
-):
     counting_in_memory = build_limiter("redis://127.0.0.1:1/0")
     counting_in_memory._storage_dead = True
     monkeypatch.setattr(health, "limiter", counting_in_memory)
@@ -105,12 +74,19 @@ async def test_an_unreachable_rate_limit_store_is_reported_while_counting_in_mem
         await health._rate_limit_store()
 
 
-async def test_readyz_reports_a_hung_dependency_rather_than_hanging(
+async def test_readyz_votes_only_on_the_required_checks(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ):
-    """A check that never returns is bounded, so the probe answers inside its
-    own timeout instead of being killed by it."""
+    """A pod that cannot reach Postgres can serve nothing, so it is 503 and
+    leaves the Service's endpoints. Object storage, the bus and the rate-limit
+    counters are reported, not voted on: losing one leaves most of the app
+    serving, and removing every pod over it would leave none. A check that
+    never returns is bounded, so the probe answers inside its own timeout
+    instead of being killed by it."""
     import asyncio
+
+    async def unreachable() -> None:
+        raise RuntimeError("down")
 
     async def never() -> None:
         await asyncio.sleep(60)
@@ -118,11 +94,27 @@ async def test_readyz_reports_a_hung_dependency_rather_than_hanging(
     async def immediately() -> None:
         return None
 
+    with monkeypatch.context() as patched:
+        patched.setitem(health.CHECKS, "database", unreachable)
+        resp = await client.get("/api/v1/readyz")
+    assert resp.status_code == 503, resp.text
+    body = resp.json()
+    assert body["status"] == "unavailable"
+    assert body["checks"]["database"] == "error"
+
+    monkeypatch.setattr(health, "_ready_run", None)
+    with monkeypatch.context() as patched:
+        for name in set(health.CHECKS) - health.REQUIRED:
+            patched.setitem(health.CHECKS, name, unreachable)
+        resp = await client.get("/api/v1/readyz")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "degraded"
+
+    monkeypatch.setattr(health, "_ready_run", None)
     for name in health.CHECKS:
         monkeypatch.setitem(health.CHECKS, name, immediately)
     monkeypatch.setattr(health, "CHECK_TIMEOUT_SECONDS", 0.05)
     monkeypatch.setitem(health.CHECKS, "storage", never)
-
     resp = await client.get("/api/v1/readyz")
     assert resp.status_code == 200, resp.text
     assert resp.json()["checks"]["storage"] == "error"
@@ -175,60 +167,50 @@ async def test_readyz_checks_once_per_window_however_often_it_is_called(
     assert runs == 3
 
 
-@pytest.mark.parametrize("path", ["/api/v1/healthz", "/api/v1/readyz"])
 async def test_probes_are_not_rate_limited(
-    client: AsyncClient, rate_limit_of_one_per_minute, path: str
+    client: AsyncClient, rate_limit_of_one_per_minute
 ):
     """A cluster calls these on a fixed interval, so they must never be
     answered with a 429 — and the marker slowapi offers for that does not
     reach the middleware in an app with a catch-all route, so this asks the
     running limiter rather than the decorator."""
-    first = await client.get(path)
-    second = await client.get(path)
-    assert (first.status_code, second.status_code) != (200, 429), second.text
-    assert first.status_code == 200 and second.status_code == 200, second.text
-
-
-async def test_probes_stay_out_of_the_api_schema(client: AsyncClient):
-    """Infrastructure routes, with no client generated for them."""
-    resp = await client.get("/api/v1/openapi.json")
-    assert resp.status_code == 200, resp.text
-    paths = resp.json()["paths"]
-    assert "/api/v1/healthz" not in paths
-    assert "/api/v1/readyz" not in paths
+    for path in ("/api/v1/healthz", "/api/v1/readyz"):
+        first = await client.get(path)
+        second = await client.get(path)
+        assert first.status_code == 200 and second.status_code == 200, (
+            path,
+            second.text,
+        )
 
 
 METRICS = "/api/v1/metrics"
 
 
-async def test_metrics_is_not_there_until_a_token_is_set(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+async def test_metrics_answers_only_a_scrape_presenting_the_token(
+    client: AsyncClient, session, monkeypatch: pytest.MonkeyPatch
 ):
+    """The route is not there until a token is set, and then wants it as a
+    bearer, compared with the space around it trimmed. A scrape reads the
+    request counts, the build, the pools, the sessions, the process and the
+    accounts active in each window."""
     monkeypatch.setattr(settings, "METRICS_TOKEN", None)
     resp = await client.get(METRICS, headers={"Authorization": "Bearer anything"})
     assert resp.status_code == 404
 
-
-@pytest.mark.parametrize(
-    "authorization", [None, "Bearer wrong", "Basic c2NyYXBlOnM=", "s3cret-token"]
-)
-async def test_metrics_wants_the_token_as_a_bearer(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, authorization: str | None
-):
     monkeypatch.setattr(settings, "METRICS_TOKEN", "s3cret-token")
-    headers = {"Authorization": authorization} if authorization else {}
-    resp = await client.get(METRICS, headers=headers)
-    assert resp.status_code == 401
-    assert resp.headers["www-authenticate"] == "Bearer"
+    for authorization in (None, "Bearer wrong", "Basic c2NyYXBlOnM=", "s3cret-token"):
+        headers = {"Authorization": authorization} if authorization else {}
+        resp = await client.get(METRICS, headers=headers)
+        assert resp.status_code == 401, authorization
+        assert resp.headers["www-authenticate"] == "Bearer"
 
-
-async def test_metrics_answers_a_scrape_presenting_the_token(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
-):
-    monkeypatch.setattr(settings, "METRICS_TOKEN", "s3cret-token")
+    now = datetime.now(UTC)
+    await create_user(session, last_active_at=now - timedelta(hours=2))
+    await create_user(session, last_active_at=now - timedelta(days=3))
+    await create_user(session, last_active_at=now - timedelta(days=40))
+    await create_user(session)
     await client.get("/api/v1/version")
 
-    # The token is compared with the space around it trimmed.
     resp = await client.get(METRICS, headers={"Authorization": "Bearer  s3cret-token"})
 
     assert resp.status_code == 200, resp.text
@@ -242,24 +224,9 @@ async def test_metrics_answers_a_scrape_presenting_the_token(
     assert 'initiative_db_pool_connections{engine="request",state="idle"}' in body
     assert "initiative_sessions_active " in body
     assert "process_cpu_seconds_total" in body or "python_gc_objects" in body
-
-
-async def test_metrics_counts_accounts_active_in_each_window(
-    client: AsyncClient, session, monkeypatch: pytest.MonkeyPatch
-):
-    monkeypatch.setattr(settings, "METRICS_TOKEN", "s3cret-token")
-    now = datetime.now(UTC)
-    await create_user(session, last_active_at=now - timedelta(hours=2))
-    await create_user(session, last_active_at=now - timedelta(days=3))
-    await create_user(session, last_active_at=now - timedelta(days=40))
-    await create_user(session)
-
-    resp = await client.get(METRICS, headers={"Authorization": "Bearer s3cret-token"})
-
-    assert resp.status_code == 200, resp.text
-    assert 'initiative_active_users{window="1d"} 1.0' in resp.text
-    assert 'initiative_active_users{window="7d"} 2.0' in resp.text
-    assert 'initiative_active_users{window="30d"} 2.0' in resp.text
+    assert 'initiative_active_users{window="1d"} 1.0' in body
+    assert 'initiative_active_users{window="7d"} 2.0' in body
+    assert 'initiative_active_users{window="30d"} 2.0' in body
 
 
 async def test_page_views_are_counted_by_route_template(
