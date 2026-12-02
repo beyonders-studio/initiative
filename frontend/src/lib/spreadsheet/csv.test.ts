@@ -1,22 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { clipboardToCells, coerceScalar, csvToCells, offsetCells } from "./csv";
+import { clipboardToCells, csvToCells, offsetCells, parseCellInput } from "./csv";
 
 describe("csvToCells", () => {
   it("reads a grid, re-coercing values, with commas and newlines inside quotes", () => {
-    expect(csvToCells("Date,Amount\n2026-05-01,42.5\n,true").cells).toEqual({
-      "0:0": "Date",
-      "0:1": "Amount",
-      "1:0": "2026-05-01",
-      "1:1": 42.5,
-      "2:1": true,
+    expect(csvToCells('Date,Amount\n2026-05-01,"$42.50"\n,true')).toEqual({
+      cells: { "0:0": "Date", "0:1": "Amount", "1:0": 46143, "1:1": 42.5, "2:1": true },
+      formats: {
+        "1:0": { type: "date", pattern: "iso" },
+        "1:1": { type: "currency", currency: "USD", decimals: 2 },
+      },
+      rows: 3,
+      cols: 2,
     });
     expect(csvToCells('"hello, world",ok').cells).toEqual({ "0:0": "hello, world", "0:1": "ok" });
     expect(csvToCells('"line one\nline two"').cells).toEqual({ "0:0": "line one\nline two" });
   });
 });
 
-describe("coerceScalar", () => {
+describe("parseCellInput", () => {
   it.each([
     ["42", 42],
     ["-3.5", -3.5],
@@ -33,9 +35,55 @@ describe("coerceScalar", () => {
     ["FALSE", false],
     ["TruE", true],
     ["hello", "hello"],
-    ["2026-05-01", "2026-05-01"],
-  ])("coerces %j to %j", (text, expected) => {
-    expect(coerceScalar(text)).toBe(expected);
+    [" hello ", " hello "],
+    ["=A1+1", "=A1+1"],
+    // An apostrophe keeps the rest as text, and is kept with it.
+    ["'=A1+1", "'=A1+1"],
+    ["'42", "'42"],
+    ["'true", "'true"],
+    // Not a real day, or a number written some other way: text.
+    ["2026-02-30", "2026-02-30"],
+    ["1850-06-01", "1850-06-01"],
+    ["2026-05-01 25:00", "2026-05-01 25:00"],
+    ["12,34", "12,34"],
+    ["$-$5", "$-$5"],
+    ["$5%", "$5%"],
+  ])("reads %j as %j, with no format", (text, value) => {
+    expect(parseCellInput(text)).toEqual({ value });
+  });
+
+  it.each([
+    ["2026-05-01", 46143, { type: "date", pattern: "iso" }],
+    ["2026-5-1", 46143, { type: "date", pattern: "iso" }],
+    ["2026-05-01 18:00", 46143.75, { type: "date", pattern: "iso" }],
+    ["2026-05-01T06:00:00", 46143.25, { type: "date", pattern: "iso" }],
+    // The tests run in English (US): month first.
+    ["05/01/2026", 46143, { type: "date", pattern: "us" }],
+    ["$1,234.50", 1234.5, { type: "currency", currency: "USD", decimals: 2 }],
+    ["-$5", -5, { type: "currency", currency: "USD", decimals: 0 }],
+    ["€12", 12, { type: "currency", currency: "EUR", decimals: 0 }],
+    ["£-0.5", -0.5, { type: "currency", currency: "GBP", decimals: 1 }],
+    ["12%", 0.12, { type: "percent", decimals: 0 }],
+    ["1.1%", 0.011, { type: "percent", decimals: 1 }],
+    ["1,000", 1000, { type: "fixed", decimals: 0, grouping: true }],
+    [" -1,234,567.125 ", -1234567.125, { type: "fixed", decimals: 3, grouping: true }],
+  ])("reads %j as %j with its format", (text, value, format) => {
+    expect(parseCellInput(text)).toEqual({ value, format });
+  });
+
+  it("reads a slash date in the reader's own day and month order", () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts").mockReturnValue([
+      { type: "day", value: "1" },
+      { type: "literal", value: "/" },
+      { type: "month", value: "1" },
+      { type: "literal", value: "/" },
+      { type: "year", value: "1970" },
+    ]);
+    expect(parseCellInput("05/01/2026")).toEqual({
+      value: 46027,
+      format: { type: "date", pattern: "eu" },
+    });
+    expect(parseCellInput("13/13/2026")).toEqual({ value: "13/13/2026" });
   });
 });
 
@@ -43,16 +91,18 @@ describe("clipboardToCells", () => {
   it("splits a tab-delimited block into a grid", () => {
     expect(clipboardToCells("a\tb\nc\td")).toEqual({
       cells: { "0:0": "a", "0:1": "b", "1:0": "c", "1:1": "d" },
+      formats: {},
       rows: 2,
       cols: 2,
     });
-    expect(clipboardToCells("")).toEqual({ cells: {}, rows: 0, cols: 0 });
+    expect(clipboardToCells("")).toEqual({ cells: {}, formats: {}, rows: 0, cols: 0 });
   });
 
-  it("puts comma text in a single column, one row per line", () => {
-    expect(clipboardToCells("a,b\nc,d")).toEqual({
-      cells: { "0:0": "a,b", "1:0": "c,d" },
-      rows: 2,
+  it("puts comma text in a single column, one row per line, with its formats", () => {
+    expect(clipboardToCells("a,b\nc,d\n12%")).toEqual({
+      cells: { "0:0": "a,b", "1:0": "c,d", "2:0": 0.12 },
+      formats: { "2:0": { type: "percent", decimals: 0 } },
+      rows: 3,
       cols: 1,
     });
   });

@@ -5,36 +5,45 @@
  * {@link isFormula}); this module turns one into its computed value. We
  * lean on ``fast-formula-parser`` for the parsing + Excel function set
  * (SUM, AVERAGE, IF, …) and supply the surrounding machinery it lacks:
- * resolving A1 references against our sparse ``r:c`` maps, recursively
- * evaluating referenced formula cells, memoizing results, and detecting
- * circular references.
+ * resolving A1 references against our sparse ``r:c`` maps, working out
+ * referenced formula cells first, memoizing results, detecting circular
+ * references, and a budget that keeps one formula from holding the tab.
  *
  * A workbook has several sheets, so a reference resolves in two steps: the
  * sheet qualifier (``Sheet2!A1``, absent for a local reference — the parser
  * fills in the formula's own sheet) picks the cell map, then the
- * coordinates pick the cell. Everything downstream — the memo cache, the
- * cycle-detection stack — is keyed by *(sheet, row, col)*, so a cycle that
- * only closes by hopping sheets (``Sheet1!A1 = Sheet2!A1 = Sheet1!A1``) is
- * caught exactly like a local one.
+ * coordinates pick the cell. Results and the cycle check are kept per
+ * sheet, so a cycle that only closes by hopping sheets
+ * (``Sheet1!A1 = Sheet2!A1 = Sheet1!A1``) is caught exactly like a local
+ * one.
  *
  * {@link createEvaluator} is bound to one immutable snapshot of the whole
  * workbook. The editor rebuilds it whenever any sheet's cells change (every
  * local edit, remote peer write, or undo/redo produces fresh maps), so a
  * ``useMemo`` keyed on those maps recomputes for free. Each cell is
- * evaluated at most once per snapshot thanks to the result cache.
- *
- * Evaluators come and go on every edit; the parsers they use do not. See
- * {@link PARSER_POOL} for why a parser is per *nesting level* rather than
- * per evaluator, and why the pool outlives them all.
+ * worked out at most once per snapshot thanks to the result cache.
  */
 
-import FormulaParser, { FormulaError, FormulaHelpers, Types } from "fast-formula-parser";
+import FormulaParser, {
+  type CellRef,
+  FormulaError,
+  FormulaHelpers,
+  type RangeRef,
+  Types,
+} from "fast-formula-parser";
 
+import { MAX_COLS, MAX_ROWS, usedRange } from "@/lib/spreadsheet/bounds";
 import { type CellValue, keyOf } from "@/lib/spreadsheet/coords";
 import { isFormula } from "@/lib/spreadsheet/formula-refs";
 import { DEFAULT_SHEET_ID, type SheetId, sheetNameKey } from "@/lib/spreadsheet/sheets";
 
 export { isFormula };
+
+// Every function that reads a range has the library flatten it, and the
+// library's own flatten concatenates as it goes, which takes time in the
+// square of the range's size. The helpers are one shared object, so a
+// linear flatten put on it serves every function.
+FormulaHelpers.flattenDeep = (array) => array.flat(Number.POSITIVE_INFINITY);
 
 /** Collect the numbers a variadic argument list flattens to — literals,
  *  cell references and ranges alike, which is what makes ``MEDIAN(A1:A9)``
@@ -91,13 +100,15 @@ const variance = (values: number[], sample: boolean): number | FormulaError => {
 // use, so they accept literals, cell references and ranges alike.
 const CUSTOM_FUNCTIONS = {
   // --- aggregates --------------------------------------------------------
+  // Excel: MIN or MAX of nothing is 0. A reduce rather than a spread, which
+  // runs out of stack on a long range.
   MIN: (...numbers: unknown[]): number => {
     const values = numbersOf(numbers);
-    return values.length === 0 ? 0 : Math.min(...values); // Excel: MIN of nothing is 0
+    return values.length === 0 ? 0 : values.reduce((a, b) => Math.min(a, b));
   },
   MAX: (...numbers: unknown[]): number => {
     const values = numbersOf(numbers);
-    return values.length === 0 ? 0 : Math.max(...values);
+    return values.length === 0 ? 0 : values.reduce((a, b) => Math.max(a, b));
   },
   COUNTA: (...ranges: unknown[]): number =>
     valuesOf(ranges).filter((item) => item !== null && item !== undefined && item !== "").length,
@@ -302,7 +313,8 @@ export interface CellResult {
 
 export interface Evaluator {
   /** Evaluate the cell at (0-based) ``row`` / ``col``. Non-formula cells
-   *  return their stored scalar with no error. ``sheetId`` defaults to the
+   *  return their stored scalar as a formula reads it (text without its
+   *  leading apostrophe) with no error. ``sheetId`` defaults to the
    *  workbook's active sheet. */
   evaluate: (row: number, col: number, sheetId?: SheetId) => CellResult;
 }
@@ -331,65 +343,53 @@ const REF_ERROR = "#REF!";
  *  anonymous sheet — the shape most unit tests want). */
 const LONE_SHEET_NAME = "Sheet1";
 
+/**
+ * What one evaluator may spend before the formulas it has yet to work out
+ * show ``#ERROR!``: a unit for each cell read (a range costs every cell it
+ * covers), and for each character of a formula parsed again because it
+ * read a formula cell not yet worked out. A sum over a full 100,000-row
+ * column costs 100,000; the whole budget is a few seconds of work.
+ */
+const WORK_BUDGET = 10_000_000;
+
 const isScalar = (v: unknown): v is CellValue =>
   v == null || typeof v === "string" || typeof v === "number" || typeof v === "boolean";
 
-/** What a pooled parser calls back into: one evaluator's cell resolver,
- *  taking the sheet name a reference named (``undefined`` when it named
- *  none) and 0-based coordinates. */
-type CellResolver = (
-  sheetName: string | undefined,
-  row: number,
-  col: number
-) => CellValue | FormulaError;
+/** A stored value as a formula reads it: text written with a leading
+ *  apostrophe is that text, without the mark. */
+const literal = (raw: CellValue): CellValue =>
+  typeof raw === "string" && raw.startsWith("'") ? raw.slice(1) : raw;
+
+/** Thrown out of a parse to stop it: when the formula reads a formula cell
+ *  not worked out yet (the evaluator works that out and parses again), or
+ *  when the budget is spent. */
+const STOP = new Error("evaluation stopped");
+
+/** The reference hooks of whichever evaluator is parsing. */
+interface ReferenceHooks {
+  cell: (ref: CellRef) => unknown;
+  range: (ref: RangeRef) => unknown[][];
+}
 
 /**
- * The parser pool.
+ * One parser serves every evaluator.
  *
- * ``FormulaParser`` keeps the formula's position and the token stream on the
- * instance for the duration of a parse, so one parser cannot be inside two
- * parses at once — and resolving a reference to another formula cell is
- * exactly that: the outer parse is suspended in a hook while the inner one
- * runs. Each nesting level therefore gets its own parser.
- *
- * The pool is module-level rather than per-evaluator because building a
- * parser costs milliseconds (it constructs a grammar) and an evaluator is
- * rebuilt on every edit. To let one pool serve every evaluator, the hooks
- * dispatch through {@link activeResolver} rather than closing over one
- * evaluator: evaluation is synchronous and single-threaded, so the resolver
- * in force is simply whichever evaluator is currently parsing, saved and
- * restored around each parse.
+ * Building a ``FormulaParser`` costs milliseconds (it constructs a grammar)
+ * and an evaluator is rebuilt on every edit. Its hooks dispatch through
+ * {@link activeHooks} to whichever evaluator is parsing: evaluation is
+ * synchronous, and no parse starts another (a formula cell is worked out
+ * before the formula reading it is parsed, see {@link createEvaluator}).
  */
-const PARSER_POOL: FormulaParser[] = [];
-let activeResolver: CellResolver | null = null;
-let parseDepth = 0;
+let sharedParser: FormulaParser | null = null;
+let activeHooks: ReferenceHooks | null = null;
 
-const resolveThroughActive = (
-  sheetName: string | undefined,
-  row: number,
-  col: number
-): CellValue | FormulaError =>
-  activeResolver ? activeResolver(sheetName, row, col) : new FormulaError(REF_ERROR);
-
-const parserForDepth = (depth: number): FormulaParser => {
-  const pooled = PARSER_POOL[depth];
-  if (pooled) return pooled;
-  const created = new FormulaParser({
-    onCell: ({ sheet, row, col }) => resolveThroughActive(sheet, row - 1, col - 1),
-    onRange: ({ sheet, from, to }) => {
-      const grid: (CellValue | FormulaError)[][] = [];
-      for (let r = from.row; r <= to.row; r++) {
-        const line: (CellValue | FormulaError)[] = [];
-        for (let c = from.col; c <= to.col; c++)
-          line.push(resolveThroughActive(sheet, r - 1, c - 1));
-        grid.push(line);
-      }
-      return grid;
-    },
+const formulaParser = (): FormulaParser => {
+  sharedParser ??= new FormulaParser({
+    onCell: (ref) => (activeHooks ? activeHooks.cell(ref) : new FormulaError(REF_ERROR)),
+    onRange: (ref) => (activeHooks ? activeHooks.range(ref) : [[new FormulaError(REF_ERROR)]]),
     functions: CUSTOM_FUNCTIONS,
   });
-  PARSER_POOL[depth] = created;
-  return created;
+  return sharedParser;
 };
 
 /**
@@ -426,105 +426,185 @@ const asWorkbook = (
       }
     : (source as EvaluatorWorkbook);
 
+/** One sheet's part of an evaluator: its cells, the formulas worked out so
+ *  far, and those begun and not finished. A formula that reads one of the
+ *  latter is part of a cycle. */
+interface SheetState {
+  sheet: EvaluatorSheet;
+  results: Map<string, CellResult>;
+  started: Set<string>;
+}
+
+/** A formula cell waiting to be worked out. */
+interface Waiting {
+  state: SheetState;
+  row: number;
+  col: number;
+}
+
+/**
+ * An evaluator over one snapshot of the workbook.
+ *
+ * A formula is parsed only once every formula cell it reads is worked out.
+ * When a parse reads one that isn't, the parse stops, the cells it read go
+ * on a stack above it, and it is parsed again once they are done; a range
+ * hands over all of its unfinished cells at once. So a chain of 10,000
+ * formulas, each reading the one above, is worked out in a loop rather
+ * than 10,000 parses deep, and a cell is read only where the formula's own
+ * logic reads it (``IF`` reads one branch), which keeps cycle detection
+ * exact: a formula reading a cell whose parse has begun and not finished
+ * is in a cycle.
+ */
 export const createEvaluator = (
   source: ReadonlyMap<string, CellValue> | EvaluatorWorkbook
 ): Evaluator => {
   const workbook = asWorkbook(source);
-  const byId = new Map<SheetId, EvaluatorSheet>();
-  const idByName = new Map<string, SheetId>();
+  const byId = new Map<SheetId, SheetState>();
+  const byName = new Map<string, SheetState>();
   for (const sheet of workbook.sheets) {
-    byId.set(sheet.id, sheet);
+    const state: SheetState = { sheet, results: new Map(), started: new Set() };
+    byId.set(sheet.id, state);
     // First sheet wins a duplicated name — names are kept unique on write,
     // so this only matters for a snapshot that arrived malformed.
-    if (!idByName.has(sheetNameKey(sheet.name))) idByName.set(sheetNameKey(sheet.name), sheet.id);
+    if (!byName.has(sheetNameKey(sheet.name))) byName.set(sheetNameKey(sheet.name), state);
   }
   const activeId = byId.has(workbook.activeSheetId)
     ? workbook.activeSheetId
     : (workbook.sheets[0]?.id ?? DEFAULT_SHEET_ID);
 
-  const cache = new Map<string, CellResult>();
-  const visiting = new Set<string>();
+  let spent = 0;
+  const spend = (units: number): void => {
+    spent += units;
+    if (spent > WORK_BUDGET) throw STOP;
+  };
 
-  // (sheet, row, col) → cache/stack key. The sheet id can't contain the
-  // separator (it's minted from hex), so the composition is unambiguous.
-  const cellKey = (sheetId: SheetId, row: number, col: number): string =>
-    `${sheetId} ${keyOf(row, col)}`;
+  // The last row and column (1-based) holding a value on any sheet, worked
+  // out the first time a range needs it.
+  let filled: { rows: number; cols: number } | null = null;
+  const filledExtent = (): { rows: number; cols: number } => {
+    if (!filled) {
+      filled = { rows: 0, cols: 0 };
+      for (const { cells } of workbook.sheets) {
+        const used = usedRange(cells);
+        if (!used) continue;
+        filled.rows = Math.max(filled.rows, used.r2 + 1);
+        filled.cols = Math.max(filled.cols, used.c2 + 1);
+      }
+    }
+    return filled;
+  };
 
-  // The sheet whose formula is currently being parsed. The library fills a
-  // bare reference's ``sheet`` in from the position we pass, so this is
-  // only the belt-and-braces fallback — but "the formula's own sheet" is
-  // the right answer, and the *active* sheet would silently be the wrong
-  // one for a formula the user isn't looking at.
-  let currentSheetId: SheetId = activeId;
+  // The sheet whose formula is being parsed. The library fills a bare
+  // reference's ``sheet`` in from the position we pass, so this is only the
+  // fallback — but "the formula's own sheet" is the right answer, and the
+  // *active* sheet would be the wrong one for a formula the user isn't
+  // looking at.
+  let current: SheetState | undefined;
+  // The unfinished formula cells the parse in progress has read.
+  const waiting: Waiting[] = [];
 
-  // Resolve one cell to the value (or FormulaError) the parser expects.
-  // Errors are returned as FormulaError instances so the library
-  // propagates them through arithmetic, exactly like Excel.
-  const resolve = (
-    sheetName: string | undefined,
+  const sheetNamed = (name: string | undefined): SheetState | undefined =>
+    name === undefined ? current : byName.get(sheetNameKey(name));
+
+  // One cell (0-based) as a formula reads it. Errors are FormulaError
+  // instances so the library propagates them through arithmetic, exactly
+  // like Excel. An unfinished formula cell is noted in ``waiting``, for the
+  // hook to stop the parse once it has noted all it reads.
+  const read = (
+    state: SheetState | undefined,
     row: number,
     col: number
   ): CellValue | FormulaError => {
-    const sheetId =
-      sheetName === undefined ? currentSheetId : idByName.get(sheetNameKey(sheetName));
-    if (sheetId === undefined) return new FormulaError(REF_ERROR);
-    const res = evaluate(row, col, sheetId);
-    if (res.error) return new FormulaError(res.error);
-    return res.value;
+    if (!state) return new FormulaError(REF_ERROR);
+    const key = keyOf(row, col);
+    const raw = state.sheet.cells.get(key) ?? null;
+    if (!isFormula(raw)) return literal(raw);
+    const done = state.results.get(key);
+    if (done) return done.error ? new FormulaError(done.error) : done.value;
+    if (state.started.has(key)) return new FormulaError(CYCLE_ERROR);
+    waiting.push({ state, row, col });
+    return null;
   };
 
-  function evaluate(row: number, col: number, sheetId: SheetId = activeId): CellResult {
-    const sheet = byId.get(sheetId);
-    if (!sheet) return { value: null, error: REF_ERROR };
-    const key = cellKey(sheetId, row, col);
-    const cached = cache.get(key);
-    if (cached) return cached;
+  const hooks: ReferenceHooks = {
+    cell: ({ sheet, row, col }) => {
+      spend(1);
+      const value = read(sheetNamed(sheet), row - 1, col - 1);
+      if (waiting.length > 0) throw STOP;
+      return value;
+    },
+    range: ({ sheet, from, to }) => {
+      // A range past the sheet's ceiling, as a whole column (``A:A``) or
+      // row (``1:1``) is, stops at the last row or column holding a value
+      // on any sheet, so a range keeps its shape whichever sheet it names.
+      const lastRow = to.row > MAX_ROWS ? Math.max(from.row, filledExtent().rows) : to.row;
+      const lastCol = to.col > MAX_COLS ? Math.max(from.col, filledExtent().cols) : to.col;
+      spend((lastRow - from.row + 1) * (lastCol - from.col + 1));
+      const state = sheetNamed(sheet);
+      const grid: (CellValue | FormulaError)[][] = [];
+      for (let r = from.row; r <= lastRow; r++) {
+        const line: (CellValue | FormulaError)[] = [];
+        for (let c = from.col; c <= lastCol; c++) line.push(read(state, r - 1, c - 1));
+        grid.push(line);
+      }
+      if (waiting.length > 0) throw STOP;
+      return grid;
+    },
+  };
 
-    const raw = sheet.cells.get(keyOf(row, col)) ?? null;
-    if (!isFormula(raw)) {
-      const result: CellResult = { value: raw, error: null };
-      cache.set(key, result);
-      return result;
+  const settle = (root: Waiting): void => {
+    const stack = [root];
+    while (stack.length > 0) {
+      const { state, row, col } = stack[stack.length - 1];
+      const key = keyOf(row, col);
+      if (state.results.has(key)) {
+        stack.pop();
+        continue;
+      }
+      const formula = String(state.sheet.cells.get(key));
+      const again = state.started.has(key);
+      state.started.add(key);
+      current = state;
+      activeHooks = hooks;
+      waiting.length = 0;
+      let result: CellResult;
+      try {
+        if (again) spend(formula.length);
+        // Positions are 1-based, and ``sheet`` is what an unqualified
+        // reference inside this formula resolves against — the sheet the
+        // formula itself lives on, not the one the user is looking at.
+        const parsed = formulaParser().parse(padBareDecimals(formula.slice(1)), {
+          row: row + 1,
+          col: col + 1,
+          sheet: state.sheet.name,
+        });
+        result = toCellResult(parsed);
+      } catch (e) {
+        result = { value: null, error: errorToken(e) };
+      } finally {
+        activeHooks = null;
+      }
+      if (waiting.length > 0) {
+        // Work out what it read first, in the order it read them, then
+        // parse it again.
+        for (let i = waiting.length - 1; i >= 0; i--) stack.push(waiting[i]);
+        continue;
+      }
+      state.started.delete(key);
+      state.results.set(key, result);
+      stack.pop();
     }
+  };
 
-    // Re-entering a cell already on the evaluation stack is a cycle. Don't
-    // cache here — the top frame for this key computes the real result.
-    if (visiting.has(key)) return { value: null, error: CYCLE_ERROR };
-
-    visiting.add(key);
-    // All three are saved and restored rather than assigned, because
-    // evaluating a reference re-enters this function mid-parse of the outer
-    // formula: it needs its own parser and its own sheet, and the outer
-    // parse needs both of its own back when the inner one returns.
-    const outerSheetId = currentSheetId;
-    const outerResolver = activeResolver;
-    currentSheetId = sheetId;
-    activeResolver = resolve;
-    const parser = parserForDepth(parseDepth);
-    parseDepth++;
-    let result: CellResult;
-    try {
-      // Positions are 1-based, and ``sheet`` is what an unqualified
-      // reference inside this formula resolves against — the sheet the
-      // formula itself lives on, not the one the user is looking at.
-      const parsed = parser.parse(padBareDecimals(raw.slice(1)), {
-        row: row + 1,
-        col: col + 1,
-        sheet: sheet.name,
-      });
-      result = toCellResult(parsed);
-    } catch (e) {
-      result = { value: null, error: errorToken(e) };
-    } finally {
-      parseDepth--;
-      currentSheetId = outerSheetId;
-      activeResolver = outerResolver;
-      visiting.delete(key);
-    }
-
-    cache.set(key, result);
-    return result;
-  }
+  const evaluate = (row: number, col: number, sheetId: SheetId = activeId): CellResult => {
+    const state = byId.get(sheetId);
+    if (!state) return { value: null, error: REF_ERROR };
+    const key = keyOf(row, col);
+    const raw = state.sheet.cells.get(key) ?? null;
+    if (!isFormula(raw)) return { value: literal(raw), error: null };
+    if (!state.results.has(key)) settle({ state, row, col });
+    return state.results.get(key) ?? { value: null, error: GENERIC_ERROR };
+  };
 
   return { evaluate };
 };
