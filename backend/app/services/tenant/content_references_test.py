@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
 from sqlmodel import select
 
 from app.core.references import references_in_body, references_in_text
@@ -49,9 +48,8 @@ TASK = SearchEntityType.task
 _GROUP, _COUNTER = "counter_group.tsjvtcm0s7gv2x", "counter.tsjvtcm0s7gv2x"
 
 
-@pytest.mark.parametrize(
-    ("content", "expected"),
-    [
+def test_what_a_body_or_text_refers_to():
+    for content, expected in [
         (_doc(_reference("file", 7)), {(FILE, 7)}),
         # Not only files: a page about a task refers to that task.
         (
@@ -100,15 +98,10 @@ _GROUP, _COUNTER = "counter_group.tsjvtcm0s7gv2x", "counter.tsjvtcm0s7gv2x"
         ),
         (None, set()),
         ({}, set()),
-    ],
-)
-def test_what_a_body_refers_to(content, expected):
-    assert references_in_body(content) == expected
+    ]:
+        assert references_in_body(content) == expected, content
 
-
-@pytest.mark.parametrize(
-    ("written", "expected"),
-    [
+    for written, expected in [
         ("see #task[Fix the bug](12) first", {(TASK, 12)}),
         # The composer kebabs a kind after ``#``, which names the same things
         # the kind's own spelling does.
@@ -144,10 +137,8 @@ def test_what_a_body_refers_to(content, expected):
         ("#counter.a-b[A](1)", set()),
         # A person is not a thing ``#`` names.
         ("thanks @[Ada](4)", set()),
-    ],
-)
-def test_what_text_refers_to(written, expected):
-    assert references_in_text(written) == expected
+    ]:
+        assert references_in_text(written) == expected, written
 
 
 # ---------------------------------------------------------------------------
@@ -167,60 +158,91 @@ async def _references(session, entity: Endpoint) -> set[tuple[str, int]]:
     return set(rows.all())
 
 
-async def test_a_file_does_not_reference_itself(session, acting_user):
-    """The page a self-link opens is the page it was written on, and the row
-    would list the file among the ones that point at it."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+async def test_a_body_records_what_it_names_that_is_there_and_not_itself(
+    session, acting_user
+):
+    from app.services.tenant.archive import archive_entity
+
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     doc = await create_file(session, a.initiative, a.user)
     other = await create_file(session, a.initiative, a.user)
     anchor = Endpoint(FILE, doc.id)
 
-    await content_references.sync_for_entity(
-        session,
-        anchor,
-        body=_doc(_reference("file", doc.id), _reference("file", other.id)),
-        author_id=a.user.id,
+    # An edge a body makes is marked as nobody's assertion, and a file does not
+    # reference itself: the page a self-link opens is the page it was written
+    # on. Saving the same body twice changes nothing: two saves racing on the
+    # same new mention each read no edge and each go on to write it.
+    body = _doc(_reference("file", doc.id), _reference("file", other.id))
+    for _ in range(2):
+        await content_references.sync_for_entity(
+            session, anchor, body=body, author_id=a.user.id
+        )
+    assert await _references(session, anchor) == {("file", other.id)}
+    row = (
+        await session.exec(
+            select(EntityRelationship).where(
+                EntityRelationship.source_node == anchor.node,
+                EntityRelationship.relationship_type
+                == RelationshipType.references.value,
+                EntityRelationship.removed_at.is_(None),
+            )
+        )
+    ).one()
+    assert row.provenance == Provenance.content.value
+    assert row.created_by == a.user.id, (
+        "whoever saved the content is the honest attributor for what it says"
     )
 
-    assert await _references(session, anchor) == {("file", other.id)}
-
-
-async def test_a_task_showing_its_own_status_does_not_reference_itself(
-    session, acting_user
-):
-    """A chip or an embed of the task a description is on is the same loop a
-    self-link is, whatever shape it is written in."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    # A chip or an embed of the task a description is on is the same loop a
+    # self-link is, whatever shape it is written in.
     task = await create_task(session, a.project)
-    anchor = Endpoint(TASK, task.id)
-
     await content_references.sync_for_entity(
         session,
-        anchor,
+        Endpoint(TASK, task.id),
         body=_doc(
             {"type": "smart-chip", "chipKind": "task:status", "entityId": task.id},
             {"type": "reference-embed", "entityType": "task", "entityId": task.id},
         ),
         author_id=a.user.id,
     )
+    assert await _references(session, Endpoint(TASK, task.id)) == set()
 
-    assert await _references(session, anchor) == set()
-
-
-async def test_a_reference_to_something_that_is_not_there_is_not_recorded(
-    session, acting_user
-):
-    """An id nothing answers to leaves no edge — the far end has to exist for
-    the pair to mean anything."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    doc = await create_file(session, a.initiative, a.user)
-    anchor = Endpoint(FILE, doc.id)
-
+    # An id nothing answers to leaves no edge.
+    missing = await create_file(session, a.initiative, a.user)
     await content_references.sync_for_entity(
-        session, anchor, body=_doc(_reference("file", 999_999)), author_id=a.user.id
+        session,
+        Endpoint(FILE, missing.id),
+        body=_doc(_reference("file", 999_999)),
+        author_id=a.user.id,
     )
+    assert await _references(session, Endpoint(FILE, missing.id)) == set()
 
-    assert await _references(session, anchor) == set()
+    # Archiving the far end leaves a reference standing: the mention is still
+    # in the body, so a later save does not quietly drop it.
+    standing = await create_file(session, a.initiative, a.user)
+    task = await create_task(session, a.project)
+    body = _doc(_reference("task", task.id))
+    await content_references.sync_for_entity(
+        session, Endpoint(FILE, standing.id), body=body, author_id=a.user.id
+    )
+    assert await _references(session, Endpoint(FILE, standing.id)) == {
+        ("task", task.id)
+    }
+    await archive_entity(session, task)
+    await content_references.sync_for_entity(
+        session, Endpoint(FILE, standing.id), body=body, author_id=a.user.id
+    )
+    assert await _references(session, Endpoint(FILE, standing.id)) == {
+        ("task", task.id)
+    }
+
+    # An archived thing takes no new reference: a mention of one records
+    # nothing rather than failing the save.
+    late = await create_file(session, a.initiative, a.user)
+    await content_references.sync_for_entity(
+        session, Endpoint(FILE, late.id), body=body, author_id=a.user.id
+    )
+    assert await _references(session, Endpoint(FILE, late.id)) == set()
 
 
 # ---------------------------------------------------------------------------
@@ -228,11 +250,10 @@ async def test_a_reference_to_something_that_is_not_there_is_not_recorded(
 # ---------------------------------------------------------------------------
 
 
-async def test_one_comment_going_does_not_drop_what_another_still_says(
-    session, acting_user
-):
-    """The recompute reads every source at once, so two people naming the same
-    thing hold the edge up between them."""
+async def test_comments_and_the_body_are_read_together(session, acting_user):
+    """The recompute reads every source at once: two people naming the same
+    thing hold the edge up between them, writing a file does not wipe what its
+    conversation refers to, and a task's description is its body."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     project = await create_project(session, a.initiative, a.user)
     task = await create_task(session, project)
@@ -250,148 +271,34 @@ async def test_one_comment_going_does_not_drop_what_another_still_says(
     await session.delete(first)
     await session.flush()
     await content_references.sync_for_comment(session, first, author_id=a.user.id)
-
     assert await _references(session, Endpoint(FILE, doc.id)) == {("task", task.id)}, (
         "the other comment still says it"
     )
 
-
-async def test_the_body_and_the_comments_are_read_together(session, acting_user):
-    """A save recomputes from both, so writing a file does not wipe what
-    its conversation refers to."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    doc = await create_file(session, a.initiative, a.user)
+    # A save recomputes from the body and the comments both.
     other = await create_file(session, a.initiative, a.user)
-    task = await create_task(session, a.project)
-    await create_comment(session, a.user, file=doc, content=f"#task[Do it]({task.id})")
-
     await content_references.sync_for_entity(
         session,
         Endpoint(FILE, doc.id),
         body=_doc(_reference("file", other.id)),
         author_id=a.user.id,
     )
-
     assert await _references(session, Endpoint(FILE, doc.id)) == {
         ("file", other.id),
         ("task", task.id),
     }
 
-
-async def test_an_edge_a_body_makes_is_marked_as_nobody_s_assertion(
-    session, acting_user
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    doc = await create_file(session, a.initiative, a.user)
-    other = await create_file(session, a.initiative, a.user)
-
-    await content_references.sync_for_entity(
-        session,
-        Endpoint(FILE, doc.id),
-        body=_doc(_reference("file", other.id)),
-        author_id=a.user.id,
+    # A comment on a task keeps what its description says.
+    described = await create_task(
+        session, a.project, description=f"#file[Spec]({doc.id})"
     )
-
-    row = (
-        await session.exec(
-            select(EntityRelationship).where(
-                EntityRelationship.relationship_type
-                == RelationshipType.references.value
-            )
-        )
-    ).first()
-    assert row is not None
-    assert row.provenance == Provenance.content.value
-    assert row.created_by == a.user.id, (
-        "whoever saved the content is the honest attributor for what it says"
-    )
-
-
-async def test_saving_the_same_body_twice_changes_nothing(session, acting_user):
-    """Two saves racing on the same new mention each read no edge and each go
-    on to write it, and the second arriving is the answer being already
-    correct."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    doc = await create_file(session, a.initiative, a.user)
-    other = await create_file(session, a.initiative, a.user)
-    anchor = Endpoint(FILE, doc.id)
-    body = _doc(_reference("file", other.id))
-
-    await content_references.sync_for_entity(
-        session, anchor, body=body, author_id=a.user.id
-    )
-    await content_references.sync_for_entity(
-        session, anchor, body=body, author_id=a.user.id
-    )
-
-    assert await _references(session, anchor) == {("file", other.id)}
-
-
-async def test_an_archived_thing_takes_no_new_reference(session, acting_user):
-    """Archiving says the work is finished with, and a link shows on both ends
-    — so a mention of one records nothing rather than failing the save."""
-    from app.services.tenant.archive import archive_entity
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    doc = await create_file(session, a.initiative, a.user)
-    task = await create_task(session, a.project)
-    await archive_entity(session, task)
-
-    anchor = Endpoint(FILE, doc.id)
-    await content_references.sync_for_entity(
-        session, anchor, body=_doc(_reference("task", task.id)), author_id=a.user.id
-    )
-
-    assert await _references(session, anchor) == set()
-
-
-async def test_archiving_the_far_end_leaves_a_reference_standing(session, acting_user):
-    """The mention is still in the body, so the edge is still what the body
-    says. A later save does not quietly drop it."""
-    from app.services.tenant.archive import archive_entity
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    doc = await create_file(session, a.initiative, a.user)
-    task = await create_task(session, a.project)
-    anchor = Endpoint(FILE, doc.id)
-    body = _doc(_reference("task", task.id))
-
-    await content_references.sync_for_entity(
-        session, anchor, body=body, author_id=a.user.id
-    )
-    assert await _references(session, anchor) == {("task", task.id)}
-
-    await archive_entity(session, task)
-    await content_references.sync_for_entity(
-        session, anchor, body=body, author_id=a.user.id
-    )
-
-    assert await _references(session, anchor) == {("task", task.id)}
-
-
-# ---------------------------------------------------------------------------
-# A task's description is its body
-# ---------------------------------------------------------------------------
-
-
-async def test_a_comment_on_a_task_keeps_what_its_description_says(
-    session, acting_user
-):
-    """A comment's save recomputes its task's edges, and the description is one
-    of the things it recomputes from."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    doc = await create_file(session, a.initiative, a.user)
-    other = await create_task(session, a.project)
-    task = await create_task(session, a.project, description=f"#file[Spec]({doc.id})")
-
     comment = await create_comment(
-        session, a.user, task=task, content=f"and #task[That]({other.id})"
+        session, a.user, task=described, content=f"and #task[That]({task.id})"
     )
     await content_references.sync_for_comment(session, comment, author_id=a.user.id)
-
-    assert await _references(session, Endpoint(TASK, task.id)) == {
+    assert await _references(session, Endpoint(TASK, described.id)) == {
         ("file", doc.id),
-        ("task", other.id),
+        ("task", task.id),
     }
 
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from sqlmodel import SQLModel
 
 from app.core.plugin_scopes import PluginScopeResource
@@ -18,46 +17,34 @@ def test_every_table_named_is_a_guild_table_that_exists():
         assert table in GUILD_SCOPED_TABLES, table
 
 
-@pytest.mark.parametrize(
-    ("table", "resource"),
-    [
+def test_each_kind_of_table_is_reached_as_it_should_be():
+    """Content answers to the scope of what it belongs to, and is written;
+    the initiative structure is read only; administration and personal state
+    are out of reach; and side effects are never written directly."""
+    for table, resource in [
         ("projects", "projects"),
         ("tasks", "projects"),
         ("task_assignees", "projects"),
         ("calendar_event_attendees", "calendars"),
         ("comments", "comments"),
         ("tags", "tags"),
-    ],
-)
-def test_content_answers_to_the_scope_of_what_it_belongs_to(table, resource):
-    access = PLUGIN_TABLE_ACCESS[table]
-    assert access.kind is PluginTableKind.scoped
-    assert access.resource is PluginScopeResource(resource)
-    assert access.writable
-
-
-@pytest.mark.parametrize("table", ["initiatives", "initiative_members"])
-def test_structure_is_read_only(table):
-    assert not PLUGIN_TABLE_ACCESS[table].writable
-
-
-@pytest.mark.parametrize(
-    "table",
-    [
+    ]:
+        access = PLUGIN_TABLE_ACCESS[table]
+        assert access.kind is PluginTableKind.scoped, table
+        assert access.resource is PluginScopeResource(resource), table
+        assert access.writable, table
+    for table in ("initiatives", "initiative_members"):
+        assert not PLUGIN_TABLE_ACCESS[table].writable, table
+    reached = {
         "guild_settings",
         "guild_plugins",
         "initiative_rules",
         "personal_items",
         "post_reads",
         "intake_cases",
-    ],
-)
-def test_administration_and_personal_state_are_out_of_reach(table):
-    assert table not in PLUGIN_TABLE_ACCESS
-
-
-@pytest.mark.parametrize("table", ["event_outbox", "uploads"])
-def test_side_effects_are_never_written_directly(table):
-    access = PLUGIN_TABLE_ACCESS[table]
-    assert access.kind is PluginTableKind.side_effect
-    assert not access.writable
+    } & set(PLUGIN_TABLE_ACCESS)
+    assert not reached, reached
+    for table in ("event_outbox", "uploads"):
+        access = PLUGIN_TABLE_ACCESS[table]
+        assert access.kind is PluginTableKind.side_effect, table
+        assert not access.writable, table

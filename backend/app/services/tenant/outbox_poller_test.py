@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from sqlmodel import select, update
 
 from app.db.request_context import SystemGuild
@@ -62,21 +61,19 @@ def _row(row_id: int, txn_id: int, **overrides) -> EventOutbox:
     return EventOutbox(**defaults)
 
 
-def test_event_id_is_the_same_for_the_same_batch():
-    """Two replicas delivering one batch must produce one id, or a receiver
-    deduping on it sees the duplicate as new work."""
+def test_one_transaction_is_one_envelope():
+    """Rows are selected by txn_id, so a batch is every row that transaction
+    wrote, under an id two replicas delivering it both produce. A subscriber
+    hears which surfaces a change touches, as identifiers: each parent is
+    addressed exactly like the resource itself. The guild and the person are
+    named by this receiver's own references (``webhook_refs``); a plug-in that
+    wrote is named by its registration's ``public_id``, and a background job by
+    nobody."""
     first = outbox_poller._event_id(7, 4242)
-    second = outbox_poller._event_id(7, 4242)
-    assert first == second
+    assert first == outbox_poller._event_id(7, 4242)
     assert first != outbox_poller._event_id(7, 4243)
     assert first != outbox_poller._event_id(8, 4242)
 
-
-def test_one_transaction_is_one_envelope():
-    """Rows are selected by txn_id, so a batch is every row that transaction
-    wrote. A subscriber hears which surfaces a change touches, as identifiers:
-    each parent is addressed exactly like the resource itself, so acting on one
-    is the same read through the same gates."""
     subscription = _subscription()
     chain = [{"type": "projects", "id": 7}]
     rows = [_row(1, 500, parents=chain), _row(3, 500), _row(9, 500)]
@@ -97,19 +94,48 @@ def test_one_transaction_is_one_envelope():
             "action",
             "changed",
         }
+    assert envelope["community_ref"] == _GUILD_REF
+    assert envelope["actor_ref"] == _ACTOR_REF
+    assert envelope["actor_plugin"] is None
+    assert "guild_id" not in envelope
+    assert "actor_user_id" not in envelope
+    # Per-guild-schema ids stay ids: a receiver matches a delivery on this one.
+    assert envelope["subscription_id"] == subscription.id
+
+    by_plugin = outbox_poller._envelope(
+        subscription,
+        500,
+        [_row(1, 500, actor_user_id=None, actor_install_id=4)],
+        guild_ref=_GUILD_REF,
+        actor_ref=None,
+        actor_plugin="tests.plugin",
+    )
+    assert by_plugin["actor_plugin"] == "tests.plugin"
+    assert by_plugin["actor_ref"] is None
+    assert "actor_install_id" not in by_plugin
+
+    by_system = outbox_poller._envelope(
+        subscription, 500, [_row(1, 500)], guild_ref=_GUILD_REF, actor_ref=None
+    )
+    assert (by_system["actor_ref"], by_system["actor_plugin"]) == (None, None)
 
 
-async def test_every_subscription_in_a_guild_is_drained(
-    session, acting_user, monkeypatch
+async def test_ledger_delivers_each_transaction_once_to_every_subscription(
+    session, role_session, acting_user, monkeypatch
 ):
     """Each pass expunges the identity map, so the roster is held as ids and
-    each subscription is re-loaded. Held as instances, the second and later ones
-    are detached and every one after the first fails."""
+    each subscription is re-loaded: every subscription in the guild is drained.
+    A drain marks each pending transaction delivered, and a second pass over
+    the same log sends nothing further. Past the change log's retention, the
+    changes and their ledger rows go together."""
     from app.models.platform.guild import CommunityRole
     from app.services.tenant import outbox_poller as poller
+    from app.testing import create_task
 
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     guild_id, user_id = a.guild.id, a.user.id
+    await create_task(session, a.project)
+    await create_task(session, a.project)
 
     for index in range(3):
         session.add(
@@ -127,53 +153,23 @@ async def test_every_subscription_in_a_guild_is_drained(
         )
     await session.commit()
 
+    system = await role_session("app_admin")
+
     drained: list[int] = []
+    drain_subscription = poller._drain_subscription
 
     async def _record(session_, subscription, *, guild_id, now, **_reach):
         drained.append(subscription.id)
 
     monkeypatch.setattr(poller, "_drain_subscription", _record)
     monkeypatch.setattr(poller, "_subscribed", set())
-
-    now = datetime.now(UTC)
-    await poller.drain_guild(session, guild_id, now=now)
-
+    await poller.drain_guild(system, guild_id, now=datetime.now(UTC))
     assert len(drained) == 3, (
         f"only {len(drained)} of 3 subscriptions drained — the rest were "
         "detached by the per-pass expunge and never delivered to"
     )
     assert poller._subscribed == {guild_id}
-
-
-async def test_ledger_delivers_each_transaction_once(
-    session, role_session, acting_user, monkeypatch
-):
-    """A drain marks each pending transaction delivered, and a second pass over
-    the same log sends nothing further. Past the change log's retention, the
-    changes and their ledger rows go together."""
-    from app.models.platform.guild import CommunityRole
-    from app.services.tenant import outbox_poller as poller
-    from app.testing import create_task
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    guild_id, user_id = a.guild.id, a.user.id
-    await create_task(session, a.project)
-    await create_task(session, a.project)
-
-    session.add(
-        WebhookSubscription(
-            initiative_id=None,
-            created_by=user_id,
-            created_by_kind=ActorKind.member,
-            target_url="https://example.test/hook",
-            hmac_secret="secret",
-            event_types=["tasks.created"],
-            active=True,
-            created_at=datetime.now(UTC),
-            updated_at=datetime.now(UTC),
-        )
-    )
-    await session.commit()
+    monkeypatch.setattr(poller, "_drain_subscription", drain_subscription)
 
     sent: list[dict] = []
 
@@ -182,8 +178,6 @@ async def test_ledger_delivers_each_transaction_once(
         return True
 
     monkeypatch.setattr(poller, "deliver", _accept)
-
-    system = await role_session("app_admin")
 
     await poller.drain_guild(system, guild_id, now=datetime.now(UTC))
     first_pass = len(sent)
@@ -265,79 +259,12 @@ async def test_a_refused_batch_is_retried_not_lost_or_overtaken(
     assert attempts[2] != attempts[0]
 
 
-async def test_repeated_refusals_escalate_the_backoff(
-    session, role_session, acting_user, monkeypatch
-):
-    """The schedule has to be applied, not merely defined.
-
-    _settle previously incremented attempts but always scheduled the first step,
-    so an unreachable target was retried every five seconds forever. This drives
-    real refusals and reads the interval Postgres actually stored.
-    """
-    from sqlalchemy import text as sa_text
-
-    from app.models.platform.guild import CommunityRole
-    from app.services.tenant import outbox_poller as poller
-    from app.testing import create_task
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    guild_id, user_id = a.guild.id, a.user.id
-    await create_task(session, a.project)
-
-    session.add(
-        WebhookSubscription(
-            initiative_id=None,
-            created_by=user_id,
-            created_by_kind=ActorKind.member,
-            target_url="https://example.test/hook",
-            hmac_secret="secret",
-            event_types=["tasks.created"],
-            active=True,
-            created_at=datetime.now(UTC),
-            updated_at=datetime.now(UTC),
-        )
-    )
-    await session.commit()
-
-    async def _refuse(*, target_url, secret, envelope):
-        return False
-
-    monkeypatch.setattr(poller, "deliver", _refuse)
-
-    system = await role_session("app_admin")
-
-    intervals: list[float] = []
-    moment = datetime.now(UTC)
-    for _ in range(3):
-        await poller.drain_guild(system, guild_id, now=moment)
-        await set_rls_context(session, SystemGuild(guild_id))
-        row = (
-            await session.exec(
-                sa_text(
-                    "SELECT attempts, next_attempt_at FROM webhook_deliveries "
-                    "WHERE delivered_at IS NULL ORDER BY txn_id LIMIT 1"
-                )
-            )
-        ).first()
-        intervals.append((row[1] - moment).total_seconds())
-        # Jump past the backoff so the next pass re-claims the same batch.
-        moment = row[1] + timedelta(seconds=1)
-
-    assert intervals == sorted(intervals) and intervals[0] < intervals[-1], (
-        f"backoff did not escalate across repeated refusals: {intervals} — an "
-        "unreachable target would be retried at the first interval forever"
-    )
-    assert intervals[:3] == [float(s) for s in outbox_ledger.BACKOFF_SECONDS[:3]]
-
-
 async def test_an_exhausted_batch_is_dead_lettered_and_unblocks_the_backlog(
     session, role_session, acting_user, monkeypatch
 ):
-    """A target that never comes back used to be retried at the final backoff
-    step forever, holding every later transaction hostage behind it — there
-    was no way for a permanently broken batch to stop blocking the queue.
-
-    Once the ledger's backoff schedule is exhausted, the batch gives up
+    """Repeated refusals escalate the backoff along the ledger's schedule, as
+    the interval Postgres actually stored. Once the schedule is exhausted, the
+    batch gives up
     (recorded via ``dead_lettered_at``, never retried again) instead of
     reusing the last interval indefinitely, and a newer transaction for the
     same subscription is no longer stuck behind it.
@@ -380,6 +307,7 @@ async def test_an_exhausted_batch_is_dead_lettered_and_unblocks_the_backlog(
     system = await role_session("app_admin")
 
     txn_a: int | None = None
+    intervals: list[float] = []
     moment = datetime.now(UTC)
     for _ in range(len(outbox_ledger.BACKOFF_SECONDS)):
         await poller.drain_guild(system, guild_id, now=moment)
@@ -398,8 +326,14 @@ async def test_an_exhausted_batch_is_dead_lettered_and_unblocks_the_backlog(
             "the batch was dead-lettered before its backoff schedule was "
             "actually exhausted"
         )
+        intervals.append((row[1] - moment).total_seconds())
         # Jump past the backoff so the next pass re-claims the same batch.
         moment = row[1] + timedelta(seconds=1)
+
+    assert intervals == sorted(intervals) and intervals[0] < intervals[-1], (
+        f"backoff did not escalate across repeated refusals: {intervals}"
+    )
+    assert intervals[:3] == [float(s) for s in outbox_ledger.BACKOFF_SECONDS[:3]]
 
     event_id_a = poller._event_id(subscription_id, txn_a)
     attempts_on_a_so_far = attempted.count(event_id_a)
@@ -451,55 +385,6 @@ async def test_an_exhausted_batch_is_dead_lettered_and_unblocks_the_backlog(
     )
 
 
-def test_the_envelope_names_the_guild_and_the_actor_by_reference():
-    """Both used to be row ids. A receiver holding subscriptions in several
-    guilds was handed one number per person that meant the same person in all
-    of them; these are its own (``webhook_refs``).
-
-    The rest stay ids on purpose: they are per-guild-schema sequences, and
-    ``subscription_id`` is what a receiver matches a delivery against.
-    """
-    subscription = _subscription()
-    envelope = outbox_poller._envelope(
-        subscription, 500, [_row(1, 500)], guild_ref=_GUILD_REF, actor_ref=_ACTOR_REF
-    )
-
-    assert envelope["community_ref"] == _GUILD_REF
-    assert envelope["actor_ref"] == _ACTOR_REF
-    assert "guild_id" not in envelope
-    assert "actor_user_id" not in envelope
-    assert envelope["subscription_id"] == subscription.id
-
-
-def test_the_envelope_names_the_plugin_that_wrote():
-    """A plug-in recognises its own writes by ``actor_plugin``, its registration's
-    ``public_id``. Set on its own, beside or without a person; a background
-    job is attributed to nobody, so there is nobody to name."""
-    subscription = _subscription()
-    by_plugin = outbox_poller._envelope(
-        subscription,
-        500,
-        [_row(1, 500, actor_user_id=None, actor_install_id=4)],
-        guild_ref=_GUILD_REF,
-        actor_ref=None,
-        actor_plugin="tests.plugin",
-    )
-    assert by_plugin["actor_plugin"] == "tests.plugin"
-    assert by_plugin["actor_ref"] is None
-    assert "actor_install_id" not in by_plugin
-
-    by_person = outbox_poller._envelope(
-        subscription, 500, [_row(1, 500)], guild_ref=_GUILD_REF, actor_ref=_ACTOR_REF
-    )
-    assert by_person["actor_plugin"] is None
-    assert by_person["actor_ref"] == _ACTOR_REF
-
-    by_system = outbox_poller._envelope(
-        subscription, 500, [_row(1, 500)], guild_ref=_GUILD_REF, actor_ref=None
-    )
-    assert (by_system["actor_ref"], by_system["actor_plugin"]) == (None, None)
-
-
 def _reach(**overrides) -> outbox_poller.InstallReach:
     defaults = {
         "live": True,
@@ -510,45 +395,58 @@ def _reach(**overrides) -> outbox_poller.InstallReach:
     return outbox_poller.InstallReach(**defaults)
 
 
-def test_a_plugins_subscription_hears_what_its_reach_covers():
+def test_a_plugins_subscription_hears_only_what_its_reach_covers():
+    """The reach is read from the install's grant; a community event needs its
+    scope and no placement, and an event no scope reaches is never a plug-in's."""
     subscription = _subscription(plugin_install_id=4)
     assert outbox_poller._matches(_row(1, 500), subscription, _reach())
     # A subscription no plug-in registered is not asked for a reach.
     assert outbox_poller._matches(_row(1, 500), _subscription(), None)
+    outside = {
+        "placement-removed": _reach(placed=frozenset()),
+        "placed-elsewhere": _reach(placed=frozenset({12})),
+        "scope-withdrawn": _reach(readable=frozenset({"files"})),
+        "install-not-live": _reach(live=False),
+        "no-reach-read": None,
+    }
+    heard = [
+        case
+        for case, reach in outside.items()
+        if outbox_poller._matches(_row(1, 500), subscription, reach)
+    ]
+    assert not heard, heard
 
-
-@pytest.mark.parametrize(
-    "reach",
-    [
-        pytest.param(_reach(placed=frozenset()), id="placement-removed"),
-        pytest.param(_reach(placed=frozenset({12})), id="placed-elsewhere"),
-        pytest.param(_reach(readable=frozenset({"files"})), id="scope-withdrawn"),
-        pytest.param(_reach(live=False), id="install-not-live"),
-        pytest.param(None, id="no-reach-read"),
-    ],
-)
-def test_a_plugins_subscription_hears_nothing_outside_its_reach(reach):
-    subscription = _subscription(plugin_install_id=4)
-    assert not outbox_poller._matches(_row(1, 500), subscription, reach)
-
-
-def test_a_community_event_needs_its_scope_and_no_placement():
-    subscription = _subscription(plugin_install_id=4, event_types=["tags.created"])
+    tags = _subscription(plugin_install_id=4, event_types=["tags.created"])
     tag = _row(1, 500, resource_type="tags", initiative_id=None)
     assert outbox_poller._matches(
-        tag, subscription, _reach(placed=frozenset(), readable=frozenset({"tags"}))
+        tag, tags, _reach(placed=frozenset(), readable=frozenset({"tags"}))
     )
-    assert not outbox_poller._matches(tag, subscription, _reach())
+    assert not outbox_poller._matches(tag, tags, _reach())
 
-
-def test_an_event_no_scope_reaches_is_never_a_plugins():
-    subscription = _subscription(plugin_install_id=4, event_types=["plugins.created"])
+    installs = _subscription(plugin_install_id=4, event_types=["plugins.created"])
     install = _row(1, 500, resource_type="plugins", initiative_id=None)
     everything = frozenset(
         r for r in outbox_poller.webhook_events._read_scopes().values() if r
     )
-    assert not outbox_poller._matches(
-        install, subscription, _reach(readable=everything)
+    assert not outbox_poller._matches(install, installs, _reach(readable=everything))
+
+    reach = outbox_poller.InstallReach.from_row(
+        live=True,
+        placed=None,
+        granted_scopes=[
+            "projects:write",
+            "tags:read",
+            "no-longer:a-scope",
+            "plugins:tests.gh",
+        ],
+    )
+    assert reach.readable == frozenset({"projects", "tags"})
+    assert reach.plugins == frozenset({"tests.gh"})
+    assert reach.placed == frozenset()
+    assert outbox_poller.InstallReach.from_row(
+        live=None, placed=[1], granted_scopes=None
+    ) == outbox_poller.InstallReach(
+        live=False, placed=frozenset({1}), readable=frozenset()
     )
 
 
@@ -604,27 +502,6 @@ def test_a_tool_plugins_change_is_named_by_its_kinds_and_heard_where_it_is_on():
     assert change["changed"] == ["count"]
 
 
-def test_the_reach_reads_what_the_grant_lets_it_read():
-    reach = outbox_poller.InstallReach.from_row(
-        live=True,
-        placed=None,
-        granted_scopes=[
-            "projects:write",
-            "tags:read",
-            "no-longer:a-scope",
-            "plugins:tests.gh",
-        ],
-    )
-    assert reach.readable == frozenset({"projects", "tags"})
-    assert reach.plugins == frozenset({"tests.gh"})
-    assert reach.placed == frozenset()
-    assert outbox_poller.InstallReach.from_row(
-        live=None, placed=[1], granted_scopes=None
-    ) == outbox_poller.InstallReach(
-        live=False, placed=frozenset({1}), readable=frozenset()
-    )
-
-
 async def test_a_hint_wakes_the_drain_only_where_something_subscribes(monkeypatch):
     """A change in a community with no active subscription is dropped before
     the drain, which never visits it."""
@@ -654,39 +531,36 @@ def _plugin_event(**overrides) -> PluginEventOutbox:
     return PluginEventOutbox(**defaults)
 
 
-@pytest.mark.parametrize(
-    ("subscribed_in", "about", "carried"),
-    [(None, None, None), (11, None, 11), (None, 12, 12), (12, 12, 12)],
-    ids=["community", "narrowed", "its-own-community", "its-own-narrowed"],
-)
-def test_a_plugin_event_is_one_change_carrying_its_payload(
-    subscribed_in, about, carried
-):
+def test_a_plugin_event_is_one_change_heard_where_its_initiative_is():
     """It carries the initiative it landed in: its own, or the one the
-    subscription is narrowed to."""
-    envelope = outbox_poller._envelope(
-        _subscription(initiative_id=subscribed_in, event_types=[_GH_EVENT]),
-        500,
-        [],
-        guild_ref=_GUILD_REF,
-        actor_ref=None,
-        actor_plugin="tests.gh",
-        plugin_events=[(_plugin_event(initiative_id=about), "tests.gh")],
-    )
-    assert envelope["actor_plugin"] == "tests.gh"
-    assert envelope["changes"] == [
-        {
-            "event_type": _GH_EVENT,
-            "initiative_id": carried,
-            "plugin": "tests.gh",
-            "payload": {"number": 12},
-        }
-    ]
+    subscription is narrowed to. A vendor organization is not an initiative, so
+    an event about none reaches an initiative's subscription where the emitting
+    plug-in is placed too; one about an initiative reaches only that one."""
+    for subscribed_in, about, carried in (
+        (None, None, None),
+        (11, None, 11),
+        (None, 12, 12),
+        (12, 12, 12),
+    ):
+        envelope = outbox_poller._envelope(
+            _subscription(initiative_id=subscribed_in, event_types=[_GH_EVENT]),
+            500,
+            [],
+            guild_ref=_GUILD_REF,
+            actor_ref=None,
+            actor_plugin="tests.gh",
+            plugin_events=[(_plugin_event(initiative_id=about), "tests.gh")],
+        )
+        assert envelope["actor_plugin"] == "tests.gh"
+        assert envelope["changes"] == [
+            {
+                "event_type": _GH_EVENT,
+                "initiative_id": carried,
+                "plugin": "tests.gh",
+                "payload": {"number": 12},
+            }
+        ], (subscribed_in, about)
 
-
-def test_a_plugin_event_about_no_initiative_reaches_where_both_plugins_are_placed():
-    """A vendor organization is not an initiative, so its events reach an
-    initiative's subscription where the emitting plug-in is placed too."""
     narrowed = _subscription(
         plugin_install_id=4, initiative_id=11, event_types=[_GH_EVENT]
     )
@@ -701,12 +575,8 @@ def test_a_plugin_event_about_no_initiative_reaches_where_both_plugins_are_place
     community = _subscription(plugin_install_id=4, event_types=[_GH_EVENT])
     assert matches(event, "tests.gh", [], community, reach)
 
-
-def test_a_plugin_event_about_an_initiative_reaches_only_that_initiative():
     event = _plugin_event(initiative_id=11)
     reach = _reach(plugins=frozenset({"tests.gh"}), placed=frozenset({11, 12}))
-    matches = outbox_poller._matches_plugin_event
-
     for initiative_id, heard in ((11, True), (12, False), (None, True)):
         subscription = _subscription(
             plugin_install_id=4, initiative_id=initiative_id, event_types=[_GH_EVENT]

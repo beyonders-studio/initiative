@@ -62,14 +62,16 @@ async def _set_status(
     return response.json()
 
 
-# --- creation and status changes on the task --------------------------------
-
-
 async def test_a_task_is_complete_exactly_while_its_status_is_done(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Created into a status, the task keeps it; moving into done stamps it,
-    and reopening it un-completes it so the timestamp does not linger."""
+    and reopening it un-completes it so the timestamp does not linger. Moving
+    between done statuses keeps the original time; a drag on the board (the
+    reorder endpoint carries a status per item) stamps and clears it. A move
+    to another project lands in its open default status and clears it; a
+    duplicate keeps the source's status and so its stamp. Recategorising a
+    column stamps or reopens its tasks without touching other columns."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -81,7 +83,6 @@ async def test_a_task_is_complete_exactly_while_its_status_is_done(
     assert finished["completed_at"] is not None
     task = await _create_task(client, a, status_id=todo.id)
     assert task["completed_at"] is None
-
     updated = await _set_status(client, a, task["id"], done.id)
     assert updated["completed_at"] is not None
     reopened = await _set_status(
@@ -89,39 +90,16 @@ async def test_a_task_is_complete_exactly_while_its_status_is_done(
     )
     assert reopened["completed_at"] is None
 
-
-async def test_moving_between_done_statuses_keeps_the_original_time(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await _statuses(session, a.project)
-    second_done = await client.post(
+    shipped = await client.post(
         a.g(f"/projects/{a.project.id}/task-statuses/"),
         headers=a.headers,
         json={"name": "Shipped", "category": "done"},
     )
-    assert second_done.status_code == 201, second_done.text
+    assert shipped.status_code == 201, shipped.text
+    updated = await _set_status(client, a, finished["id"], shipped.json()["id"])
+    assert updated["completed_at"] == finished["completed_at"]
 
-    task = await _create_task(client, a, status_id=statuses[TaskStatusCategory.done].id)
-    completed_at = task["completed_at"]
-
-    updated = await _set_status(client, a, task["id"], second_done.json()["id"])
-
-    assert updated["completed_at"] == completed_at
-
-
-async def test_kanban_drag_across_done_stamps_and_clears_completed_at(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The reorder endpoint carries a status per item — the drag-to-Done path."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await _statuses(session, a.project)
-    task = await _create_task(client, a, status_id=statuses[TaskStatusCategory.todo].id)
-
+    dragged = await _create_task(client, a, status_id=todo.id)
     for category, completed in (
         (TaskStatusCategory.done, True),
         (TaskStatusCategory.todo, False),
@@ -133,7 +111,7 @@ async def test_kanban_drag_across_done_stamps_and_clears_completed_at(
                 "project_id": a.project.id,
                 "items": [
                     {
-                        "id": task["id"],
+                        "id": dragged["id"],
                         "task_status_id": statuses[category].id,
                         "position": 0,
                     }
@@ -141,111 +119,50 @@ async def test_kanban_drag_across_done_stamps_and_clears_completed_at(
             },
         )
         assert response.status_code == 200, response.text
-        stamped = (await _get_task(client, a, task["id"]))["completed_at"]
+        stamped = (await _get_task(client, a, dragged["id"]))["completed_at"]
         assert (stamped is not None) is completed
 
-
-# --- recategorising a status (no task row is written) -----------------------
-
-
-async def test_recategorising_a_column_into_done_stamps_its_tasks(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await _statuses(session, a.project)
-    todo_status = statuses[TaskStatusCategory.todo]
-    task = await _create_task(client, a, status_id=todo_status.id)
-    assert task["completed_at"] is None
-
-    response = await client.patch(
-        a.g(f"/projects/{a.project.id}/task-statuses/{todo_status.id}"),
+    target = await create_project(session, a.initiative, a.user, name="Target")
+    await _statuses(session, target)
+    leaving = await _create_task(client, a, status_id=done.id)
+    assert leaving["completed_at"] is not None
+    response = await client.post(
+        a.g(f"/tasks/{leaving['id']}/move"),
         headers=a.headers,
-        json={"category": "done"},
+        json={"target_project_id": target.id},
     )
-
     assert response.status_code == 200, response.text
-    assert (await _get_task(client, a, task["id"]))["completed_at"] is not None
+    assert response.json()["completed_at"] is None
 
-
-async def test_recategorising_a_column_leaves_other_columns_alone(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Flipping a Done column to another category reopens everything in it;
-    the realignment is scoped to the edited status, not the whole project."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
+    copied = await _create_task(client, a, status_id=done.id)
+    response = await client.post(
+        a.g(f"/tasks/{copied['id']}/duplicate"), headers=a.headers, json={}
     )
-    statuses = await _statuses(session, a.project)
-    done_status = statuses[TaskStatusCategory.done]
-    shipped = await client.post(
-        a.g(f"/projects/{a.project.id}/task-statuses/"),
-        headers=a.headers,
-        json={"name": "Shipped", "category": "done"},
-    )
-    assert shipped.status_code == 201, shipped.text
+    assert response.status_code == 201, response.text
+    assert response.json()["completed_at"] is not None
 
+    # Flipping the Done column reopens what is in it and leaves Shipped alone.
     untouched = await _create_task(
         client, a, status_id=shipped.json()["id"], title="Shipped task"
     )
-    flipped = await _create_task(client, a, status_id=done_status.id, title="Done task")
-
+    flipped = await _create_task(client, a, status_id=done.id, title="Done task")
     response = await client.patch(
-        a.g(f"/projects/{a.project.id}/task-statuses/{done_status.id}"),
+        a.g(f"/projects/{a.project.id}/task-statuses/{done.id}"),
         headers=a.headers,
         json={"category": "todo"},
     )
     assert response.status_code == 200, response.text
-
     assert (await _get_task(client, a, flipped["id"]))["completed_at"] is None
     assert (await _get_task(client, a, untouched["id"]))["completed_at"] == untouched[
         "completed_at"
     ]
 
-
-# --- other writers ----------------------------------------------------------
-
-
-async def test_moving_a_done_task_to_another_project_clears_completed_at(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A move lands the task in the target project's default status, which is
-    an open one — so the task is no longer complete."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await _statuses(session, a.project)
-    task = await _create_task(client, a, status_id=statuses[TaskStatusCategory.done].id)
-    assert task["completed_at"] is not None
-
-    target = await create_project(session, a.initiative, a.user, name="Target")
-    await _statuses(session, target)
-
-    response = await client.post(
-        a.g(f"/tasks/{task['id']}/move"),
+    waiting = await _create_task(client, a, status_id=todo.id)
+    assert waiting["completed_at"] is None
+    response = await client.patch(
+        a.g(f"/projects/{a.project.id}/task-statuses/{todo.id}"),
         headers=a.headers,
-        json={"target_project_id": target.id},
+        json={"category": "done"},
     )
-
     assert response.status_code == 200, response.text
-    assert response.json()["completed_at"] is None
-
-
-async def test_duplicating_a_done_task_produces_a_complete_copy(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The copy keeps the source's status, so it must keep a timestamp too —
-    otherwise it would be a done task that was never completed."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await _statuses(session, a.project)
-    task = await _create_task(client, a, status_id=statuses[TaskStatusCategory.done].id)
-
-    response = await client.post(
-        a.g(f"/tasks/{task['id']}/duplicate"), headers=a.headers, json={}
-    )
-
-    assert response.status_code == 201, response.text
-    assert response.json()["completed_at"] is not None
+    assert (await _get_task(client, a, waiting["id"]))["completed_at"] is not None

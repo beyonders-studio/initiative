@@ -257,7 +257,9 @@ worker renders provisioning from the template once.
 tests the change reaches ([pytest-testmon](https://testmon.org), from dev's
 last full run). A change selection cannot see (migrations, `app/db/`, test
 infrastructure, dependencies, CI) runs every test, as does every push to
-`main` and `dev`; the run's summary page says which.
+`main` and `dev`; the run's summary page says which. CI runs the backend tests
+in two halves on separate runners (`--shard=1/2`, `--shard=2/2`, from
+`app/testing/run_options.py`), each half keeping its own selection data.
 
 The **always-run core** is every test marked `always` (a file's
 `pytestmark = pytest.mark.always`, or `@pytest.mark.always` on one test). Mark

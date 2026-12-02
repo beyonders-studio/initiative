@@ -263,13 +263,8 @@ async def get_system_session(
 
 
 def clear_rls_context(session: AsyncSession) -> None:
-    """Drop the session's stored context so no replay occurs.
-
-    Production sessions are per-request and die with their context; a
-    long-lived session that is REUSED across logical request boundaries (the
-    test harness's connection-bound sessions) calls this at each boundary so
-    the next transaction begins unrouted — fresh-session equivalence.
-    """
+    """Drop the session's stored context so no replay occurs: the next
+    transaction on ``session`` begins unrouted."""
     session.info.pop(_RLS_CONTEXT_INFO_KEY, None)
     session.info.pop(_RLS_ESTABLISHED_INFO_KEY, None)
 

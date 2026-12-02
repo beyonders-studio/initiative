@@ -20,6 +20,7 @@ from app.services.tenant import task_statuses as task_statuses_service
 from app.services.tenant.soft_delete import soft_delete_entity
 from app.testing import guild_of, route_session_to_guild
 from app.testing.factories import (
+    create_initiative,
     create_project,
     create_task,
     create_task_status,
@@ -31,7 +32,8 @@ async def test_a_project_starts_with_its_categories_looks(
 ):
     """A new project's statuses wear their category's colour and icon, and so
     does a status added without its own; one given its own keeps it, and a
-    colour that is not a hex is refused."""
+    colour that is not a hex is refused. Changing only a status's category
+    keeps its colour and icon."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     created = await client.post(
         a.g("/projects/"),
@@ -70,29 +72,14 @@ async def test_a_project_starts_with_its_categories_looks(
     )
     assert bad.status_code == 422
 
-
-async def test_patch_category_change_keeps_existing_color_icon(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await task_statuses_service.ensure_default_statuses(
-        session, a.project.id, locale="en"
-    )
-    await session.commit()
-    todo = next(s for s in statuses if s.category == TaskStatusCategory.todo)
-    url = a.g(f"/projects/{a.project.id}/task-statuses/{todo.id}")
-
+    todo_url = f"{url}{seeded.json()[0]['id']}"
     first = await client.patch(
-        url, json={"color": "#ABCDEF", "icon": "flag"}, headers=a.headers
+        todo_url, json={"color": "#ABCDEF", "icon": "flag"}, headers=a.headers
     )
     assert first.status_code == 200
     assert (first.json()["color"], first.json()["icon"]) == ("#ABCDEF", "flag")
-
-    # Now change category only — color/icon should remain untouched
     second = await client.patch(
-        url, json={"category": "in_progress"}, headers=a.headers
+        todo_url, json={"category": "in_progress"}, headers=a.headers
     )
     assert second.status_code == 200
     body = second.json()
@@ -107,14 +94,49 @@ async def test_patch_category_change_keeps_existing_color_icon(
 # ---------------------------------------------------------------------------
 
 
-async def test_initiative_statuses_collapse_across_projects(
+async def _grant_full_access(session: AsyncSession, initiative, user) -> None:
+    """Turn on "Full access" for the role ``user`` holds in ``initiative``."""
+    await route_session_to_guild(session, guild_of(initiative))
+    membership = (
+        await session.exec(
+            select(InitiativeMember).where(
+                InitiativeMember.initiative_id == initiative.id,
+                InitiativeMember.user_id == user.id,
+            )
+        )
+    ).one()
+    role = await session.get(InitiativeRoleModel, membership.role_id)
+    assert role is not None
+    role.override_share_restrictions = True
+    session.add(role)
+    await session.commit()
+
+
+async def test_an_initiatives_columns_collapse_over_its_readable_live_projects(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    a = await acting_user(
+    """Columns of the same name and category collapse across projects, in
+    board order, counted against the projects read. Archived and template
+    projects, and projects the reader holds no grant on, add nothing; a guild
+    admin and a role with full access read every project; an initiative the
+    reader is not in, or that does not exist, is a 404."""
+    owner = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    second = await create_project(session, a.initiative, a.user, name="Second")
-    for project in (a.project, second):
+
+    def url_of(initiative) -> str:
+        return owner.g(f"/initiatives/{initiative.id}/task-statuses/")
+
+    async def columns(actor, initiative) -> list[dict]:
+        response = await client.get(url_of(initiative), headers=actor.headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    # Collapsing, in an initiative of two projects.
+    collapsing = await create_initiative(session, owner.guild, owner.user)
+    first = await create_project(session, collapsing, owner.user, name="First")
+    second = await create_project(session, collapsing, owner.user, name="Second")
+    for project in (first, second):
         await create_task_status(
             session,
             project,
@@ -124,7 +146,7 @@ async def test_initiative_statuses_collapse_across_projects(
         )
     await create_task_status(
         session,
-        a.project,
+        first,
         name="Blocked",
         category=TaskStatusCategory.todo,
         position=1,
@@ -139,20 +161,14 @@ async def test_initiative_statuses_collapse_across_projects(
     for position, (category, color, icon) in enumerate(reviews, start=2):
         await create_task_status(
             session,
-            a.project,
+            first,
             name="Review",
             category=category,
             position=position,
             color=color,
             icon=icon,
         )
-
-    response = await client.get(
-        a.g(f"/initiatives/{a.initiative.id}/task-statuses/"), headers=a.headers
-    )
-
-    assert response.status_code == 200
-    body = response.json()
+    body = await columns(owner, collapsing)
     # Ordered by board position: the shared Backlog column, then Blocked.
     assert body[2:] == [
         {
@@ -184,16 +200,60 @@ async def test_initiative_statuses_collapse_across_projects(
         },
     ]
 
-
-async def test_initiative_statuses_only_cover_readable_projects(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
+    # An initiative with no readable project offers no columns, and archived
+    # and template projects add none.
+    skipping = await create_initiative(session, owner.guild, owner.user)
+    assert await columns(owner, skipping) == []
+    active = await create_project(session, skipping, owner.user, name="Active")
+    await create_task_status(
+        session, active, name="Active", category=TaskStatusCategory.todo
     )
+    archived = await create_project(
+        session, skipping, owner.user, name="Archived", archived_at=datetime.now(UTC)
+    )
+    await create_task_status(
+        session, archived, name="Archived Only", category=TaskStatusCategory.todo
+    )
+    template = await create_project(
+        session, skipping, owner.user, name="Template", is_template=True
+    )
+    await create_task_status(
+        session, template, name="Template Only", category=TaskStatusCategory.todo
+    )
+    body = await columns(owner, skipping)
+    assert [entry["name"] for entry in body] == ["Active"]
+    assert body[0]["projects_total"] == 1
+
+    # Who reads the owner's unshared project.
     await create_task_status(
         session, owner.project, name="Unshared", category=TaskStatusCategory.todo
     )
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=owner.guild)
+    for initiative_id in (owner.initiative.id, 999999):
+        response = await client.get(
+            outsider.g(f"/initiatives/{initiative_id}/task-statuses/"),
+            headers=outsider.headers,
+        )
+        assert response.status_code == 404
+        assert response.json()["detail"] == "INITIATIVE_NOT_FOUND"
+
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=owner.guild)
+    body = await columns(admin, owner.initiative)
+    assert [entry["name"] for entry in body] == ["Unshared"]
+    assert body[0]["projects_total"] == 1
+
+    manager = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=owner.guild,
+        initiative=owner.initiative,
+        initiative_role="project_manager",
+    )
+    await _grant_full_access(session, owner.initiative, manager.user)
+    body = await columns(manager, owner.initiative)
+    assert [entry["name"] for entry in body] == ["Unshared"]
+    assert body[0]["project_count"] == 1
+    assert body[0]["projects_total"] == 1
+
     member = await acting_user(
         guild_role=CommunityRole.member,
         guild=owner.guild,
@@ -204,149 +264,11 @@ async def test_initiative_statuses_only_cover_readable_projects(
     await create_task_status(
         session, theirs, name="Shared", category=TaskStatusCategory.todo
     )
-
-    response = await client.get(
-        member.g(f"/initiatives/{owner.initiative.id}/task-statuses/"),
-        headers=member.headers,
-    )
-
-    assert response.status_code == 200
-    body = response.json()
+    body = await columns(member, owner.initiative)
     # The project they hold no grant on contributes neither a column nor a
     # project to the total.
     assert [entry["name"] for entry in body] == ["Shared"]
     assert body[0]["projects_total"] == 1
-
-
-async def test_initiative_statuses_skip_archived_and_template_projects(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """An initiative with no readable project offers no columns."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    url = a.g(f"/initiatives/{a.initiative.id}/task-statuses/")
-    empty = await client.get(url, headers=a.headers)
-    assert empty.status_code == 200
-    assert empty.json() == []
-
-    active = await create_project(session, a.initiative, a.user, name="Active")
-    await create_task_status(
-        session, active, name="Active", category=TaskStatusCategory.todo
-    )
-    archived = await create_project(
-        session,
-        a.initiative,
-        a.user,
-        name="Archived",
-        archived_at=datetime.now(UTC),
-    )
-    await create_task_status(
-        session, archived, name="Archived Only", category=TaskStatusCategory.todo
-    )
-    template = await create_project(
-        session, a.initiative, a.user, name="Template", is_template=True
-    )
-    await create_task_status(
-        session, template, name="Template Only", category=TaskStatusCategory.todo
-    )
-
-    response = await client.get(url, headers=a.headers)
-
-    assert response.status_code == 200
-    body = response.json()
-    assert [entry["name"] for entry in body] == ["Active"]
-    assert body[0]["projects_total"] == 1
-
-
-async def test_initiative_statuses_cover_the_guild_for_an_admin(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await create_task_status(
-        session, owner.project, name="Unshared", category=TaskStatusCategory.todo
-    )
-    admin = await acting_user(guild_role=CommunityRole.admin, guild=owner.guild)
-
-    response = await client.get(
-        admin.g(f"/initiatives/{owner.initiative.id}/task-statuses/"),
-        headers=admin.headers,
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert [entry["name"] for entry in body] == ["Unshared"]
-    assert body[0]["projects_total"] == 1
-
-
-async def _grant_full_access(session: AsyncSession, initiative, user) -> None:
-    """Turn on "Full access" for the role ``user`` holds in ``initiative``."""
-    await route_session_to_guild(session, guild_of(initiative))
-    membership = (
-        await session.exec(
-            select(InitiativeMember).where(
-                InitiativeMember.initiative_id == initiative.id,
-                InitiativeMember.user_id == user.id,
-            )
-        )
-    ).one()
-    role = await session.get(InitiativeRoleModel, membership.role_id)
-    assert role is not None
-    role.override_share_restrictions = True
-    session.add(role)
-    await session.commit()
-
-
-async def test_initiative_statuses_cover_the_initiative_on_full_access(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await create_task_status(
-        session, owner.project, name="Unshared", category=TaskStatusCategory.todo
-    )
-    manager = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=owner.guild,
-        initiative=owner.initiative,
-        initiative_role="project_manager",
-    )
-    await _grant_full_access(session, owner.initiative, manager.user)
-
-    response = await client.get(
-        manager.g(f"/initiatives/{owner.initiative.id}/task-statuses/"),
-        headers=manager.headers,
-    )
-
-    # Full access reaches every project in the initiative, so the column shows
-    # up here exactly as it would when opening that project directly.
-    assert response.status_code == 200
-    body = response.json()
-    assert [entry["name"] for entry in body] == ["Unshared"]
-    assert body[0]["project_count"] == 1
-    assert body[0]["projects_total"] == 1
-
-
-async def test_initiative_statuses_refused_to_a_non_member(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """An initiative a member is not in reads as one that does not exist."""
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await create_task_status(
-        session, owner.project, name="Unshared", category=TaskStatusCategory.todo
-    )
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=owner.guild)
-
-    for initiative_id in (owner.initiative.id, 999999):
-        response = await client.get(
-            outsider.g(f"/initiatives/{initiative_id}/task-statuses/"),
-            headers=outsider.headers,
-        )
-        assert response.status_code == 404
-        assert response.json()["detail"] == "INITIATIVE_NOT_FOUND"
 
 
 # ---------------------------------------------------------------------------
@@ -355,92 +277,92 @@ async def test_initiative_statuses_refused_to_a_non_member(
 # ---------------------------------------------------------------------------
 
 
-async def test_delete_moves_tasks_to_the_default_without_a_fallback(
+async def _tasks_by_title(session: AsyncSession, project_id: int) -> dict[str, Task]:
+    session.expunge_all()
+    rows = await session.exec(
+        select_including_deleted(Task).where(Task.project_id == project_id)
+    )
+    return {task.title: task for task in rows}
+
+
+async def test_deleting_a_column_moves_its_tasks_to_another(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """The case a legacy Blocked column was stuck in: no todo sibling to name."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await task_statuses_service.ensure_default_statuses(
-        session, a.project.id, locale="en"
-    )
-    await session.commit()
+    """Without a fallback its tasks go to the default column; a fallback may be
+    in another category, and moving into done completes a task and advances a
+    repeating one. The last column of a category can go, a project's only
+    column cannot, deleting the default promotes the next entry column, and a
+    project with Backlog before a todo Blocked column starts tasks in
+    Backlog."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+
+    async def project_with_defaults():
+        project = await create_project(session, a.initiative, a.user)
+        statuses = await task_statuses_service.ensure_default_statuses(
+            session, project.id, locale="en"
+        )
+        await session.commit()
+        return project, statuses
+
+    async def delete(project, status, body: dict):
+        return await client.request(
+            "DELETE",
+            a.g(f"/projects/{project.id}/task-statuses/{status.id}"),
+            headers=a.headers,
+            json=body,
+        )
+
+    async def add_task(project, status, title: str) -> int:
+        created = await client.post(
+            a.g("/tasks/"),
+            headers=a.headers,
+            json={
+                "project_id": project.id,
+                "title": title,
+                "task_status_id": status.id,
+            },
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["completed_at"] is None
+        return created.json()["id"]
+
+    async def remaining(project) -> list[dict]:
+        response = await client.get(
+            a.g(f"/projects/{project.id}/task-statuses/"), headers=a.headers
+        )
+        return response.json()
+
+    # No todo sibling to name as a fallback: the task goes to the default.
+    project, statuses = await project_with_defaults()
     default_status = next(s for s in statuses if s.is_default)
     blocked = await create_task_status(
-        session, a.project, name="Blocked", category=TaskStatusCategory.todo, position=9
+        session, project, name="Blocked", category=TaskStatusCategory.todo, position=9
     )
-    created = await client.post(
-        a.g("/tasks/"),
-        headers=a.headers,
-        json={
-            "project_id": a.project.id,
-            "title": "Waiting on legal",
-            "task_status_id": blocked.id,
-        },
-    )
-    assert created.status_code == 201, created.text
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-statuses/{blocked.id}"),
-        headers=a.headers,
-        json={},
-    )
-
+    waiting = await add_task(project, blocked, "Waiting on legal")
+    response = await delete(project, blocked, {})
     assert response.status_code == 204, response.text
-    task = await client.get(a.g(f"/tasks/{created.json()['id']}"), headers=a.headers)
+    task = await client.get(a.g(f"/tasks/{waiting}"), headers=a.headers)
     assert task.json()["task_status_id"] == default_status.id
 
+    # The last status of a category can go.
+    done = next(s for s in statuses if s.category == TaskStatusCategory.done)
+    response = await delete(project, done, {})
+    assert response.status_code == 204, response.text
+    assert [s["category"] for s in await remaining(project)] == ["todo", "in_progress"]
 
-async def test_delete_into_done_completes_the_tasks_it_moves(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A fallback may be in another category, and crossing the done boundary
-    stamps ``completed_at``, as a task move would."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await task_statuses_service.ensure_default_statuses(
-        session, a.project.id, locale="en"
-    )
-    await session.commit()
+    # Crossing the done boundary stamps completed_at, as a task move would.
+    project, statuses = await project_with_defaults()
     todo = next(s for s in statuses if s.category == TaskStatusCategory.todo)
     done = next(s for s in statuses if s.category == TaskStatusCategory.done)
-    created = await client.post(
-        a.g("/tasks/"),
-        headers=a.headers,
-        json={
-            "project_id": a.project.id,
-            "title": "Shipped after all",
-            "task_status_id": todo.id,
-        },
-    )
-    assert created.status_code == 201, created.text
-    assert created.json()["completed_at"] is None
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-statuses/{todo.id}"),
-        headers=a.headers,
-        json={"fallback_status_id": done.id},
-    )
-
+    shipped = await add_task(project, todo, "Shipped after all")
+    response = await delete(project, todo, {"fallback_status_id": done.id})
     assert response.status_code == 204, response.text
-    task = await client.get(a.g(f"/tasks/{created.json()['id']}"), headers=a.headers)
+    task = await client.get(a.g(f"/tasks/{shipped}"), headers=a.headers)
     assert task.json()["task_status_id"] == done.id
     assert task.json()["completed_at"] is not None
 
-
-async def test_delete_into_done_advances_a_recurring_task(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await task_statuses_service.ensure_default_statuses(
-        session, a.project.id, locale="en"
-    )
+    # A repeating task moved into done advances to its next occurrence.
+    project, statuses = await project_with_defaults()
     default_status = next(status for status in statuses if status.is_default)
     remaining_statuses = [
         status for status in statuses if status.id != default_status.id
@@ -452,30 +374,22 @@ async def test_delete_into_done_advances_a_recurring_task(
     done = next(
         status for status in statuses if status.category == TaskStatusCategory.done
     )
-    due = datetime(2026, 9, 16, 12, 0, tzinfo=UTC)
     recurring = await create_task(
         session,
-        a.project,
+        project,
         title="Daily check",
         task_status_id=default_status.id,
-        due_date=due,
+        due_date=datetime(2026, 9, 16, 12, 0, tzinfo=UTC),
         recurrence="RRULE:FREQ=DAILY",
         recurrence_strategy="fixed",
     )
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-statuses/{default_status.id}"),
-        headers=a.headers,
-        json={"fallback_status_id": done.id},
-    )
-
+    response = await delete(project, default_status, {"fallback_status_id": done.id})
     assert response.status_code == 204, response.text
     session.expunge_all()
     tasks = list(
         await session.exec(
             select(Task).where(
-                Task.project_id == a.project.id,
+                Task.project_id == project.id,
                 Task.title == "Daily check",
             )
         )
@@ -489,100 +403,32 @@ async def test_delete_into_done_advances_a_recurring_task(
     assert successor.due_date == datetime(2026, 9, 17, 12, 0, tzinfo=UTC)
     assert successor.recurrence == "RRULE:FREQ=DAILY"
 
-
-async def test_delete_can_remove_the_last_status_of_a_category(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await task_statuses_service.ensure_default_statuses(
-        session, a.project.id, locale="en"
-    )
-    await session.commit()
-    done = next(s for s in statuses if s.category == TaskStatusCategory.done)
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-statuses/{done.id}"),
-        headers=a.headers,
-        json={},
-    )
-
-    assert response.status_code == 204, response.text
-    remaining = await client.get(
-        a.g(f"/projects/{a.project.id}/task-statuses/"), headers=a.headers
-    )
-    assert [s["category"] for s in remaining.json()] == ["todo", "in_progress"]
-
-
-async def test_delete_refuses_the_projects_only_status(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    only = await create_task_status(
-        session, a.project, name="Everything", category=TaskStatusCategory.todo
-    )
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-statuses/{only.id}"),
-        headers=a.headers,
-        json={},
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "TASK_STATUS_CANNOT_REMOVE_LAST"
-
-
-async def test_deleting_the_default_promotes_the_next_entry_column(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await task_statuses_service.ensure_default_statuses(
-        session, a.project.id, locale="en"
-    )
-    await session.commit()
+    # Deleting the default promotes the next entry column.
+    project, statuses = await project_with_defaults()
     todo = next(s for s in statuses if s.category == TaskStatusCategory.todo)
     await create_task_status(
         session,
-        a.project,
+        project,
         name="Someday",
         category=TaskStatusCategory.backlog,
         position=9,
     )
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-statuses/{todo.id}"),
-        headers=a.headers,
-        json={},
-    )
-
+    response = await delete(project, todo, {})
     assert response.status_code == 204, response.text
-    remaining = await client.get(
-        a.g(f"/projects/{a.project.id}/task-statuses/"), headers=a.headers
-    )
-    default = next(s for s in remaining.json() if s["is_default"])
+    default = next(s for s in await remaining(project) if s["is_default"])
     assert default["name"] == "Someday"
 
-
-async def test_a_legacy_projects_entry_column_is_its_backlog_not_its_blocked(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A project seeded before default statuses existed keeps Backlog as where
-    work starts.
-
-    Its Blocked column is ``todo``, so a preference that reached for ``todo``
-    first would start every task in it.
-    """
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
+    # A project's only status cannot go.
+    lone = await create_project(session, a.initiative, a.user)
+    only = await create_task_status(
+        session, lone, name="Everything", category=TaskStatusCategory.todo
     )
+    response = await delete(lone, only, {})
+    assert response.status_code == 400
+    assert response.json()["detail"] == "TASK_STATUS_CANNOT_REMOVE_LAST"
+
+    # Backlog before a todo Blocked column is where work starts.
+    seeded_early = await create_project(session, a.initiative, a.user)
     for name, category, position in (
         ("Backlog", TaskStatusCategory.backlog, 0),
         ("In Progress", TaskStatusCategory.in_progress, 1),
@@ -590,139 +436,104 @@ async def test_a_legacy_projects_entry_column_is_its_backlog_not_its_blocked(
         ("Done", TaskStatusCategory.done, 3),
     ):
         await create_task_status(
-            session, a.project, name=name, category=category, position=position
+            session, seeded_early, name=name, category=category, position=position
         )
-
     created = await client.post(
         a.g("/tasks/"),
         headers=a.headers,
-        json={"project_id": a.project.id, "title": "Where does it start"},
+        json={"project_id": seeded_early.id, "title": "Where does it start"},
     )
-
     assert created.status_code == 201, created.text
     assert created.json()["task_status"]["name"] == "Backlog"
 
 
 # ---------------------------------------------------------------------------
 # A column is retired or recategorised as a whole: the archived and trashed
-# tasks in it follow the live ones, rather than pinning it in place.
+# tasks in it follow the live ones.
 # ---------------------------------------------------------------------------
 
 
-async def _seed_column_with_frozen_tasks(session: AsyncSession, a):
-    """A Blocked column holding a live, an archived and a trashed task."""
-    statuses = await task_statuses_service.ensure_default_statuses(
-        session, a.project.id, locale="en"
-    )
-    await session.commit()
-    blocked = await create_task_status(
-        session, a.project, name="Blocked", category=TaskStatusCategory.todo, position=9
-    )
-    live = await create_task(
-        session, a.project, title="Live", task_status_id=blocked.id
-    )
-    archived = await create_task(
-        session, a.project, title="Archived", task_status_id=blocked.id
-    )
-    trashed = await create_task(
-        session, a.project, title="Trashed", task_status_id=blocked.id
-    )
-    await archive_service.archive_entity(session, archived)
-    await soft_delete_entity(
-        session, trashed, deleted_by_user_id=a.user.id, retention_days=30
-    )
-    await session.commit()
-    return statuses, blocked, live, archived, trashed
-
-
-async def _tasks_by_title(session: AsyncSession, project_id: int) -> dict[str, Task]:
-    session.expunge_all()
-    rows = await session.exec(
-        select_including_deleted(Task).where(Task.project_id == project_id)
-    )
-    return {task.title: task for task in rows}
-
-
-async def test_delete_moves_archived_and_trashed_tasks_with_the_live_ones(
+async def test_archived_and_trashed_tasks_follow_their_column(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses, blocked, *_ = await _seed_column_with_frozen_tasks(session, a)
+    """Deleting a column moves its archived and trashed tasks with the live
+    ones, retires a column that holds only trashed tasks, and completes a
+    finished repeating task moved into done without starting it over;
+    recategorising a column realigns its archived and trashed tasks."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+
+    async def blocked_column():
+        project = await create_project(session, a.initiative, a.user)
+        statuses = await task_statuses_service.ensure_default_statuses(
+            session, project.id, locale="en"
+        )
+        await session.commit()
+        blocked = await create_task_status(
+            session,
+            project,
+            name="Blocked",
+            category=TaskStatusCategory.todo,
+            position=9,
+        )
+        return project, statuses, blocked
+
+    async def frozen_tasks(project, blocked) -> None:
+        await create_task(session, project, title="Live", task_status_id=blocked.id)
+        archived = await create_task(
+            session, project, title="Archived", task_status_id=blocked.id
+        )
+        trashed = await create_task(
+            session, project, title="Trashed", task_status_id=blocked.id
+        )
+        await archive_service.archive_entity(session, archived)
+        await soft_delete_entity(
+            session, trashed, deleted_by_user_id=a.user.id, retention_days=30
+        )
+        await session.commit()
+
+    async def delete(project, status, body: dict):
+        return await client.request(
+            "DELETE",
+            a.g(f"/projects/{project.id}/task-statuses/{status.id}"),
+            headers=a.headers,
+            json=body,
+        )
+
+    project, statuses, blocked = await blocked_column()
+    await frozen_tasks(project, blocked)
     in_progress = next(
         s for s in statuses if s.category == TaskStatusCategory.in_progress
     )
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-statuses/{blocked.id}"),
-        headers=a.headers,
-        json={"fallback_status_id": in_progress.id},
-    )
-
+    response = await delete(project, blocked, {"fallback_status_id": in_progress.id})
     assert response.status_code == 204, response.text
-    tasks = await _tasks_by_title(session, a.project.id)
+    tasks = await _tasks_by_title(session, project.id)
     assert {t.task_status_id for t in tasks.values()} == {in_progress.id}
     assert tasks["Archived"].archived_at is not None
     assert tasks["Trashed"].deleted_at is not None
     assert tasks["Live"].archived_at is None and tasks["Live"].deleted_at is None
 
-
-async def test_delete_retires_a_column_holding_only_trashed_tasks(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The trash filter hides them from a count, but not from the foreign key."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await task_statuses_service.ensure_default_statuses(
-        session, a.project.id, locale="en"
-    )
-    await session.commit()
+    # The trash filter hides a trashed task from a count, but not from the
+    # foreign key.
+    project, statuses, blocked = await blocked_column()
     default_status = next(s for s in statuses if s.is_default)
-    blocked = await create_task_status(
-        session, a.project, name="Blocked", category=TaskStatusCategory.todo, position=9
-    )
     trashed = await create_task(
-        session, a.project, title="Trashed", task_status_id=blocked.id
+        session, project, title="Trashed", task_status_id=blocked.id
     )
     await soft_delete_entity(
         session, trashed, deleted_by_user_id=a.user.id, retention_days=30
     )
     await session.commit()
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-statuses/{blocked.id}"),
-        headers=a.headers,
-        json={},
-    )
-
+    response = await delete(project, blocked, {})
     assert response.status_code == 204, response.text
-    tasks = await _tasks_by_title(session, a.project.id)
+    tasks = await _tasks_by_title(session, project.id)
     assert tasks["Trashed"].task_status_id == default_status.id
     assert tasks["Trashed"].deleted_at is not None
 
-
-async def test_delete_into_done_completes_frozen_tasks_without_recurring_them(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A finished recurring task moved into Done is not started over."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    statuses = await task_statuses_service.ensure_default_statuses(
-        session, a.project.id, locale="en"
-    )
-    await session.commit()
+    project, statuses, blocked = await blocked_column()
     done = next(s for s in statuses if s.category == TaskStatusCategory.done)
-    blocked = await create_task_status(
-        session, a.project, name="Blocked", category=TaskStatusCategory.todo, position=9
-    )
     archived = await create_task(
         session,
-        a.project,
+        project,
         title="Archived weekly",
         task_status_id=blocked.id,
         due_date=datetime(2026, 9, 16, 12, 0, tzinfo=UTC),
@@ -731,16 +542,9 @@ async def test_delete_into_done_completes_frozen_tasks_without_recurring_them(
     )
     await archive_service.archive_entity(session, archived)
     await session.commit()
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-statuses/{blocked.id}"),
-        headers=a.headers,
-        json={"fallback_status_id": done.id},
-    )
-
+    response = await delete(project, blocked, {"fallback_status_id": done.id})
     assert response.status_code == 204, response.text
-    tasks = await _tasks_by_title(session, a.project.id)
+    tasks = await _tasks_by_title(session, project.id)
     assert list(tasks) == ["Archived weekly"]
     moved = tasks["Archived weekly"]
     assert moved.task_status_id == done.id
@@ -748,23 +552,15 @@ async def test_delete_into_done_completes_frozen_tasks_without_recurring_them(
     assert moved.archived_at is not None
     assert moved.recurrence is not None
 
-
-async def test_patch_category_realigns_archived_and_trashed_tasks(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    _statuses, blocked, *_ = await _seed_column_with_frozen_tasks(session, a)
-
+    project, _statuses, blocked = await blocked_column()
+    await frozen_tasks(project, blocked)
     response = await client.patch(
-        a.g(f"/projects/{a.project.id}/task-statuses/{blocked.id}"),
+        a.g(f"/projects/{project.id}/task-statuses/{blocked.id}"),
         headers=a.headers,
         json={"category": "done"},
     )
-
     assert response.status_code == 200, response.text
-    tasks = await _tasks_by_title(session, a.project.id)
+    tasks = await _tasks_by_title(session, project.id)
     assert all(t.completed_at is not None for t in tasks.values())
     assert tasks["Archived"].archived_at is not None
     assert tasks["Trashed"].deleted_at is not None

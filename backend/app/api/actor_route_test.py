@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 import pytest
@@ -21,7 +20,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from fastapi.routing import iter_route_contexts
 from pydantic import BaseModel
-from sqlalchemy import event, text
+from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from sqlmodel import select
 
@@ -34,7 +33,6 @@ from app.db.guild_standing import InstallContext
 from app.main import app
 from app.models.platform.guild import CommunityRole
 from app.models.platform.identity_ref import (
-    REF_GRACE_PERIOD,
     IdentityEntity,
     IdentityPurpose,
     IdentityRef,
@@ -409,33 +407,6 @@ async def test_what_the_install_does_not_hold_is_unprocessable(
             error["msg"] for error in response.json()["detail"]
         }
     assert "received" not in _state
-
-
-async def test_a_replaced_reference_resolves_for_its_grace_window(
-    client, session, acting_user, role_session
-):
-    installed, people = await _setup(session, acting_user, role_session)
-    known = await _refs_for(client, installed)
-    replaced = known["people"][0]["id"]
-    headers = _bearer(installed.guild.id, installed.plugin.id, ["files:write"])
-
-    async def retire(ago: timedelta) -> int:
-        await session.exec(
-            text(
-                "UPDATE public.identity_refs SET retired_at = :at WHERE ref = :ref"
-            ).bindparams(at=datetime.now(UTC) - ago, ref=replaced)
-        )
-        await session.commit()
-        response = await client.post(
-            _url(installed.guild.id, "/assign"),
-            json={"guild_id": known["guild_id"], "assignees": [replaced]},
-            headers=headers,
-        )
-        return response.status_code
-
-    assert await retire(timedelta(days=1)) == 200
-    assert _state["received"]["assignees"] == [people[1]]
-    assert await retire(REF_GRACE_PERIOD + timedelta(days=1)) == 422
 
 
 # ---------------------------------------------------------------------------

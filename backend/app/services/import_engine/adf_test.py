@@ -6,8 +6,6 @@ children, and everything else is counted on the way out. A converter that
 quietly swallows a macro is the failure this file exists to prevent.
 """
 
-import pytest
-
 from app.services.import_engine.adf import adf_to_markdown
 
 
@@ -29,7 +27,7 @@ def text(value, marks=None):
 # --- the ordinary shapes ---------------------------------------------------
 
 
-def test_paragraphs_and_headings():
+def test_text_and_its_marks_become_markdown():
     out = adf_to_markdown(
         doc(
             {"type": "heading", "attrs": {"level": 2}, "content": [text("Title")]},
@@ -39,15 +37,11 @@ def test_paragraphs_and_headings():
     assert out.markdown == "## Title\n\nBody text."
     assert out.dropped_nodes == 0
 
-
-def test_a_hard_break_is_a_line_break_not_a_paragraph():
+    # A hard break is a line break, not a paragraph.
     out = adf_to_markdown(doc(para(text("one"), {"type": "hardBreak"}, text("two"))))
     assert out.markdown == "one  \ntwo"
 
-
-@pytest.mark.parametrize(
-    "marks,expected",
-    [
+    for marks, expected in (
         (["strong"], "**word**"),
         (["em"], "_word_"),
         (["code"], "`word`"),
@@ -62,32 +56,41 @@ def test_a_hard_break_is_a_line_break_not_a_paragraph():
             ["strong", {"type": "link", "attrs": {"href": "https://e.com"}}],
             "[**word**](https://e.com)",
         ),
-    ],
-)
-def test_marks_become_markdown(marks, expected):
-    out = adf_to_markdown(doc(para(text("word", marks))))
-    assert out.markdown == expected
-    assert out.dropped_nodes == 0
+        # Markdown has no underline. Losing the styling is expected; losing
+        # the word would not be, and neither is reporting it as a casualty.
+        (["underline"], "word"),
+        (["textColor"], "word"),
+        (["backgroundColor"], "word"),
+        (["subsup"], "word"),
+        (["alignment"], "word"),
+    ):
+        out = adf_to_markdown(doc(para(text("word", marks))))
+        assert (out.markdown, out.dropped_nodes) == (expected, 0), marks
 
-
-@pytest.mark.parametrize(
-    "mark", ["underline", "textColor", "backgroundColor", "subsup", "alignment"]
-)
-def test_a_styling_mark_keeps_its_words_and_costs_nothing(mark):
-    """Markdown has no underline. Losing the styling is expected; losing the
-    word would not be, and neither is reporting it as a casualty."""
-    out = adf_to_markdown(doc(para(text("word", [mark]))))
-    assert out.markdown == "word"
-    assert out.dropped_nodes == 0
-
-
-def test_an_unknown_mark_keeps_its_words_and_is_counted():
+    # An unknown mark keeps its words and is counted.
     out = adf_to_markdown(doc(para(text("word", ["somethingNew"]))))
     assert out.markdown == "word"
     assert out.dropped_nodes == 1
 
+    out = adf_to_markdown(
+        doc(
+            para(
+                {"type": "status", "attrs": {"text": "DONE"}},
+                text(" "),
+                {"type": "emoji", "attrs": {"text": ":smile:"}},
+                text(" "),
+                {"type": "date", "attrs": {"timestamp": "1709164800000"}},
+                text(" "),
+                {"type": "inlineCard", "attrs": {"url": "https://example.com"}},
+            )
+        )
+    )
+    assert out.markdown == (
+        "**[DONE]** :smile: 2024-02-29 [https://example.com](https://example.com)"
+    )
 
-def test_lists_nest():
+
+def test_blocks_become_markdown():
     out = adf_to_markdown(
         doc(
             {
@@ -114,8 +117,7 @@ def test_lists_nest():
     )
     assert out.markdown == "- outer\n  - inner"
 
-
-def test_an_ordered_list_starts_where_it_says():
+    # An ordered list starts where it says.
     out = adf_to_markdown(
         doc(
             {
@@ -130,8 +132,7 @@ def test_an_ordered_list_starts_where_it_says():
     )
     assert out.markdown == "3. three\n4. four"
 
-
-def test_a_code_block_keeps_its_language_and_its_asterisks():
+    # A code block keeps its language and its asterisks.
     out = adf_to_markdown(
         doc(
             {
@@ -143,10 +144,8 @@ def test_a_code_block_keeps_its_language_and_its_asterisks():
     )
     assert out.markdown == "```python\na = b * c\n```"
 
-
-def test_a_blockquote_prefixes_its_blank_lines_too():
-    """An unprefixed blank line inside a quote ends it, which would split one
-    quotation into two."""
+    # A blockquote prefixes its blank lines too: an unprefixed one would split
+    # one quotation into two.
     out = adf_to_markdown(
         doc(
             {
@@ -157,8 +156,7 @@ def test_a_blockquote_prefixes_its_blank_lines_too():
     )
     assert out.markdown == "> first\n>\n> second"
 
-
-def test_a_panel_says_what_kind_it_was():
+    # A panel says what kind it was.
     out = adf_to_markdown(
         doc(
             {
@@ -170,8 +168,7 @@ def test_a_panel_says_what_kind_it_was():
     )
     assert out.markdown == "> **Warning**\n>\n> Mind the gap"
 
-
-def test_a_table_becomes_gfm_and_escapes_its_pipes():
+    # A table becomes GFM and escapes its pipes.
     out = adf_to_markdown(
         doc(
             {
@@ -197,8 +194,7 @@ def test_a_table_becomes_gfm_and_escapes_its_pipes():
     )
     assert out.markdown == ("| A | B |\n| --- | --- |\n| a\\|b | 2 |")
 
-
-def test_a_ragged_table_is_padded_rather_than_broken():
+    # A ragged table is padded rather than broken.
     out = adf_to_markdown(
         doc(
             {
@@ -223,27 +219,7 @@ def test_a_ragged_table_is_padded_rather_than_broken():
     )
     assert out.markdown.splitlines()[-1] == "| only |  |"
 
-
-def test_the_inline_oddments():
-    out = adf_to_markdown(
-        doc(
-            para(
-                {"type": "status", "attrs": {"text": "DONE"}},
-                text(" "),
-                {"type": "emoji", "attrs": {"text": ":smile:"}},
-                text(" "),
-                {"type": "date", "attrs": {"timestamp": "1709164800000"}},
-                text(" "),
-                {"type": "inlineCard", "attrs": {"url": "https://example.com"}},
-            )
-        )
-    )
-    assert out.markdown == (
-        "**[DONE]** :smile: 2024-02-29 [https://example.com](https://example.com)"
-    )
-
-
-def test_layout_columns_are_read_in_sequence():
+    # Layout columns are read in sequence.
     out = adf_to_markdown(
         doc(
             {
@@ -261,15 +237,13 @@ def test_layout_columns_are_read_in_sequence():
 # --- people and pictures ---------------------------------------------------
 
 
-def test_a_mention_is_a_name_until_somebody_says_who_it_is():
+def test_a_mention_or_an_image_is_its_name_until_somebody_places_it():
     node = doc(para({"type": "mention", "attrs": {"id": "abc", "text": "@Alice"}}))
     assert adf_to_markdown(node).markdown == "@Alice"
 
     out = adf_to_markdown(node, mention=lambda account, name: "alice#0001")
     assert out.markdown == "@[Alice](alice#0001)"
 
-
-def test_an_image_is_its_filename_until_the_file_is_there():
     node = doc(
         {
             "type": "mediaSingle",
@@ -291,8 +265,10 @@ def test_an_image_is_its_filename_until_the_file_is_there():
 # --- checkboxes ------------------------------------------------------------
 
 
-def _task_doc():
-    return doc(
+def test_a_description_lifts_its_tasks_and_a_comment_keeps_them_inline():
+    """Lifted, they can be ticked rather than frozen into the body; a comment
+    has no checklist to lift them into."""
+    task_doc = doc(
         {
             "type": "taskList",
             "content": [
@@ -309,21 +285,14 @@ def _task_doc():
             ],
         }
     )
-
-
-def test_a_description_lifts_its_tasks_into_the_checklist():
-    """Where they can be ticked, rather than frozen into the body."""
-    out = adf_to_markdown(_task_doc(), lift_tasks=True)
+    out = adf_to_markdown(task_doc, lift_tasks=True)
     assert out.markdown == ""
     assert [(c.text, c.done) for c in out.checklist] == [
         ("packed", True),
         ("posted", False),
     ]
 
-
-def test_a_comment_keeps_its_tasks_inline():
-    """A comment has no checklist to lift them into."""
-    out = adf_to_markdown(_task_doc())
+    out = adf_to_markdown(task_doc)
     assert out.markdown == "- [x] packed\n- [ ] posted"
     assert out.checklist == []
 
@@ -331,27 +300,22 @@ def test_a_comment_keeps_its_tasks_inline():
 # --- the degradation contract ----------------------------------------------
 
 
-def test_an_unknown_container_keeps_its_children():
+def test_an_unknown_node_keeps_its_words_or_children_and_otherwise_is_counted():
     out = adf_to_markdown(
         doc({"type": "somethingNew", "content": [para(text("still here"))]})
     )
     assert out.markdown == "still here"
     assert out.dropped_nodes == 0
 
-
-def test_an_unknown_leaf_with_text_keeps_its_text():
     out = adf_to_markdown(doc(para({"type": "somethingNew", "text": "words"})))
     assert out.markdown == "words"
     assert out.dropped_nodes == 0
 
-
-def test_an_unknown_empty_leaf_is_dropped_and_counted():
     out = adf_to_markdown(doc({"type": "somethingNew", "attrs": {"x": 1}}))
     assert out.markdown == ""
     assert out.dropped_nodes == 1
 
-
-def test_an_extension_renders_its_body_or_is_counted():
+    # An extension renders its body or is counted.
     with_body = adf_to_markdown(
         doc({"type": "bodiedExtension", "content": [para(text("macro output"))]})
     )
@@ -366,25 +330,20 @@ def test_an_extension_renders_its_body_or_is_counted():
 # --- somebody else's JSON --------------------------------------------------
 
 
-@pytest.mark.parametrize("bad", [None, "", [], 42, {"no": "content"}])
-def test_a_document_that_is_not_one_yields_nothing(bad):
+def test_a_document_that_is_not_one_yields_nothing_and_depth_is_bounded():
     """ADF arrives over a network from a server we do not run. Every shape of
-    nonsense has to be an empty document rather than an exception."""
-    out = adf_to_markdown(bad)
+    nonsense has to be an empty document rather than an exception, and a
+    hostile one should cost a bounded amount of work, not a recursion error."""
+    for bad in (None, "", [], 42, {"no": "content"}):
+        out = adf_to_markdown(bad)
+        assert out.markdown == "", bad
+        assert out.checklist == [], bad
+
+    out = adf_to_markdown({"type": "doc", "content": "not a list"})
     assert out.markdown == ""
-    assert out.checklist == []
 
-
-def test_a_pathological_nesting_depth_is_bounded():
-    """A hostile document should cost a bounded amount of work, not a
-    recursion error."""
     node = {"type": "paragraph", "content": [text("bottom")]}
     for _ in range(200):
         node = {"type": "blockquote", "content": [node]}
     out = adf_to_markdown(doc(node))
     assert isinstance(out.markdown, str)
-
-
-def test_content_that_is_not_a_list_is_survivable():
-    out = adf_to_markdown({"type": "doc", "content": "not a list"})
-    assert out.markdown == ""

@@ -17,20 +17,18 @@ from app.core.messages import NativeMessages
 from app.core.version import __version__
 
 
-async def test_no_bundle_is_a_404_not_a_500(client: AsyncClient):
-    """No OTA artifacts present (the default outside a built image)."""
-    for path in ("manifest", "download"):
-        response = await client.get(f"/api/v1/native/bundle/{path}")
-        assert response.status_code == 404
-        assert response.json()["detail"] == NativeMessages.OTA_BUNDLE_NOT_AVAILABLE
-
-
 async def test_manifest_names_the_bundle_and_its_statement(
     client: AsyncClient, tmp_path, monkeypatch
 ):
-    """The manifest names the bundle, and carries the signed statement the updater
-    verifies the zip against when the image has one. The download serves the
-    zip, cached for good."""
+    """With no OTA artifacts present (the default outside a built image) both
+    endpoints are a 404, not a 500. The manifest names the bundle, and carries
+    the signed statement the updater verifies the zip against when the image
+    has one. The download serves the zip, cached for good."""
+    for path in ("manifest", "download"):
+        response = await client.get(f"/api/v1/native/bundle/{path}")
+        assert response.status_code == 404, path
+        assert response.json()["detail"] == NativeMessages.OTA_BUNDLE_NOT_AVAILABLE
+
     bundle = tmp_path / "bundle.zip"
     payload = b"PK\x03\x04 fake zip payload"
     bundle.write_bytes(payload)

@@ -78,7 +78,12 @@ async def test_an_entry_is_an_item_and_what_people_did_to_it(
 ):
     """A comment counts for the task it is on; the people are named latest
     first; the reader's own changes make no entry; a reaction makes none; a
-    member the project is not shared with sees none of it."""
+    member the project is not shared with sees none of it.
+
+    Yours is what the reader is assigned to, made or changed; Comments is
+    what somebody commented on; a tool narrows to its own. Unsubscribed, the
+    newer change leads; subscribing to the older item, or the project it is
+    in, puts it first."""
     a, b = await _start(session, acting_user)
     outsider = await acting_user(
         guild_role=CommunityRole.member,
@@ -112,13 +117,9 @@ async def test_an_entry_is_an_item_and_what_people_did_to_it(
     )
     assert await _feed(reading_as, a) == []
 
-
-async def test_views_and_narrowing(session, acting_user, reading_as):
-    """Yours is what the reader is assigned to, made or changed; Comments is
-    what somebody commented on; a tool narrows to its own."""
-    a, b = await _start(session, acting_user)
     other = await create_project(session, a.initiative, a.user)
     await create_resource_grant(session, other, user=b.user)
+    await _log(session, a.guild.id, "DELETE FROM event_outbox")
     assigned = await create_task(session, a.project, assignees=[b.user])
     commented = await create_task(session, a.project)
     elsewhere = await create_task(session, other)
@@ -137,15 +138,7 @@ async def test_views_and_narrowing(session, acting_user, reading_as):
     }
     assert elsewhere.id in ids(await _feed(reading_as, b))
 
-
-async def test_subscribing_to_an_item_or_its_tool_lifts_it(
-    session, acting_user, reading_as
-):
-    """Unsubscribed, the newer change leads. Subscribing to the older item, or the
-    project it is in, puts it first."""
-    a, b = await _start(session, acting_user)
-    other = await create_project(session, a.initiative, a.user)
-    await create_resource_grant(session, other, user=b.user)
+    await _log(session, a.guild.id, "DELETE FROM event_outbox")
     older = await create_task(session, a.project)
     newer = await create_task(session, other)
     await _by(session, a.guild.id, a.user.id)
@@ -170,13 +163,19 @@ async def test_subscribing_to_an_item_or_its_tool_lifts_it(
     assert await tasks() == [older.id, newer.id]
 
 
-async def test_only_the_latest_completion_reads_as_completed(
+async def test_an_entry_names_what_changed_since_a_moment(
     session, acting_user, reading_as
 ):
     """The log says only that completion changed. One person reopens a done
-    task and another completes it again: the reopening reads as moved."""
+    task and another completes it again: the reopening reads as moved.
+
+    An entry names what people edited, its text as ``body``, and not where
+    a row sits in a list. Whether the reader can edit it is asked of the item.
+
+    A feed since a moment reads the changes after it; a moment before the
+    change log's window reads the whole window."""
     a, b = await _start(session, acting_user)
-    task = await create_task(
+    finished = await create_task(
         session, a.project, status_category=TaskStatusCategory.done
     )
     await _log(session, a.guild.id, "DELETE FROM event_outbox")
@@ -185,7 +184,7 @@ async def test_only_the_latest_completion_reads_as_completed(
             session,
             a.guild.id,
             f"UPDATE tasks SET completed_at = {completed} WHERE id = :task",
-            task=task.id,
+            task=finished.id,
         )
         await _by(session, a.guild.id, who)
 
@@ -194,11 +193,6 @@ async def test_only_the_latest_completion_reads_as_completed(
     (entry,) = await _feed(reading_as, a)
     assert entry.verbs == ["completed"]
 
-
-async def test_an_edit_names_what_it_changed(session, acting_user, reading_as):
-    """An entry names what people edited, its text as ``body``, and not where
-    a row sits in a list. Whether the reader can edit it is asked of the item."""
-    a, b = await _start(session, acting_user)
     task = await create_task(session, a.project, title="Book the hall")
     await _log(session, a.guild.id, "DELETE FROM event_outbox")
     await _log(
@@ -224,28 +218,7 @@ async def test_an_edit_names_what_it_changed(session, acting_user, reading_as):
     s = await reading_as(a.user.id, a.guild.id)
     assert await activity_feed.editable(s, [entry]) == {("task", task.id)}
 
-
-async def test_the_endpoint_narrows_to_a_tool_only_with_its_id(client, acting_user):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-
-    response = await client.get(a.g("/activity/?tool=project"), headers=a.headers)
-    assert response.status_code == 422
-
-    response = await client.get(a.g("/activity/"), headers=a.headers)
-    assert response.status_code == 200, response.text
-    assert response.json() == {
-        "items": [],
-        "page": 1,
-        "page_size": 20,
-        "has_next": False,
-    }
-
-
-async def test_a_feed_since_a_moment_reads_the_changes_after_it(
-    session, acting_user, reading_as
-):
-    """A moment before the change log's window reads the whole window."""
-    a, b = await _start(session, acting_user)
+    await _log(session, a.guild.id, "DELETE FROM event_outbox")
     old = await create_task(session, a.project, title="Old news")
     await _log(
         session,
@@ -296,14 +269,55 @@ def _answering(monkeypatch, text: str) -> list[tuple]:
 async def test_a_catch_up_tells_only_what_the_reader_can_see(
     client, session, acting_user, monkeypatch, capfd
 ):
+    """The feed narrows to a tool only with its id. A catch-up with nothing
+    new sends nothing: it says where it looked from, a week back at the most,
+    and stops."""
     a, b = await _start(session, acting_user)
+
+    response = await client.get(b.g("/activity/?tool=project"), headers=b.headers)
+    assert response.status_code == 422
+    response = await client.get(b.g("/activity/"), headers=b.headers)
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "items": [],
+        "page": 1,
+        "page_size": 20,
+        "has_next": False,
+    }
+
+    asked = _answering(monkeypatch, "The hall is being booked.")
+    capfd.readouterr()
+    asked_from = datetime.now(UTC) - timedelta(days=30)
+    response = await client.post(
+        b.g("/activity/catch-up"),
+        headers=b.headers,
+        json={
+            "since": asked_from.isoformat(),
+            "tool": Tool.project.value,
+            "tool_id": a.project.id,
+        },
+    )
+    assert response.status_code == 200, response.text
+    (line,) = (json.loads(line) for line in response.text.splitlines())
+    since = datetime.fromisoformat(line["since"])
+    assert since - asked_from > timedelta(days=22)
+    assert asked == []
+    assert emitted(capfd, AuditEventType.AI_REQUEST_SENT) == []
+
+    # A moment with no zone names no moment.
+    unzoned = await client.post(
+        b.g("/activity/catch-up"),
+        headers=b.headers,
+        json={"since": asked_from.replace(tzinfo=None).isoformat()},
+    )
+    assert unzoned.status_code == 422
+
     elsewhere = await acting_user(
         guild_role=CommunityRole.member, guild=a.guild, initiative=True, project=True
     )
     await create_task(session, a.project, title="Book the hall")
     await create_task(session, elsewhere.project, title="Plan the surprise")
     await _by(session, a.guild.id, a.user.id)
-    asked = _answering(monkeypatch, "The hall is being booked.")
     capfd.readouterr()
 
     response = await client.post(b.g("/activity/catch-up"), headers=b.headers, json={})
@@ -321,71 +335,31 @@ async def test_a_catch_up_tells_only_what_the_reader_can_see(
     assert row["detail"]["purpose"] == "catch_up"
 
 
-async def test_a_catch_up_with_nothing_new_sends_nothing(
-    client, session, acting_user, monkeypatch, capfd
-):
-    """It says where it looked from, a week back at the most, and stops."""
-    a, b = await _start(session, acting_user)
-    asked = _answering(monkeypatch, "Unused.")
-    capfd.readouterr()
-    asked_from = datetime.now(UTC) - timedelta(days=30)
-
-    response = await client.post(
-        b.g("/activity/catch-up"),
-        headers=b.headers,
-        json={
-            "since": asked_from.isoformat(),
-            "tool": Tool.project.value,
-            "tool_id": a.project.id,
-        },
-    )
-
-    assert response.status_code == 200, response.text
-    (line,) = (json.loads(line) for line in response.text.splitlines())
-    since = datetime.fromisoformat(line["since"])
-    assert since - asked_from > timedelta(days=22)
-    assert asked == []
-    assert emitted(capfd, AuditEventType.AI_REQUEST_SENT) == []
-
-    # A moment with no zone names no moment.
-    unzoned = await client.post(
-        b.g("/activity/catch-up"),
-        headers=b.headers,
-        json={"since": asked_from.replace(tzinfo=None).isoformat()},
-    )
-    assert unzoned.status_code == 422
-
-
 async def test_a_catch_up_tells_as_much_as_its_budget_holds(
     session, acting_user, reading_as
 ):
+    """Every reader is told which fields were edited. Whoever can edit the
+    item is told what they went from and to as well, a status by its name."""
     a, b = await _start(session, acting_user)
     await create_task(session, a.project, title="Book the hall")
     await create_task(session, a.project, title="Order the chairs")
     await _by(session, a.guild.id, a.user.id)
     s = await reading_as(b.user.id, b.guild.id)
 
-    async def told(budget: int) -> ai_context.ActivityContext:
+    async def told_within(budget: int) -> ai_context.ActivityContext:
         return await ai_context.activity_context(
             s, reader_id=b.user.id, since=None, tool=None, tool_id=None, budget=budget
         )
 
-    whole = await told(6000)
+    whole = await told_within(6000)
     assert (whole.entries_read, whole.entries_total) == (2, 2)
     first = whole.data.splitlines()[0]
     assert json.loads(first)["by"] == [handle_of(a.user)]
 
-    one = await told(math.ceil((len(first) + 1) / 4))
+    one = await told_within(math.ceil((len(first) + 1) / 4))
     assert (one.entries_read, one.entries_total) == (1, 2)
     assert one.data == first
 
-
-async def test_a_catch_up_tells_an_editor_what_an_edit_changed(
-    session, acting_user, reading_as
-):
-    """Every reader is told which fields were edited. Whoever can edit the
-    item is told what they went from and to as well, a status by its name."""
-    a, b = await _start(session, acting_user)
     editor = await acting_user(
         guild_role=CommunityRole.member,
         guild=a.guild,
@@ -414,7 +388,7 @@ async def test_a_catch_up_tells_an_editor_what_an_edit_changed(
         task=task.id,
     )
     await _by(session, a.guild.id, a.user.id)
-    # A plug-in's change tells nothing, as it makes no entry.
+    # A plug-in's change makes no entry, so it is not told.
     await _log(
         session,
         a.guild.id,
@@ -434,7 +408,7 @@ async def test_a_catch_up_tells_an_editor_what_an_edit_changed(
     await route_session_to_guild(session, a.guild.id)
     statuses = dict((await session.exec(select(TaskStatus.id, TaskStatus.name))).all())
 
-    async def told(reader) -> dict:
+    async def told_to(reader) -> dict:
         s = await reading_as(reader.user.id, reader.guild.id)
         context = await ai_context.activity_context(
             s,
@@ -447,10 +421,10 @@ async def test_a_catch_up_tells_an_editor_what_an_edit_changed(
         (line,) = context.data.splitlines()
         return json.loads(line)
 
-    read = await told(b)
+    read = await told_to(b)
     assert (read["did"], read["edited"]) == (["edited", "moved"], ["title"])
     assert "changes" not in read
-    assert (await told(editor))["changes"] == {
+    assert (await told_to(editor))["changes"] == {
         "task_status_id": {
             "from": statuses[task.task_status_id],
             "to": statuses[done.task_status_id],

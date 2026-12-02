@@ -10,59 +10,41 @@ from app.core.user_input_validators import (
 )
 
 
-@pytest.mark.parametrize(
-    "value", [None, "", "Not/AZone", "America", "../../etc/passwd", "a\x00b"]
-)
-def test_a_stored_zone_that_names_none_resolves_to_utc(value: str | None):
-    assert resolve_zone(value).key == "UTC"
-
-
-def test_a_stored_zone_resolves_to_itself():
+def test_a_zone_resolves_to_itself_or_utc_and_a_requested_one_is_checked():
+    """A stored zone that names none resolves to UTC; a requested one is
+    trimmed, blank is none, and one that names no zone is refused."""
     assert resolve_zone("Europe/Berlin").key == "Europe/Berlin"
+    for value in (None, "", "Not/AZone", "America", "../../etc/passwd", "a\x00b"):
+        assert resolve_zone(value).key == "UTC", value
 
-
-def test_a_requested_zone_is_trimmed_and_blank_is_none():
     assert normalize_timezone("  Pacific/Auckland ") == "Pacific/Auckland"
     assert normalize_timezone("UTC") == "UTC"
     assert normalize_timezone(None) is None
     assert normalize_timezone("   ") is None
+    for value in ("Not/AZone", "America", "../../etc/passwd", "utc"):
+        with pytest.raises(HTTPException) as exc:
+            normalize_timezone(value)
+        assert exc.value.status_code == 400, value
+        assert exc.value.detail == CommonMessages.UNKNOWN_TIMEZONE, value
 
 
-@pytest.mark.parametrize("value", ["Not/AZone", "America", "../../etc/passwd", "utc"])
-def test_a_requested_zone_that_names_none_is_refused(value: str):
-    with pytest.raises(HTTPException) as exc:
-        normalize_timezone(value)
-    assert exc.value.status_code == 400
-    assert exc.value.detail == CommonMessages.UNKNOWN_TIMEZONE
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        "/",
-        "/c/5/projects/3",
-        "/settings?tab=auth",
-        "/c/5/files/7#section",
-    ],
-)
-def test_safe_next_paths_accepted(value: str):
-    assert is_safe_next_path(value)
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        "",
-        "relative/path",
-        "//evil.example",
-        "https://evil.example/x",
-        "http://evil.example/x",
-        "/a\\b",
-        "\\\\evil.example",
-        "/a\x00b",
-        "/a\nb",
-        "/" + "x" * NEXT_PATH_MAX_LENGTH,
-    ],
-)
-def test_unsafe_next_paths_rejected(value: str):
-    assert not is_safe_next_path(value)
+def test_only_a_same_origin_path_is_a_safe_next_path():
+    for value in ("/", "/c/5/projects/3", "/settings?tab=auth", "/c/5/files/7#section"):
+        assert is_safe_next_path(value), value
+    accepted = [
+        value
+        for value in (
+            "",
+            "relative/path",
+            "//evil.example",
+            "https://evil.example/x",
+            "http://evil.example/x",
+            "/a\\b",
+            "\\\\evil.example",
+            "/a\x00b",
+            "/a\nb",
+            "/" + "x" * NEXT_PATH_MAX_LENGTH,
+        )
+        if is_safe_next_path(value)
+    ]
+    assert not accepted, accepted

@@ -1,6 +1,5 @@
 """Asking for something you can't open or edit, and answering, end to end."""
 
-import pytest
 from sqlmodel import select
 
 from app.models.platform.guild import CommunityRole
@@ -34,10 +33,16 @@ async def _told(session, user_id: int, ntype: NotificationType) -> list[Notifica
     )
 
 
-@pytest.fixture
-async def two(acting_user):
-    """An owner, and a member of the same initiative who can't open the
-    owner's files."""
+async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
+    client, session, acting_user
+):
+    """A member of the initiative who can't open the owner's files asks for
+    one; the owner shares it, or says a silent no that tells them nothing. A
+    task is asked for through its project, and a collection counts what its
+    reader cannot open and asks for all of it in one batch. A request is
+    answered by whatever sharing reaches the requester, not only by a yes.
+    Nothing outside the reader's initiatives can be asked about, and leaving
+    the initiative takes what they asked for."""
     owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
     reader = await acting_user(
         guild_role=CommunityRole.member,
@@ -45,13 +50,40 @@ async def two(acting_user):
         initiative=owner.initiative,
         initiative_role="member",
     )
-    return owner, reader
 
+    project = await create_project(session, owner.initiative, owner.user)
+    task = await create_task(session, project)
+    project_id, task_id = project.id, task.id
+    standing = await client.get(
+        reader.g(f"/share-requests/standing?kind=task&entity_id={task_id}"),
+        headers=reader.headers,
+    )
+    assert (standing.json()["resource_type"], standing.json()["resource_id"]) == (
+        "project",
+        project_id,
+    )
 
-async def test_a_member_asks_for_a_file_and_the_owner_shares_it(client, session, two):
-    owner, reader = two
     file = await create_file(session, owner.initiative, owner.user, name="Budget")
     file_id = file.id
+    outsider = await acting_user(
+        guild_role=CommunityRole.member, guild=owner.guild, initiative=True
+    )
+    standing = await client.get(
+        outsider.g(f"/share-requests/standing?kind=file&entity_id={file_id}"),
+        headers=outsider.headers,
+    )
+    asked = await client.post(
+        outsider.g("/share-requests/"),
+        json={"resource_type": "file", "resource_id": file_id},
+        headers=outsider.headers,
+    )
+    missing = await client.get(
+        outsider.g("/share-requests/standing?kind=file&entity_id=99999"),
+        headers=outsider.headers,
+    )
+    # The same answer as for nothing at all.
+    assert standing.status_code == asked.status_code == missing.status_code == 404
+    assert standing.json() == missing.json()
 
     assert (
         await client.get(owner.g(f"/files/{file_id}"), headers=reader.headers)
@@ -116,99 +148,32 @@ async def test_a_member_asks_for_a_file_and_the_owner_shares_it(client, session,
         len(await _told(session, reader.user.id, NotificationType.share_granted)) == 1
     )
 
-
-async def test_sharing_with_their_role_answers_what_they_asked(client, session, two):
-    """A request is answered by whatever sharing reaches the requester, not
-    only by a yes: here, the sharing settings give their role edit."""
-    owner, reader = two
-    file = await create_file(session, owner.initiative, owner.user, name="Budget")
-    file_id = file.id
-    await client.post(
+    # A silent no tells the requester nothing.
+    declined = await create_file(session, owner.initiative, owner.user)
+    declined_id = declined.id
+    asked = await client.post(
         reader.g("/share-requests/"),
-        json={"resource_type": "file", "resource_id": file_id, "level": "write"},
+        json={"resource_type": "file", "resource_id": declined_id},
         headers=reader.headers,
     )
-    role_id = (
-        await session.exec(
-            select(InitiativeRoleModel.id).where(
-                InitiativeRoleModel.initiative_id == owner.initiative.id,
-                InitiativeRoleModel.name == "member",
-            )
-        )
-    ).one()
-
-    async def share(level: str, note: str | None = None):
-        shared = await client.put(
-            owner.g(f"/files/{file_id}/grants"),
-            params={"note": note} if note else {},
-            json=[{"role_id": role_id, "level": level}],
+    (request,) = (
+        await client.get(
+            owner.g(f"/share-requests/?batch_id={asked.json()['batch_id']}"),
             headers=owner.headers,
         )
-        assert shared.status_code == 200, shared.text
-
-    async def request() -> ShareRequest:
-        (row,) = (
-            await session.exec(
-                select(ShareRequest)
-                .where(ShareRequest.resource_id == file_id)
-                .execution_options(populate_existing=True)
-            )
-        ).all()
-        return row
-
-    # View is less than they asked for: told once, and the request stays open
-    # however often the sharing is saved again.
-    await share("read")
-    await share("read", note="Still only view")
-    assert (await request()).status == "pending"
-    told = await _told(session, reader.user.id, NotificationType.share_granted)
-    assert [n.data["level"] for n in told] == ["read"]
-
-    await share("write")
-
-    answered = await request()
-    assert (answered.status, answered.granted_level, answered.scope) == (
-        "approved",
-        "write",
-        "role",
+    ).json()
+    await client.post(
+        owner.g("/share-requests/answer"),
+        json={"ids": [request["id"]], "approve": False},
+        headers=owner.headers,
     )
-    assert answered.resolved_by == owner.user.id and answered.resolved_at is not None
-    told = await _told(session, reader.user.id, NotificationType.share_granted)
-    assert sorted(n.data["level"] for n in told) == ["read", "write"]
-
-
-async def test_nothing_outside_the_readers_initiatives_can_be_asked_about(
-    client, session, acting_user, two
-):
-    owner, _ = two
-    file = await create_file(session, owner.initiative, owner.user)
-    outsider = await acting_user(
-        guild_role=CommunityRole.member, guild=owner.guild, initiative=True
-    )
-    file_id = file.id
-
+    assert await _told(session, reader.user.id, NotificationType.share_declined) == []
     standing = await client.get(
-        outsider.g(f"/share-requests/standing?kind=file&entity_id={file_id}"),
-        headers=outsider.headers,
+        reader.g(f"/share-requests/standing?kind=file&entity_id={declined_id}"),
+        headers=reader.headers,
     )
-    asked = await client.post(
-        outsider.g("/share-requests/"),
-        json={"resource_type": "file", "resource_id": file_id},
-        headers=outsider.headers,
-    )
-    missing = await client.get(
-        outsider.g("/share-requests/standing?kind=file&entity_id=99999"),
-        headers=outsider.headers,
-    )
-    # The same answer as for nothing at all.
-    assert standing.status_code == asked.status_code == missing.status_code == 404
-    assert standing.json() == missing.json()
+    assert standing.json()["pending"] is None
 
-
-async def test_a_collection_counts_what_its_reader_cannot_open_and_asks_for_it(
-    client, session, two
-):
-    owner, reader = two
     shown = await create_file(session, owner.initiative, owner.user)
     await create_resource_grant(session, shown, all_initiative_members=True)
     hidden = [
@@ -218,7 +183,6 @@ async def test_a_collection_counts_what_its_reader_cannot_open_and_asks_for_it(
         session, owner.initiative, owner.user, files=[shown, *hidden]
     )
     collection_id = collection.id
-
     read = await client.get(
         reader.g(f"/collections/{collection_id}"), headers=reader.headers
     )
@@ -226,7 +190,9 @@ async def test_a_collection_counts_what_its_reader_cannot_open_and_asks_for_it(
         1,
         {"count": 2, "requested": 0},
     )
-
+    requested_before = len(
+        await _told(session, owner.user.id, NotificationType.share_requested)
+    )
     asked = await client.post(
         reader.g("/share-requests/"),
         json={
@@ -243,38 +209,86 @@ async def test_a_collection_counts_what_its_reader_cannot_open_and_asks_for_it(
     assert read.json()["hidden_files"] == {"count": 2, "requested": 2}
     # One notice for the batch, not one per file.
     assert (
-        len(await _told(session, owner.user.id, NotificationType.share_requested)) == 1
+        len(await _told(session, owner.user.id, NotificationType.share_requested))
+        == requested_before + 1
     )
 
-
-async def test_a_silent_no_tells_the_requester_nothing(client, session, two):
-    owner, reader = two
-    file = await create_file(session, owner.initiative, owner.user)
-    file_id = file.id
-    asked = await client.post(
+    # Here, the sharing settings give their role edit.
+    edited = await create_file(session, owner.initiative, owner.user, name="Plan")
+    edited_id = edited.id
+    await client.post(
         reader.g("/share-requests/"),
-        json={"resource_type": "file", "resource_id": file_id},
+        json={"resource_type": "file", "resource_id": edited_id, "level": "write"},
         headers=reader.headers,
     )
-    (request,) = (
-        await client.get(
-            owner.g(f"/share-requests/?batch_id={asked.json()['batch_id']}"),
+    role_id = (
+        await session.exec(
+            select(InitiativeRoleModel.id).where(
+                InitiativeRoleModel.initiative_id == owner.initiative.id,
+                InitiativeRoleModel.name == "member",
+            )
+        )
+    ).one()
+
+    async def share(level: str, note: str | None = None):
+        shared = await client.put(
+            owner.g(f"/files/{edited_id}/grants"),
+            params={"note": note} if note else {},
+            json=[{"role_id": role_id, "level": level}],
             headers=owner.headers,
         )
-    ).json()
+        assert shared.status_code == 200, shared.text
 
-    await client.post(
-        owner.g("/share-requests/answer"),
-        json={"ids": [request["id"]], "approve": False},
-        headers=owner.headers,
+    async def edit_request() -> ShareRequest:
+        (row,) = (
+            await session.exec(
+                select(ShareRequest)
+                .where(ShareRequest.resource_id == edited_id)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        return row
+
+    async def told_levels() -> list[str]:
+        told = await _told(session, reader.user.id, NotificationType.share_granted)
+        return sorted(
+            n.data["level"] for n in told if n.data.get("entity_id") == edited_id
+        )
+
+    # View is less than they asked for: told once, and the request stays open
+    # however often the sharing is saved again.
+    await share("read")
+    await share("read", note="Still only view")
+    assert (await edit_request()).status == "pending"
+    assert await told_levels() == ["read"]
+
+    await share("write")
+    answered = await edit_request()
+    assert (answered.status, answered.granted_level, answered.scope) == (
+        "approved",
+        "write",
+        "role",
     )
+    assert answered.resolved_by == owner.user.id and answered.resolved_at is not None
+    assert await told_levels() == ["read", "write"]
 
-    assert await _told(session, reader.user.id, NotificationType.share_declined) == []
-    standing = await client.get(
-        reader.g(f"/share-requests/standing?kind=file&entity_id={file_id}"),
+    left = await create_file(session, owner.initiative, owner.user)
+    asked = await client.post(
+        reader.g("/share-requests/"),
+        json={"resource_type": "file", "resource_id": left.id},
         headers=reader.headers,
     )
-    assert standing.json()["pending"] is None
+    batch = asked.json()["batch_id"]
+    removed = await client.delete(
+        owner.g(f"/initiatives/{owner.initiative.id}/members/{reader.user.id}"),
+        headers=owner.headers,
+    )
+    assert removed.status_code == 204
+    assert (
+        await client.get(
+            owner.g(f"/share-requests/?batch_id={batch}"), headers=owner.headers
+        )
+    ).json() == []
 
 
 async def test_an_item_guest_asks_to_edit_and_a_share_with_everyone_reaches_them(
@@ -324,44 +338,3 @@ async def test_an_item_guest_asks_to_edit_and_a_share_with_everyone_reaches_them
         headers=headers,
     )
     assert standing.json()["level"] == "write"
-
-
-async def test_a_task_is_asked_for_through_its_project(client, session, two):
-    owner, reader = two
-    project = await create_project(session, owner.initiative, owner.user)
-    task = await create_task(session, project)
-    ids = (project.id, task.id)
-
-    project_id, task_id = ids
-    standing = await client.get(
-        reader.g(f"/share-requests/standing?kind=task&entity_id={task_id}"),
-        headers=reader.headers,
-    )
-    assert (standing.json()["resource_type"], standing.json()["resource_id"]) == (
-        "project",
-        project_id,
-    )
-
-
-async def test_leaving_the_initiative_takes_what_they_asked_for(client, session, two):
-    owner, reader = two
-    file = await create_file(session, owner.initiative, owner.user)
-    file_id, initiative_id, reader_id = file.id, owner.initiative.id, reader.user.id
-    asked = await client.post(
-        reader.g("/share-requests/"),
-        json={"resource_type": "file", "resource_id": file_id},
-        headers=reader.headers,
-    )
-    batch = asked.json()["batch_id"]
-
-    removed = await client.delete(
-        owner.g(f"/initiatives/{initiative_id}/members/{reader_id}"),
-        headers=owner.headers,
-    )
-
-    assert removed.status_code == 204
-    assert (
-        await client.get(
-            owner.g(f"/share-requests/?batch_id={batch}"), headers=owner.headers
-        )
-    ).json() == []

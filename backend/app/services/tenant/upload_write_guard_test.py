@@ -115,42 +115,32 @@ def _writes_guild_storage(fn: ast.AST) -> bool:
     )
 
 
-def test_only_the_seam_builds_an_upload_row():
-    offenders = sorted(
+def test_only_the_seam_stores_an_upload():
+    """Only the seam builds an upload row or writes guild storage, outside the
+    named exceptions; and every exception still exists, since one whose function
+    is gone would quietly admit a new one of the same name."""
+    functions = [(rel, fn) for path in _runtime_files() for rel, fn in _functions(path)]
+    rows = sorted(
         f"{rel}::{fn.name}:{fn.lineno}"
-        for path in _runtime_files()
-        for rel, fn in _functions(path)
+        for rel, fn in functions
         if _builds_upload_row(fn)
         and f"{rel}::{fn.name}" != _SEAM
         and not {rel, f"{rel}::{fn.name}"} & _ROW_EXCEPTIONS
     )
-    assert offenders == [], (
+    assert rows == [], (
         "store an upload with attachments.store_upload, which writes the bytes "
-        f"and records the row together: {offenders}"
+        f"and records the row together: {rows}"
     )
-
-
-def test_only_the_seam_writes_an_upload_to_guild_storage():
-    offenders = sorted(
-        f"{rel}::{fn.name}:{fn.lineno}"
-        for path in _runtime_files()
-        for rel, fn in _functions(path)
-        if _writes_guild_storage(fn)
-        and f"{rel}::{fn.name}" not in _WRITE_EXCEPTIONS | {_SEAM}
-    )
-    assert offenders == [], (
-        "store an upload with attachments.store_upload; a write that is not an "
-        f"upload belongs in this test's exceptions, with its reason: {offenders}"
-    )
-
-
-def test_the_exceptions_still_exist():
-    """An exception whose function is gone would quietly admit a new one of
-    the same name."""
-    found = {
-        f"{rel}::{fn.name}"
-        for path in _runtime_files()
-        for rel, fn in _functions(path)
-        if _writes_guild_storage(fn)
+    writers = {
+        f"{rel}::{fn.name}": fn for rel, fn in functions if _writes_guild_storage(fn)
     }
-    assert _WRITE_EXCEPTIONS | {_SEAM} <= found
+    writes = sorted(
+        f"{name}:{fn.lineno}"
+        for name, fn in writers.items()
+        if name not in _WRITE_EXCEPTIONS | {_SEAM}
+    )
+    assert writes == [], (
+        "store an upload with attachments.store_upload; a write that is not an "
+        f"upload belongs in this test's exceptions, with its reason: {writes}"
+    )
+    assert _WRITE_EXCEPTIONS | {_SEAM} <= set(writers)

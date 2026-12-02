@@ -16,11 +16,14 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from sqlmodel import select
 
 from app.core.messages import MarketplaceMessages
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
 from app.models.platform.publisher import Publisher
+from app.models.tenant.dashboard import Dashboard
+from app.models.tenant.wiki import Wiki, WikiPage
 from app.services.marketplace import catalog as catalog_service
 from app.services.marketplace.registration_lookup import invalidate_registrations
 from app.services.platform.intake_setup import set_operations_guild
@@ -29,6 +32,7 @@ from app.testing import (
     create_marketplace_listing,
     create_plugin_service_registration,
     marketplace_uid,
+    route_session_to_guild,
     set_beta_communities,
     switch_tools,
 )
@@ -109,525 +113,368 @@ async def _shelf(client, actor, **params) -> list[str]:
     return [item["public_id"] for item in response.json()["items"]]
 
 
-class TestBrowse:
-    async def test_any_member_of_the_guild_may_browse(
-        self, client, acting_user, listing
-    ):
-        """The lowest tier on both ladders: catalog metadata is not privileged.
-        Each card carries its id (a report names a listing by it), its
-        publisher and source, and the version it would install, and nothing
-        naming a guild: the catalog has no column naming one."""
-        actor = await acting_user(guild_role=CommunityRole.member)
-        response = await client.get(
-            actor.g("/marketplace/listings"), headers=actor.headers
-        )
-        card = next(
-            item
-            for item in response.json()["items"]
-            if item["public_id"] == "tests.browse"
-        )
-        assert not any("guild" in key for key in card)
-        assert card["installs_count"] == 0
-        assert card["id"] == listing.id
-        assert card["first_party"] is True
-        assert card["publisher"] == "Tests"
-        assert card["source"] == "builtin"
-        assert card["latest_version"]["version"] == "1.0.0"
-        assert card["installable"] is True
+async def test_any_member_browses_searches_and_pages_the_shelf(
+    client, acting_user, session, listing
+):
+    """A guild member reads the shelf; a card carries its id, publisher,
+    source and installable version and no guild field. Signed out is 401, a
+    non-member 403, and every write method 405."""
+    actor = await acting_user(guild_role=CommunityRole.member)
+    response = await client.get(actor.g("/marketplace/listings"), headers=actor.headers)
+    card = next(
+        item for item in response.json()["items"] if item["public_id"] == "tests.browse"
+    )
+    assert not any("guild" in key for key in card)
+    assert card["installs_count"] == 0
+    assert card["id"] == listing.id
+    assert card["first_party"] is True
+    assert card["publisher"] == "Tests"
+    assert card["source"] == "builtin"
+    assert card["latest_version"]["version"] == "1.0.0"
+    assert card["installable"] is True
 
-    async def test_browsing_requires_a_session(self, client, acting_user, listing):
-        actor = await acting_user(guild_role=CommunityRole.member)
-        response = await client.get(actor.g("/marketplace/listings"))
-        assert response.status_code == 401
+    assert (await client.get(actor.g("/marketplace/listings"))).status_code == 401
+    outsider = await acting_user(guild_role=CommunityRole.member)
+    response = await client.get(
+        actor.g("/marketplace/listings"), headers=outsider.headers
+    )
+    assert response.status_code == 403
 
-    async def test_a_non_member_gets_nothing(self, client, acting_user, listing):
-        """The shelf is reached through the guild, so it is bounded by it."""
-        host = await acting_user(guild_role=CommunityRole.admin)
-        outsider = await acting_user(guild_role=CommunityRole.member)
-        response = await client.get(
-            host.g("/marketplace/listings"), headers=outsider.headers
-        )
-        assert response.status_code == 403
-
-    async def test_search_narrows_the_page(self, client, acting_user, listing):
-        actor = await acting_user(guild_role=CommunityRole.member)
-        assert await _shelf(client, actor, search="sprint") == ["tests.browse"]
-
-        miss = await client.get(
-            actor.g("/marketplace/listings"),
-            params={"search": "nothing-matches"},
-            headers=actor.headers,
-        )
-        assert miss.json()["items"] == []
-        assert miss.json()["total_count"] == 0
-
-    async def test_the_shelf_narrows_to_the_sources_asked_for(
-        self, client, acting_user, session, listing
-    ):
-        """A client showing only the curated catalogue asks for it by source,
-        so a page is full of what it shows rather than thinned afterwards."""
-        operator_listing = await create_marketplace_listing(
-            session,
-            uid="PRTR000000001A",
-            public_id="tests.operator",
-            name="From the operator",
-        )
-        operator_listing.source = "operator"
-        session.add(operator_listing)
-        await session.commit()
-
-        actor = await acting_user(guild_role=CommunityRole.member)
-        everything = await _shelf(client, actor)
-        assert {"tests.browse", "tests.operator"} <= set(everything)
-
-        curated = await _shelf(client, actor, source=["builtin", "registry"])
-        assert "tests.browse" in curated
-        assert "tests.operator" not in curated
-
-    async def test_pages(self, client, acting_user, session):
-        for index in range(3):
-            await create_marketplace_listing(
-                session,
-                uid=f"PAGE000000000{index}",
-                public_id=f"tests.page{index}",
-                name=f"Paged {index}",
-            )
-        actor = await acting_user(guild_role=CommunityRole.member)
-        response = await client.get(
-            actor.g("/marketplace/listings"),
-            params={"search": "Paged", "page": 2, "page_size": 2},
-            headers=actor.headers,
-        )
-        body = response.json()
-        assert body["total_count"] == 3
-        assert len(body["items"]) == 1
-
-
-class TestNoWrites:
-    @pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
-    async def test_the_shelf_has_no_write_route(
-        self, client, acting_user, listing, method
-    ):
-        actor = await acting_user(guild_role=CommunityRole.admin)
+    # The shelf has no write route, so an admin gets 405.
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=actor.guild)
+    for method in ("post", "put", "patch", "delete"):
         # httpx's delete() takes no body, so go through request() uniformly.
         response = await client.request(
-            method,
-            actor.g("/marketplace/listings"),
-            headers=actor.headers,
-            json={},
+            method, admin.g("/marketplace/listings"), headers=admin.headers, json={}
         )
-        # 405, not 403: there is no write route to authorize. The catalog's
-        # only writer is the system engine.
-        assert response.status_code == 405
+        assert response.status_code == 405, method
 
+    assert await _shelf(client, actor, search="sprint") == ["tests.browse"]
+    miss = await client.get(
+        actor.g("/marketplace/listings"),
+        params={"search": "nothing-matches"},
+        headers=actor.headers,
+    )
+    assert miss.json()["items"] == []
+    assert miss.json()["total_count"] == 0
 
-class TestABundledDashboardFollowsItsPlugin:
-    """A dashboard a plug-in ships with is offered where the plug-in is.
+    # ``source`` narrows the shelf to the sources named.
+    operator_listing = await create_marketplace_listing(
+        session,
+        uid="PRTR000000001A",
+        public_id="tests.operator",
+        name="From the operator",
+    )
+    operator_listing.source = "operator"
+    session.add(operator_listing)
+    await session.commit()
+    assert {"tests.browse", "tests.operator"} <= set(await _shelf(client, actor))
+    curated = await _shelf(client, actor, source=["builtin", "registry"])
+    assert "tests.browse" in curated
+    assert "tests.operator" not in curated
 
-    It draws that plug-in's widgets, so anywhere else it would install as a canvas
-    of tiles with nothing behind them. The rule is the guild's installs, which
-    is why the shelf is addressed by guild at all.
-    """
-
-    @pytest.fixture
-    async def published(self, session):
-        await catalog_service.upsert_listing(
-            session, _tracker_manifest(), source="operator"
-        )
-        await create_plugin_service_registration(session, public_id="tests.tracker")
-        await session.commit()
-
-    async def test_one_guild_installing_it_does_not_offer_it_to_another(
-        self, client, acting_user, session, published
-    ):
-        """Two guilds, one catalog: the answer is per guild, not per catalog."""
-        haves = await acting_user(guild_role=CommunityRole.admin)
-        await create_guild_plugin(
-            session,
-            haves.guild,
-            haves.user,
-            definition={
-                "plugin_kind": "service",
-                "service": {"public_id": "tests.tracker"},
-            },
-            listing_uid=PLUGIN_UID,
-        )
-        have_nots = await acting_user(guild_role=CommunityRole.admin)
-
-        assert "tests.tracker-overview" in await _shelf(client, haves, kind="dashboard")
-        assert "tests.tracker-overview" not in await _shelf(
-            client, have_nots, kind="dashboard"
-        )
-
-    async def test_switching_the_plugin_off_takes_it_back_off_the_shelf(
-        self, client, acting_user, session, published
-    ):
-        """Its page opens while the plug-in is on. An installed board looks its
-        listing up by uid to see if there is a newer version; with the plug-in
-        gone there is nothing it could take, and the lookup says so rather than
-        offering an upgrade that is refused."""
-        actor = await acting_user(guild_role=CommunityRole.admin)
-        plugin = await create_guild_plugin(
-            session,
-            actor.guild,
-            actor.user,
-            definition={
-                "plugin_kind": "service",
-                "service": {"public_id": "tests.tracker"},
-            },
-            listing_uid=PLUGIN_UID,
-        )
-        by_uid = actor.g(f"/marketplace/listings/by-uid/{BUNDLED_UID}")
-        assert "tests.tracker-overview" in await _shelf(client, actor, kind="dashboard")
-        page = await client.get(
-            actor.g("/marketplace/listings/tests.tracker-overview"),
-            headers=actor.headers,
-        )
-        assert page.status_code == 200
-        assert page.json()["installable"] is True
-        assert (await client.get(by_uid, headers=actor.headers)).status_code == 200
-
-        plugin.enabled = False
-        session.add(plugin)
-        await session.commit()
-
-        assert "tests.tracker-overview" not in await _shelf(
-            client, actor, kind="dashboard"
-        )
-        assert (await client.get(by_uid, headers=actor.headers)).status_code == 404
-
-    async def test_its_page_answers_404_where_the_plugin_is_not_installed(
-        self, client, acting_user, published
-    ):
-        """The page says what the shelf said by leaving it out."""
-        actor = await acting_user(guild_role=CommunityRole.admin)
-        for url in (
-            "/marketplace/listings/tests.tracker-overview",
-            f"/marketplace/listings/by-uid/{BUNDLED_UID}",
-        ):
-            response = await client.get(actor.g(url), headers=actor.headers)
-            assert response.status_code == 404, url
-            assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
-
-    async def test_a_standalone_dashboard_is_offered_either_way(
-        self, client, acting_user, session, published
-    ):
+    for index in range(3):
         await create_marketplace_listing(
             session,
-            uid=STANDALONE_UID,
-            public_id="tests.shared-board",
-            name="Shared board",
+            uid=f"PAGE000000000{index}",
+            public_id=f"tests.page{index}",
+            name=f"Paged {index}",
         )
-        actor = await acting_user(guild_role=CommunityRole.admin)
-        assert "tests.shared-board" in await _shelf(client, actor, kind="dashboard")
+    response = await client.get(
+        actor.g("/marketplace/listings"),
+        params={"search": "Paged", "page": 2, "page_size": 2},
+        headers=actor.headers,
+    )
+    assert response.json()["total_count"] == 3
+    assert len(response.json()["items"]) == 1
 
-    async def test_the_shelf_and_the_install_agree(
-        self, client, acting_user, session, published
+
+async def test_a_bundled_dashboard_is_offered_only_where_its_plugin_is(
+    client, acting_user, session
+):
+    """A bundled dashboard is on the shelf, its page and its by-uid lookup only
+    in a guild where its plug-in is installed and on; elsewhere they answer
+    404 and the install 409. A standalone dashboard is offered everywhere."""
+    await catalog_service.upsert_listing(
+        session, _tracker_manifest(), source="operator"
+    )
+    await create_plugin_service_registration(session, public_id="tests.tracker")
+    await create_marketplace_listing(
+        session, uid=STANDALONE_UID, public_id="tests.shared-board", name="Shared board"
+    )
+    haves = await acting_user(guild_role=CommunityRole.admin)
+    have_nots = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    await switch_tools(session, have_nots.initiative, {Tool.dashboard: True})
+    plugin = await create_guild_plugin(
+        session,
+        haves.guild,
+        haves.user,
+        definition={
+            "plugin_kind": "service",
+            "service": {"public_id": "tests.tracker"},
+        },
+        listing_uid=PLUGIN_UID,
+    )
+
+    shelf = await _shelf(client, have_nots, kind="dashboard")
+    assert "tests.tracker-overview" not in shelf
+    assert "tests.shared-board" in shelf
+    for url in (
+        "/marketplace/listings/tests.tracker-overview",
+        f"/marketplace/listings/by-uid/{BUNDLED_UID}",
     ):
-        """What is not offered cannot be taken by asking for it directly."""
-        actor = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-        await switch_tools(session, actor.initiative, {Tool.dashboard: True})
+        response = await client.get(have_nots.g(url), headers=have_nots.headers)
+        assert response.status_code == 404, url
+        assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+    response = await client.post(
+        have_nots.g("/dashboards/"),
+        json={
+            "name": "Tracker overview",
+            "initiative_id": have_nots.initiative.id,
+            "listing_uid": BUNDLED_UID,
+        },
+        headers=have_nots.headers,
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == MarketplaceMessages.LISTING_NEEDS_PLUGIN
 
-        assert "tests.tracker-overview" not in await _shelf(
-            client, actor, kind="dashboard"
-        )
+    by_uid = haves.g(f"/marketplace/listings/by-uid/{BUNDLED_UID}")
+    shelf = await _shelf(client, haves, kind="dashboard")
+    assert {"tests.tracker-overview", "tests.shared-board"} <= set(shelf)
+    page = await client.get(
+        haves.g("/marketplace/listings/tests.tracker-overview"), headers=haves.headers
+    )
+    assert page.status_code == 200
+    assert page.json()["installable"] is True
+    assert (await client.get(by_uid, headers=haves.headers)).status_code == 200
 
-        response = await client.post(
-            actor.g("/dashboards/"),
-            json={
-                "name": "Tracker overview",
-                "initiative_id": actor.initiative.id,
-                "listing_uid": BUNDLED_UID,
-            },
-            headers=actor.headers,
-        )
-        assert response.status_code == 409
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_NEEDS_PLUGIN
+    plugin.enabled = False
+    session.add(plugin)
+    await session.commit()
+
+    assert "tests.tracker-overview" not in await _shelf(client, haves, kind="dashboard")
+    assert (await client.get(by_uid, headers=haves.headers)).status_code == 404
 
 
-class TestAPluginNeedsItsServiceRegistered:
-    """What this deployment carries is narrower than what its catalog holds.
+async def test_a_plugin_is_offered_once_its_service_is_registered_and_live(
+    client, acting_user, session
+):
+    """A service or declarative plug-in is on the shelf only with a live
+    registration: unregistered, suspended or under a switched-off publisher it
+    is left out and its page answers 404. A plug-in that mounts a built-in
+    tool needs no registration."""
+    service_uid = marketplace_uid("serviceapp")
+    await create_marketplace_listing(
+        session,
+        uid=service_uid,
+        public_id="tests.shop",
+        kind="plugin",
+        name="Shop",
+        definition={
+            "plugin_kind": "service",
+            "service": {"public_id": "tests.shop", "protocol": 1},
+            "features": [],
+        },
+    )
+    declarative_uid = marketplace_uid("declarative")
+    await create_marketplace_listing(
+        session,
+        uid=declarative_uid,
+        public_id="tests.issues",
+        kind="plugin",
+        name="Issues",
+        definition=declarative_plugin("tests.issues"),
+    )
+    await create_marketplace_listing(
+        session,
+        uid=marketplace_uid("toolapp"),
+        public_id="tests.guild-calendar",
+        kind="plugin",
+        name="Community calendar",
+        definition={"plugin_kind": "tool_instance", "tool": "calendar"},
+    )
+    actor = await acting_user(guild_role=CommunityRole.member)
 
-    A catalog reaches every deployment the same way, but a plug-in is realized by
-    a service the operator runs — so the registration is what says this one
-    offers it. Until there is one the shelf leaves the listing out and its page
-    answers 404, which is what a guild admin needs: no shelf full of plug-ins that
-    would install into nothing.
-
-    A plug-in that mounts one of this build's own tools is the other half of the
-    rule: nothing has to be wired up for it, so nothing gates it.
-    """
-
-    SERVICE_UID = marketplace_uid("serviceapp")
-    TOOL_UID = marketplace_uid("toolapp")
-
-    @pytest.fixture
-    async def service_plugin(self, session):
-        return await create_marketplace_listing(
-            session,
-            uid=self.SERVICE_UID,
-            public_id="tests.shop",
-            kind="plugin",
-            name="Shop",
-            definition={
-                "plugin_kind": "service",
-                "service": {"public_id": "tests.shop", "protocol": 1},
-                "features": [],
-            },
-        )
-
-    async def test_an_unwired_service_plugin_is_offered_once_wired_up(
-        self, client, acting_user, session, service_plugin
+    shelf = await _shelf(client, actor, kind="plugin")
+    assert "tests.shop" not in shelf
+    assert "tests.issues" not in shelf
+    assert "tests.guild-calendar" in shelf
+    for url in (
+        "/marketplace/listings/tests.shop",
+        f"/marketplace/listings/by-uid/{service_uid}",
     ):
-        """Unwired, the shelf leaves it out and its page answers the same as a
-        listing that is not there."""
-        actor = await acting_user(guild_role=CommunityRole.member)
-        assert "tests.shop" not in await _shelf(client, actor, kind="plugin")
-        for url in (
-            "/marketplace/listings/tests.shop",
-            f"/marketplace/listings/by-uid/{self.SERVICE_UID}",
-        ):
-            response = await client.get(actor.g(url), headers=actor.headers)
-            assert response.status_code == 404, url
-            assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+        response = await client.get(actor.g(url), headers=actor.headers)
+        assert response.status_code == 404, url
+        assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
 
-        await create_plugin_service_registration(session, public_id="tests.shop")
-        assert "tests.shop" in await _shelf(client, actor, kind="plugin")
+    registration = await create_plugin_service_registration(
+        session, public_id="tests.shop"
+    )
+    await create_plugin_service_registration(
+        session,
+        public_id="tests.issues",
+        listing_uid=declarative_uid,
+        base_url=None,
+        allowed_origins=[],
+        jwks={},
+        kind="declarative",
+    )
+    assert {"tests.shop", "tests.issues"} <= set(
+        await _shelf(client, actor, kind="plugin")
+    )
+    for public_id in ("tests.shop", "tests.issues"):
         response = await client.get(
-            actor.g("/marketplace/listings/tests.shop"), headers=actor.headers
+            actor.g(f"/marketplace/listings/{public_id}"), headers=actor.headers
         )
-        assert response.status_code == 200
-        assert response.json()["installable"] is True
+        assert response.status_code == 200, public_id
+        assert response.json()["installable"] is True, public_id
 
-    async def test_the_kill_switch_takes_it_back_off(
-        self, client, acting_user, session, service_plugin
-    ):
-        """Switched off is switched off everywhere, the shelf included."""
-        registration = await create_plugin_service_registration(
-            session, public_id="tests.shop"
-        )
-        registration.suspended_at = datetime.now(UTC)
-        session.add(registration)
-        await session.commit()
-        invalidate_registrations()
+    # A suspended registration leaves the shelf; lifting it puts it back.
+    registration.suspended_at = datetime.now(UTC)
+    session.add(registration)
+    await session.commit()
+    invalidate_registrations()
+    assert "tests.shop" not in await _shelf(client, actor, kind="plugin")
 
-        actor = await acting_user(guild_role=CommunityRole.member)
-        assert "tests.shop" not in await _shelf(client, actor, kind="plugin")
+    registration.suspended_at = None
+    session.add(registration)
+    await session.commit()
+    invalidate_registrations()
+    assert "tests.shop" in await _shelf(client, actor, kind="plugin")
 
-    async def test_a_publisher_switched_off_takes_it_back_off(
-        self, client, acting_user, session, service_plugin
-    ):
-        """A publisher's switch reaches every plug-in under its prefix, the shelf
-        included."""
-        registration = await create_plugin_service_registration(
-            session, public_id="tests.shop"
-        )
-        publisher = await session.get(Publisher, registration.publisher_id)
-        publisher.enabled = False
-        session.add(publisher)
-        await session.commit()
-        invalidate_registrations()
+    # A disabled publisher takes every plug-in under its prefix off the shelf.
+    publisher = await session.get(Publisher, registration.publisher_id)
+    publisher.enabled = False
+    session.add(publisher)
+    await session.commit()
+    invalidate_registrations()
+    assert "tests.shop" not in await _shelf(client, actor, kind="plugin")
 
-        actor = await acting_user(guild_role=CommunityRole.member)
-        assert "tests.shop" not in await _shelf(client, actor, kind="plugin")
 
-    @pytest.mark.parametrize("availability", ["operations", "beta"])
-    async def test_a_plugin_is_offered_only_in_its_reach(
-        self, client, acting_user, session, availability
-    ):
-        """The operations community, or the communities on its beta list. Off
-        the shelf, its page not found and its install refused in every other
-        community."""
+async def test_a_plugin_is_offered_only_in_its_reach(client, acting_user, session):
+    """An ``operations`` plug-in is offered in the operations community and a
+    ``beta`` one in the communities on its beta list; every other community
+    gets it off the shelf, its page 404 and its install 404."""
+    reach = {}
+    for availability in ("operations", "beta"):
+        uid = marketplace_uid(f"{availability}app")
+        public_id = f"tests.{availability}-shop"
         await create_marketplace_listing(
             session,
-            uid=self.SERVICE_UID,
-            public_id="tests.shop",
+            uid=uid,
+            public_id=public_id,
             kind="plugin",
             name="Shop",
             definition={
                 "plugin_kind": "service",
-                "service": {"public_id": "tests.shop", "protocol": 1},
+                "service": {"public_id": public_id, "protocol": 1},
                 "features": [],
                 "availability": availability,
             },
         )
         await create_plugin_service_registration(
-            session,
-            public_id="tests.shop",
-            listing_uid=self.SERVICE_UID,
-            availability=availability,
+            session, public_id=public_id, listing_uid=uid, availability=availability
         )
         inside = await acting_user(guild_role=CommunityRole.superadmin)
-        other = await acting_user(guild_role=CommunityRole.superadmin)
-        if availability == "operations":
-            await set_operations_guild(session, inside.guild.id)
-        else:
-            await set_beta_communities(session, self.SERVICE_UID, inside.guild.id)
+        reach[availability] = (uid, public_id, inside)
+    other = await acting_user(guild_role=CommunityRole.superadmin)
+    await set_operations_guild(session, reach["operations"][2].guild.id)
+    await set_beta_communities(session, reach["beta"][0], reach["beta"][2].guild.id)
 
-        assert "tests.shop" in await _shelf(client, inside, kind="plugin")
-        assert "tests.shop" not in await _shelf(client, other, kind="plugin")
+    for availability, (uid, public_id, inside) in reach.items():
+        assert public_id in await _shelf(client, inside, kind="plugin"), availability
+        assert public_id not in await _shelf(client, other, kind="plugin"), availability
         opened = await client.get(
-            inside.g("/marketplace/listings/tests.shop"), headers=inside.headers
+            inside.g(f"/marketplace/listings/{public_id}"), headers=inside.headers
         )
         assert opened.json()["beta"] is (availability == "beta")
         page = await client.get(
-            other.g("/marketplace/listings/tests.shop"), headers=other.headers
+            other.g(f"/marketplace/listings/{public_id}"), headers=other.headers
         )
-        assert page.status_code == 404
+        assert page.status_code == 404, availability
         assert page.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
         install = await client.post(
-            other.g("/plugins/"),
-            json={"listing_uid": self.SERVICE_UID},
-            headers=other.headers,
+            other.g("/plugins/"), json={"listing_uid": uid}, headers=other.headers
         )
-        assert install.status_code == 404
+        assert install.status_code == 404, availability
         assert install.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
 
-    async def test_a_declarative_plugin_is_offered_by_its_listings_registration(
-        self, client, acting_user, session
-    ):
-        """It names no service: the registration its listing applied, under
-        the listing's own id, is the one that offers it."""
-        uid = marketplace_uid("declarative")
-        await create_marketplace_listing(
-            session,
-            uid=uid,
-            public_id="tests.issues",
-            kind="plugin",
-            name="Issues",
-            definition=declarative_plugin("tests.issues"),
-        )
-        actor = await acting_user(guild_role=CommunityRole.member)
-        assert "tests.issues" not in await _shelf(client, actor, kind="plugin")
 
-        await create_plugin_service_registration(
-            session,
-            public_id="tests.issues",
-            listing_uid=uid,
-            base_url=None,
-            allowed_origins=[],
-            jwks={},
-            kind="declarative",
-        )
-        assert "tests.issues" in await _shelf(client, actor, kind="plugin")
-        response = await client.get(
-            actor.g("/marketplace/listings/tests.issues"), headers=actor.headers
-        )
-        assert response.json()["installable"] is True
-
-    async def test_a_plugin_that_mounts_a_built_in_tool_needs_no_registration(
-        self, client, acting_user, session
-    ):
-        await create_marketplace_listing(
-            session,
-            uid=self.TOOL_UID,
-            public_id="tests.guild-calendar",
-            kind="plugin",
-            name="Community calendar",
-            definition={"plugin_kind": "tool_instance", "tool": "calendar"},
-        )
-        actor = await acting_user(guild_role=CommunityRole.member)
-        assert "tests.guild-calendar" in await _shelf(client, actor, kind="plugin")
-
-
-class TestOneListingsPage:
-    async def test_the_page_carries_what_would_be_installed(
-        self, client, acting_user, listing
-    ):
-        actor = await acting_user(guild_role=CommunityRole.member)
-        response = await client.get(
-            actor.g("/marketplace/listings/tests.browse"), headers=actor.headers
-        )
-        assert response.status_code == 200
-        body = response.json()
-        assert body["long_description"] == "A longer page for the detail view."
-        # The dashboard's export envelope, around the canvas it installs.
-        assert body["definition"]["type"] == "initiative-dashboard"
-        assert body["definition"]["definition"]["kind"] == "dashboard"
-        # One plug-in, one current version. The shelf offers the latest and
-        # nothing else; which version an install is running, and upgrading
-        # it, belong to guild settings.
-        assert body["latest_version"]["version"] == "1.0.0"
-        assert "versions" not in body
-        assert body["installable"] is True
-        # The page where the install decision is made reads the same two
-        # fields as the card does on the shelf, so they cannot disagree.
-        assert body["publisher"] == "Tests"
-        assert body["source"] == "builtin"
-        # One required name, not a person and a distributor kept apart.
-        assert not [key for key in body if key.startswith("author")]
-
-    async def test_a_uid_resolves_to_its_listing(self, client, acting_user, listing):
-        """An installed dashboard stores the uid, not the public id, so this is
-        how it finds the listing it came from."""
-        actor = await acting_user(guild_role=CommunityRole.member)
-        response = await client.get(
-            actor.g("/marketplace/listings/by-uid/BRWSE000000001"),
-            headers=actor.headers,
-        )
-        assert response.status_code == 200
-        assert response.json()["public_id"] == "tests.browse"
-        assert response.json()["latest_version"]["version"] == "1.0.0"
-
-    @pytest.mark.parametrize(
-        "path",
-        [
-            "/marketplace/listings/by-uid/NTHERE00000001",
-            # ``by-uid`` is a literal segment, not a listing called 'by-uid'.
-            "/marketplace/listings/by-uid",
-            "/marketplace/listings/tests.nothing",
-        ],
+async def test_a_listings_page_carries_what_would_be_installed(
+    client, acting_user, session, listing
+):
+    """The page is read by public id or by uid, and carries a dashboard's
+    sample for each widget. An unknown listing is 404; one needing a newer app
+    or plug-in API is shown as not installable."""
+    actor = await acting_user(guild_role=CommunityRole.member)
+    response = await client.get(
+        actor.g("/marketplace/listings/tests.browse"), headers=actor.headers
     )
-    async def test_an_unknown_listing_is_a_404(
-        self, client, acting_user, listing, path
+    assert response.status_code == 200
+    body = response.json()
+    assert body["long_description"] == "A longer page for the detail view."
+    # The dashboard's export envelope, around the canvas it installs.
+    assert body["definition"]["type"] == "initiative-dashboard"
+    assert body["definition"]["definition"]["kind"] == "dashboard"
+    # One plug-in, one current version. The shelf offers the latest and
+    # nothing else; which version an install is running, and upgrading it,
+    # belong to guild settings.
+    assert body["latest_version"]["version"] == "1.0.0"
+    assert "versions" not in body
+    assert body["installable"] is True
+    # The page where the install decision is made reads the same two fields as
+    # the card does on the shelf, so they cannot disagree.
+    assert body["publisher"] == "Tests"
+    assert body["source"] == "builtin"
+    # One required name, not a person and a distributor kept apart.
+    assert not [key for key in body if key.startswith("author")]
+
+    response = await client.get(
+        actor.g("/marketplace/listings/by-uid/BRWSE000000001"), headers=actor.headers
+    )
+    assert response.status_code == 200
+    assert response.json()["public_id"] == "tests.browse"
+    assert response.json()["latest_version"]["version"] == "1.0.0"
+    sample = response.json()["example"]["w1"]
+    assert sample["columns"] == [{"name": "n", "type": "number"}]
+    assert len(sample["rows"]) == 1
+
+    for path in (
+        "/marketplace/listings/by-uid/NTHERE00000001",
+        # ``by-uid`` is a literal segment, not a listing called 'by-uid'.
+        "/marketplace/listings/by-uid",
+        "/marketplace/listings/tests.nothing",
     ):
-        actor = await acting_user(guild_role=CommunityRole.member)
         response = await client.get(actor.g(path), headers=actor.headers)
-        assert response.status_code == 404
+        assert response.status_code == 404, path
         assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
 
-    async def test_a_listing_needing_a_newer_app_says_so_rather_than_hiding(
-        self, client, acting_user, session
-    ):
-        await create_marketplace_listing(
-            session,
-            uid="TNEW0000000001",
-            public_id="tests.toonew",
-            min_app_version="999.0.0",
-        )
-        actor = await acting_user(guild_role=CommunityRole.member)
+    await create_marketplace_listing(
+        session,
+        uid="TNEW0000000001",
+        public_id="tests.toonew",
+        min_app_version="999.0.0",
+    )
+    await create_marketplace_listing(
+        session,
+        uid=marketplace_uid("otherapi"),
+        public_id="tests.otherapi",
+        min_plugin_api="99.0",
+    )
+    for public_id in ("tests.toonew", "tests.otherapi"):
         body = (
             await client.get(
-                actor.g("/marketplace/listings/tests.toonew"), headers=actor.headers
+                actor.g(f"/marketplace/listings/{public_id}"), headers=actor.headers
             )
         ).json()
-        # Legible rather than absent: "upgrade the app" is a better answer than
-        # a listing that silently isn't there.
-        assert body["installable"] is False
-        assert body["latest_version"]["compatible"] is False
-
-    async def test_a_listing_needing_a_plugin_api_not_served_here_says_so(
-        self, client, acting_user, session
-    ):
-        await create_marketplace_listing(
-            session,
-            uid=marketplace_uid("otherapi"),
-            public_id="tests.otherapi",
-            min_plugin_api="99.0",
-        )
-        actor = await acting_user(guild_role=CommunityRole.member)
-        body = (
-            await client.get(
-                actor.g("/marketplace/listings/tests.otherapi"), headers=actor.headers
-            )
-        ).json()
-        assert body["installable"] is False
-        assert body["latest_version"]["compatible"] is False
+        assert body["installable"] is False, public_id
+        assert body["latest_version"]["compatible"] is False, public_id
 
 
 #: A wiki a publisher shares: the blank template installs with its one page,
 #: the example the way they filled it in.
 WIKI_UID = "WHANDB00K00001"
+BARE_WIKI_UID = "WHANDB00K00002"
 
 
 def _wiki_envelope(*titles: str) -> dict:
@@ -647,28 +494,7 @@ def _wiki_envelope(*titles: str) -> dict:
     }
 
 
-async def _wiki_listing(session, *, example: bool = True):
-    return await create_marketplace_listing(
-        session,
-        uid=WIKI_UID,
-        public_id="tests.party-handbook",
-        kind="wiki",
-        name="Party handbook",
-        definition=_wiki_envelope("Rules"),
-        example=_wiki_envelope("Rules", "Spell slots") if example else None,
-    )
-
-
-async def _wikis_on(session, initiative):
-    await switch_tools(session, initiative, {Tool.wiki: True})
-
-
 async def _read_wiki(session, guild_id: int, wiki_id: int):
-    from sqlmodel import select
-
-    from app.models.tenant.wiki import Wiki, WikiPage
-    from app.testing import route_session_to_guild
-
     await route_session_to_guild(session, guild_id)
     wiki = (await session.exec(select(Wiki).where(Wiki.id == wiki_id))).one()
     titles = sorted(
@@ -681,196 +507,127 @@ async def _read_wiki(session, guild_id: int, wiki_id: int):
     return wiki, titles
 
 
-class TestInstallingAToolListing:
-    """A tool's listing installs through that tool's importer, as the member."""
+async def test_a_tool_listing_installs_through_that_tools_importer(
+    client, acting_user, session, listing
+):
+    """A member who may create the tool in the initiative installs a copy,
+    blank or from the example. A switched-off tool is 400, an initiative the
+    member is not in 404, a plug-in's listing 404, and starting from an
+    example a version lacks, or a dashboard's sample, 409."""
+    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    member = await acting_user(
+        guild_role=CommunityRole.member, guild=owner.guild, initiative=True
+    )
+    await switch_tools(
+        session, owner.initiative, {Tool.wiki: True, Tool.dashboard: True}
+    )
+    await switch_tools(session, member.initiative, {Tool.wiki: False})
+    await create_marketplace_listing(
+        session,
+        uid=WIKI_UID,
+        public_id="tests.party-handbook",
+        kind="wiki",
+        name="Party handbook",
+        definition=_wiki_envelope("Rules"),
+        example=_wiki_envelope("Rules", "Spell slots"),
+    )
+    await create_marketplace_listing(
+        session,
+        uid=BARE_WIKI_UID,
+        public_id="tests.bare-handbook",
+        kind="wiki",
+        name="Bare handbook",
+        definition=_wiki_envelope("Rules"),
+    )
+    install = member.g(f"/marketplace/listings/by-uid/{WIKI_UID}/install")
+    blank = {"initiative_id": member.initiative.id}
+    from_example = {**blank, "start_from": "example"}
 
-    async def test_a_member_who_may_create_it_installs_a_copy(
-        self, client, acting_user, session
-    ):
-        # A guild member, not an admin: what lets them is the initiative
-        # role's permission to create wikis.
-        member = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        await _wikis_on(session, member.initiative)
-        await _wiki_listing(session)
+    response = await client.post(install, json=blank, headers=member.headers)
+    assert response.status_code == 400
+    assert response.json()["detail"] == "IMPORT_TOOL_DISABLED"
+    await switch_tools(session, member.initiative, {Tool.wiki: True})
 
-        response = await client.post(
-            member.g(f"/marketplace/listings/by-uid/{WIKI_UID}/install"),
-            json={"initiative_id": member.initiative.id},
-            headers=member.headers,
-        )
+    response = await client.post(install, json=blank, headers=member.headers)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["kind"] == "wiki"
+    assert body["listing_version"] == "1.0.0"
+    wiki, titles = await _read_wiki(
+        session, member.guild.id, body["result"]["entity_id"]
+    )
+    # Called what the listing is called, and it remembers where it came from.
+    assert wiki.name == "Party handbook"
+    assert (wiki.listing_uid, wiki.listing_version) == (WIKI_UID, "1.0.0")
+    assert titles == ["Rules"]
 
-        assert response.status_code == 201, response.text
-        body = response.json()
-        assert body["kind"] == "wiki"
-        assert body["listing_version"] == "1.0.0"
-        wiki, titles = await _read_wiki(
-            session, member.guild.id, body["result"]["entity_id"]
-        )
-        # Called what the listing is called, and it remembers where it came from.
-        assert wiki.name == "Party handbook"
-        assert (wiki.listing_uid, wiki.listing_version) == (WIKI_UID, "1.0.0")
-        assert titles == ["Rules"]
+    response = await client.post(install, json=from_example, headers=member.headers)
+    assert response.status_code == 201, response.text
+    _, titles = await _read_wiki(
+        session, member.guild.id, response.json()["result"]["entity_id"]
+    )
+    assert titles == ["Rules", "Spell slots"]
 
-    async def test_it_may_start_from_the_example(self, client, acting_user, session):
-        actor = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        await _wikis_on(session, actor.initiative)
-        await _wiki_listing(session)
+    detail = await client.get(
+        member.g(f"/marketplace/listings/by-uid/{WIKI_UID}"), headers=member.headers
+    )
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["kind"] == "wiki"
+    assert [p["title"] for p in detail.json()["example"]["pages"]] == [
+        "Rules",
+        "Spell slots",
+    ]
 
-        response = await client.post(
-            actor.g(f"/marketplace/listings/by-uid/{WIKI_UID}/install"),
-            json={"initiative_id": actor.initiative.id, "start_from": "example"},
-            headers=actor.headers,
-        )
+    response = await client.post(
+        member.g(f"/marketplace/listings/by-uid/{BARE_WIKI_UID}/install"),
+        json=from_example,
+        headers=member.headers,
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == MarketplaceMessages.LISTING_HAS_NO_EXAMPLE
 
-        assert response.status_code == 201, response.text
-        _, titles = await _read_wiki(
-            session, actor.guild.id, response.json()["result"]["entity_id"]
-        )
-        assert titles == ["Rules", "Spell slots"]
+    # A private initiative reads as absent to a member outside it.
+    response = await client.post(
+        install, json={"initiative_id": owner.initiative.id}, headers=member.headers
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "IMPORT_INVALID_PARAMS"
 
-    async def test_there_is_no_example_to_start_from_unless_it_has_one(
-        self, client, acting_user, session
-    ):
-        actor = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        await _wikis_on(session, actor.initiative)
-        await _wiki_listing(session, example=False)
+    await catalog_service.upsert_listing(
+        session, _tracker_manifest(with_dashboard=False), source="builtin"
+    )
+    await session.commit()
+    response = await client.post(
+        owner.g(f"/marketplace/listings/by-uid/{PLUGIN_UID}/install"),
+        json={"initiative_id": owner.initiative.id},
+        headers=owner.headers,
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
 
-        response = await client.post(
-            actor.g(f"/marketplace/listings/by-uid/{WIKI_UID}/install"),
-            json={"initiative_id": actor.initiative.id, "start_from": "example"},
-            headers=actor.headers,
-        )
+    dashboard_install = owner.g(f"/marketplace/listings/by-uid/{listing.uid}/install")
+    response = await client.post(
+        dashboard_install,
+        json={"initiative_id": owner.initiative.id, "start_from": "example"},
+        headers=owner.headers,
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == MarketplaceMessages.LISTING_HAS_NO_EXAMPLE
 
-        assert response.status_code == 409
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_HAS_NO_EXAMPLE
-
-    async def test_the_detail_page_carries_the_example(
-        self, client, acting_user, session
-    ):
-        actor = await acting_user(guild_role=CommunityRole.member)
-        await _wiki_listing(session)
-
-        response = await client.get(
-            actor.g(f"/marketplace/listings/by-uid/{WIKI_UID}"),
-            headers=actor.headers,
-        )
-
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["kind"] == "wiki"
-        assert [p["title"] for p in body["example"]["pages"]] == [
-            "Rules",
-            "Spell slots",
-        ]
-
-    async def test_a_tool_switched_off_takes_no_install(
-        self, client, acting_user, session
-    ):
-        actor = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        await switch_tools(session, actor.initiative, {Tool.wiki: False})
-        await _wiki_listing(session)
-
-        response = await client.post(
-            actor.g(f"/marketplace/listings/by-uid/{WIKI_UID}/install"),
-            json={"initiative_id": actor.initiative.id},
-            headers=actor.headers,
-        )
-
-        assert response.status_code == 400
-        assert response.json()["detail"] == "IMPORT_TOOL_DISABLED"
-
-    async def test_an_initiative_the_member_is_not_in_takes_no_install(
-        self, client, acting_user, session
-    ):
-        owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-        await _wikis_on(session, owner.initiative)
-        outsider = await acting_user(guild_role=CommunityRole.member, guild=owner.guild)
-        await _wiki_listing(session)
-
-        response = await client.post(
-            outsider.g(f"/marketplace/listings/by-uid/{WIKI_UID}/install"),
-            json={"initiative_id": owner.initiative.id},
-            headers=outsider.headers,
-        )
-
-        # A private initiative reads as absent to a member outside it.
-        assert response.status_code == 404
-        assert response.json()["detail"] == "IMPORT_INVALID_PARAMS"
-
-    async def test_a_plugin_is_not_installed_here(self, client, acting_user, session):
-        actor = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-        await catalog_service.upsert_listing(
-            session, _tracker_manifest(with_dashboard=False), source="builtin"
-        )
-        await session.commit()
-
-        response = await client.post(
-            actor.g(f"/marketplace/listings/by-uid/{PLUGIN_UID}/install"),
-            json={"initiative_id": actor.initiative.id},
-            headers=actor.headers,
-        )
-
-        assert response.status_code == 404
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
-
-    async def test_a_dashboard_listing_installs_through_the_same_path(
-        self, client, acting_user, session, listing
-    ):
-        from sqlmodel import select
-
-        from app.models.tenant.dashboard import Dashboard
-        from app.testing import route_session_to_guild
-
-        actor = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-        await switch_tools(session, actor.initiative, {Tool.dashboard: True})
-
-        response = await client.post(
-            actor.g(f"/marketplace/listings/by-uid/{listing.uid}/install"),
-            json={"initiative_id": actor.initiative.id},
-            headers=actor.headers,
-        )
-
-        assert response.status_code == 201, response.text
-        await route_session_to_guild(session, actor.guild.id)
-        dashboard = (
-            await session.exec(
-                select(Dashboard).where(
-                    Dashboard.id == response.json()["result"]["entity_id"]
-                )
+    response = await client.post(
+        dashboard_install,
+        json={"initiative_id": owner.initiative.id},
+        headers=owner.headers,
+    )
+    assert response.status_code == 201, response.text
+    await route_session_to_guild(session, owner.guild.id)
+    dashboard = (
+        await session.exec(
+            select(Dashboard).where(
+                Dashboard.id == response.json()["result"]["entity_id"]
             )
-        ).one()
-        assert dashboard.name == "Sprint health"
-        assert dashboard.listing_uid == listing.uid
-        assert dashboard.definition["widgets"][0]["type"] == "stat"
-
-
-class TestADashboardPreviewsOnSampleData:
-    async def test_the_page_carries_a_sample_for_each_widget(
-        self, client, acting_user, listing
-    ):
-        actor = await acting_user(guild_role=CommunityRole.member)
-
-        response = await client.get(
-            actor.g(f"/marketplace/listings/by-uid/{listing.uid}"),
-            headers=actor.headers,
         )
-
-        assert response.status_code == 200, response.text
-        sample = response.json()["example"]["w1"]
-        assert sample["columns"] == [{"name": "n", "type": "number"}]
-        assert len(sample["rows"]) == 1
-
-    async def test_the_sample_is_not_installed(
-        self, client, acting_user, listing, session
-    ):
-        actor = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-        await switch_tools(session, actor.initiative, {Tool.dashboard: True})
-
-        response = await client.post(
-            actor.g(f"/marketplace/listings/by-uid/{listing.uid}/install"),
-            json={"initiative_id": actor.initiative.id, "start_from": "example"},
-            headers=actor.headers,
-        )
-
-        assert response.status_code == 409
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_HAS_NO_EXAMPLE
+    ).one()
+    assert dashboard.name == "Sprint health"
+    assert dashboard.listing_uid == listing.uid
+    assert dashboard.definition["widgets"][0]["type"] == "stat"

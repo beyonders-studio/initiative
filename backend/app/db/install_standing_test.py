@@ -10,6 +10,7 @@ existing gates answer from it.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 import pytest
@@ -133,16 +134,20 @@ async def _install(
     await session.commit()
 
     if granted:
-        # Granted the way a community grants it: by its seat.
-        s = await role_session("app_user")
-        await route_as(s, user_id=seat.user.id, guild_id=seat.guild.id)
-        row = (
-            await s.exec(select(GuildPlugin).where(GuildPlugin.id == plugin.id))
-        ).one()
-        row.granted_scopes = granted
-        s.add(row)
-        await s.commit()
+        await _grant(role_session, install, granted)
     return install
+
+
+async def _grant(role_session, install: _Install, granted: list[str]) -> None:
+    """Grant ``granted`` the way a community grants it: by its seat."""
+    s = await role_session("app_user")
+    await route_as(s, user_id=install.seat.user.id, guild_id=install.guild.id)
+    row = (
+        await s.exec(select(GuildPlugin).where(GuildPlugin.id == install.plugin.id))
+    ).one()
+    row.granted_scopes = granted
+    s.add(row)
+    await s.commit()
 
 
 async def _route(role_session, install: _Install, scopes, *, initiative_id=None):
@@ -236,14 +241,7 @@ async def test_the_standing_is_what_the_rows_say(session, acting_user, role_sess
     assert values[7] == install.plugin.id
     assert install_context(s) == context
     await s.rollback()
-
-
-async def test_a_narrowed_token_stands_in_one_initiative(
-    session, acting_user, role_session
-):
-    install = await _install(
-        session, acting_user, role_session, granted=["files:write"]
-    )
+    # A token narrowed to one initiative stands in that one alone.
     s, context = await _route(
         role_session, install, ["files:write"], initiative_id=install.a.id
     )
@@ -254,54 +252,42 @@ async def test_a_narrowed_token_stands_in_one_initiative(
     assert {pair.split(":")[0] for pair in context.role_denies} == {str(install.a.id)}
     await s.rollback()
 
-
-@pytest.mark.parametrize(
-    "granted,token,read,write,requested",
-    [
+    # What an install uses is the grant and the token together.
+    for granted, token, read, write in [
         # The token asks for less than the seat granted.
-        (
-            ["files:write", "projects:write"],
-            ["files:read"],
-            {"files"},
-            set(),
-            ALL_SCOPES,
-        ),
+        (["files:write", "projects:write"], ["files:read"], {"files"}, set()),
         # The seat granted less than the token asks for: what both name is
         # used, at the lower of the two levels.
-        (
-            ["files:read"],
-            ["files:write", "projects:write"],
-            {"files"},
-            set(),
-            ALL_SCOPES,
-        ),
+        (["files:read"], ["files:write", "projects:write"], {"files"}, set()),
         (
             ["files:read", "projects:write"],
             ["files:write", "projects:write"],
             {"files", "projects"},
             {"projects"},
-            ALL_SCOPES,
         ),
-        # A token issued before the pinned version stopped requesting a scope
-        # carries it, and it is used no more.
-        (
-            ["files:write", "projects:write"],
-            ["files:write", "projects:write"],
-            {"files"},
-            {"files"},
-            ("files:write",),
-        ),
-    ],
-)
-async def test_what_an_install_uses_is_the_grant_and_the_token_together(
-    session, acting_user, role_session, granted, token, read, write, requested
+    ]:
+        await _grant(role_session, install, granted)
+        s, context = await _route(role_session, install, token)
+        got = (set(context.install_read), set(context.install_write))
+        assert got == (read, write), (granted, token, got)
+        await s.rollback()
+
+
+async def test_a_token_carries_no_scope_its_pinned_version_stopped_requesting(
+    session, acting_user, role_session
 ):
+    """A token issued before the pinned version stopped requesting a scope
+    carries it, and it is used no more."""
     install = await _install(
-        session, acting_user, role_session, granted=granted, requested=requested
+        session,
+        acting_user,
+        role_session,
+        granted=["files:write", "projects:write"],
+        requested=("files:write",),
     )
-    s, context = await _route(role_session, install, token)
-    assert set(context.install_read) == read
-    assert set(context.install_write) == write
+    s, context = await _route(role_session, install, ["files:write", "projects:write"])
+    assert set(context.install_read) == {"files"}
+    assert set(context.install_write) == {"files"}
     await s.rollback()
 
 
@@ -310,11 +296,11 @@ async def test_what_an_install_uses_is_the_grant_and_the_token_together(
 # ---------------------------------------------------------------------------
 
 
-async def _disable_install(session, install: _Install) -> None:
+async def _set_install_enabled(session, install: _Install, enabled: bool) -> None:
     await route_session_to_guild(session, install.guild.id)
     await session.exec(
-        text("UPDATE guild_plugins SET enabled = false WHERE id = :id").bindparams(
-            id=install.plugin.id
+        text("UPDATE guild_plugins SET enabled = :on WHERE id = :id").bindparams(
+            on=enabled, id=install.plugin.id
         )
     )
     await session.commit()
@@ -330,6 +316,17 @@ async def _set_registration(session, column: str, value) -> None:
     await session.commit()
 
 
+async def _set_publisher_enabled(session, enabled: bool) -> None:
+    await session.exec(
+        text(
+            "UPDATE public.publishers SET enabled = :on WHERE id = "
+            "(SELECT publisher_id FROM public.plugin_service_registrations "
+            "WHERE public_id = :c)"
+        ).bindparams(on=enabled, c=CLIENT)
+    )
+    await session.commit()
+
+
 async def _set_guild_status(
     session, install: _Install, status: CommunityStatus
 ) -> None:
@@ -341,176 +338,197 @@ async def _set_guild_status(
     await session.commit()
 
 
-@pytest.mark.parametrize(
-    "reason",
-    [
-        "install_disabled",
-        "registration_suspended",
-        "install_suspended",
-        "install_on_hold",
-        "install_deleted",
-        "registration_keyless",
-        "registration_declarative",
-        "publisher_disabled",
-        "operations_elsewhere",
-        "beta_off_the_list",
-        "beta_with_an_empty_list",
-        "another_client",
-        "guild_suspended",
-        "guild_on_hold",
-    ],
-)
-async def test_an_install_that_may_not_act_is_refused(
-    session, acting_user, role_session, reason
-):
-    install = await _install(session, acting_user, role_session, granted=["files:read"])
-    client = CLIENT
-    if reason == "install_disabled":
-        await _disable_install(session, install)
-    elif reason == "registration_suspended":
-        await _set_registration(session, "suspended_at", datetime.now(UTC))
-    elif reason == "install_suspended":
-        await set_install_state(
-            session, install.guild.id, install.plugin.id, suspended=True
-        )
-    elif reason in ("install_on_hold", "install_deleted"):
-        await set_install_state(
-            session,
-            install.guild.id,
-            install.plugin.id,
-            status=reason.removeprefix("install_"),
-        )
-    elif reason == "registration_keyless":
-        await _set_registration(session, "jwks", None)
-    elif reason == "registration_declarative":
-        # A declarative plug-in's registration stands only for an install
-        # pinned to a declarative version, and this one is a container's.
-        await _set_registration(session, "kind", RegistrationKind.DECLARATIVE)
-    elif reason == "publisher_disabled":
-        await session.exec(
-            text(
-                "UPDATE public.publishers SET enabled = false WHERE id = "
-                "(SELECT publisher_id FROM public.plugin_service_registrations "
-                "WHERE public_id = :c)"
-            ).bindparams(c=CLIENT)
-        )
-        await session.commit()
-    elif reason == "operations_elsewhere":
-        await _set_registration(
-            session, "availability", PluginAvailability.operations.value
-        )
-    elif reason.startswith("beta_"):
-        await _set_registration(session, "availability", PluginAvailability.beta.value)
-        if reason == "beta_off_the_list":
-            other = await acting_user(guild_role=CommunityRole.member)
-            await set_beta_communities(session, LISTING, other.guild.id)
-        else:
-            await set_beta_communities(session, LISTING)
-    elif reason == "another_client":
-        client = "tests.someone-else"
-    elif reason == "guild_suspended":
-        await _set_guild_status(session, install, CommunityStatus.suspended)
-    elif reason == "guild_on_hold":
-        await _set_guild_status(session, install, CommunityStatus.on_hold)
-
-    s = await role_session("app_user")
-    with pytest.raises(InstallAccessError):
-        await route_as_install(
-            s,
-            guild_id=install.guild.id,
-            install_id=install.plugin.id,
-            client_id=client,
-            scopes=["files:read"],
-        )
-    # Refused with an empty standing: nothing a gate reads answers yes.
-    values = (
-        await s.exec(
-            text(
-                "SELECT current_setting('app.member_initiatives', true), "
-                "current_setting('app.role_grants', true), "
-                "current_setting('app.install_read', true), "
-                "current_setting('app.guild_auth_ok', true)"
-            )
-        )
-    ).one()
-    assert tuple(values) == ("", "", "", "false")
-    await s.rollback()
-
-
-@pytest.mark.parametrize(
-    "availability", [PluginAvailability.operations, PluginAvailability.beta]
-)
-async def test_an_install_acts_in_its_reach(
-    session, acting_user, role_session, availability
-):
-    """The operations community, or a community on the beta list."""
-    install = await _install(session, acting_user, role_session, granted=["files:read"])
-    await _set_registration(session, "availability", availability.value)
-    if availability is PluginAvailability.operations:
-        await set_operations_guild(session, install.guild.id)
-    else:
-        await set_beta_communities(session, LISTING, install.guild.id)
-
-    s, context = await _route(role_session, install, ["files:read"])
-    assert context.live
-    await s.rollback()
-
-
-@pytest.mark.parametrize("held", ["community", "install"])
-async def test_a_read_only_install_reads_and_writes_nothing(
-    session, acting_user, role_session, held
-):
-    """Read-only, the community's status or the install's own: the plug-in
-    reads what it may and writes nothing."""
+async def test_an_install_acts_only_while_it_may(session, acting_user, role_session):
+    """Each thing that stops an install refuses it with an empty standing, and
+    putting it back lets it act again. Read-only, the community's status or
+    the install's own, it reads what it may and writes nothing."""
     install = await _install(
         session, acting_user, role_session, granted=["files:write"]
     )
     shared = await create_file(session, install.a, install.seat.user, name="Shared")
     await create_resource_grant(session, shared, all_initiative_members=True)
-    if held == "community":
-        await _set_guild_status(session, install, CommunityStatus.read_only)
-    else:
-        await set_install_state(
-            session, install.guild.id, install.plugin.id, status="read_only"
+    other = await acting_user(guild_role=CommunityRole.member)
+    jwks = (
+        await session.exec(
+            text(
+                "SELECT jwks FROM public.plugin_service_registrations "
+                "WHERE public_id = :c"
+            ).bindparams(c=CLIENT)
         )
-    s, context = await _route(role_session, install, ["files:write"])
-    assert context.live and context.content_hold
-    assert set(context.install_read) == {"files"}
-    assert context.install_write == ()
-    assert not any(pair.endswith(":create_files") for pair in context.role_grants)
-    assert (await s.exec(select(File.name))).all() == ["Shared"]
-    await s.rollback()
+    ).one()[0]
+    guild_id, install_id = install.guild.id, install.plugin.id
 
+    async def refused(client=CLIENT, scopes=("files:read",), guild=guild_id):
+        """Route as the install, expect the refusal, and return the role and
+        standing values the gates read after it."""
+        s = await role_session("app_user")
+        try:
+            with pytest.raises(InstallAccessError):
+                await route_as_install(
+                    s,
+                    guild_id=guild,
+                    install_id=install_id,
+                    client_id=client,
+                    scopes=scopes,
+                )
+            values = (
+                await s.exec(
+                    text(
+                        "SELECT current_user, "
+                        "current_setting('app.member_initiatives', true), "
+                        "current_setting('app.role_grants', true), "
+                        "current_setting('app.install_read', true), "
+                        "current_setting('app.guild_auth_ok', true)"
+                    )
+                )
+            ).one()
+            await s.rollback()
+        finally:
+            await s.close()
+            await s.bind.dispose()
+        return tuple(values)
 
-async def test_a_community_that_is_gone_is_refused(session, role_session):
-    """No role to assume is the same refusal as an install that may not act,
-    and it leaves the session unrouted."""
+    async def acts(scopes=("files:read",)):
+        s, context = await _route(role_session, install, scopes)
+        try:
+            assert context.live
+            return context, (await s.exec(select(File.name))).all()
+        finally:
+            await s.rollback()
+            await s.close()
+            await s.bind.dispose()
+
+    async def restore_keys():
+        await session.exec(
+            text(
+                "UPDATE public.plugin_service_registrations "
+                "SET jwks = CAST(:v AS jsonb) WHERE public_id = :pid"
+            ).bindparams(v=json.dumps(jwks), pid=CLIENT)
+        )
+        await session.commit()
+
+    plugin_role = guild_role_name(guild_id, GuildRoleKind.plugin)
+    empty = (plugin_role, "", "", "", "false")
+    assert await refused(client="tests.someone-else") == empty
+    # An unknown scope is refused before anything is routed.
     s = await role_session("app_user")
     with pytest.raises(InstallAccessError):
         await route_as_install(
             s,
-            guild_id=987_654_321,
-            install_id=1,
-            client_id=CLIENT,
-            scopes=["files:read"],
-        )
-    assert (await s.exec(text("SELECT current_user"))).one()[0] != (
-        guild_role_name(987_654_321, GuildRoleKind.plugin)
-    )
-    await s.rollback()
-
-
-async def test_an_unknown_scope_is_refused(session, acting_user, role_session):
-    install = await _install(session, acting_user, role_session, granted=["files:read"])
-    s = await role_session("app_user")
-    with pytest.raises(InstallAccessError):
-        await route_as_install(
-            s,
-            guild_id=install.guild.id,
-            install_id=install.plugin.id,
+            guild_id=guild_id,
+            install_id=install_id,
             client_id=CLIENT,
             scopes=["files:read", "everything:write"],
         )
+    # No role to assume is the same refusal, and it leaves the session
+    # unrouted.
+    gone = await refused(guild=987_654_321)
+    assert gone[0] != guild_role_name(987_654_321, GuildRoleKind.plugin)
+
+    # Each stop is undone by the step after it, and the install acts again
+    # in between: the operations community and a community on the beta list
+    # are in its reach.
+    for reason, stop, restore in [
+        (
+            "install disabled",
+            lambda: _set_install_enabled(session, install, False),
+            lambda: _set_install_enabled(session, install, True),
+        ),
+        (
+            "registration suspended",
+            lambda: _set_registration(session, "suspended_at", datetime.now(UTC)),
+            lambda: _set_registration(session, "suspended_at", None),
+        ),
+        (
+            "install suspended",
+            lambda: set_install_state(session, guild_id, install_id, suspended=True),
+            lambda: set_install_state(session, guild_id, install_id, suspended=False),
+        ),
+        (
+            "install on hold",
+            lambda: set_install_state(session, guild_id, install_id, status="on_hold"),
+            lambda: set_install_state(session, guild_id, install_id, status="active"),
+        ),
+        (
+            "install deleted",
+            lambda: set_install_state(session, guild_id, install_id, status="deleted"),
+            lambda: set_install_state(session, guild_id, install_id, status="active"),
+        ),
+        (
+            "registration keyless",
+            lambda: _set_registration(session, "jwks", None),
+            restore_keys,
+        ),
+        # A declarative plug-in's registration stands only for an install
+        # pinned to a declarative version, and this one is a container's.
+        (
+            "registration declarative",
+            lambda: _set_registration(session, "kind", RegistrationKind.DECLARATIVE),
+            lambda: _set_registration(session, "kind", RegistrationKind.CONTAINER),
+        ),
+        (
+            "publisher disabled",
+            lambda: _set_publisher_enabled(session, False),
+            lambda: _set_publisher_enabled(session, True),
+        ),
+        (
+            "operations elsewhere",
+            lambda: _set_registration(
+                session, "availability", PluginAvailability.operations.value
+            ),
+            lambda: set_operations_guild(session, guild_id),
+        ),
+        (
+            "beta, an empty list",
+            lambda: _set_registration(
+                session, "availability", PluginAvailability.beta.value
+            ),
+            lambda: set_beta_communities(session, LISTING, guild_id),
+        ),
+        (
+            "beta, off the list",
+            lambda: set_beta_communities(session, LISTING, other.guild.id),
+            lambda: _set_registration(
+                session, "availability", PluginAvailability.none.value
+            ),
+        ),
+        (
+            "community suspended",
+            lambda: _set_guild_status(session, install, CommunityStatus.suspended),
+            lambda: _set_guild_status(session, install, CommunityStatus.active),
+        ),
+        (
+            "community on hold",
+            lambda: _set_guild_status(session, install, CommunityStatus.on_hold),
+            lambda: _set_guild_status(session, install, CommunityStatus.active),
+        ),
+    ]:
+        await stop()
+        assert await refused() == empty, reason
+        await restore()
+        context, _names = await acts()
+        assert not context.content_hold, reason
+
+    for hold, restore in [
+        (
+            lambda: _set_guild_status(session, install, CommunityStatus.read_only),
+            lambda: _set_guild_status(session, install, CommunityStatus.active),
+        ),
+        (
+            lambda: set_install_state(
+                session, guild_id, install_id, status="read_only"
+            ),
+            lambda: set_install_state(session, guild_id, install_id, status="active"),
+        ),
+    ]:
+        await hold()
+        context, names = await acts(["files:write"])
+        assert context.content_hold
+        assert set(context.install_read) == {"files"}
+        assert context.install_write == ()
+        assert not any(pair.endswith(":create_files") for pair in context.role_grants)
+        assert names == ["Shared"]
+        await restore()
 
 
 # ---------------------------------------------------------------------------
@@ -521,7 +539,10 @@ async def test_an_unknown_scope_is_refused(session, acting_user, role_session):
 async def test_the_gates_answer_for_an_install(session, acting_user, role_session):
     """Placement is gate 2, the role keys its scopes give are gate 3, and a
     share with every member of an initiative it is placed in is gate 4. A
-    file shared with one person is not the install's."""
+    file shared with one person is not the install's. The plug-in role reads
+    no setting but how long the bin keeps a row; a standing the seat never
+    granted is not the token's to carry; and the seam routes in two
+    statements and replays the install on a new transaction."""
     install = await _install(session, acting_user, role_session, granted=["files:read"])
     shared_a = await create_file(session, install.a, install.seat.user, name="Shared A")
     await create_resource_grant(session, shared_a, all_initiative_members=True)
@@ -529,18 +550,76 @@ async def test_the_gates_answer_for_an_install(session, acting_user, role_sessio
     shared_b = await create_file(session, install.b, install.seat.user, name="Shared B")
     await create_resource_grant(session, shared_b, all_initiative_members=True)
 
-    s, _context = await _route(role_session, install, ["files:read"])
-    assert set((await s.exec(select(File.name))).all()) == {
-        "Shared A",
-        "Shared B",
-    }
-    await s.rollback()
-
     narrowed, _context = await _route(
         role_session, install, ["files:read"], initiative_id=install.a.id
     )
     assert set((await narrowed.exec(select(File.name))).all()) == {"Shared A"}
     await narrowed.rollback()
+
+    # The token carries a standing the seat never granted.
+    for token, initiative_id in [
+        (["files:read", "initiatives:moderate"], install.a.id),
+        (["files:read", "community:admin"], None),
+    ]:
+        s, context = await _route(
+            role_session, install, token, initiative_id=initiative_id
+        )
+        assert context.live
+        got = (context.manager_initiatives, context.override_initiatives)
+        assert got == ((), ()), token
+        assert not context.is_admin, token
+        await s.rollback()
+
+    s = await role_session("app_user")
+    await s.connection()
+    statements: list[str] = []
+
+    def count(_conn, _cursor, statement, _params, _context, _many):
+        statements.append(statement)
+
+    engine = s.bind.sync_engine
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        context = await route_as_install(
+            s,
+            guild_id=install.guild.id,
+            install_id=install.plugin.id,
+            client_id=CLIENT,
+            scopes=["files:read"],
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    assert len(statements) == 2, statements
+
+    assert set((await s.exec(select(File.name))).all()) == {"Shared A", "Shared B"}
+    await s.commit()
+    values = (
+        await s.exec(
+            text(
+                "SELECT current_user, "
+                "current_setting('app.member_initiatives', true), "
+                "current_setting('app.install_read', true), "
+                "current_setting('app.guild_auth_ok', true)"
+            )
+        )
+    ).one()
+    assert tuple(values) == (
+        guild_role_name(install.guild.id, GuildRoleKind.plugin),
+        ",".join(str(i) for i in context.member_initiatives),
+        "files",
+        "true",
+    )
+
+    settings = f'"{guild_schema_name(install.guild.id)}".guild_settings'
+    rows = (await s.exec(text(f"SELECT id, retention_days FROM {settings}"))).all()
+    assert len(rows) == 1
+    with pytest.raises(DBAPIError, match="permission denied"):
+        await s.exec(text(f"SELECT * FROM {settings}"))
+    await s.rollback()
+
+    s.info[_RLS_ESTABLISHED_INFO_KEY] -= RLS_CONTEXT_MAX_AGE_SECONDS + 1
+    with pytest.raises(StaleAuthorizationContext):
+        await s.exec(text("SELECT 1"))
 
 
 async def test_initiative_acts_as_a_declarative_install(
@@ -568,35 +647,6 @@ async def test_initiative_acts_as_a_declarative_install(
     await s.rollback()
 
 
-async def test_an_install_without_a_tool_scope_reads_none_of_it(
-    session, acting_user, role_session
-):
-    install = await _install(
-        session, acting_user, role_session, granted=["comments:read"]
-    )
-    shared = await create_file(session, install.a, install.seat.user)
-    await create_resource_grant(session, shared, all_initiative_members=True)
-    s, context = await _route(role_session, install, ["comments:read"])
-    assert f"{install.a.id}:files_enabled" in context.role_denies
-    assert (await s.exec(select(File.name))).all() == []
-    await s.rollback()
-
-
-async def test_the_plugin_role_reads_no_setting_but_retention(
-    session, acting_user, role_session
-):
-    """Binning a row reads how long the bin keeps it; nothing else of the
-    community's settings is the role's."""
-    install = await _install(session, acting_user, role_session, granted=["files:read"])
-    s, _context = await _route(role_session, install, ["files:read"])
-    settings = f'"{guild_schema_name(install.guild.id)}".guild_settings'
-    rows = (await s.exec(text(f"SELECT id, retention_days FROM {settings}"))).all()
-    assert len(rows) == 1
-    with pytest.raises(DBAPIError, match="permission denied"):
-        await s.exec(text(f"SELECT * FROM {settings}"))
-    await s.rollback()
-
-
 # ---------------------------------------------------------------------------
 # A standing its token asked for
 # ---------------------------------------------------------------------------
@@ -615,194 +665,82 @@ async def _files(session, install: _Install, third=None) -> None:
         )
 
 
-async def test_a_moderator_token_moderates_the_initiative_it_names(
+async def test_a_standing_needs_the_grant_and_the_token(
     session, acting_user, role_session
 ):
-    """Manager with "Full access" there, as a moderator is: every file in
-    the initiative, whoever it is shared with, and nothing in the other."""
-    granted = ["files:read", "initiatives:moderate"]
+    """The seat grants both standings; each token stands as what it asks for.
+    A moderator token is manager with "Full access" in the initiative it
+    names, as a moderator is: every file there, whoever it is shared with,
+    and nothing in the other. A guild admin's reaches every initiative,
+    placed in or not, unless its token is narrowed to one. Neither reaches a
+    tool its scopes do not."""
+    granted = ["files:read", "comments:read", "initiatives:moderate", "community:admin"]
     install = await _install(session, acting_user, role_session, granted=granted)
-    await _files(session, install)
+    unplaced = await create_initiative(
+        session, install.guild, install.seat.user, name="C"
+    )
+    await _files(session, install, unplaced)
+    a, b, c = install.a.name, install.b.name, unplaced.name
 
-    s, context = await _route(
-        role_session, install, granted, initiative_id=install.a.id
+    async def route(token, initiative_id=None):
+        s, context = await _route(
+            role_session, install, token, initiative_id=initiative_id
+        )
+        names = set((await s.exec(select(File.name))).all())
+        admin = (
+            await s.exec(text("SELECT current_setting('app.guild_admin', true)"))
+        ).one()[0]
+        await s.rollback()
+        return context, names, admin
+
+    # The seat granted it and the token did not ask.
+    for initiative_id in (install.a.id, None):
+        context, names, admin = await route(["files:read"], initiative_id)
+        assert context.live
+        assert (context.manager_initiatives, context.override_initiatives) == ((), ())
+        assert not context.is_admin
+        assert admin == "false"
+
+    context, names, _admin = await route(
+        ["files:read", "initiatives:moderate"], install.a.id
     )
     assert context.manager_initiatives == (install.a.id,)
     assert context.override_initiatives == (install.a.id,)
     assert context.overrides_sharing(install.a.id)
     assert not context.is_admin
-    names = set((await s.exec(select(File.name))).all())
-    assert names == {f"Shared {install.a.name}", f"Private {install.a.name}"}
-    await s.rollback()
+    assert names == {f"Shared {a}", f"Private {a}"}
 
+    # A moderator scope does nothing on a token naming no initiative.
+    context, names, _admin = await route(["files:read", "initiatives:moderate"])
+    assert (context.manager_initiatives, context.override_initiatives) == ((), ())
+    assert names == {f"Shared {a}", f"Shared {b}"}
 
-async def test_a_moderator_scope_does_nothing_on_a_token_naming_no_initiative(
-    session, acting_user, role_session
-):
-    granted = ["files:read", "initiatives:moderate"]
-    install = await _install(session, acting_user, role_session, granted=granted)
-    await _files(session, install)
-
-    s, context = await _route(role_session, install, granted)
-    assert context.manager_initiatives == ()
-    assert context.override_initiatives == ()
-    names = set((await s.exec(select(File.name))).all())
-    assert names == {f"Shared {install.a.name}", f"Shared {install.b.name}"}
-    await s.rollback()
-
-
-@pytest.mark.parametrize(
-    ("granted", "token", "narrowed"),
-    [
-        # The token carries a standing the seat never granted.
-        (["files:read"], ["files:read", "initiatives:moderate"], True),
-        (["files:read"], ["files:read", "community:admin"], False),
-        # The seat granted it and the token did not ask.
-        (["files:read", "initiatives:moderate"], ["files:read"], True),
-        (["files:read", "community:admin"], ["files:read"], False),
-    ],
-)
-async def test_a_standing_needs_the_grant_and_the_token(
-    session, acting_user, role_session, granted, token, narrowed
-):
-    install = await _install(session, acting_user, role_session, granted=granted)
-    s, context = await _route(
-        role_session,
-        install,
-        token,
-        initiative_id=install.a.id if narrowed else None,
-    )
-    assert context.live
-    assert context.manager_initiatives == ()
-    assert context.override_initiatives == ()
-    assert not context.is_admin
-    await s.rollback()
-
-
-async def test_a_guild_admin_token_administers_the_community(
-    session, acting_user, role_session
-):
-    """A guild admin's standing reaches every initiative, placed in or not."""
-    granted = ["files:read", "community:admin"]
-    install = await _install(
-        session, acting_user, role_session, granted=granted, placed="a"
-    )
-    await _files(session, install)
-
-    s, context = await _route(role_session, install, granted)
+    context, names, admin = await route(["files:read", "community:admin"])
     assert context.is_admin
     assert context.manager_initiatives == ()
-    admin = (
-        await s.exec(text("SELECT current_setting('app.guild_admin', true)"))
-    ).one()
-    assert admin[0] == "true"
-    names = set((await s.exec(select(File.name))).all())
+    assert admin == "true"
     assert names == {
-        f"{shared} {initiative.name}"
-        for shared in ("Shared", "Private")
-        for initiative in (install.a, install.b)
+        f"{kind} {name}" for kind in ("Shared", "Private") for name in (a, b, c)
     }
-    await s.rollback()
 
-
-async def test_a_narrowed_guild_admin_token_administers_that_initiative(
-    session, acting_user, role_session
-):
-    """The narrowing still confines it: everything in the initiative it names,
-    nothing in the other."""
-    granted = ["files:read", "community:admin"]
-    install = await _install(session, acting_user, role_session, granted=granted)
-    await _files(session, install)
-
-    s, context = await _route(
-        role_session, install, granted, initiative_id=install.a.id
+    context, names, _admin = await route(
+        ["files:read", "community:admin"], install.a.id
     )
     assert context.is_admin
-    names = set((await s.exec(select(File.name))).all())
-    assert names == {f"Shared {install.a.name}", f"Private {install.a.name}"}
-    await s.rollback()
+    assert names == {f"Shared {a}", f"Private {a}"}
 
-
-@pytest.mark.parametrize(
-    ("standing", "narrowed"),
-    [("initiatives:moderate", True), ("community:admin", False)],
-)
-async def test_a_standing_reaches_no_tool_its_scopes_do_not(
-    session, acting_user, role_session, standing, narrowed
-):
-    granted = ["comments:read", standing]
-    install = await _install(session, acting_user, role_session, granted=granted)
-    await _files(session, install)
-
-    s, context = await _route(
-        role_session,
-        install,
-        granted,
-        initiative_id=install.a.id if narrowed else None,
-    )
-    assert context.is_admin or context.manager_initiatives
-    assert (await s.exec(select(File.name))).all() == []
-    assert set(context.install_read) == {"comments"}
-    await s.rollback()
-
-
-# ---------------------------------------------------------------------------
-# Round trips and replay
-# ---------------------------------------------------------------------------
-
-
-async def test_the_seam_is_two_statements(session, acting_user, role_session):
-    install = await _install(session, acting_user, role_session, granted=["files:read"])
-    s = await role_session("app_user")
-    await s.connection()
-    statements: list[str] = []
-
-    def count(_conn, _cursor, statement, _params, _context, _many):
-        statements.append(statement)
-
-    engine = s.bind.sync_engine
-    event.listen(engine, "before_cursor_execute", count)
-    try:
-        await route_as_install(
-            s,
-            guild_id=install.guild.id,
-            install_id=install.plugin.id,
-            client_id=CLIENT,
-            scopes=["files:read"],
-        )
-    finally:
-        event.remove(engine, "before_cursor_execute", count)
-    assert len(statements) == 2, statements
-    await s.rollback()
-
-
-async def test_a_new_transaction_replays_the_install(
-    session, acting_user, role_session
-):
-    install = await _install(session, acting_user, role_session, granted=["files:read"])
-    s, context = await _route(role_session, install, ["files:read"])
-    await s.commit()
-    values = (
-        await s.exec(
-            text(
-                "SELECT current_user, "
-                "current_setting('app.member_initiatives', true), "
-                "current_setting('app.install_read', true), "
-                "current_setting('app.guild_auth_ok', true)"
-            )
-        )
-    ).one()
-    assert tuple(values) == (
-        guild_role_name(install.guild.id, GuildRoleKind.plugin),
-        ",".join(str(i) for i in context.member_initiatives),
-        "files",
-        "true",
-    )
-    await s.commit()
-
-    s.info[_RLS_ESTABLISHED_INFO_KEY] -= RLS_CONTEXT_MAX_AGE_SECONDS + 1
-    with pytest.raises(StaleAuthorizationContext):
-        await s.exec(text("SELECT 1"))
+    # Without a tool's scope, no standing reads any of it.
+    context, names, _admin = await route(["comments:read"])
+    assert f"{install.a.id}:files_enabled" in context.role_denies
+    assert names == set()
+    for token, initiative_id in [
+        (["comments:read", "initiatives:moderate"], install.a.id),
+        (["comments:read", "community:admin"], None),
+    ]:
+        context, names, _admin = await route(token, initiative_id)
+        assert context.is_admin or context.manager_initiatives, token
+        assert names == set(), token
+        assert set(context.install_read) == {"comments"}, token
 
 
 # ---------------------------------------------------------------------------
@@ -810,9 +748,9 @@ async def test_a_new_transaction_replays_the_install(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "table,readable",
-    [
+async def test_the_install_floor_reads_only_what_its_standing_needs(session):
+    offenders = {}
+    for table, readable in [
         ("guilds", {"id", "status"}),
         (
             "plugin_service_registrations",
@@ -849,23 +787,22 @@ async def test_a_new_transaction_replays_the_install(
             {"guild_id", "user_id", "guest_until", "role", "joined_at"},
         ),
         ("users", {"id", "status"}),
-    ],
-)
-async def test_the_install_floor_reads_only_what_its_standing_needs(
-    session, table, readable
-):
-    rows = (
-        await session.exec(
-            text(
-                "SELECT column_name, "
-                "has_column_privilege('plugin_install_base', "
-                "CAST(:t AS text), column_name, 'SELECT') "
-                "FROM information_schema.columns "
-                "WHERE table_schema = 'public' AND table_name = :name"
-            ).bindparams(t=f"public.{table}", name=table)
-        )
-    ).all()
-    assert {name for name, held in rows if held} == readable
+    ]:
+        rows = (
+            await session.exec(
+                text(
+                    "SELECT column_name, "
+                    "has_column_privilege('plugin_install_base', "
+                    "CAST(:t AS text), column_name, 'SELECT') "
+                    "FROM information_schema.columns "
+                    "WHERE table_schema = 'public' AND table_name = :name"
+                ).bindparams(t=f"public.{table}", name=table)
+            )
+        ).all()
+        held = {name for name, held in rows if held}
+        if held != readable:
+            offenders[table] = held
+    assert not offenders, offenders
 
 
 async def _sector_refs(session, install: _Install) -> dict[str, str]:
@@ -909,7 +846,7 @@ async def _sector_refs(session, install: _Install) -> dict[str, str]:
     return refs
 
 
-async def test_the_standing_resolves_only_the_install_s_own_references(
+async def test_an_install_reads_and_mints_references_in_its_own_sector_only(
     session, acting_user, role_session
 ):
     install = await _install(session, acting_user, role_session, granted=["files:read"])
@@ -938,12 +875,6 @@ async def test_the_standing_resolves_only_the_install_s_own_references(
     )
     await s.rollback()
 
-
-async def test_the_install_role_reads_and_mints_in_its_own_sector_only(
-    session, acting_user, role_session
-):
-    install = await _install(session, acting_user, role_session, granted=["files:read"])
-    refs = await _sector_refs(session, install)
     s, _context = await _route(role_session, install, ["files:read"])
 
     visible = set(
@@ -954,8 +885,8 @@ async def test_the_install_role_reads_and_mints_in_its_own_sector_only(
     insert = text(
         "INSERT INTO public.identity_refs "
         "(ref, entity_type, entity_id, purpose, sector_guild_id, sector_plugin, "
-        "created_at, retired_at) "
-        "VALUES (:ref, :kind, :entity, :purpose, :g, :i, now(), :retired)"
+        "created_at) "
+        "VALUES (:ref, :kind, :entity, :purpose, :g, :i, now())"
     )
     own_sector = {
         "kind": "user",
@@ -963,7 +894,6 @@ async def test_the_install_role_reads_and_mints_in_its_own_sector_only(
         "purpose": "plugin",
         "g": install.guild.id,
         "i": CLIENT,
-        "retired": None,
     }
 
     async def attempt(sql, **values) -> bool:
@@ -981,14 +911,13 @@ async def test_the_install_role_reads_and_mints_in_its_own_sector_only(
             {"g": install.guild.id + 1000},
             {"purpose": "billing"},
             {"kind": "guild", "entity": install.guild.id + 1000},
-            {"retired": datetime.now(UTC)},
         )
     ):
         assert not await attempt(
             insert, ref=f"uplu_refused-{n}", **{**own_sector, **refused}
         ), refused
     assert not await attempt(
-        text("UPDATE public.identity_refs SET retired_at = now() WHERE ref = :r"),
+        text("UPDATE public.identity_refs SET created_at = now() WHERE ref = :r"),
         r=refs["own"],
     )
     assert not await attempt(
@@ -1013,9 +942,9 @@ def _pending(**overrides) -> InstallContext:
     return InstallContext(**fields)
 
 
-@pytest.mark.parametrize(
-    "overrides",
-    [
+def test_an_install_routing_refuses_what_is_not_its_own():
+    accepted = []
+    for overrides in [
         # A context for another install.
         {"install_id": 6},
         # No context.
@@ -1026,16 +955,18 @@ def _pending(**overrides) -> InstallContext:
         {"token_purpose": "sync"},
         # A member the context does not name.
         {"member_user_id": 7},
-    ],
-)
-def test_an_install_routing_refuses_what_is_not_its_own(overrides):
-    with pytest.raises(ContextShapeError):
-        Install(
-            **{
-                "guild_id": 3,
-                "install_id": 5,
-                "standing": _pending(),
-                "token_client_id": CLIENT,
-                **overrides,
-            }
-        )
+    ]:
+        try:
+            Install(
+                **{
+                    "guild_id": 3,
+                    "install_id": 5,
+                    "standing": _pending(),
+                    "token_client_id": CLIENT,
+                    **overrides,
+                }
+            )
+        except ContextShapeError:
+            continue
+        accepted.append(overrides)
+    assert not accepted, accepted

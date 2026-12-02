@@ -40,7 +40,21 @@ def repo(monkeypatch, tmp_path) -> TufRepository:
     return repository
 
 
-async def test_refresh_applies_and_the_status_follows(client, acting_user, repo):
+async def test_refresh_applies_the_status_follows_and_the_switch_stops_it(
+    client, acting_user, repo
+):
+    """Deployment configuration, so a tier below ``config.manage`` reaches none
+    of it. A refresh applies the repository and the status reads it back;
+    switched off, a refresh is refused."""
+    lower = await acting_user("operator")
+    for method, url in (
+        ("get", STATUS_URL),
+        ("post", REFRESH_URL),
+        ("put", SETTINGS_URL),
+    ):
+        kwargs = {"json": {"enabled": False}} if method == "put" else {}
+        refused = await getattr(client, method)(url, headers=lower.headers, **kwargs)
+        assert refused.status_code == 403, url
     actor = await acting_user("owner")
 
     before = await client.get(STATUS_URL, headers=actor.headers)
@@ -62,10 +76,6 @@ async def test_refresh_applies_and_the_status_follows(client, acting_user, repo)
     assert status["skipped"] == []
     assert status["last_success_at"] is not None
 
-
-async def test_switched_off_refresh_is_refused(client, acting_user, repo):
-    actor = await acting_user("owner")
-
     switched = await client.put(
         SETTINGS_URL, json={"enabled": False}, headers=actor.headers
     )
@@ -79,59 +89,32 @@ async def test_switched_off_refresh_is_refused(client, acting_user, repo):
     assert status["enabled"] is False
 
 
-async def test_a_bundle_upload_applies(client, acting_user, repo):
+async def test_a_bundle_upload_applies_only_a_bundle_that_verifies(
+    client, acting_user, repo
+):
+    """A file that is not an archive is a 400, a bundle whose metadata does
+    not verify is refused, and the repository's own bundle applies."""
     actor = await acting_user("owner")
 
-    response = await client.post(
-        BUNDLE_URL,
-        files={"file": ("registry.tgz", repo.bundle(), "application/gzip")},
-        headers=actor.headers,
-    )
+    async def upload(content: bytes):
+        return await client.post(
+            BUNDLE_URL,
+            files={"file": ("registry.tgz", content, "application/gzip")},
+            headers=actor.headers,
+        )
 
-    assert response.status_code == 200, response.text
-    assert response.json()["upserted"] == 1
+    not_a_bundle = await upload(b"not an archive")
+    assert not_a_bundle.status_code == 400
+    assert not_a_bundle.json()["detail"] == Codes.BUNDLE_INVALID
 
-
-async def test_a_bundle_that_does_not_verify_is_refused(client, acting_user, repo):
-    actor = await acting_user("owner")
     path = "metadata/1.targets.json"
-    repo.files[path] = repo.files[path].replace(b'"acme"', b'"acmf"', 1)
+    signed = repo.files[path]
+    repo.files[path] = signed.replace(b'"acme"', b'"acmf"', 1)
+    tampered = await upload(repo.bundle())
+    assert tampered.status_code == 422
+    assert tampered.json()["detail"] == Codes.METADATA_REJECTED
 
-    response = await client.post(
-        BUNDLE_URL,
-        files={"file": ("registry.tgz", repo.bundle(), "application/gzip")},
-        headers=actor.headers,
-    )
-
-    assert response.status_code == 422
-    assert response.json()["detail"] == Codes.METADATA_REJECTED
-
-
-async def test_a_file_that_is_not_a_bundle_is_a_400(client, acting_user, repo):
-    actor = await acting_user("owner")
-
-    response = await client.post(
-        BUNDLE_URL,
-        files={"file": ("registry.tgz", b"not an archive", "application/gzip")},
-        headers=actor.headers,
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == Codes.BUNDLE_INVALID
-
-
-@pytest.mark.parametrize(
-    "method,url",
-    [
-        ("get", STATUS_URL),
-        ("post", REFRESH_URL),
-        ("put", SETTINGS_URL),
-    ],
-)
-async def test_a_lower_tier_reaches_none_of_it(client, acting_user, repo, method, url):
-    actor = await acting_user("operator")
-
-    kwargs = {"json": {"enabled": False}} if method == "put" else {}
-    response = await getattr(client, method)(url, headers=actor.headers, **kwargs)
-
-    assert response.status_code == 403
+    repo.files[path] = signed
+    applied = await upload(repo.bundle())
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["upserted"] == 1

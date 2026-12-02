@@ -26,7 +26,7 @@ request path holds ``SELECT`` and a policy admitting ``client``, the sector an
 account's own access token names it by (``services.auth.subject``).
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from enum import Enum
 
 from sqlalchemy import (
@@ -37,7 +37,6 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
-    text,
 )
 from sqlmodel import Field, SQLModel
 
@@ -118,13 +117,6 @@ REF_RANDOM_LENGTH = 32
 #: for a longer prefix than any purpose uses today.
 REF_MAX_LENGTH = 64
 
-#: How long a replaced reference keeps resolving. Long enough for the other
-#: party to pick up the new value and for anything already in flight to land.
-#: Held here rather than beside the minting code so the install standing
-#: statement (``app.db.guild_standing``) honours the same window.
-REF_GRACE_PERIOD = timedelta(days=30)
-
-
 #: The widest ``sector_plugin`` held: a registration's ``public_id``
 #: (``plugin_service_registration.MAX_PLUGIN_ID_LENGTH``).
 SECTOR_PLUGIN_MAX_LENGTH = 120
@@ -145,9 +137,7 @@ class IdentityRef(SQLModel, table=True):
             " AND purpose <> 'webhook'",
             name="identity_refs_plugin_sector",
         ),
-        # One live reference per entity per sector. Retired rows are excluded
-        # so a re-issue can sit beside the value it replaces for its grace
-        # window.
+        # One reference per entity per sector.
         #
         # NULLS NOT DISTINCT so an unset sector compares equal to another
         # unset one: a platform-wide purpose leaves both columns NULL, and
@@ -161,15 +151,12 @@ class IdentityRef(SQLModel, table=True):
             "sector_guild_id",
             "sector_plugin",
             unique=True,
-            postgresql_where=text("retired_at IS NULL"),
             postgresql_nulls_not_distinct=True,
         ),
         # Removing what one plug-in calls everyone in a guild, when the guild
         # erases its data, and what every plug-in there does, when it is
         # purged. Not a foreign key: a plug-in's sector outlives its install.
         Index("ix_identity_refs_sector_plugin", "sector_guild_id", "sector_plugin"),
-        # Sweeping the rows a re-issue left behind.
-        Index("ix_identity_refs_retired_at", "retired_at"),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -205,9 +192,4 @@ class IdentityRef(SQLModel, table=True):
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),
-    )
-    #: When this value was replaced. NULL while it is the live one; set by a
-    #: re-issue, after which the row stays resolvable for the grace window.
-    retired_at: datetime | None = Field(
-        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
     )

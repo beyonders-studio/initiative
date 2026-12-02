@@ -69,66 +69,26 @@ async def _notice(
     await session.commit()
 
 
-async def test_a_passkey_makes_a_change_the_owners(session: AsyncSession):
-    user = await create_user(session, email="passkey-owner@example.com")
-    fresh = await _session(session, user, amr=("hwk", "mfa"))
-    assert not await risky_session(session, fresh)
-
-
-async def test_a_fresh_sign_in_without_a_passkey_is_risky(session: AsyncSession):
-    user = await create_user(session, email="fresh@example.com")
-    fresh = await _session(session, user)
-    assert await risky_session(session, fresh)
-
-
-async def test_somewhere_the_account_already_uses_is_the_owners(
+async def test_a_passkey_or_a_usual_place_makes_a_change_the_owners(
     session: AsyncSession,
 ):
-    user = await create_user(session, email="usual-place@example.com")
-    app = await _session(session, user, device=True)
-    browser = await _session(session, user, hours_ago=25)
+    """A fresh sign-in without a passkey is risky. A step-up proves the person
+    again without starting their time here over, across the renewals after
+    it too."""
+    owner = await create_user(session, email="passkey-owner@example.com")
+    assert not await risky_session(
+        session, await _session(session, owner, amr=("hwk", "mfa"))
+    )
+
+    fresh = await create_user(session, email="fresh@example.com")
+    assert await risky_session(session, await _session(session, fresh))
+
+    usual = await create_user(session, email="usual-place@example.com")
+    app = await _session(session, usual, device=True)
+    browser = await _session(session, usual, hours_ago=25)
     assert not await risky_session(session, app)
     assert not await risky_session(session, browser)
 
-
-async def test_a_run_of_changes_is_risky_even_from_the_usual_place(
-    session: AsyncSession,
-):
-    user = await create_user(session, email="run@example.com")
-    browser = await _session(session, user, hours_ago=48)
-    await _notice(session, user, minutes_ago=30)
-    assert not await risky_session(session, browser)
-
-    await _notice(session, user, minutes_ago=10)
-    assert await risky_session(session, browser)
-
-
-async def test_a_held_change_counts_towards_a_run_once(session: AsyncSession):
-    """From its hold, which is there with no mail sent, and not again from
-    its letter."""
-    user = await create_user(session, email="held-run@example.com")
-    user_id = user.id
-    browser = await _session(session, user, hours_ago=48)
-    for count in (1, 2):
-        held = await held_changes.hold(
-            session, user, kind=HeldChangeKind.second_factor_off, session_id=None
-        )
-        await _notice(
-            session,
-            user,
-            minutes_ago=0,
-            change={"notice": "secondFactor.disableHeld", "undo": {"kind": "hold"}},
-        )
-        assert await risky_session(session, browser) is (count == 2)
-        await held_changes.cancel(
-            session, user_id=user_id, hold_id=held.id, via="settings"
-        )
-        await session.commit()
-
-
-async def test_a_step_up_keeps_how_long_the_person_has_been_signed_in(
-    session: AsyncSession,
-):
     user = await create_user(session, email="stepped-up@example.com")
     signed_in = await _session(session, user, hours_ago=48)
     request = Request(
@@ -154,7 +114,6 @@ async def test_a_step_up_keeps_how_long_the_person_has_been_signed_in(
     assert opened.session.continues_since == signed_in.created_at
     assert not await risky_session(session, opened.session)
 
-    # And across the renewals after it.
     rotated = await session_service.rotate_session(
         session, raw_refresh_token=opened.refresh_token
     )
@@ -163,3 +122,36 @@ async def test_a_step_up_keeps_how_long_the_person_has_been_signed_in(
     renewed = rotated.issued.session
     assert renewed.continues_since == signed_in.created_at
     assert not await risky_session(session, renewed)
+
+
+async def test_a_run_of_changes_is_risky_even_from_the_usual_place(
+    session: AsyncSession,
+):
+    """A held change counts towards a run once: from its hold, which is there
+    with no mail sent, and not again from its letter."""
+    user = await create_user(session, email="run@example.com")
+    browser = await _session(session, user, hours_ago=48)
+    await _notice(session, user, minutes_ago=30)
+    assert not await risky_session(session, browser)
+
+    await _notice(session, user, minutes_ago=10)
+    assert await risky_session(session, browser)
+
+    held_user = await create_user(session, email="held-run@example.com")
+    held_user_id = held_user.id
+    held_browser = await _session(session, held_user, hours_ago=48)
+    for count in (1, 2):
+        held = await held_changes.hold(
+            session, held_user, kind=HeldChangeKind.second_factor_off, session_id=None
+        )
+        await _notice(
+            session,
+            held_user,
+            minutes_ago=0,
+            change={"notice": "secondFactor.disableHeld", "undo": {"kind": "hold"}},
+        )
+        assert await risky_session(session, held_browser) is (count == 2)
+        await held_changes.cancel(
+            session, user_id=held_user_id, hold_id=held.id, via="settings"
+        )
+        await session.commit()

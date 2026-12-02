@@ -8,6 +8,7 @@ rejected, and what is deliberately passed through untouched.
 
 import pytest
 
+from app.core.messages import DashboardMessages, QueryMessages
 from app.services.tenant.dashboard_definition import (
     MAX_WIDGETS,
     TABULAR_SOURCES,
@@ -19,323 +20,127 @@ from app.services.tenant.dashboard_definition import (
     normalize_dashboard_definition,
 )
 
+STATEMENT = "SELECT title FROM tasks"
+
 
 def _definition(*widgets: dict) -> dict:
     return {"widgets": list(widgets)}
 
 
-def test_every_slot_a_widget_declares_can_be_filled():
-    """A slot nothing can fill is a widget nothing can drive. The table is the
-    one widget with no shape, which is what makes it the fallback."""
+def _widget(widget_type: str, **overrides) -> dict:
+    """A built-in widget reading a statement."""
+    return {
+        "type": widget_type,
+        "binding": {"source": "query", "sql": STATEMENT},
+        **overrides,
+    }
+
+
+def _refusal(definition: dict) -> str | None:
+    """The code ``definition`` is refused with, or None when it is stored."""
+    try:
+        normalize_dashboard_definition(definition)
+    except DashboardDefinitionError as error:
+        return error.code
+    return None
+
+
+def test_the_widget_vocabulary_holds_together():
+    """A slot nothing can fill is a widget nothing can drive; the table is the
+    one widget with no shape, which is what makes it the fallback. Inference
+    takes the first column that fits each slot in turn, so a required slot
+    comes before an optional one. A preset is a named configuration of a
+    first-party widget and ships no renderer, so it never shadows one and its
+    options are ones its primitive allows. An option defaults to a value it
+    allows, or the editor and the render fall out of step. The built-in
+    vocabulary describes this build's renderers alone, not whatever some guild
+    has installed."""
+    offenders = []
     for widget_type, spec in WIDGET_SPECS.items():
-        for slot in spec.shape:
-            assert slot.types, f"{widget_type}.{slot.name} accepts no type"
         names = [slot.name for slot in spec.shape]
-        assert len(names) == len(set(names)), widget_type
-    assert WIDGET_SPECS["table"].shape == ()
-
-
-def test_a_required_slot_comes_before_an_optional_one():
-    """Inference walks the slots in order and takes the first column that fits,
-    so anything a widget cannot draw without has to be asked for first."""
-    for widget_type, spec in WIDGET_SPECS.items():
+        if len(names) != len(set(names)):
+            offenders.append(f"{widget_type} repeats a slot")
+        offenders += [
+            f"{widget_type}.{slot.name} accepts no type"
+            for slot in spec.shape
+            if not slot.types
+        ]
         required = [slot.required for slot in spec.shape]
-        assert required == sorted(required, reverse=True), widget_type
-
-
-def test_presets_resolve_to_a_primitive_and_never_shadow_one():
-    """A preset is a named configuration of a first-party widget — it ships no
-    renderer, which is what makes it a safe extension point for the
-    marketplace."""
-    assert WIDGET_TYPES == set(WIDGET_SPECS) | set(WIDGET_PRESETS)
-    assert not (set(WIDGET_SPECS) & set(WIDGET_PRESETS))
-    for name, preset in WIDGET_PRESETS.items():
-        spec = WIDGET_SPECS[preset.primitive]
-        for key, value in preset.options.items():
-            assert value in spec.options[key], f"{name}: bad option {key}={value}"
-
-
-def test_every_option_defaults_to_a_value_it_allows():
-    """The default is what a widget draws when a definition names no value, and
-    what the palette shows as chosen. One that is not in its own list would put
-    the editor and the render out of step."""
-    for widget_type, spec in WIDGET_SPECS.items():
+        if required != sorted(required, reverse=True):
+            offenders.append(f"{widget_type} asks for an optional slot first")
         for key, option in spec.options.items():
             if option.kind != "choice":
                 # A number or a day of its own: nothing to offer, unset by default.
-                assert (option.values, option.default) == ((), ""), widget_type
-                continue
-            assert option.values, f"{widget_type}.{key} allows nothing"
-            assert option.default in option.values, f"{widget_type}.{key} bad default"
-            assert len(set(option.values)) == len(option.values), (
-                f"{widget_type}.{key} repeats a value"
-            )
+                if (option.values, option.default) != ((), ""):
+                    offenders.append(f"{widget_type}.{key} offers a value")
+            elif option.default not in option.values or len(set(option.values)) != len(
+                option.values
+            ):
+                offenders.append(f"{widget_type}.{key} bad values or default")
+    for name, preset in WIDGET_PRESETS.items():
+        spec = WIDGET_SPECS[preset.primitive]
+        offenders += [
+            f"{name}: bad option {key}={value}"
+            for key, value in preset.options.items()
+            if value not in spec.options[key]
+        ]
+    assert not offenders, offenders
+
+    assert WIDGET_SPECS["table"].shape == ()
+    assert WIDGET_TYPES == set(WIDGET_SPECS) | set(WIDGET_PRESETS)
+    assert not (set(WIDGET_SPECS) & set(WIDGET_PRESETS))
+    assert "plugin" not in TABULAR_SOURCES
+    assert not any(name.startswith("plugin:") for name in WIDGET_TYPES)
 
 
-def test_preset_options_win_over_supplied_ones():
-    """A preset's own options are its identity — a bar_chart stays a bar."""
+def test_a_definition_is_stored_in_its_canonical_shape():
+    """Titles are trimmed and ids assigned, unique; a layout can't squeeze a
+    widget below what it can legibly render, nor past the grid's edge; keys the
+    vocabulary does not know are dropped, structural and option alike."""
     result = normalize_dashboard_definition(
         _definition(
-            {
-                "type": "bar_chart",
-                "options": {"mark": "pie"},
-                "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-            }
-        )
-    )
-    assert result["widgets"][0]["options"]["mark"] == "bar"
-
-
-def test_rejects_unknown_option_value():
-    with pytest.raises(DashboardDefinitionError, match="WIDGET_OPTION_INVALID"):
-        normalize_dashboard_definition(
-            _definition(
-                {
-                    "type": "chart",
-                    "options": {"mark": "hologram"},
-                    "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-                }
+            _widget(
+                "gantt",
+                id="w1",
+                title="  Delivery  ",
+                grid={"x": 0, "y": 0, "w": 12, "h": 6},
             )
         )
-
-
-@pytest.mark.parametrize(
-    ("given", "stored"),
-    [
-        (
-            {"target": 50, "target_date": "2026-06-30"},
-            {"target": "50", "target_date": "2026-06-30"},
-        ),
-        ({"target": "2.5"}, {"target": "2.5"}),
-        # Past exact whole numbers, the shortest form that reads back the same.
-        ({"target": "1e32"}, {"target": "1e+32"}),
-        ({"target": 123456789012345678}, {"target": "1.2345678901234568e+17"}),
-        # Left empty, there is no target.
-        ({"target": "", "target_date": ""}, {}),
-    ],
-)
-def test_a_target_is_stored_as_a_plain_number_and_day(given, stored):
-    result = normalize_dashboard_definition(
-        _definition(
-            {
-                "type": "chart",
-                "options": given,
-                "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-            }
-        )
     )
-    assert result["widgets"][0].get("options", {}) == stored
-    # What was stored saves again unchanged.
-    again = normalize_dashboard_definition(result)
-    assert again["widgets"][0].get("options", {}) == stored
-
-
-@pytest.mark.parametrize(
-    "given",
-    [
-        {"target": True},
-        {"target": "nan"},
-        {"target": "1e400"},
-        {"target": "fifty"},
-        {"target_date": "20260630"},
-        {"target_date": "2026-02-30"},
-    ],
-)
-def test_a_target_that_is_not_a_number_or_a_day_is_refused(given):
-    with pytest.raises(DashboardDefinitionError, match="WIDGET_OPTION_INVALID"):
-        normalize_dashboard_definition(
-            _definition(
-                {
-                    "type": "chart",
-                    "options": given,
-                    "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-                }
-            )
-        )
-
-
-def test_normalizes_to_canonical_shape():
-    result = normalize_dashboard_definition(
-        _definition(
-            {
-                "id": "w1",
-                "type": "gantt",
-                "title": "  Delivery  ",
-                "grid": {"x": 0, "y": 0, "w": 12, "h": 6},
-                "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-            }
-        )
-    )
-
     assert result["schema_version"] == 1
     assert result["kind"] == "dashboard"
     assert result["layout"] == {"columns": 12}
-    widget = result["widgets"][0]
-    assert widget["title"] == "Delivery"
-    assert widget["grid"] == {"x": 0, "y": 0, "w": 12, "h": 6}
+    assert result["widgets"][0]["title"] == "Delivery"
+    assert result["widgets"][0]["grid"] == {"x": 0, "y": 0, "w": 12, "h": 6}
 
-
-def test_widget_ids_are_assigned_and_must_be_unique():
     result = normalize_dashboard_definition(
-        _definition(
-            {
-                "type": "stat",
-                "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-            },
-            {
-                "type": "stat",
-                "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-            },
-        )
+        _definition(_widget("stat"), _widget("stat"))
     )
     assert [w["id"] for w in result["widgets"]] == ["w1", "w2"]
 
-    with pytest.raises(DashboardDefinitionError, match="WIDGET_ID_DUPLICATE"):
-        normalize_dashboard_definition(
-            _definition(
-                {
-                    "id": "same",
-                    "type": "stat",
-                    "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-                },
-                {
-                    "id": "same",
-                    "type": "stat",
-                    "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-                },
-            )
-        )
-
-
-def test_size_floor_is_enforced_per_widget_type():
-    """A layout can't squeeze a widget below what it can legibly render."""
     result = normalize_dashboard_definition(
-        _definition(
-            {
-                "type": "gantt",
-                "grid": {"w": 1, "h": 1},
-                "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-            }
-        )
+        _definition(_widget("gantt", grid={"w": 1, "h": 1}))
     )
     grid = result["widgets"][0]["grid"]
-    assert grid["w"] == WIDGET_SPECS["gantt"].min_w
-    assert grid["h"] == WIDGET_SPECS["gantt"].min_h
+    assert (grid["w"], grid["h"]) == (
+        WIDGET_SPECS["gantt"].min_w,
+        WIDGET_SPECS["gantt"].min_h,
+    )
 
-
-def test_widget_is_kept_inside_the_grid():
     result = normalize_dashboard_definition(
-        _definition(
-            {
-                "type": "gantt",
-                "grid": {"x": 9, "y": 0, "w": 12, "h": 6},
-                "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-            }
-        )
+        _definition(_widget("gantt", grid={"x": 9, "y": 0, "w": 12, "h": 6}))
     )
     grid = result["widgets"][0]["grid"]
     assert grid["x"] + grid["w"] <= 12
 
-
-@pytest.mark.parametrize(
-    "payload,code",
-    [
-        ({"widgets": [{"type": "stat"}]}, "BINDING_INVALID"),
-        ({"widgets": "nope"}, "DEFINITION_INVALID"),
-        ({"schema_version": 99, "widgets": []}, "DEFINITION_VERSION_UNSUPPORTED"),
-    ],
-)
-def test_rejects_unknown_vocabulary(payload, code):
-    with pytest.raises(DashboardDefinitionError, match=code):
-        normalize_dashboard_definition(payload)
-
-
-def test_rejects_too_many_widgets():
-    widgets = [
-        {
-            "id": f"w{i}",
-            "type": "stat",
-            "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-        }
-        for i in range(MAX_WIDGETS + 1)
-    ]
-    with pytest.raises(DashboardDefinitionError, match="TOO_MANY_WIDGETS"):
-        normalize_dashboard_definition({"widgets": widgets})
-
-
-def test_no_definition_can_name_an_endpoint():
-    """The closed source vocabulary is what keeps a URL out of a definition —
-    there is no source that carries a URL."""
-    for candidate in ("https://evil.test/steal", "//evil.test", "file:///etc/passwd"):
-        with pytest.raises(DashboardDefinitionError, match="BINDING_SOURCE_UNKNOWN"):
-            normalize_dashboard_definition(
-                _definition({"type": "stat", "binding": {"source": candidate}})
-            )
-
-
-def test_binding_parameters_pass_through_untouched():
-    """Parameters belong to the fetcher: the filter DSL enforces its own limits
-    and ids are authorized by RLS at fetch time, so they are stored as given."""
-    conditions = {
-        "logic": "and",
-        "conditions": [{"field": "priority", "op": "eq", "value": "high"}],
-    }
-    result = normalize_dashboard_definition(
-        _definition(
-            {
-                "type": "gantt",
-                "binding": {
-                    "source": "query",
-                    "sql": "SELECT title FROM tasks",
-                    "conditions": conditions,
-                    "group_by": "project",
-                },
-            }
-        )
-    )
-    binding = result["widgets"][0]["binding"]
-    assert binding["conditions"] == conditions
-    assert binding["group_by"] == "project"
-
-
-def test_a_binding_cannot_name_its_own_initiative_or_guild():
-    """Scope comes from the row the dashboard lives on, not from the definition.
-
-    Every source at launch reads within one initiative, so there is nothing for
-    these to express — and dropping them means an authored (or downloaded)
-    definition has no field to point at somewhere else with.
-    """
-    result = normalize_dashboard_definition(
-        _definition(
-            {
-                "type": "gantt",
-                "binding": {
-                    "source": "query",
-                    "sql": "SELECT title FROM tasks",
-                    "initiative_id": 999,
-                    "guild_id": 42,
-                    "project_id": 7,
-                },
-            }
-        )
-    )
-    binding = result["widgets"][0]["binding"]
-    assert "initiative_id" not in binding
-    assert "guild_id" not in binding
-    # A project is still the author's to choose; the fetcher scopes it.
-    assert binding["project_id"] == 7
-
-
-def test_unknown_structural_and_option_keys_are_dropped():
     result = normalize_dashboard_definition(
         {
             "widgets": [
-                {
-                    "type": "chart",
-                    "options": {"mark": "line", "onClick": "steal"},
-                    "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-                    "onClick": {"action": "delete_everything"},
-                }
+                _widget(
+                    "chart",
+                    options={"mark": "line", "onClick": "steal"},
+                    onClick={"action": "delete_everything"},
+                )
             ],
             "scripts": ["alert(1)"],
         }
@@ -344,39 +149,157 @@ def test_unknown_structural_and_option_keys_are_dropped():
     assert "onClick" not in result["widgets"][0]
     assert result["widgets"][0]["options"] == {"mark": "line"}
 
+    too_many = [_widget("stat", id=f"w{i}") for i in range(MAX_WIDGETS + 1)]
+    for definition, code in (
+        (
+            _definition(_widget("stat", id="same"), _widget("stat", id="same")),
+            DashboardMessages.WIDGET_ID_DUPLICATE,
+        ),
+        ({"widgets": [{"type": "stat"}]}, DashboardMessages.BINDING_INVALID),
+        ({"widgets": "nope"}, DashboardMessages.DEFINITION_INVALID),
+        (
+            {"schema_version": 99, "widgets": []},
+            DashboardMessages.DEFINITION_VERSION_UNSUPPORTED,
+        ),
+        ({"widgets": too_many}, DashboardMessages.TOO_MANY_WIDGETS),
+    ):
+        got = _refusal(definition)
+        assert got == code, (code, got)
 
-def test_config_fills_only_what_the_definition_left_open():
-    """Config carries parameter values. What the widget reads — its source,
-    statement, plug-in and endpoint — and any value the definition already set
-    stay the definition's."""
-    definition = normalize_dashboard_definition(
+
+def test_an_option_is_stored_only_as_its_widget_allows():
+    """A preset's own options are its identity — a bar_chart stays a bar. A
+    target is stored as a plain number and day, and what was stored saves
+    again unchanged: past exact whole numbers, the shortest form that reads
+    back the same; left empty, there is no target. Anything else is refused."""
+    result = normalize_dashboard_definition(
+        _definition(_widget("bar_chart", options={"mark": "pie"}))
+    )
+    assert result["widgets"][0]["options"]["mark"] == "bar"
+
+    for given, stored in (
+        (
+            {"target": 50, "target_date": "2026-06-30"},
+            {"target": "50", "target_date": "2026-06-30"},
+        ),
+        ({"target": "2.5"}, {"target": "2.5"}),
+        ({"target": "1e32"}, {"target": "1e+32"}),
+        ({"target": 123456789012345678}, {"target": "1.2345678901234568e+17"}),
+        ({"target": "", "target_date": ""}, {}),
+    ):
+        result = normalize_dashboard_definition(
+            _definition(_widget("chart", options=given))
+        )
+        again = normalize_dashboard_definition(result)
+        got = (
+            result["widgets"][0].get("options", {}),
+            again["widgets"][0].get("options", {}),
+        )
+        assert got == (stored, stored), (given, got)
+
+    for given in (
+        {"mark": "hologram"},
+        {"target": True},
+        {"target": "nan"},
+        {"target": "1e400"},
+        {"target": "fifty"},
+        {"target_date": "20260630"},
+        {"target_date": "2026-02-30"},
+    ):
+        got = _refusal(_definition(_widget("chart", options=given)))
+        assert got == DashboardMessages.WIDGET_OPTION_INVALID, (given, got)
+
+
+def test_a_query_binding_is_a_statement_read_before_it_is_stored():
+    """The closed source vocabulary keeps a URL out of a definition: no source
+    carries one. Scope comes from the row the dashboard lives on, so a binding
+    naming its own initiative or guild loses them; its other parameters belong
+    to the fetcher (the filter DSL enforces its own limits and RLS authorizes
+    ids at fetch time) and are stored as given. A widget is placed before it is
+    pointed anywhere, so a binding may have no statement yet, and a built-in
+    widget reads a plug-in through its statement. A statement that cannot be
+    fetched is refused naming the word that has to change. A mapping names the
+    widget's own slots, and only a repeatable slot takes several columns — a
+    funnel draws one measure."""
+    conditions = {
+        "logic": "and",
+        "conditions": [{"field": "priority", "op": "eq", "value": "high"}],
+    }
+    result = normalize_dashboard_definition(
         _definition(
-            {
-                "id": "w1",
-                "type": "table",
-                "binding": {
+            _widget(
+                "gantt",
+                binding={
                     "source": "query",
-                    "sql": "SELECT title FROM tasks",
-                    "spec": {"dataset": "tasks"},
+                    "sql": STATEMENT,
+                    "conditions": conditions,
+                    "group_by": "project",
+                    "initiative_id": 999,
+                    "guild_id": 42,
+                    "project_id": 7,
                 },
-            }
+            )
         )
     )
-    config = normalize_dashboard_config(
-        {
-            "widgets": {
-                "w1": {
-                    "counter_id": 9,
-                    "spec": {"dataset": "projects"},
-                    "source": "plugin",
-                    "sql": "SELECT name FROM projects",
-                    "initiative_id": 5,
-                }
-            }
-        },
-        definition,
+    binding = result["widgets"][0]["binding"]
+    assert binding["conditions"] == conditions
+    assert binding["group_by"] == "project"
+    assert "initiative_id" not in binding
+    assert "guild_id" not in binding
+    # A project is still the author's to choose; the fetcher scopes it.
+    assert binding["project_id"] == 7
+
+    result = normalize_dashboard_definition(
+        _definition({"type": "stat", "binding": {"source": "query"}})
     )
-    assert config == {"widgets": {"w1": {"counter_id": 9}}}
+    assert result["widgets"][0]["binding"] == {"source": "query"}
+
+    statement = "SELECT o.shop FROM plugin('acme.shop', 'orders', range => '30d') AS o"
+    result = normalize_dashboard_definition(
+        _definition(_widget("stat", binding={"source": "query", "sql": statement}))
+    )
+    assert result["widgets"][0]["binding"] == {"source": "query", "sql": statement}
+
+    result = normalize_dashboard_definition(
+        _definition(_widget("chart", mapping={"label": 0, "value": [1, 2]}))
+    )
+    assert result["widgets"][0]["mapping"] == {"label": [0], "value": [1, 2]}
+
+    for definition, code in (
+        *(
+            (
+                _definition({"type": "stat", "binding": {"source": candidate}}),
+                DashboardMessages.BINDING_SOURCE_UNKNOWN,
+            )
+            for candidate in (
+                "https://evil.test/steal",
+                "//evil.test",
+                "file:///etc/passwd",
+            )
+        ),
+        (
+            _definition(
+                _widget(
+                    "stat", binding={"source": "query", "sql": "SELECT nope FROM tasks"}
+                )
+            ),
+            QueryMessages.UNKNOWN_FIELD,
+        ),
+        (
+            _definition({"type": "stat", "binding": {"source": "query", "sql": 7}}),
+            DashboardMessages.BINDING_SQL_MISSING,
+        ),
+        (
+            _definition(_widget("chart", mapping={"nonsense": 0})),
+            DashboardMessages.WIDGET_MAPPING_INVALID,
+        ),
+        (
+            _definition(_widget("funnel", mapping={"value": [1, 2]})),
+            DashboardMessages.WIDGET_MAPPING_INVALID,
+        ),
+    ):
+        got = _refusal(definition)
+        assert got == code, (definition, got)
 
 
 # ---------------------------------------------------------------------------
@@ -395,6 +318,11 @@ def test_config_fills_only_what_the_definition_left_open():
 
 PLUGIN_UID = "SHPAPP00000001"
 OTHER_UID = "OTHERAPP000001"
+ORDERS = {
+    "source": "plugin",
+    "plugin_uid": PLUGIN_UID,
+    "endpoint_id": "plugin.acme.shop.orders",
+}
 
 
 def _plugin_widget(**overrides) -> dict:
@@ -410,321 +338,135 @@ def _plugin_widget(**overrides) -> dict:
     }
 
 
-def test_a_plugin_widget_keeps_its_namespaced_type():
-    result = normalize_dashboard_definition(_definition(_plugin_widget()))
-    widget = result["widgets"][0]
+def test_a_plugin_widget_is_stored_by_its_shape_alone():
+    """A plug-in widget keeps its namespaced type and its binding, with a grid
+    from the plug-in widget floor rather than a primitive's. The check is
+    shape, never an install lookup: a stored dashboard is the guild's, so
+    re-normalizing it keeps its plug-in widgets whether or not the plug-in is
+    still installed, and the client renders the not-installed state. Declared
+    parameters keep the scalars they are — the source's params_schema declares
+    the type, and coercing here would satisfy a check the fetch path is meant
+    to refuse — and a parameter may hold several values. A binding names
+    capabilities, never hosts: where the plug-in lives comes from the
+    deployment's registration."""
+    first = normalize_dashboard_definition(_definition(_plugin_widget()))
+    widget = first["widgets"][0]
     assert widget["type"] == f"plugin:{PLUGIN_UID}:summary"
     assert widget["binding"] == {
         "source": "plugin",
         "plugin_uid": PLUGIN_UID,
         "endpoint_id": "plugin.acme.shop.orders-summary",
     }
-    # It still gets a grid, from the plugin-widget floor rather than a primitive's.
     assert widget["grid"]["w"] >= 2 and widget["grid"]["h"] >= 2
-
-
-def test_a_definition_outlives_the_plugin_its_widgets_came_from():
-    """The check on a plug-in widget is shape, never an install lookup.
-
-    A stored dashboard is the guild's, so re-normalizing it — an edit, an
-    upgrade — must keep accepting its plug-in widgets whether or not the plug-in is
-    still installed. `plugin:<uid>:<widget>` with valid parts stores verbatim; the
-    client renders the not-installed state and asks for the plug-in to be
-    reconnected. Only a malformed type is a rejection (the tests below).
-    """
-    definition = _definition(_plugin_widget())
-    first = normalize_dashboard_definition(definition)
-    # Idempotent under re-normalization: what was stored stays storable.
     assert normalize_dashboard_definition(first) == first
 
+    for params in (
+        {"range": "30d", "limit": 5, "detailed": True},
+        {"labels": ["bug", "regression"], "state": "open"},
+    ):
+        result = normalize_dashboard_definition(
+            _definition(_plugin_widget(binding={**ORDERS, "params": dict(params)}))
+        )
+        assert result["widgets"][0]["binding"]["params"] == params, params
 
-def test_declared_parameters_are_kept_as_the_scalars_they_are():
-    """Not coerced: the source's own params_schema declares the type, and
-    turning a bool into an int here would satisfy a check the fetch path is
-    meant to refuse."""
     result = normalize_dashboard_definition(
         _definition(
             _plugin_widget(
                 binding={
-                    "source": "plugin",
-                    "plugin_uid": PLUGIN_UID,
-                    "endpoint_id": "plugin.acme.shop.orders",
-                    "params": {"range": "30d", "limit": 5, "detailed": True},
-                }
-            )
-        )
-    )
-    assert result["widgets"][0]["binding"]["params"] == {
-        "range": "30d",
-        "limit": 5,
-        "detailed": True,
-    }
-
-
-def test_a_parameter_may_hold_several_values():
-    """An endpoint may declare a parameter takes several — several labels,
-    several assignees — and a binding that could hold only one of them could not
-    say what such a parameter is for.
-
-    This is the shape a widget's own form produces the moment a plug-in declares
-    `list`, and storing it is what makes that form's Save mean anything: a
-    binding refused here fails the whole dashboard write, taking every unrelated
-    edit in the same request — a renamed tile, a moved one — down with it.
-    """
-    result = normalize_dashboard_definition(
-        _definition(
-            _plugin_widget(
-                binding={
-                    "source": "plugin",
-                    "plugin_uid": PLUGIN_UID,
-                    "endpoint_id": "plugin.acme.shop.orders",
-                    "params": {"labels": ["bug", "regression"], "state": "open"},
-                }
-            )
-        )
-    )
-    assert result["widgets"][0]["binding"]["params"] == {
-        "labels": ["bug", "regression"],
-        "state": "open",
-    }
-
-
-def test_values_inside_a_list_are_held_to_the_same_shapes():
-    with pytest.raises(DashboardDefinitionError):
-        normalize_dashboard_definition(
-            _definition(
-                _plugin_widget(
-                    binding={
-                        "source": "plugin",
-                        "plugin_uid": PLUGIN_UID,
-                        "endpoint_id": "plugin.acme.shop.orders",
-                        "params": {"labels": [{"nested": "object"}]},
-                    }
-                )
-            )
-        )
-
-
-def test_a_list_longer_than_a_definition_may_carry_is_refused():
-    with pytest.raises(DashboardDefinitionError):
-        normalize_dashboard_definition(
-            _definition(
-                _plugin_widget(
-                    binding={
-                        "source": "plugin",
-                        "plugin_uid": PLUGIN_UID,
-                        "endpoint_id": "plugin.acme.shop.orders",
-                        "params": {"labels": ["x"] * 65},
-                    }
-                )
-            )
-        )
-
-
-def test_a_plugin_widget_cannot_bind_another_plugins_data():
-    with pytest.raises(DashboardDefinitionError):
-        normalize_dashboard_definition(
-            _definition(
-                _plugin_widget(
-                    binding={
-                        "source": "plugin",
-                        "plugin_uid": OTHER_UID,
-                        "endpoint_id": "plugin.acme.shop.orders",
-                    }
-                )
-            )
-        )
-
-
-def test_a_plugin_widget_binds_only_the_plugin_source():
-    for source in sorted(TABULAR_SOURCES):
-        with pytest.raises(DashboardDefinitionError):
-            normalize_dashboard_definition(
-                _definition(_plugin_widget(binding={"source": source}))
-            )
-
-
-def test_a_builtin_widget_reads_a_plugin_through_its_statement():
-    """A built-in widget binds a statement, and the statement reads the
-    plug-in; the plug-in source is its own widgets'."""
-    with pytest.raises(DashboardDefinitionError):
-        normalize_dashboard_definition(
-            _definition(
-                {
-                    "id": "w1",
-                    "type": "stat",
-                    "binding": {
-                        "source": "plugin",
-                        "plugin_uid": PLUGIN_UID,
-                        "endpoint_id": "plugin.acme.shop.orders",
-                        "sql": "SELECT shop FROM rows",
-                    },
-                }
-            )
-        )
-    statement = "SELECT o.shop FROM plugin('acme.shop', 'orders', range => '30d') AS o"
-    definition = normalize_dashboard_definition(
-        _definition(
-            {
-                "id": "w1",
-                "type": "stat",
-                "binding": {"source": "query", "sql": statement},
-            }
-        )
-    )
-    assert definition["widgets"][0]["binding"] == {"source": "query", "sql": statement}
-
-
-def test_the_plugin_source_is_not_in_the_builtin_vocabulary():
-    """`TABULAR_SOURCES` and `WIDGET_TYPES` stay the built-ins' own, so the
-    served widget catalog and every drift test keep describing this build's
-    renderers rather than whatever some guild happens to have installed."""
-    assert "plugin" not in TABULAR_SOURCES
-    assert not any(name.startswith("plugin:") for name in WIDGET_TYPES)
-
-
-@pytest.mark.parametrize(
-    "widget_type",
-    [
-        "plugin:",
-        "plugin:SHPAPP00000001",  # no widget id
-        "plugin:SHPAPP00000001:",  # empty widget id
-        "plugin:short:summary",  # uid is the wrong length
-        "plugin:SHOPAPP000000!:summary",  # outside the uid alphabet
-        "plugin:SHPAPP00000001:Summary!",  # outside the identifier set
-    ],
-)
-def test_a_malformed_plugin_widget_type_is_refused(widget_type):
-    with pytest.raises(DashboardDefinitionError):
-        normalize_dashboard_definition(_definition(_plugin_widget(type=widget_type)))
-
-
-@pytest.mark.parametrize(
-    "binding",
-    [
-        {
-            "source": "plugin",
-            "endpoint_id": "plugin.acme.shop.orders",
-        },  # no plug-in named
-        {"source": "plugin", "plugin_uid": PLUGIN_UID},  # no source named
-        {"source": "plugin", "plugin_uid": PLUGIN_UID, "endpoint_id": "Orders!"},
-        {
-            "source": "plugin",
-            "plugin_uid": PLUGIN_UID,
-            "endpoint_id": "plugin.acme.shop.orders",
-            "params": [],
-        },
-        {
-            "source": "plugin",
-            "plugin_uid": PLUGIN_UID,
-            "endpoint_id": "plugin.acme.shop.orders",
-            "params": {"range": {"nested": 1}},
-        },
-        {
-            "source": "plugin",
-            "plugin_uid": PLUGIN_UID,
-            "endpoint_id": "plugin.acme.shop.orders",
-            "params": {"bad key": "x"},
-        },
-    ],
-)
-def test_a_malformed_plugin_binding_is_refused(binding):
-    with pytest.raises(DashboardDefinitionError):
-        normalize_dashboard_definition(_definition(_plugin_widget(binding=binding)))
-
-
-def test_a_plugin_binding_still_has_nowhere_to_put_an_address():
-    """The rule that makes a stored definition safe: it names capabilities, not
-    hosts. Where the plug-in lives comes from the deployment's registration."""
-    result = normalize_dashboard_definition(
-        _definition(
-            _plugin_widget(
-                binding={
-                    "source": "plugin",
-                    "plugin_uid": PLUGIN_UID,
-                    "endpoint_id": "plugin.acme.shop.orders",
+                    **ORDERS,
                     "url": "https://evil.test/steal",
                     "base_url": "https://evil.test",
                 }
             )
         )
     )
-    binding = result["widgets"][0]["binding"]
-    assert set(binding) == {"source", "plugin_uid", "endpoint_id"}
+    assert set(result["widgets"][0]["binding"]) == {
+        "source",
+        "plugin_uid",
+        "endpoint_id",
+    }
 
 
-def test_a_statement_is_read_before_it_is_stored():
-    """A definition that cannot be fetched should not be storable: the author is
-    looking at the query, so the refusal names the word that has to change."""
-    with pytest.raises(DashboardDefinitionError, match="UNKNOWN_FIELD"):
-        normalize_dashboard_definition(
-            _definition(
-                {
-                    "type": "stat",
-                    "binding": {"source": "query", "sql": "SELECT nope FROM tasks"},
-                }
+def test_a_plugin_widget_binds_only_its_own_plugins_sources():
+    """A plug-in widget binds only the ``plugin`` source and only its own
+    plug-in's data; the plug-in source is its own widgets', never a built-in
+    widget's. A malformed type or binding is refused, and values inside a list
+    are held to the same shapes, up to the length a definition may carry."""
+    refused = [
+        *(
+            _plugin_widget(type=widget_type)
+            for widget_type in (
+                "plugin:",
+                "plugin:SHPAPP00000001",  # no widget id
+                "plugin:SHPAPP00000001:",  # empty widget id
+                "plugin:short:summary",  # uid is the wrong length
+                "plugin:SHOPAPP000000!:summary",  # outside the uid alphabet
+                "plugin:SHPAPP00000001:Summary!",  # outside the identifier set
             )
-        )
+        ),
+        *(
+            _plugin_widget(binding=binding)
+            for binding in (
+                {"source": "plugin", "endpoint_id": "plugin.acme.shop.orders"},
+                {"source": "plugin", "plugin_uid": PLUGIN_UID},
+                {
+                    "source": "plugin",
+                    "plugin_uid": PLUGIN_UID,
+                    "endpoint_id": "Orders!",
+                },
+                {**ORDERS, "params": []},
+                {**ORDERS, "params": {"range": {"nested": 1}}},
+                {**ORDERS, "params": {"bad key": "x"}},
+                {**ORDERS, "params": {"labels": [{"nested": "object"}]}},
+                {**ORDERS, "params": {"labels": ["x"] * 65}},
+                {**ORDERS, "plugin_uid": OTHER_UID},
+                *({"source": source} for source in sorted(TABULAR_SOURCES)),
+            )
+        ),
+        {
+            "id": "w1",
+            "type": "stat",
+            "binding": {**ORDERS, "sql": "SELECT shop FROM rows"},
+        },
+    ]
+    admitted = [widget for widget in refused if _refusal(_definition(widget)) is None]
+    assert not admitted, admitted
 
 
-def test_a_query_binding_may_have_no_statement_yet():
-    """A widget is placed before it is pointed anywhere, and an installed
-    listing may ship one for its guild to fill in. Nothing is fetched for it
-    and it draws its own panel asking to be configured."""
-    definition = normalize_dashboard_definition(
-        _definition({"type": "stat", "binding": {"source": "query"}})
-    )
-    assert definition["widgets"][0]["binding"] == {"source": "query"}
-
-
-def test_a_statement_that_is_not_text_is_refused():
-    with pytest.raises(DashboardDefinitionError, match="BINDING_SQL_MISSING"):
-        normalize_dashboard_definition(
-            _definition({"type": "stat", "binding": {"source": "query", "sql": 7}})
-        )
-
-
-def test_a_mapping_names_the_widgets_own_slots():
-    """Slots are the widget's, and a mapping keying on anything else would be
-    read by nothing."""
+def test_config_fills_only_what_the_definition_left_open():
+    """Config carries parameter values. What the widget reads — its source,
+    statement, plug-in and endpoint — and any value the definition already set
+    stay the definition's, and a plug-in widget's parameters are checked like a
+    binding's."""
     definition = normalize_dashboard_definition(
         _definition(
-            {
-                "type": "chart",
-                "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-                "mapping": {"label": 0, "value": [1, 2]},
-            }
+            _widget(
+                "table",
+                id="w1",
+                binding={
+                    "source": "query",
+                    "sql": STATEMENT,
+                    "spec": {"dataset": "tasks"},
+                },
+            )
         )
     )
-    assert definition["widgets"][0]["mapping"] == {"label": [0], "value": [1, 2]}
-
-    with pytest.raises(DashboardDefinitionError, match="WIDGET_MAPPING_INVALID"):
-        normalize_dashboard_definition(
-            _definition(
-                {
-                    "type": "chart",
-                    "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-                    "mapping": {"nonsense": 0},
+    config = normalize_dashboard_config(
+        {
+            "widgets": {
+                "w1": {
+                    "counter_id": 9,
+                    "spec": {"dataset": "projects"},
+                    "source": "plugin",
+                    "sql": "SELECT name FROM projects",
+                    "initiative_id": 5,
                 }
-            )
-        )
+            }
+        },
+        definition,
+    )
+    assert config == {"widgets": {"w1": {"counter_id": 9}}}
 
-
-def test_only_a_repeatable_slot_takes_several_columns():
-    """A funnel draws one measure. Two would be a chart."""
-    with pytest.raises(DashboardDefinitionError, match="WIDGET_MAPPING_INVALID"):
-        normalize_dashboard_definition(
-            _definition(
-                {
-                    "type": "funnel",
-                    "binding": {"source": "query", "sql": "SELECT title FROM tasks"},
-                    "mapping": {"value": [1, 2]},
-                }
-            )
-        )
-
-
-def test_config_cannot_repoint_a_plugin_widget_and_is_checked_like_a_binding():
     definition = normalize_dashboard_definition(_definition(_plugin_widget()))
     config = normalize_dashboard_config(
         {
@@ -739,7 +481,6 @@ def test_config_cannot_repoint_a_plugin_widget_and_is_checked_like_a_binding():
         definition,
     )
     assert config == {"widgets": {"w1": {"params": {"range": "30d"}}}}
-
     with pytest.raises(DashboardDefinitionError):
         normalize_dashboard_config(
             {"widgets": {"w1": {"params": {"range": {"nested": True}}}}}, definition

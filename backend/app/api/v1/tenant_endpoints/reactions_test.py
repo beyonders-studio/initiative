@@ -64,790 +64,370 @@ async def _comment_on_task(client, actor, task_id: int, content: str = "Hello") 
     return created.json()["id"]
 
 
-class TestReactionToggle:
-    async def test_put_adds_then_takes_back(self, client, session, acting_user):
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
+async def test_a_reaction_toggles_and_rides_with_its_comment(
+    client, session, acting_user
+):
+    """A PUT adds a reaction and the same PUT takes it back. Groups hold the
+    order they were first reacted in and count people, with "reacted" answered
+    for the caller; the thread, an edit's reply and the recent feed all carry
+    them. A duplicate add converges, the per-person ceiling holds against a row
+    that slipped in, and text is not an emoji."""
+    from sqlmodel import select
+
+    from app.core.reactions import ReactionTarget
+    from app.models.tenant.reaction import Reaction
+
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    await create_resource_grant(
+        session, a.project, user=b.user, level=ResourceAccessLevel.write
+    )
+    task = await create_task(session, a.project)
+    comment_id = await _comment_on_task(client, a, task.id)
+    url = a.g(f"/reactions/comment/{comment_id}")
+
+    added = await client.put(url, headers=a.headers, json={"emoji": THUMBS})
+    assert added.status_code == 200, added.text
+    body = added.json()
+    assert body["target_type"] == "comment"
+    assert body["target_id"] == comment_id
+    assert body["groups"] == [
+        {
+            "emoji": THUMBS,
+            "count": 1,
+            "reacted": True,
+            "users": [body["groups"][0]["users"][0]],
+        }
+    ]
+    assert body["groups"][0]["users"][0]["id"] == a.user.id
+    removed = await client.put(url, headers=a.headers, json={"emoji": THUMBS})
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["groups"] == []
+
+    for emoji in (PARTY, THUMBS):
+        seen = await client.put(url, headers=a.headers, json={"emoji": emoji})
+    assert [g["emoji"] for g in seen.json()["groups"]] == [PARTY, THUMBS]
+    theirs = await client.put(url, headers=b.headers, json={"emoji": THUMBS})
+    assert theirs.status_code == 200, theirs.text
+
+    listed = await client.get(a.g(thread_path("task", task.id)), headers=a.headers)
+    assert listed.status_code == 200
+    [comment] = listed.json()["comments"]
+    group = next(g for g in comment["reactions"] if g["emoji"] == THUMBS)
+    assert group["count"] == 2
+    # "reacted" is answered for the caller, not for whoever reacted last.
+    assert group["reacted"] is True
+    assert {u["id"] for u in group["users"]} == {a.user.id, b.user.id}
+
+    # The edit reply is what the client writes back into its cache.
+    edited = await client.patch(
+        a.g(f"/comments/{comment_id}"),
+        headers=a.headers,
+        json={"content": "Hello, again"},
+    )
+    assert edited.status_code == 200, edited.text
+    assert [g["emoji"] for g in edited.json()["reactions"]] == [PARTY, THUMBS]
+    feed = await client.get(a.g("/comments/recent"), headers=a.headers)
+    assert feed.status_code == 200, feed.text
+    [entry] = [e for e in feed.json() if e["comment_id"] == comment_id]
+    assert [g["emoji"] for g in entry["reactions"]] == [PARTY, THUMBS]
+    assert entry["reactions"][0]["reacted"] is True
+
+    refused = await client.put(url, headers=a.headers, json={"emoji": "<b>gotcha</b>"})
+    assert refused.status_code == 422
+    suggested = await client.get(a.g("/reactions/suggested"), headers=a.headers)
+    assert suggested.status_code == 200
+    assert suggested.json() == list(SUGGESTED_EMOJI)
+
+    # A row already there from a request that got in first: toggling takes it
+    # back with no error and no second row.
+    converging = await _comment_on_task(
+        client, a, (await create_task(session, a.project)).id
+    )
+    await route_session_to_guild(session, a.guild.id)
+    session.add(
+        Reaction(
+            target_type=ReactionTarget.comment.value,
+            target_id=converging,
+            emoji=THUMBS,
+            created_by=a.user.id,
+            created_by_kind=ActorKind.member,
         )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
+    )
+    await session.commit()
+    again = await client.put(
+        a.g(f"/reactions/comment/{converging}"),
+        headers=a.headers,
+        json={"emoji": THUMBS},
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["groups"] == []
+    await route_session_to_guild(session, a.guild.id)
+    rows = (
+        await session.exec(select(Reaction).where(Reaction.target_id == converging))
+    ).all()
+    assert rows == []
 
-        added = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
-        )
-        assert added.status_code == 200, added.text
-        body = added.json()
-        assert body["target_type"] == "comment"
-        assert body["target_id"] == comment_id
-        assert body["groups"] == [
-            {
-                "emoji": THUMBS,
-                "count": 1,
-                "reacted": True,
-                "users": [body["groups"][0]["users"][0]],
-            }
-        ]
-        assert body["groups"][0]["users"][0]["id"] == a.user.id
-
-        removed = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
-        )
-        assert removed.status_code == 200, removed.text
-        assert removed.json()["groups"] == []
-
-    async def test_counts_aggregate_across_people(self, client, session, acting_user):
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        await create_resource_grant(
-            session, a.project, user=b.user, level=ResourceAccessLevel.write
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-
-        for actor in (a, b):
-            resp = await client.put(
-                a.g(f"/reactions/comment/{comment_id}"),
-                headers=actor.headers,
-                json={"emoji": THUMBS},
-            )
-            assert resp.status_code == 200, resp.text
-
-        listed = await client.get(a.g(thread_path("task", task.id)), headers=a.headers)
-        assert listed.status_code == 200
-        [comment] = listed.json()["comments"]
-        group = comment["reactions"][0]
-        assert group["count"] == 2
-        # "reacted" is answered for the caller, not for whoever reacted last.
-        assert group["reacted"] is True
-        assert {u["id"] for u in group["users"]} == {a.user.id, b.user.id}
-
-    async def test_groups_hold_first_reacted_order(self, client, session, acting_user):
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-
-        for emoji in (PARTY, THUMBS):
-            seen = await client.put(
-                a.g(f"/reactions/comment/{comment_id}"),
-                headers=a.headers,
-                json={"emoji": emoji},
-            )
-        assert [g["emoji"] for g in seen.json()["groups"]] == [PARTY, THUMBS]
-
-    async def test_editing_a_comment_keeps_its_reactions(
-        self, client, session, acting_user
-    ):
-        """The edit reply is what the client writes back into its cache, so a
-        comment that comes back without its reactions blanks the chips."""
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-        await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
-        )
-
-        edited = await client.patch(
-            a.g(f"/comments/{comment_id}"),
-            headers=a.headers,
-            json={"content": "Hello, again"},
-        )
-        assert edited.status_code == 200, edited.text
-        assert [g["emoji"] for g in edited.json()["reactions"]] == [THUMBS]
-
-    async def test_the_recent_feed_carries_reactions(
-        self, client, session, acting_user
-    ):
-        """The guild's activity feed is where reactions are most legible — a
-        comment that drew six of them should not read like a quiet one."""
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-        await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
-        )
-
-        feed = await client.get(a.g("/comments/recent"), headers=a.headers)
-        assert feed.status_code == 200, feed.text
-        [entry] = [e for e in feed.json() if e["comment_id"] == comment_id]
-        assert [g["emoji"] for g in entry["reactions"]] == [THUMBS]
-        assert entry["reactions"][0]["reacted"] is True
-
-    async def test_a_duplicate_add_converges_instead_of_erroring(
-        self, client, session, acting_user
-    ):
-        """A reaction button invites the double tap, and two requests can both
-        find the reaction missing. The row already being there must read as the
-        state converging, not as a duplicate-key crash."""
-        from sqlmodel import select
-
-        from app.core.reactions import ReactionTarget
-        from app.models.tenant.reaction import Reaction
-
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-
-        # Stand in for the request that got there first: the row exists, but
-        # this call's own DELETE has already reported nothing to take back.
-        await route_session_to_guild(session, a.guild.id)
+    # The cap is counted after the insert, so rows added behind the request
+    # count, going over rolls the request back, and reaching the cap is allowed.
+    # Keycap digits and regional indicators are two runs of distinct emoji.
+    capped = await _comment_on_task(
+        client, a, (await create_task(session, a.project)).id
+    )
+    await route_session_to_guild(session, a.guild.id)
+    filler = [f"{n}️⃣" for n in range(10)] + [
+        chr(0x1F1E6 + n) for n in range(MAX_REACTIONS_PER_USER - 11)
+    ]
+    for emoji in filler:
         session.add(
             Reaction(
                 target_type=ReactionTarget.comment.value,
-                target_id=comment_id,
-                emoji=THUMBS,
+                target_id=capped,
+                emoji=emoji,
                 created_by=a.user.id,
                 created_by_kind=ActorKind.member,
             )
         )
-        await session.commit()
+    await session.commit()
+    capped_url = a.g(f"/reactions/comment/{capped}")
+    last = await client.put(capped_url, headers=a.headers, json={"emoji": THUMBS})
+    assert last.status_code == 200, last.text
+    over = await client.put(capped_url, headers=a.headers, json={"emoji": PARTY})
+    assert over.status_code == 400
+    assert over.json()["detail"] == ReactionMessages.TOO_MANY
+    await route_session_to_guild(session, a.guild.id)
+    held = (
+        await session.exec(select(Reaction).where(Reaction.target_id == capped))
+    ).all()
+    assert len(held) == MAX_REACTIONS_PER_USER, "the refused row was not rolled back"
 
-        again = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
+
+async def test_reaching_the_target_is_the_whole_gate_and_switches_close_it(
+    client, session, acting_user
+):
+    """A grant on the parent shows the chips and adds one; a co-member without
+    one is refused, and the target is not found from another initiative or
+    another community. A thread turned off refuses reactions; a notice's own
+    switch refuses new ones and stops serving the ones already there until it
+    is back on, and only somebody who can edit the notice flips it."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    await _strip_grants(session, Tool.project, a.project)
+    shared, unshared = [
+        await acting_user(
+            guild_role=CommunityRole.member,
+            guild=a.guild,
+            initiative=a.initiative,
+            initiative_role="member",
         )
-        # Toggling one that is already there takes it back — no 500, and no
-        # second row.
-        assert again.status_code == 200, again.text
-        assert again.json()["groups"] == []
+        for _ in range(2)
+    ]
+    await create_resource_grant(
+        session, a.project, user=shared.user, level=ResourceAccessLevel.read
+    )
+    elsewhere = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=True
+    )
+    stranger = await acting_user(guild_role=CommunityRole.member)
+    task = await create_task(session, a.project)
+    comment_id = await _comment_on_task(client, a, task.id)
+    url = a.g(f"/reactions/comment/{comment_id}")
+    await client.put(url, headers=a.headers, json={"emoji": THUMBS})
 
-        await route_session_to_guild(session, a.guild.id)
-        rows = (
-            await session.exec(select(Reaction).where(Reaction.target_id == comment_id))
-        ).all()
-        assert rows == []
+    listed = await client.get(a.g(thread_path("task", task.id)), headers=shared.headers)
+    assert listed.status_code == 200
+    [comment] = listed.json()["comments"]
+    assert comment["reactions"][0]["count"] == 1
+    # "reacted" answers for the caller, who has not reacted here.
+    assert comment["reactions"][0]["reacted"] is False
+    added = await client.put(url, headers=shared.headers, json={"emoji": PARTY})
+    assert added.status_code == 200, added.text
+    assert {g["emoji"] for g in added.json()["groups"]} == {THUMBS, PARTY}
 
-    async def test_the_ceiling_survives_a_row_that_slipped_in(
-        self, client, session, acting_user
-    ):
-        """The cap is counted after the insert rather than before, so a row
-        that landed concurrently is still counted — and going over rolls the
-        whole request back rather than leaving the extra behind. Reaching the
-        cap itself is allowed."""
-        from sqlmodel import select
+    no_grant = await client.put(url, headers=unshared.headers, json={"emoji": THUMBS})
+    assert no_grant.status_code == 403
+    other_initiative = await client.put(
+        url, headers=elsewhere.headers, json={"emoji": THUMBS}
+    )
+    assert other_initiative.status_code == 404
+    assert other_initiative.json()["detail"] == ReactionMessages.TARGET_NOT_FOUND
+    # Addressed at the stranger's own community, where the id names nothing.
+    other_guild = await client.put(
+        stranger.g(f"/reactions/comment/{comment_id}"),
+        headers=stranger.headers,
+        json={"emoji": THUMBS},
+    )
+    assert other_guild.status_code == 404
 
-        from app.core.reactions import ReactionTarget
-        from app.models.tenant.reaction import Reaction
+    project = await create_project(session, a.initiative, a.user)
+    created = await client.post(
+        a.g("/comments/"),
+        headers=a.headers,
+        json={"subject_type": "project", "subject_id": project.id, "content": "before"},
+    )
+    assert created.status_code == 201
+    await route_session_to_guild(session, guild_of(project))
+    project.comments_enabled = False
+    session.add(project)
+    await session.commit()
+    thread_off = await client.put(
+        a.g(f"/reactions/comment/{created.json()['id']}"),
+        headers=a.headers,
+        json={"emoji": THUMBS},
+    )
+    assert thread_off.status_code == 403
 
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
+    await _posts_enabled(session, a.initiative)
+    post = await create_post(session, a.initiative, a.user)
+    await _strip_grants(session, Tool.post, post)
+    await create_resource_grant(
+        session, post, user=shared.user, level=ResourceAccessLevel.read
+    )
+    switch = a.g(f"/posts/{post.id}/reactions")
+    reader_flip = await client.put(
+        switch, headers=shared.headers, json={"reactions_enabled": False}
+    )
+    assert reader_flip.status_code == 403
+    allowed = await client.put(
+        a.g(f"/reactions/post/{post.id}"), headers=a.headers, json={"emoji": THUMBS}
+    )
+    assert allowed.status_code == 200, allowed.text
+    off = await client.put(switch, headers=a.headers, json={"reactions_enabled": False})
+    assert off.status_code == 200, off.text
+    assert off.json()["reactions_enabled"] is False
+    disabled = await client.put(
+        a.g(f"/reactions/post/{post.id}"), headers=a.headers, json={"emoji": PARTY}
+    )
+    assert disabled.status_code == 409
+    assert disabled.json()["detail"] == ReactionMessages.DISABLED
+    read = await client.get(a.g(f"/posts/{post.id}"), headers=a.headers)
+    assert read.status_code == 200, read.text
+    assert read.json()["reactions_enabled"] is False
+    assert read.json()["reactions"] == []
+    back_on = await client.put(
+        switch, headers=a.headers, json={"reactions_enabled": True}
+    )
+    assert back_on.status_code == 200
+    again = await client.get(a.g(f"/posts/{post.id}"), headers=a.headers)
+    assert [g["emoji"] for g in again.json()["reactions"]] == [THUMBS]
+
+
+async def test_the_author_hears_one_rolled_up_line_that_reactions_can_unsay(
+    client, session, acting_user
+):
+    """Reacting to your own comment tells nobody. Somebody else's reaction
+    writes one bell line and one queued digest line; more reactions roll into
+    the unread line, counting people, and taking them back unsays it and
+    withdraws the queued line. Once read, the line takes no more."""
+    from sqlmodel import select
+
+    from app.models.platform.notification import Notification, NotificationType
+    from app.models.tenant.batched_notice import BatchedNotice
+    from app.services.platform import user_notifications
+
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    b, c = [
+        await acting_user(
+            guild_role=CommunityRole.member,
+            guild=a.guild,
+            initiative=a.initiative,
+            initiative_role="member",
         )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
+        for _ in range(2)
+    ]
+    for reactor in (b, c):
+        await create_resource_grant(
+            session, a.project, user=reactor.user, level=ResourceAccessLevel.write
+        )
+    task = await create_task(session, a.project)
+    comment_id = await _comment_on_task(client, a, task.id)
+    url = a.g(f"/reactions/comment/{comment_id}")
 
-        await route_session_to_guild(session, a.guild.id)
-        # Fill the allowance behind the request's back. Keycap digits and the
-        # regional indicators are the two cheap runs of distinct valid emoji.
-        filler = [f"{n}\ufe0f\u20e3" for n in range(10)] + [
-            chr(0x1F1E6 + n) for n in range(MAX_REACTIONS_PER_USER - 11)
-        ]
-        for emoji in filler:
-            session.add(
-                Reaction(
-                    target_type=ReactionTarget.comment.value,
-                    target_id=comment_id,
-                    emoji=emoji,
-                    created_by=a.user.id,
-                    created_by_kind=ActorKind.member,
+    async def _bell():
+        await drain_notices()
+        session.expunge_all()
+        return (
+            await session.exec(
+                select(Notification).where(
+                    Notification.user_id == a.user.id,
+                    Notification.type == NotificationType.comment_reaction,
                 )
             )
-        await session.commit()
-
-        last = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
-        )
-        assert last.status_code == 200, last.text
-        refused = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": PARTY},
-        )
-        assert refused.status_code == 400
-        assert refused.json()["detail"] == ReactionMessages.TOO_MANY
-
-        await route_session_to_guild(session, a.guild.id)
-        held = (
-            await session.exec(select(Reaction).where(Reaction.target_id == comment_id))
         ).all()
-        assert len(held) == MAX_REACTIONS_PER_USER, (
-            "the refused row was not rolled back"
-        )
 
-    async def test_rejects_text_in_the_emoji_field(self, client, session, acting_user):
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
+    async def _queued():
+        await route_session_to_guild(session, a.guild.id)
+        return (
+            await session.exec(
+                select(BatchedNotice).where(BatchedNotice.user_id == a.user.id)
+            )
+        ).all()
 
-        refused = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": "<b>gotcha</b>"},
+    own = await client.put(url, headers=a.headers, json={"emoji": THUMBS})
+    assert own.status_code == 200, own.text
+    await drain_notices()
+    everyone = (
+        await session.exec(
+            select(Notification).where(
+                Notification.type == NotificationType.comment_reaction
+            )
         )
-        assert refused.status_code == 422
+    ).all()
+    assert everyone == []
+    await client.put(url, headers=a.headers, json={"emoji": THUMBS})
 
-    async def test_suggested_set_is_served(self, client, acting_user):
-        a = await acting_user(guild_role=CommunityRole.member)
-        resp = await client.get(a.g("/reactions/suggested"), headers=a.headers)
-        assert resp.status_code == 200
-        assert resp.json() == list(SUGGESTED_EMOJI)
+    reacted = await client.put(url, headers=b.headers, json={"emoji": THUMBS})
+    assert reacted.status_code == 200, reacted.text
+    [line] = await _bell()
+    assert line.data["emoji"] == THUMBS
+    [queued] = await _queued()
+    assert queued.emoji == THUMBS
 
+    await client.put(url, headers=b.headers, json={"emoji": PARTY})
+    [line] = await _bell()
+    assert line.data["count"] == 2
+    # Take the party popper back: the line keeps the other one and says so.
+    await client.put(url, headers=b.headers, json={"emoji": PARTY})
+    [line] = await _bell()
+    assert line.data["count"] == 1
+    assert [entry["emoji"] for entry in line.data["reactions"]] == [THUMBS]
+    # Take the last one back and the line has nothing left to say.
+    await client.put(url, headers=b.headers, json={"emoji": THUMBS})
+    assert await _bell() == []
+    assert await _queued() == []
+    # Reacted and taken back before anything was delivered: nothing is left.
+    for _ in range(2):
+        await client.put(url, headers=b.headers, json={"emoji": THUMBS})
+    assert await _bell() == []
 
-class TestReactionAccess:
-    async def test_a_share_reaches_the_chips_and_the_toggle(
-        self, client, session, acting_user
-    ):
-        """A grant on the parent carries both halves, exactly as it does for
-        the thread itself: seeing the reactions and adding one are the same
-        decision the comment box already answers."""
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        await _strip_grants(session, Tool.project, a.project)
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        await create_resource_grant(
-            session, a.project, user=b.user, level=ResourceAccessLevel.read
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-        await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
-        )
-
-        listed = await client.get(a.g(thread_path("task", task.id)), headers=b.headers)
-        assert listed.status_code == 200
-        [comment] = listed.json()["comments"]
-        assert comment["reactions"][0]["count"] == 1
-        # "reacted" answers for the caller, who has not reacted here.
-        assert comment["reactions"][0]["reacted"] is False
-
-        added = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=b.headers,
-            json={"emoji": PARTY},
-        )
-        assert added.status_code == 200, added.text
-        assert {g["emoji"] for g in added.json()["groups"]} == {THUMBS, PARTY}
-
-    async def test_unshared_member_reaches_nothing(self, client, session, acting_user):
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        await _strip_grants(session, Tool.project, a.project)
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-
-        refused = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=b.headers,
-            json={"emoji": THUMBS},
-        )
-        assert refused.status_code == 403
-
-    async def test_outsider_to_the_initiative_gets_404(
-        self, client, session, acting_user
-    ):
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-        # Same guild, different initiative: RLS hides the comment entirely.
-        b = await acting_user(
-            guild_role=CommunityRole.member, guild=a.guild, initiative=True
-        )
-
-        refused = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=b.headers,
-            json={"emoji": THUMBS},
-        )
-        assert refused.status_code == 404
-        assert refused.json()["detail"] == ReactionMessages.TARGET_NOT_FOUND
-
-    async def test_other_guild_cannot_reach_the_target(
-        self, client, session, acting_user
-    ):
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-        b = await acting_user(guild_role=CommunityRole.member)
-
-        # Addressed at the outsider's OWN guild: the id belongs to another
-        # schema entirely, so there is nothing there to react to.
-        refused = await client.put(
-            b.g(f"/reactions/comment/{comment_id}"),
-            headers=b.headers,
-            json={"emoji": THUMBS},
-        )
-        assert refused.status_code == 404
-
-    async def test_comment_with_the_switch_off_refuses_reactions(
-        self, client, session, acting_user
-    ):
-        """A project with comments off has no thread — reactions on it go too."""
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        project = await create_project(session, a.initiative, a.user)
-        created = await client.post(
-            a.g("/comments/"),
-            headers=a.headers,
-            json={
-                "subject_type": "project",
-                "subject_id": project.id,
-                "content": "before",
-            },
-        )
-        assert created.status_code == 201
-        comment_id = created.json()["id"]
-
-        await route_session_to_guild(session, guild_of(project))
-        project.comments_enabled = False
-        session.add(project)
-        await session.commit()
-
-        refused = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
-        )
-        assert refused.status_code == 403
-
-    async def test_a_notice_taking_no_reactions_refuses_them(
-        self, client, session, acting_user
-    ):
-        """The post's own switch, the counterpart to a thread's."""
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        await _posts_enabled(session, a.initiative)
-        post = await create_post(session, a.initiative, a.user)
-
-        allowed = await client.put(
-            a.g(f"/reactions/post/{post.id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
-        )
-        assert allowed.status_code == 200, allowed.text
-
-        off = await client.put(
-            a.g(f"/posts/{post.id}/reactions"),
-            headers=a.headers,
-            json={"reactions_enabled": False},
-        )
-        assert off.status_code == 200, off.text
-        assert off.json()["reactions_enabled"] is False
-
-        refused = await client.put(
-            a.g(f"/reactions/post/{post.id}"),
-            headers=a.headers,
-            json={"emoji": PARTY},
-        )
-        assert refused.status_code == 409
-        assert refused.json()["detail"] == ReactionMessages.DISABLED
-
-    async def test_the_switch_hides_the_reactions_already_there(
-        self, client, session, acting_user
-    ):
-        """Turning it off keeps the rows and stops serving them, the way a
-        thread turned off keeps its comments."""
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        await _posts_enabled(session, a.initiative)
-        post = await create_post(session, a.initiative, a.user)
-        await client.put(
-            a.g(f"/reactions/post/{post.id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
-        )
-
-        await client.put(
-            a.g(f"/posts/{post.id}/reactions"),
-            headers=a.headers,
-            json={"reactions_enabled": False},
-        )
-        read = await client.get(a.g(f"/posts/{post.id}"), headers=a.headers)
-        assert read.status_code == 200, read.text
-        assert read.json()["reactions_enabled"] is False
-        assert read.json()["reactions"] == []
-
-        back_on = await client.put(
-            a.g(f"/posts/{post.id}/reactions"),
-            headers=a.headers,
-            json={"reactions_enabled": True},
-        )
-        assert back_on.status_code == 200
-        again = await client.get(a.g(f"/posts/{post.id}"), headers=a.headers)
-        assert [g["emoji"] for g in again.json()["reactions"]] == [THUMBS]
-
-    async def test_a_reader_cannot_flip_the_switch(self, client, session, acting_user):
-        """Turning reactions off is editing the notice, which reacting is not."""
-        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        await _posts_enabled(session, a.initiative)
-        post = await create_post(session, a.initiative, a.user)
-        await _strip_grants(session, Tool.post, post)
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        await create_resource_grant(
-            session, post, user=b.user, level=ResourceAccessLevel.read
-        )
-
-        refused = await client.put(
-            a.g(f"/posts/{post.id}/reactions"),
-            headers=b.headers,
-            json={"reactions_enabled": False},
-        )
-        assert refused.status_code == 403
-
-
-class TestReactionNotifications:
-    async def test_author_hears_about_a_reaction_once(
-        self, client, session, acting_user
-    ):
-        from sqlmodel import select
-
-        from app.models.platform.notification import Notification, NotificationType
-        from app.models.tenant.batched_notice import BatchedNotice
-
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        await create_resource_grant(
-            session, a.project, user=b.user, level=ResourceAccessLevel.write
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-
-        reacted = await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=b.headers,
-            json={"emoji": THUMBS},
-        )
+    for reactor, emoji in ((b, THUMBS), (c, PARTY), (c, THUMBS)):
+        reacted = await client.put(url, headers=reactor.headers, json={"emoji": emoji})
         assert reacted.status_code == 200, reacted.text
+    [line] = await _bell()
+    data = line.data
+    assert data["count"] == 3
+    # Two people, three gestures — the sentence counts people.
+    assert data["reactor_count"] == 2
+    assert set(data["reactor_ids"]) == {b.user.id, c.user.id}
+    assert [entry["emoji"] for entry in data["reactions"]] == [THUMBS, PARTY, THUMBS]
+    # The top-level fields name the most recent reaction.
+    assert data["emoji"] == THUMBS
+    assert data["reactor_id"] == c.user.id
 
-        await drain_notices()
-        bell = (
-            await session.exec(
-                select(Notification).where(
-                    Notification.user_id == a.user.id,
-                    Notification.type == NotificationType.comment_reaction,
-                )
-            )
-        ).all()
-        assert len(bell) == 1
-        assert bell[0].data["emoji"] == THUMBS
-
-        await route_session_to_guild(session, a.guild.id)
-        queued = (
-            await session.exec(
-                select(BatchedNotice).where(BatchedNotice.user_id == a.user.id)
-            )
-        ).all()
-        assert len(queued) == 1
-        assert queued[0].emoji == THUMBS
-
-    async def test_reacting_to_your_own_post_notifies_nobody(
-        self, client, session, acting_user
-    ):
-        from sqlmodel import select
-
-        from app.models.platform.notification import Notification, NotificationType
-
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-        await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=a.headers,
-            json={"emoji": THUMBS},
-        )
-
-        await drain_notices()
-        bell = (
-            await session.exec(
-                select(Notification).where(
-                    Notification.type == NotificationType.comment_reaction
-                )
-            )
-        ).all()
-        assert bell == []
-
-    async def test_a_flurry_rolls_into_one_bell_line(
-        self, client, session, acting_user
-    ):
-        """The point of the change: reactions digest on the bell too, so a
-        second one on the same comment edits the line the first one wrote."""
-        from sqlmodel import select
-
-        from app.models.platform.notification import Notification, NotificationType
-
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        c = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        for reactor in (b, c):
-            await create_resource_grant(
-                session, a.project, user=reactor.user, level=ResourceAccessLevel.write
-            )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-
-        for reactor, emoji in ((b, THUMBS), (c, PARTY), (c, THUMBS)):
-            reacted = await client.put(
-                a.g(f"/reactions/comment/{comment_id}"),
-                headers=reactor.headers,
-                json={"emoji": emoji},
-            )
-            assert reacted.status_code == 200, reacted.text
-
-        await drain_notices()
-        bell = (
-            await session.exec(
-                select(Notification).where(
-                    Notification.user_id == a.user.id,
-                    Notification.type == NotificationType.comment_reaction,
-                )
-            )
-        ).all()
-        assert len(bell) == 1
-        data = bell[0].data
-        assert data["count"] == 3
-        # Two people, three gestures — the sentence counts people.
-        assert data["reactor_count"] == 2
-        assert set(data["reactor_ids"]) == {b.user.id, c.user.id}
-        assert [entry["emoji"] for entry in data["reactions"]] == [
-            THUMBS,
-            PARTY,
-            THUMBS,
-        ]
-        # The top-level fields keep naming the most recent one, so a client
-        # that predates the rollup still renders a true sentence.
-        assert data["emoji"] == THUMBS
-        assert data["reactor_id"] == c.user.id
-
-    async def test_a_read_line_does_not_absorb_the_next_reaction(
-        self, client, session, acting_user
-    ):
-        """Unread is the whole rollup window — once seen, the next reaction is
-        news again."""
-        from sqlmodel import select
-
-        from app.models.platform.notification import Notification, NotificationType
-        from app.services.platform import user_notifications
-
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        await create_resource_grant(
-            session, a.project, user=b.user, level=ResourceAccessLevel.write
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-
-        await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=b.headers,
-            json={"emoji": THUMBS},
-        )
-        await drain_notices()
-        await user_notifications.mark_all_notifications_read(session, user_id=a.user.id)
-        await session.commit()
-        await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=b.headers,
-            json={"emoji": PARTY},
-        )
-
-        await drain_notices()
-        bell = (
-            await session.exec(
-                select(Notification).where(
-                    Notification.user_id == a.user.id,
-                    Notification.type == NotificationType.comment_reaction,
-                )
-            )
-        ).all()
-        assert len(bell) == 2
-
-    async def test_taking_a_reaction_back_unsays_the_bell_line(
-        self, client, session, acting_user
-    ):
-        """Un-reacting leaves no trace where the author has not looked yet —
-        the same rule the queued digest line follows."""
-        from sqlmodel import select
-
-        from app.models.platform.notification import Notification, NotificationType
-
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        await create_resource_grant(
-            session, a.project, user=b.user, level=ResourceAccessLevel.write
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-
-        for emoji in (THUMBS, PARTY):
-            await client.put(
-                a.g(f"/reactions/comment/{comment_id}"),
-                headers=b.headers,
-                json={"emoji": emoji},
-            )
-
-        async def _bell():
-            await drain_notices()
-            return (
-                await session.exec(
-                    select(Notification).where(
-                        Notification.user_id == a.user.id,
-                        Notification.type == NotificationType.comment_reaction,
-                    )
-                )
-            ).all()
-
-        [line] = await _bell()
-        assert line.data["count"] == 2
-
-        # Take the party popper back: the line keeps the other one and says so.
-        await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=b.headers,
-            json={"emoji": PARTY},
-        )
-        session.expunge_all()
-        [line] = await _bell()
-        assert line.data["count"] == 1
-        assert [entry["emoji"] for entry in line.data["reactions"]] == [THUMBS]
-
-        # Take the last one back and the line has nothing left to say.
-        await client.put(
-            a.g(f"/reactions/comment/{comment_id}"),
-            headers=b.headers,
-            json={"emoji": THUMBS},
-        )
-        session.expunge_all()
-        assert await _bell() == []
-
-        # Reacted and taken back before anything was delivered: the line is
-        # written and then taken back, in that order, and nothing is left.
-        for _ in range(2):
-            await client.put(
-                a.g(f"/reactions/comment/{comment_id}"),
-                headers=b.headers,
-                json={"emoji": THUMBS},
-            )
-        session.expunge_all()
-        assert await _bell() == []
-
-    async def test_taking_a_reaction_back_withdraws_the_queued_line(
-        self, client, session, acting_user
-    ):
-        from sqlmodel import select
-
-        from app.models.tenant.batched_notice import BatchedNotice
-
-        a = await acting_user(
-            guild_role=CommunityRole.member, initiative=True, project=True
-        )
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        await create_resource_grant(
-            session, a.project, user=b.user, level=ResourceAccessLevel.write
-        )
-        task = await create_task(session, a.project)
-        comment_id = await _comment_on_task(client, a, task.id)
-
-        for _ in range(2):  # on, then off
-            resp = await client.put(
-                a.g(f"/reactions/comment/{comment_id}"),
-                headers=b.headers,
-                json={"emoji": THUMBS},
-            )
-            assert resp.status_code == 200
-
-        await route_session_to_guild(session, a.guild.id)
-        queued = (
-            await session.exec(
-                select(BatchedNotice).where(BatchedNotice.user_id == a.user.id)
-            )
-        ).all()
-        assert queued == []
+    await user_notifications.mark_all_notifications_read(session, user_id=a.user.id)
+    await session.commit()
+    await client.put(url, headers=b.headers, json={"emoji": PARTY})
+    assert len(await _bell()) == 2
 
 
 async def test_a_reaction_is_its_reactors_to_change(session, acting_user, reading_as):
@@ -898,49 +478,42 @@ async def test_a_reaction_is_its_reactors_to_change(session, acting_user, readin
             await asking.flush()
 
 
-class TestReactionLifecycle:
-    async def test_purging_a_post_takes_what_names_it(
-        self, client, session, acting_user
+async def test_purging_a_post_takes_what_names_it(client, session, acting_user):
+    """Reactions on the post and on its comments, and opens of it, go with the
+    post: they name it by id, and nothing could remove them once it is gone.
+    They are a member's own, which the admin purging never reaches, and the
+    purge takes them all the same."""
+    from sqlmodel import select
+
+    from app.models.tenant.personal_item import PersonalItem
+    from app.models.tenant.reaction import Reaction
+
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    await _posts_enabled(session, a.initiative)
+    post = await create_post(session, a.initiative, a.user)
+    comment = await create_comment(session, a.user, post=post)
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    for path in (
+        f"/reactions/post/{post.id}",
+        f"/reactions/comment/{comment.id}",
     ):
-        """Reactions on the post and on its comments, and opens of it,
-        go with the post: they name it by id, and nothing could remove them
-        once it is gone. They are a member's own, which the admin purging
-        never reaches, and the purge takes them all the same."""
-        from sqlmodel import select
+        resp = await client.put(a.g(path), headers=b.headers, json={"emoji": THUMBS})
+        assert resp.status_code == 200, resp.text
+    viewed = await client.put(
+        a.g(f"/personal-items/view/post/{post.id}"), headers=b.headers
+    )
+    assert viewed.status_code == 200, viewed.text
 
-        from app.models.tenant.personal_item import PersonalItem
-        from app.models.tenant.reaction import Reaction
+    trashed = await client.delete(a.g(f"/posts/{post.id}"), headers=a.headers)
+    assert trashed.status_code in (200, 204), trashed.text
+    purged = await client.delete(a.g(f"/trash/post/{post.id}/purge"), headers=a.headers)
+    assert purged.status_code == 204, purged.text
 
-        a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-        await _posts_enabled(session, a.initiative)
-        post = await create_post(session, a.initiative, a.user)
-        comment = await create_comment(session, a.user, post=post)
-        b = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        for path in (
-            f"/reactions/post/{post.id}",
-            f"/reactions/comment/{comment.id}",
-        ):
-            resp = await client.put(
-                a.g(path), headers=b.headers, json={"emoji": THUMBS}
-            )
-            assert resp.status_code == 200, resp.text
-        viewed = await client.put(
-            a.g(f"/personal-items/view/post/{post.id}"), headers=b.headers
-        )
-        assert viewed.status_code == 200, viewed.text
-
-        trashed = await client.delete(a.g(f"/posts/{post.id}"), headers=a.headers)
-        assert trashed.status_code in (200, 204), trashed.text
-        purged = await client.delete(
-            a.g(f"/trash/post/{post.id}/purge"), headers=a.headers
-        )
-        assert purged.status_code == 204, purged.text
-
-        await route_session_to_guild(session, a.guild.id)
-        assert (await session.exec(select(Reaction))).all() == []
-        assert (await session.exec(select(PersonalItem))).all() == []
+    await route_session_to_guild(session, a.guild.id)
+    assert (await session.exec(select(Reaction))).all() == []
+    assert (await session.exec(select(PersonalItem))).all() == []
