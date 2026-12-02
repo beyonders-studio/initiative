@@ -2,10 +2,10 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Initiative plug-in API",
-    "version": "11.3.0",
+    "version": "11.4.1",
     "x-initiative-source": {
       "version": "0.80.2",
-      "commit": "4bd8a20a4c4d81a5c8cdf618cc9d977f52100da0"
+      "commit": "35be4634cacdf862d917468f1cf47a561946e0c7"
     }
   },
   "servers": [
@@ -3685,6 +3685,88 @@
         ]
       }
     },
+    "/fields/{dataset}": {
+      "get": {
+        "tags": [
+          "fields"
+        ],
+        "summary": "Read Field Catalog",
+        "description": "The fields *dataset* offers, in the order a client lists them: what its\nlist's ``conditions`` take, each with the operators it is compared by.\n\n``dataset`` is any dataset of the community's tool set; another name is\nnot found.",
+        "operationId": "read_field_catalog",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldCatalogResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": {
+          "by": "dataset",
+          "scopes": {
+            "calendar_events": "calendars:read",
+            "calendars": "calendars:read",
+            "collections": "files:read",
+            "contacts": "contacts:read",
+            "dashboards": "dashboards:read",
+            "files": "files:read",
+            "form_responses": "forms:read",
+            "forms": "forms:read",
+            "posts": "posts:read",
+            "projects": "projects:read",
+            "tasks": "projects:read",
+            "wiki_pages": "wikis:read",
+            "wikis": "wikis:read"
+          }
+        },
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
     "/tasks/": {
       "get": {
         "tags": [
@@ -5848,6 +5930,81 @@
             "schema": {
               "type": "integer",
               "title": "File Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/collections/{collection_id}/files/metadata": {
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Set Collection Metadata In Bulk",
+        "description": "What ``PUT /collections/{collection_id}/files/{file_id}/metadata`` does,\nto each of many files in the collection: every one of them, or none when\nany one is refused. With ``merge``, each keeps the values the request\ndoes not name.",
+        "operationId": "set_collection_metadata_in_bulk",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionMetadataBulkSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "files:write",
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Collection Id"
             }
           },
           {
@@ -9801,6 +9958,70 @@
             }
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Create Tag",
+        "description": "Create a new tag in the current guild. Its name is the community's\nalone: one already taken is refused, whatever its case.",
+        "operationId": "create_tag",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "tags:write",
+        "parameters": [
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
       }
     },
     "/tags/bulk": {
@@ -11859,6 +12080,98 @@
         ]
       }
     },
+    "/properties/{target}/bulk": {
+      "put": {
+        "tags": [
+          "properties"
+        ],
+        "summary": "Set Properties In Bulk",
+        "description": "What ``PUT /properties/{target}/{entity_id}`` does, to each of many\nthings of one kind: every one of them, or none when any one is refused.\nWith ``merge``, each keeps the values the request does not name.",
+        "operationId": "set_properties_in_bulk",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropertyValuesBulkSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": {
+          "by": "target",
+          "scopes": {
+            "calendar": "calendars:write",
+            "calendar_event": "calendars:write",
+            "collection": "files:write",
+            "contact": "contacts:write",
+            "dashboard": "dashboards:write",
+            "file": "files:write",
+            "form": "forms:write",
+            "form_response": "forms:write",
+            "post": "posts:write",
+            "project": "projects:write",
+            "task": "projects:write",
+            "wiki": "wikis:write",
+            "wiki_page": "wikis:write"
+          }
+        },
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Target"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
     "/properties/{target}/{entity_id}": {
       "put": {
         "tags": [
@@ -11964,6 +12277,186 @@
         ]
       }
     },
+    "/archive/{entity_type}/bulk": {
+      "post": {
+        "tags": [
+          "archive"
+        ],
+        "summary": "Archive Entities",
+        "description": "Archive many things of one kind, and everything inside each, under one\nstamp: all of them, or none when any one may not be. One already archived\nkeeps the stamp it has.",
+        "operationId": "archive_entities",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveBulkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": {
+          "by": "entity_type",
+          "scopes": {
+            "calendar": "calendars:write",
+            "collection": "files:write",
+            "contact": "contacts:write",
+            "dashboard": "dashboards:write",
+            "file": "files:write",
+            "form": "forms:write",
+            "form_response": "forms:write",
+            "post": "posts:write",
+            "project": "projects:write",
+            "task": "projects:write",
+            "wiki": "wikis:write"
+          }
+        },
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/unarchive/{entity_type}/bulk": {
+      "post": {
+        "tags": [
+          "archive"
+        ],
+        "summary": "Unarchive Entities",
+        "description": "Take many things of one kind back out, each with everything its\narchiving took: all of them, or none when any one may not be. One already\nlive is left as it is.",
+        "operationId": "unarchive_entities",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveBulkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": {
+          "by": "entity_type",
+          "scopes": {
+            "calendar": "calendars:write",
+            "collection": "files:write",
+            "contact": "contacts:write",
+            "dashboard": "dashboards:write",
+            "file": "files:write",
+            "form": "forms:write",
+            "form_response": "forms:write",
+            "post": "posts:write",
+            "project": "projects:write",
+            "task": "projects:write",
+            "wiki": "wikis:write"
+          }
+        },
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
     "/archive/{entity_type}/{entity_id}": {
       "post": {
         "tags": [
@@ -11972,6 +12465,95 @@
         "summary": "Archive Entity",
         "description": "Mark a thing finished with, and everything inside it. Idempotent: an\nalready-archived row keeps the stamp it has, so the date means when it was\narchived, not when it was last asked about.",
         "operationId": "archive_entity",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": {
+          "by": "entity_type",
+          "scopes": {
+            "calendar": "calendars:write",
+            "collection": "files:write",
+            "contact": "contacts:write",
+            "dashboard": "dashboards:write",
+            "file": "files:write",
+            "form": "forms:write",
+            "form_response": "forms:write",
+            "post": "posts:write",
+            "project": "projects:write",
+            "task": "projects:write",
+            "wiki": "wikis:write"
+          }
+        },
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/unarchive/{entity_type}/{entity_id}": {
+      "post": {
+        "tags": [
+          "archive"
+        ],
+        "summary": "Unarchive Entity",
+        "description": "Take it back out, and with it everything that archiving took. Anything\ninside that was archived on its own occasion stays archived. Idempotent on a\nlive row.",
+        "operationId": "unarchive_entity",
         "security": [
           {
             "PluginToken": []
@@ -12321,6 +12903,25 @@
         "title": "ActorKind",
         "description": "Who did something to a row: what its ``created_by`` (made it) or\n``deleted_by`` (put it in the trash) names."
       },
+      "ArchiveBulkRequest": {
+        "properties": {
+          "entity_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Entity Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_ids"
+        ],
+        "title": "ArchiveBulkRequest",
+        "description": "Many things of one kind to archive, or to take back out, together: every\none of them or none."
+      },
       "ArchiveResponse": {
         "properties": {
           "entity_type": {
@@ -12421,6 +13022,20 @@
         },
         "type": "object",
         "title": "Body_upload_file_version"
+      },
+      "BulkResponse": {
+        "properties": {
+          "updated_count": {
+            "type": "integer",
+            "title": "Updated Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updated_count"
+        ],
+        "title": "BulkResponse",
+        "description": "How many things a universal route's bulk form was about. One that was\nalready so counts, as it does for the route's single form."
       },
       "CalendarCreate": {
         "properties": {
@@ -14382,6 +14997,61 @@
         ],
         "title": "CollectionListResponse"
       },
+      "CollectionMetadataBulkSetRequest": {
+        "properties": {
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyValueInput"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "merge": {
+            "type": "boolean",
+            "title": "Merge",
+            "default": false
+          },
+          "removed": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Removed"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyOptionsChange"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Options"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyStep"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Steps"
+          },
+          "file_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "File Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_ids"
+        ],
+        "title": "CollectionMetadataBulkSetRequest",
+        "description": "Payload for ``PUT /collections/{collection_id}/files/metadata``: what\none file's metadata write takes, written to every one of many files in\nthe collection, or to none of them."
+      },
       "CollectionRead": {
         "properties": {
           "created_by": {
@@ -14589,6 +15259,7 @@
                 "calendar",
                 "masonry",
                 "grid",
+                "rows",
                 "timeline"
               ]
             },
@@ -15801,6 +16472,29 @@
         "title": "ContentCan",
         "description": "What the caller may do to a piece of content, as the server answers it.\n\nEach flag is the check the route that does the thing runs, so a client\nreads its affordances here rather than working them out from a rung."
       },
+      "ControlKind": {
+        "type": "string",
+        "enum": [
+          "select",
+          "task_status",
+          "task_type",
+          "task",
+          "member",
+          "tag",
+          "project",
+          "initiative",
+          "calendar",
+          "reference",
+          "property",
+          "property_value",
+          "date",
+          "boolean",
+          "number",
+          "text"
+        ],
+        "title": "ControlKind",
+        "description": "Which control fills this field.\n\nA presentation fact, kept here rather than on the client because it belongs\nto the field: that an assignee is chosen from a member picker is true of the\nfield, not of any one screen that offers it.\n\n**Declared in the order a client lists them** — related controls together,\nfree text last. That ordering is read straight off this enum, so adding a\ncontrol in the right place is all there is to placing it."
+      },
       "CounterLook": {
         "type": "string",
         "enum": [
@@ -16079,6 +16773,134 @@
         ],
         "title": "DateBucket",
         "description": "What a date is grouped by: the calendar's day, week, month, quarter or\nyear it falls in. A week starts on Monday, as Postgres counts one."
+      },
+      "DefaultFilter": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "op": {
+            "$ref": "#/components/schemas/FilterOp"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "op"
+        ],
+        "title": "DefaultFilter",
+        "description": "One condition a new statement about this dataset starts with.\n\nShaped as the builder's own condition so a client seeds its filter rows\nwith it rather than translating: what comes back is an ordinary filter,\nshown like every other and removed the same way."
+      },
+      "FieldCatalogResponse": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDescription"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/RelationDescription"
+            },
+            "type": "array",
+            "title": "Relations",
+            "default": []
+          },
+          "default_filters": {
+            "items": {
+              "$ref": "#/components/schemas/DefaultFilter"
+            },
+            "type": "array",
+            "title": "Default Filters",
+            "default": []
+          },
+          "groupings": {
+            "items": {
+              "$ref": "#/components/schemas/GroupingDescription"
+            },
+            "type": "array",
+            "title": "Groupings",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "fields"
+        ],
+        "title": "FieldCatalogResponse",
+        "description": "Every field a dataset offers, in the order a client lists them."
+      },
+      "FieldDescription": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ControlKind"
+          },
+          "ops": {
+            "items": {
+              "$ref": "#/components/schemas/FilterOp"
+            },
+            "type": "array",
+            "title": "Ops"
+          },
+          "multiple": {
+            "type": "boolean",
+            "title": "Multiple"
+          },
+          "sortable": {
+            "type": "boolean",
+            "title": "Sortable"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "kind",
+          "ops",
+          "multiple",
+          "sortable"
+        ],
+        "title": "FieldDescription",
+        "description": "One field a client may offer for filtering."
+      },
+      "FieldType": {
+        "type": "string",
+        "enum": [
+          "text",
+          "number",
+          "date",
+          "boolean",
+          "enum",
+          "reference"
+        ],
+        "title": "FieldType",
+        "description": "What a value *is*, for comparison and formatting.\n\nCoarser than a SQL type on purpose: a consumer needs to know that a due date\norders and a title does not, never that one is ``timestamptz`` and the other\n``varchar(200)``."
       },
       "FileCreate": {
         "properties": {
@@ -18638,6 +19460,30 @@
         "title": "GroupRead",
         "description": "One group of a grouped list."
       },
+      "GroupingDescription": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "bucket": {
+            "type": "boolean",
+            "title": "Bucket",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "GroupingDescription",
+        "description": "A field a list of the dataset can be grouped by."
+      },
       "GroupsResponse": {
         "properties": {
           "groups": {
@@ -18865,6 +19711,13 @@
             "type": "object",
             "title": "Tools"
           },
+          "auto_pin": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Auto Pin"
+          },
           "can": {
             "$ref": "#/components/schemas/InitiativeCan"
           },
@@ -18900,6 +19753,7 @@
           "created_at",
           "updated_at",
           "tools",
+          "auto_pin",
           "can",
           "member_count",
           "role_display_name"
@@ -19156,6 +20010,17 @@
               }
             ],
             "title": "Confirm"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
           }
         },
         "type": "object",
@@ -19820,6 +20685,13 @@
             "type": "array",
             "title": "Tags"
           },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/PropertySummary"
+            },
+            "type": "array",
+            "title": "Properties"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -19867,6 +20739,7 @@
           "comments_enabled",
           "grants",
           "tags",
+          "properties",
           "created_at",
           "updated_at",
           "preview"
@@ -21955,6 +22828,61 @@
         "title": "PropertyValueInput",
         "description": "A single (property_id, value) pair submitted by the client.\n\nThe value is polymorphic because the Pydantic layer can't know the\ndefinition's type. Typed validation runs server-side in\n``app.services.properties._validate_value_for_type``."
       },
+      "PropertyValuesBulkSetRequest": {
+        "properties": {
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyValueInput"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "merge": {
+            "type": "boolean",
+            "title": "Merge",
+            "default": false
+          },
+          "removed": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Removed"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyOptionsChange"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Options"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyStep"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Steps"
+          },
+          "entity_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Entity Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_ids"
+        ],
+        "title": "PropertyValuesBulkSetRequest",
+        "description": "Payload for ``PUT /properties/{target}/bulk``: what\n``PUT /properties/{target}/{entity_id}`` takes, written to every one of\nmany things of one kind, or to none of them."
+      },
       "PropertyValuesSetRequest": {
         "properties": {
           "values": {
@@ -22049,6 +22977,25 @@
         ],
         "title": "RecurrenceStrategy",
         "description": "How a repeating task's next date is counted."
+      },
+      "RelationDescription": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "dataset"
+        ],
+        "title": "RelationDescription",
+        "description": "Another dataset this one can be read alongside.\n\nWhat a client needs to offer a related field is the name to prefix it with\nand the dataset to read that field's own description from — the hops in\nbetween are the server's business, and a client that knew them could write\na join the server did not declare."
       },
       "RemovalReason": {
         "type": "string",
@@ -22301,6 +23248,27 @@
           "updated_count"
         ],
         "title": "TagBulkEditResponse"
+      },
+      "TagCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Color",
+            "default": "#6366F1"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TagCreate"
       },
       "TagRead": {
         "properties": {
