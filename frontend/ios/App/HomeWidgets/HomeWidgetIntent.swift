@@ -27,7 +27,11 @@ struct QueryValues: Decodable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        values = (try? container.decode([String].self)) ?? [try container.decode(String.self)]
+        if let many = try? container.decode([String].self) {
+            values = many
+        } else {
+            values = [try container.decode(String.self)]
+        }
     }
 }
 

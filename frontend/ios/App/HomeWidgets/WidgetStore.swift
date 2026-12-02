@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 
@@ -9,6 +10,7 @@ enum WidgetStore {
     static let appGroup = "group.studio.beyonders.initiative"
     private static let serverKey = "phone-widgets.server"
     private static let entriesKey = "phone-widgets.entries"
+    private static let refusedKey = "phone-widgets.refused"
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
 
@@ -55,6 +57,7 @@ enum WidgetStore {
     static func save(key: String) -> Bool {
         if key == Self.key { return true }
         removeScenes()
+        defaults?.removeObject(forKey: refusedKey)
         SecItemDelete(keyItem as CFDictionary)
         var item = keyItem
         item[kSecValueData as String] = Data(key.utf8)
@@ -62,24 +65,38 @@ enum WidgetStore {
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
-    /// Keeps the last scene a placed widget drew, for when the phone is offline.
-    static func keep(scene: Data, as name: String) {
-        guard let file = sceneFile(name) else { return }
+    /// Keeps the last scene a placed widget drew with `key`, for when the phone is offline. Kept
+    /// under that key, so a scene fetched with one key is never read with another.
+    static func keep(scene: Data, as name: String, key: String) {
+        guard key == Self.key, let file = sceneFile(name, key: key) else { return }
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
         try? scene.write(to: file, options: .atomic)
+        defaults?.removeObject(forKey: refusedKey)
     }
 
-    static func keptScene(_ name: String) -> Data? {
-        sceneFile(name).flatMap { try? Data(contentsOf: $0) }
+    static func keptScene(_ name: String, key: String) -> Data? {
+        sceneFile(name, key: key).flatMap { try? Data(contentsOf: $0) }
     }
+
+    /// The server refused `key`: its kept scenes go, and the widgets ask the person to sign in
+    /// until a scene arrives again.
+    static func refuse(key: String) {
+        guard key == Self.key else { return }
+        removeScenes()
+        defaults?.set(true, forKey: refusedKey)
+    }
+
+    /// Whether the server refused the key the widgets hold.
+    static var refused: Bool { defaults?.bool(forKey: refusedKey) ?? false }
 
     /// Forgets the server, the key, the Home widgets and the kept scenes.
     static func clear() {
         defaults?.removeObject(forKey: serverKey)
         defaults?.removeObject(forKey: entriesKey)
+        defaults?.removeObject(forKey: refusedKey)
         SecItemDelete(keyItem as CFDictionary)
         removeScenes()
     }
@@ -89,10 +106,11 @@ enum WidgetStore {
             .appendingPathComponent("PhoneWidgetScenes", isDirectory: true)
     }
 
-    private static func sceneFile(_ name: String) -> URL? {
-        scenes?.appendingPathComponent(
-            name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name
-        )
+    private static func sceneFile(_ name: String, key: String) -> URL? {
+        let folder = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        return scenes?
+            .appendingPathComponent(folder, isDirectory: true)
+            .appendingPathComponent(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name)
     }
 
     private static func removeScenes() {
