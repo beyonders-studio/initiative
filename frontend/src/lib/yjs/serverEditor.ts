@@ -43,6 +43,9 @@ import {
 } from "yjs";
 
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
+import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
+import type { CellValue } from "@/lib/spreadsheet/coords";
+import { createEvaluator, isFormula } from "@/lib/spreadsheet/formula";
 import { readRange } from "@/lib/spreadsheet/range";
 import { documentExtension } from "@/ui/editor/document-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
@@ -431,10 +434,50 @@ function sheetRange(content: string, range: string | null): string {
   return JSON.stringify(readRange(JSON.parse(content), range));
 }
 
+/**
+ * What each formula cell of a spreadsheet's stored content shows, as the grid
+ * shows it: per sheet, in the content's order, `{value}` or `{error}` by
+ * `"r:c"` key. Where the grid's evaluator does not know a function, the value
+ * the app the workbook came from last computed (`cached`) stands in. `only`
+ * names the one sheet whose cells are wanted; the others are left empty.
+ */
+function sheetValues(content: string, only: number | null): string {
+  const raw = JSON.parse(content) as { sheets?: Array<{ cached?: Record<string, CellValue> }> };
+  const workbook = parseSpreadsheetContent(raw);
+  const evaluator = createEvaluator({
+    sheets: workbook.sheets.map((sheet) => ({
+      id: sheet.id,
+      name: sheet.name,
+      cells: new Map(Object.entries(sheet.cells)),
+    })),
+    activeSheetId: workbook.sheets[0].id,
+  });
+  return JSON.stringify(
+    workbook.sheets.map((sheet, index) => {
+      const shown: Record<string, { value: CellValue } | { error: string }> = {};
+      if (only !== null && index !== only) return shown;
+      const cached = raw.sheets?.[index]?.cached ?? {};
+      for (const [key, cell] of Object.entries(sheet.cells)) {
+        if (!isFormula(cell)) continue;
+        const [row, col] = key.split(":").map(Number);
+        const { value, error } = evaluator.evaluate(row, col, sheet.id);
+        shown[key] =
+          error === "#NAME?" && key in cached
+            ? { value: cached[key] }
+            : error
+              ? { error }
+              : { value };
+      }
+      return shown;
+    })
+  );
+}
+
 (globalThis as { serverEditor?: unknown }).serverEditor = {
   apply,
   bootstrap,
   fromMarkdown,
   render,
   sheetRange,
+  sheetValues,
 };

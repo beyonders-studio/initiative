@@ -21,7 +21,10 @@ A request is one of:
 - ``{"op": "sheet", "content": <spreadsheet content>, "range": <A1 range or
   null>}``, answered ``{"columns", "rows", "sheets"}``: the range as a
   dashboard statement reads it, or ``{"refused", "sheets"}`` naming what the
-  range got wrong.
+  range got wrong;
+- ``{"op": "sheet_values", "content": <spreadsheet content>, "only": <sheet
+  index or null>}``, answered ``{"sheets": [...]}``: what each formula cell
+  shows, per sheet, ``{"value"}`` or ``{"error"}`` by ``"r:c"`` key.
 
 A request the editor refuses is answered ``{"error"}``; one that runs out of
 heap also carries ``"replace": true``, and the worker exits.
@@ -82,6 +85,16 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                     request["range"],
                 )
             )
+        if request["op"] == "sheet_values":
+            return {
+                "sheets": json.loads(
+                    engine.call(
+                        "serverEditor.sheetValues",
+                        json.dumps(request["content"]),
+                        request.get("only"),
+                    )
+                )
+            }
         return {"error": f"no such operation: {request['op']}"}
     except JSOOMException:
         return {"error": "the editor ran out of memory", "replace": True}

@@ -23,7 +23,15 @@ from typing import Any
 
 from app.services.worker_pool import Pool, PoolError
 
-__all__ = ["EditorError", "apply", "bootstrap", "render", "sheet_range", "shutdown"]
+__all__ = [
+    "EditorError",
+    "apply",
+    "bootstrap",
+    "render",
+    "sheet_range",
+    "sheet_values",
+    "shutdown",
+]
 
 _BACKEND = Path(__file__).resolve().parents[2]
 #: Where the editor's server build is: copied beside the backend in the image,
@@ -84,15 +92,18 @@ def shutdown() -> None:
         pool.shutdown()
 
 
-async def _ask(request: dict[str, Any]) -> dict[str, Any]:
+def _answer(request: dict[str, Any]) -> dict[str, Any]:
     try:
-        pool = _the_pool()
-        reply = await asyncio.to_thread(pool.ask, request)
+        reply = _the_pool().ask(request)
     except PoolError as exc:
         raise EditorError(str(exc)) from exc
     if "error" in reply:
         raise EditorError(reply["error"])
     return reply
+
+
+async def _ask(request: dict[str, Any]) -> dict[str, Any]:
+    return await asyncio.to_thread(_answer, request)
 
 
 async def bootstrap(content: dict | None) -> bytes:
@@ -148,3 +159,13 @@ async def sheet_range(content: dict, range_: str | None) -> dict:
     ``{"columns", "rows", "sheets"}``, or ``{"refused", "sheets"}`` naming what
     the range got wrong (``lib/spreadsheet/range.ts``)."""
     return await _ask({"op": "sheet", "content": content, "range": range_})
+
+
+def sheet_values(content: dict, *, only: int | None = None) -> list[dict[str, Any]]:
+    """What each formula cell of a spreadsheet's stored content shows, as the
+    grid shows it: per sheet, in the content's order, ``{"value"}`` or
+    ``{"error"}`` by ``"r:c"`` key, with the value the workbook's own app last
+    computed where the grid does not know a function. ``only`` is the index
+    of the one sheet whose cells are wanted. Blocks: for a caller already off
+    the event loop, as a renderer is."""
+    return _answer({"op": "sheet_values", "content": content, "only": only})["sheets"]
