@@ -226,6 +226,8 @@
   "USER_API_KEY_COMMUNITY_FORBIDDEN": "Solo puedes limitar una clave a una comunidad al que perteneces.",
   "USER_API_KEY_RESOURCE_INVALID": "Solo un calendario de la comunidad a la que se limita la clave puede tener un enlace de suscripción.",
   "USER_API_KEY_RESOURCE_ONLY": "Esta clave es un enlace de suscripción. Solo funciona para el calendario para el que se creó.",
+  "USER_API_KEY_DEVICE_ONLY": "Solo la app del teléfono puede crear una clave para sus widgets.",
+  "USER_PHONE_WIDGETS_OFF": "Los widgets del teléfono están desactivados en este servidor.",
   "USER_INVALID_WEEK_START": "El inicio de semana debe estar entre 0 (domingo) y 6 (sábado)",
   "USER_INVALID_TIME_FORMAT": "El formato de hora debe ser system, 12 o 24",
   "USER_INVALID_REMINDER_MINUTES": "Tiempo de recordatorio no válido",

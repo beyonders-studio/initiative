@@ -1,0 +1,35 @@
+{
+  "off": "Les widgets du téléphone sont désactivés sur ce serveur.",
+  "kind": {
+    "event": "Événement",
+    "starts": "Commence",
+    "due": "Échéance"
+  },
+  "comingUp": {
+    "empty_one": "Rien de prévu aujourd'hui.",
+    "empty_other": "Rien de prévu dans les {{count}} prochains jours."
+  },
+  "tasks": {
+    "empty": "Rien ici."
+  },
+  "focus": {
+    "empty": "Rien à faire pour l'instant."
+  },
+  "recent": {
+    "empty": "Rien ici pour l'instant."
+  },
+  "bookmarks": {
+    "empty": "Aucun favori pour l'instant."
+  },
+  "activity": {
+    "empty": "Rien de nouveau ici.",
+    "closed": "L'activité de cette communauté reste dans l'app."
+  },
+  "progress": {
+    "first": "Termine ta première tâche pour commencer une série.",
+    "streak": "Série",
+    "week": "Cette semaine",
+    "onTime": "À temps",
+    "allTime": "Au total"
+  }
+}

@@ -67,6 +67,7 @@ async def list_my_sessions(
                 id=row.id,
                 message_device_id=by_session.get(row.id),
                 device=row.device,
+                widgets=row.widgets,
                 # A device signs in with a name; a browser does not, so its
                 # name is read from what it said about itself.
                 label=row.device_name or describe(row.user_agent),
@@ -83,6 +84,7 @@ async def list_my_sessions(
                 id=None,
                 message_device_id=d.id,
                 device=False,
+                widgets=False,
                 label=describe(d.label),
                 kind=kind_of(d.label),
                 ip=None,

@@ -46,6 +46,7 @@ import {
   useClearRecentViews,
   useRecents,
 } from "@/hooks/usePersonalItems";
+import { usePhoneWidgets } from "@/hooks/usePhoneWidgets";
 import { usePushNotifications, usePushTray } from "@/hooks/usePushNotifications";
 import { useRealtimeUpdates } from "@/hooks/useRealtimeUpdates";
 import { useResumePendingShare } from "@/hooks/useShareTarget";
@@ -147,6 +148,7 @@ function AppLayout() {
   useNotificationStream();
   usePushNotifications();
   usePushTray();
+  usePhoneWidgets();
   useDesktopApp();
   useBackButton();
   // A share that arrived signed out is waiting at the end of signing in.

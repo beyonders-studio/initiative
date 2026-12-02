@@ -56,6 +56,7 @@ const SignedInRow = ({
   const Icon = KIND_ICONS[session.kind] ?? MonitorSmartphone;
   const detail = [
     session.id === null ? t("security.notSignedIn") : null,
+    session.widgets ? t("security.phoneWidgets") : null,
     session.ip,
     t("security.activeAt", { when: active }),
   ]

@@ -58,6 +58,7 @@ import {
   saveOfflineSession,
 } from "@/lib/offlineSession";
 import { stepUpWithPasskey as presentPasskeyForStepUp } from "@/lib/passkeys";
+import { forgetPhoneWidgets } from "@/lib/phoneWidgets";
 import { forgetPushOnThisDevice } from "@/lib/pushRegistration";
 import { queryClient } from "@/lib/queryClient";
 import { clearUploadToken } from "@/lib/uploadToken";
@@ -570,6 +571,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setAuthToken(null);
     clearUploadToken();
     clearRefreshToken();
+    forgetPhoneWidgets();
     forgetSessionActivity();
     forgetAccountData();
     // replaceIdentity already dropped the session snapshot; the cache that went

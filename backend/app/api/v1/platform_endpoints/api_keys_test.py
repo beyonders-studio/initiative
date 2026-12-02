@@ -8,6 +8,7 @@ Tests the API key endpoints at /api/v1/me/api-keys including:
 - Authentication with API keys
 """
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from httpx2 import AsyncClient
@@ -15,6 +16,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
+from app.core.config import INSTALL_HEADER
 from app.models.platform.api_key import UserApiKey
 from app.models.platform.guild import CommunityRole
 from app.testing.audit import emitted
@@ -303,3 +305,91 @@ async def test_guild_bound_key_is_pinned_to_its_guild(
         )
         assert refused.status_code == 422, body
     assert await _key_count() == before
+
+
+async def test_a_phone_keeps_one_key_for_its_widgets_while_it_is_signed_in(
+    client: AsyncClient, session: AsyncSession
+):
+    """Made by the app for the install asking, and only there; listed with its
+    device rather than among the account's keys; read by the widget routes
+    and nothing else, while the install is signed in. Making it again
+    replaces it."""
+    user = await create_user(session, email="phone-widgets@example.com")
+    install = uuid.uuid4()
+    app_headers = {
+        "Origin": "https://studio.beyonders.initiative",
+        INSTALL_HEADER: str(install),
+    }
+    signed_in = await client.post(
+        "/api/v1/auth/token",
+        data={
+            "username": "phone-widgets@example.com",
+            "password": "testpassword123",
+            "device_name": "phone",
+        },
+        headers=app_headers,
+    )
+    assert signed_in.status_code == 200, signed_in.text
+    phone = app_headers | {
+        "Authorization": f"Bearer {signed_in.json()['access_token']}"
+    }
+    body = {"name": "Phone widgets", "device": True}
+
+    browser = await client.post(
+        "/api/v1/me/api-keys", headers=get_auth_headers(user), json=body
+    )
+    assert browser.status_code == 400
+    assert browser.json()["detail"] == "USER_API_KEY_DEVICE_ONLY"
+    first = await client.post("/api/v1/me/api-keys", headers=phone, json=body)
+    made = await client.post("/api/v1/me/api-keys", headers=phone, json=body)
+    assert first.status_code == made.status_code == 201, made.text
+    rows = (
+        await session.exec(select(UserApiKey).where(UserApiKey.user_id == user.id))
+    ).all()
+    assert [(row.install_id, row.read_only) for row in rows] == [(install, True)]
+
+    assert (await client.get("/api/v1/me/api-keys", headers=phone)).json()["keys"] == []
+    listed = (await client.get("/api/v1/auth/sessions", headers=phone)).json()
+    devices = [row for row in listed if row["device"]]
+    assert [row["widgets"] for row in listed] == [row["device"] for row in listed]
+    assert len(devices) == 1
+
+    key = {"Authorization": f"Bearer {made.json()['secret']}"}
+    widget = await client.get("/api/v1/me/widgets/progress", headers=key)
+    assert widget.status_code == 200, widget.text
+    assert widget.json()["v"] == 2
+    assert (await client.get("/api/v1/me/tasks", headers=key)).status_code == 403
+    assert (
+        await client.get("/api/v1/me/widgets/progress", headers=phone)
+    ).status_code == 403
+    stale = {"Authorization": f"Bearer {first.json()['secret']}"}
+    assert (
+        await client.get("/api/v1/me/widgets/progress", headers=stale)
+    ).status_code == 401
+
+    ended = await client.delete(
+        f"/api/v1/auth/sessions/{devices[0]['id']}", headers=phone
+    )
+    assert ended.status_code == 204
+    assert (
+        await client.get("/api/v1/me/widgets/progress", headers=key)
+    ).status_code == 401
+
+    # Signing in there again leaves the ended key ended.
+    again = await client.post(
+        "/api/v1/auth/token",
+        data={
+            "username": "phone-widgets@example.com",
+            "password": "testpassword123",
+            "device_name": "phone",
+        },
+        headers=app_headers,
+    )
+    assert again.status_code == 200, again.text
+    assert (
+        await client.get("/api/v1/me/widgets/progress", headers=key)
+    ).status_code == 401
+    rows = (
+        await session.exec(select(UserApiKey).where(UserApiKey.user_id == user.id))
+    ).all()
+    assert rows == []

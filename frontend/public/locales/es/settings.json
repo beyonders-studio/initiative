@@ -176,6 +176,7 @@
     "signOutConfirm": "Cerrar sesión",
     "removeDevice": "Quitar dispositivo",
     "notSignedIn": "sin sesión iniciada",
+    "phoneWidgets": "widgets en la pantalla de inicio",
     "removeDeviceDialogTitle": "¿Quitar este dispositivo?",
     "removeDeviceDialogDescription": "Se cierra la sesión de <bold>{{deviceName}}</bold> y no se le envía nada más. Si alguna vez se vuelve a iniciar sesión en él, se borran de él los mensajes que solo tenía él.",
     "removeDeviceConfirm": "Quitar dispositivo",
@@ -2245,8 +2246,8 @@
     "error": "No se pudieron guardar los ajustes de notificaciones",
     "push": {
       "label": "Notificaciones en teléfono y escritorio",
-      "onHelp": "Las notificaciones llegan a los teléfonos a través de Apple y Google, y a la aplicación de escritorio directamente.",
-      "offHelp": "Este servidor no envía nada a un teléfono ni a la aplicación de escritorio, y no guarda registros de dispositivos."
+      "onHelp": "Las notificaciones llegan a los teléfonos a través de Apple y Google, y a la app de escritorio directamente. Los widgets del teléfono muestran lo que cada persona elige de su inicio.",
+      "offHelp": "Este servidor no envía nada a teléfonos ni a la app de escritorio, no guarda registros de dispositivos y los widgets del teléfono no muestran nada."
     },
     "email": {
       "label": "Notificaciones por correo",
@@ -2255,7 +2256,7 @@
     },
     "redact": {
       "label": "Ocultar los detalles de las notificaciones",
-      "onHelp": "Una notificación que sale de la aplicación dice el tipo de cosa que ocurrió: «Te mencionaron en un comentario». La aplicación muestra el resto.",
+      "onHelp": "Una notificación que sale de la app dice solo qué tipo de cosa pasó: «Te mencionaron en un comentario». La app muestra todo. Los widgets del teléfono no muestran nada.",
       "offHelp": "Una notificación que sale de la aplicación dice de qué trata: quién actuó y sobre qué."
     }
   },
@@ -2266,8 +2267,8 @@
     "error": "No se pudo guardar ese ajuste",
     "push": {
       "label": "Notificaciones en teléfono y escritorio",
-      "onHelp": "Las notificaciones de esta comunidad llegan a los teléfonos y a las aplicaciones de escritorio de los miembros.",
-      "offHelp": "No se envía nada de esta comunidad a un teléfono ni a la aplicación de escritorio. Los miembros conservan la campana, y el correo si está activo.",
+      "onHelp": "Las notificaciones de esta comunidad llegan a los teléfonos y apps de escritorio de los miembros, y su contenido aparece en los widgets de sus teléfonos.",
+      "offHelp": "Nada de esta comunidad se envía a un teléfono ni a la app de escritorio, ni se muestra en un widget del teléfono. Los miembros siguen recibiendo la campana, y el correo si está activado.",
       "platformHelp": "tu servidor no envía nada a teléfonos ni a la aplicación de escritorio"
     },
     "email": {
@@ -2278,7 +2279,7 @@
     },
     "redact": {
       "label": "Ocultar los detalles de las notificaciones",
-      "onHelp": "Las notificaciones sobre esta comunidad dicen el tipo de cosa que ocurrió al salir de la aplicación. Aquí los miembros lo ven todo.",
+      "onHelp": "Las notificaciones de esta comunidad dicen solo qué tipo de cosa pasó una vez fuera de la app, y los widgets del teléfono no muestran nada de ella. Los miembros lo ven todo aquí.",
       "offHelp": "Las notificaciones sobre esta comunidad dicen de qué tratan al salir de la aplicación.",
       "platformHelp": "tu servidor oculta los detalles de las notificaciones en todas partes"
     },

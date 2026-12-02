@@ -128,7 +128,8 @@ class SignedInSessionInfo(SanitizedBaseModel):
 
     ``id`` is the session, ``None`` for a message device with no live sign-in;
     ``message_device_id`` is the key store, where there is one. ``device`` marks
-    a session the phone or desktop app opened. ``label`` is the name a device
+    a session the phone or desktop app opened, and ``widgets`` one whose
+    home-screen widgets read with a key of their own. ``label`` is the name a device
     signed in with, or else derived from the user agent (``core.user_agents``). ``is_current`` marks the
     session doing the asking, which the list shows rather than offers to end.
     """
@@ -138,6 +139,7 @@ class SignedInSessionInfo(SanitizedBaseModel):
     id: uuid.UUID | None
     message_device_id: uuid.UUID | None
     device: bool
+    widgets: bool
     label: str | None
     kind: ClientKind
     ip: str | None

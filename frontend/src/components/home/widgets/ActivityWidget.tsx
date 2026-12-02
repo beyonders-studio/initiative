@@ -18,12 +18,13 @@ import { useAuth } from "@/hooks/useAuth";
 import { type CommunityEntry, useCommunities } from "@/hooks/useCommunities";
 import { activityLastVisitKey } from "@/lib/activityLastVisit";
 import { communityPath } from "@/lib/communityUrl";
+import type { HomeWidgetOptions } from "@/lib/home/layout";
 import { getItem } from "@/lib/storage";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 
-import type { HomeWidgetProps, HomeWidgetSettingsProps } from "./types";
+import type { HomeWidgetProps, HomeWidgetSettingsProps, PhoneWidgetQuery } from "./types";
 
 /** The feed's views a card can show; Comments is a list of its own. */
 const VIEWS = [FeedView.all, FeedView.yours] as const;
@@ -128,3 +129,10 @@ export const ActivitySettings = ({ options, onChange }: HomeWidgetSettingsProps)
     </div>
   );
 };
+
+/** On a phone, the same view of the community the widget names; the server
+ *  reads the reader's first where it names none. */
+export const activityPhone = (options: HomeWidgetOptions): PhoneWidgetQuery => ({
+  view: viewOf(options),
+  ...(typeof options.communityId === "number" ? { community_id: String(options.communityId) } : {}),
+});
