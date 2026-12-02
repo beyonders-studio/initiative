@@ -20,7 +20,7 @@
  */
 
 import { DEFAULT_COLS, DEFAULT_ROWS, MAX_COLS, MAX_ROWS } from "@/lib/spreadsheet/bounds";
-import { type CellValue, parseKey } from "@/lib/spreadsheet/coords";
+import { type CellRange, type CellValue, parseKey } from "@/lib/spreadsheet/coords";
 import { isFormula } from "@/lib/spreadsheet/formula-refs";
 import {
   DEFAULT_SHEET_ID,
@@ -102,29 +102,39 @@ const sanitizeCells = (raw: unknown): Record<string, CellValue> => {
 /** Merged blocks inside the sheet that don't overlap: the first one in
  *  (row, col) order wins a contested cell. */
 export const sanitizeMerges = (raw: unknown): Record<string, CellSpan> => {
-  const out: Record<string, CellSpan> = {};
-  if (!isRecord(raw)) return out;
-  const blocks: { r: number; c: number; rows: number; cols: number }[] = [];
+  if (!isRecord(raw)) return {};
+  const blocks: CellRange[] = [];
   for (const [key, value] of Object.entries(raw)) {
     const at = parseKey(key);
     if (!at || !isRecord(value)) continue;
     const { rows, cols } = value;
     if (!Number.isInteger(rows) || !Number.isInteger(cols)) continue;
-    const span = { r: at[0], c: at[1], rows: rows as number, cols: cols as number };
-    if (span.rows < 1 || span.cols < 1 || span.rows * span.cols < 2) continue;
-    if (span.r + span.rows > MAX_ROWS || span.c + span.cols > MAX_COLS) continue;
-    blocks.push(span);
+    const [r1, c1] = at;
+    const r2 = r1 + (rows as number) - 1;
+    const c2 = c1 + (cols as number) - 1;
+    if (r2 < r1 || c2 < c1 || (r2 === r1 && c2 === c1)) continue;
+    if (r2 >= MAX_ROWS || c2 >= MAX_COLS) continue;
+    blocks.push({ r1, c1, r2, c2 });
   }
-  blocks.sort((a, b) => a.r - b.r || a.c - b.c);
-  const kept: typeof blocks = [];
+  return separateMerges(blocks);
+};
+
+/** ``blocks`` by their top-left cell, leaving out one that overlaps a block
+ *  before it in (row, col) order, at most {@link MAX_MERGES} of them. */
+export const separateMerges = (blocks: CellRange[]): Record<string, CellSpan> => {
+  blocks.sort((a, b) => a.r1 - b.r1 || a.c1 - b.c1);
+  const out: Record<string, CellSpan> = {};
+  let kept = 0;
+  // The kept blocks reaching the row being looked at: one that ends above it
+  // can't overlap it or anything after it.
+  let open: CellRange[] = [];
   for (const b of blocks) {
-    if (kept.length >= MAX_MERGES) break;
-    const overlaps = kept.some(
-      (k) => b.r < k.r + k.rows && k.r < b.r + b.rows && b.c < k.c + k.cols && k.c < b.c + b.cols
-    );
-    if (overlaps) continue;
-    kept.push(b);
-    out[`${b.r}:${b.c}`] = { rows: b.rows, cols: b.cols };
+    if (kept >= MAX_MERGES) break;
+    open = open.filter((k) => k.r2 >= b.r1);
+    if (open.some((k) => b.c1 <= k.c2 && k.c1 <= b.c2)) continue;
+    open.push(b);
+    kept++;
+    out[`${b.r1}:${b.c1}`] = { rows: b.r2 - b.r1 + 1, cols: b.c2 - b.c1 + 1 };
   }
   return out;
 };
