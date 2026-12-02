@@ -1053,3 +1053,16 @@ class TestSuggestionConversations:
 
         assert refused.status_code == 400, refused.text
         assert refused.json()["detail"] == CommentMessages.NOT_ON_A_SUGGESTION
+        if change.get("subject_type") == "task":
+            # Nor is there a conversation on a suggestion of a task to read.
+            listed = await client.get(
+                a.g("/comments/"),
+                headers=a.headers,
+                params={
+                    "subject_type": "task",
+                    "subject_id": payload["subject_id"],
+                    "audience": "editors",
+                },
+            )
+            assert listed.status_code == 400, listed.text
+            assert listed.json()["detail"] == CommentMessages.NOT_ON_A_SUGGESTION

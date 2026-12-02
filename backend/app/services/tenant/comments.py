@@ -514,7 +514,10 @@ async def _ensure_editor(
     """Raise unless the request may edit the document ``kind`` ``entity_id``:
     the people who suggest in it, and the only ones who talk about its
     suggestions. Asked as its live room asks who writes in it; the comment's
-    own row policy asks the same of the database."""
+    own row policy asks the same of the database. Only a document has
+    suggestions to talk about."""
+    if kind not in collaborative_resources.registered_types():
+        raise CommentValidationError(CommentMessages.NOT_ON_A_SUGGESTION)
     resolved = await collaborative_resources.resource_for(kind).load(
         session, entity_id, guild_id
     )
@@ -818,9 +821,7 @@ async def create_comment(
 
     kind, entity_id = subject
     said_to_editors = audience is CommentAudience.editors
-    if said_to_editors != (suggestion_id is not None) or (
-        said_to_editors and kind not in collaborative_resources.registered_types()
-    ):
+    if said_to_editors != (suggestion_id is not None):
         raise CommentValidationError(CommentMessages.NOT_ON_A_SUGGESTION)
     ctx = await _resolved_parent(
         session,

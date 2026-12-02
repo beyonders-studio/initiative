@@ -147,7 +147,7 @@ describe("suggesting", () => {
     expect(show(editor)).toEqual(["The[- ][+x]cat"]);
   });
 
-  it("suggests a new paragraph and a paragraph joined", () => {
+  it("suggests new paragraphs, blank ones included, and a paragraph joined", () => {
     const editor = makeEditor("One two", "Three");
     update(editor, () => {
       $text(0).select(3, 3);
@@ -160,6 +160,13 @@ describe("suggesting", () => {
       $suggestDeletion(ME, true, "character");
     });
     expect(show(editor)).toEqual(["One", "¶+ two", "¶-Three"]);
+
+    const pasted = makeEditor("One");
+    update(pasted, () => {
+      $text(0).select(3, 3);
+      $suggestText(" two\r\n\nThree", ME);
+    });
+    expect(show(pasted)).toEqual(["One[+ two]", "¶+", "¶+[+Three]"]);
   });
 
   it("suggests a format, keeping the format the words had", () => {

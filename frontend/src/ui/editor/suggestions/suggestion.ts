@@ -231,7 +231,7 @@ export function $suggestText(text: string, by: number): void {
   let origin = selection.isCollapsed() ? null : $suggestRemoval(selection, by, "end");
   text
     .replace(/\r\n?/g, "\n")
-    .split(/\n+/)
+    .split("\n")
     .forEach((line, index) => {
       if (index > 0) origin = $breakAtCaret(selection, by, origin);
       if (line) origin = $insertAtCaret(selection, line, by, origin);

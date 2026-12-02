@@ -2,12 +2,14 @@ import { buildEditorFromExtensions, getExtensionDependencyFromEditor } from "@le
 import { ListExtension } from "@lexical/list";
 import { RichTextExtension } from "@lexical/rich-text";
 import {
+  $createLineBreakNode,
   $createParagraphNode,
   $createTextNode,
   $getRoot,
   $getSelection,
   $setState,
   type BaseSelection,
+  COLLABORATION_TAG,
   CONTROLLED_TEXT_INSERTION_COMMAND,
   defineExtension,
   type ElementNode,
@@ -147,5 +149,24 @@ describe("the suggestions extension", () => {
       { discrete: true }
     );
     expect(runs(editor)).toEqual([["The cat sat", null]]);
+  });
+
+  it("draws a line break somebody else suggested", () => {
+    const editor = makeEditor("The cat");
+    editor.setRootElement(document.createElement("div"));
+    editor.update(
+      () => {
+        const lineBreak = $createLineBreakNode();
+        $setState(lineBreak, suggestionState, {
+          id: "theirs",
+          kind: "insert",
+          by: 9,
+          at: "2026-12-01T00:00:00Z",
+        });
+        $getRoot().getFirstDescendant()?.insertAfter(lineBreak);
+      },
+      { discrete: true, tag: COLLABORATION_TAG }
+    );
+    expect(editor.getRootElement()?.querySelector("br")?.classList).toContain("suggestion-insert");
   });
 });

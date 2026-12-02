@@ -45,6 +45,7 @@ import {
   type LexicalCommand,
   type LexicalEditor,
   type LexicalNode,
+  LineBreakNode,
   type NodeKey,
   OUTDENT_CONTENT_COMMAND,
   PASTE_COMMAND,
@@ -265,7 +266,7 @@ export const SuggestionsExtension = defineExtension({
       decorateAll(keys);
     };
     return mergeRegister(
-      ...[TextNode, ...BLOCKS].map((klass) =>
+      ...[TextNode, LineBreakNode, ...BLOCKS].map((klass) =>
         editor.registerMutationListener(klass, onMutation, { skipInitialization: false })
       ),
       // The suggestion the caret is in is the one picked, as it moves.
