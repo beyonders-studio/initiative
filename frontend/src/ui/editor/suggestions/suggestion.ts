@@ -332,8 +332,9 @@ export function $suggestLineBreak(by: number): void {
 
 /**
  * Marks the selection as suggested for deletion and collapses the caret to
- * its start or end. Your own suggested words in it go outright; words already
- * in somebody's suggestion stay as they are. A paragraph break inside it is
+ * its start or end. Your own suggested words in it go outright, and your own
+ * change of their format goes with them; words in somebody else's suggestion
+ * stay as they are. A paragraph break inside it is
  * suggested away with it. Returns the suggestion it made.
  */
 function $suggestRemoval(
@@ -357,7 +358,7 @@ function $suggestRemoval(
       const was = $suggestionOf(node);
       if (was === null) $mark(node, suggestion);
       else if (was.kind === "insert" && was.by === by) node.remove();
-      else if (was.kind === "format") $mark(node, { ...suggestion, was: was.was });
+      else if (was.kind === "format" && was.by === by) $mark(node, { ...suggestion, was: was.was });
       crossed($blockOf(node));
     } else if ($isTextBlock(node)) {
       crossed(node);

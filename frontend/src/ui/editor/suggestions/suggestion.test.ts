@@ -23,6 +23,7 @@ import {
   $suggestDeletion,
   $suggestFormat,
   $suggestionOf,
+  $suggestRemovingSelection,
   $suggestText,
 } from "./suggestion";
 
@@ -196,6 +197,16 @@ describe("suggesting", () => {
     update(editor, () => {
       ($text(0).getNextSibling() as TextNode).select(0, 3);
       $suggestFormat(ME, "bold");
+    });
+    expect(editor.getEditorState().read($listSuggestions)).toMatchObject([
+      { by: THEM, formatsOn: ["italic"] },
+    ]);
+
+    // Nor does deleting the words take it over: rejecting the deletion would
+    // take their change with it.
+    update(editor, () => {
+      ($text(0).getNextSibling() as TextNode).select(0, 3);
+      $suggestRemovingSelection(ME);
     });
     expect(editor.getEditorState().read($listSuggestions)).toMatchObject([
       { by: THEM, formatsOn: ["italic"] },

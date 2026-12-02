@@ -492,8 +492,10 @@ export function Plugins({
               {/* A notice keeps the count and nothing else. Importing a file,
                   toggling to Markdown source, switching to read-only and
                   clearing the whole body are document tools — on a board they
-                  are five buttons under a paragraph nobody asked to typeset. */}
-              {rich && !suggesting && (
+                  are five buttons under a paragraph nobody asked to typeset.
+                  Each changes the document outright, so they are for Editing
+                  alone. */}
+              {rich && mode === "editing" && (
                 <>
                   <SpeechToTextPlugin />
                   <ImportExportPlugin readImport={readImport} />
