@@ -5,15 +5,18 @@
  *
  * The endpoint returns only what the reader can open and orders it for them, so
  * nothing is filtered or sorted here. An entry the reader has not seen since
- * their last visit is marked as new.
+ * their last visit is marked as new. An edit names what it changed; what it
+ * changed it from and to is in the item's history, which an entry the reader
+ * can edit links to.
  */
 
 import { Link } from "@tanstack/react-router";
-import { Activity } from "lucide-react";
+import { Activity, History } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ActivityEntry, FeedView } from "@/api/generated/initiativeAPI.schemas";
+import { useColumnLabel } from "@/components/tools/history/columnLabel";
 import { MentionText } from "@/components/user/MentionText";
 import { ProfileAvatar } from "@/components/user/ProfileAvatar";
 import { useActivityFeed } from "@/hooks/useActivity";
@@ -45,6 +48,22 @@ const useSentence = () => {
   };
 };
 
+/** "Edited: Title and Due date": what an entry's edits changed, by the names
+ *  the app gives them; null where it names nothing the app has a name for. */
+const useEdited = () => {
+  const { t, i18n } = useTranslation("communityHome");
+  const label = useColumnLabel();
+  const and = listFormat(i18n.resolvedLanguage ?? i18n.language, { type: "conjunction" });
+  return (entry: ActivityEntry) => {
+    const names = [...new Set(entry.fields.flatMap((field) => label(field) ?? []))];
+    return names.length ? t("feed.edited", { fields: and.format(names) }) : null;
+  };
+};
+
+/** Whether an entry holds a change the item's history shows: anything but
+ *  comments, which are their own thread. */
+const inHistory = (entry: ActivityEntry) => entry.verbs.some((verb) => verb !== "commented");
+
 const FeedCard = ({
   entry,
   isNew,
@@ -59,6 +78,7 @@ const FeedCard = ({
   const gp = (to: string) =>
     communityId != null ? communityPath(communityId, to) : activeCommunityPath(to);
   const sentence = useSentence();
+  const edited = useEdited()(entry);
   const Icon = hitIcon(entry);
   const path = searchHitPath(entry);
   const where = [entry.tool_title, entry.initiative_name].filter(Boolean).join(" · ");
@@ -74,6 +94,7 @@ const FeedCard = ({
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm">{sentence(entry)}</p>
+          {edited ? <p className="truncate text-muted-foreground text-xs">{edited}</p> : null}
           <div className="flex items-center gap-2">
             <RelativeTime date={entry.latest} className="text-muted-foreground text-xs" />
             {isNew ? <Badge variant="secondary">{t("feed.new")}</Badge> : null}
@@ -106,6 +127,16 @@ const FeedCard = ({
         ) : (
           body
         )}
+        {path && entry.editable && inHistory(entry) ? (
+          <Link
+            to={gp(path)}
+            state={{ ...FROM_FEED, openHistory: true }}
+            className="mt-3 inline-flex items-center gap-1.5 text-muted-foreground text-xs hover:text-foreground"
+          >
+            <History className="size-3.5" aria-hidden="true" />
+            {t("feed.seeChanges")}
+          </Link>
+        ) : null}
       </Card>
     </li>
   );

@@ -34,7 +34,9 @@
       "scheduled_other": "rescheduled",
       "published_one": "published",
       "published_other": "published"
-    }
+    },
+    "edited": "Edited: {{fields}}",
+    "seeChanges": "See changes"
   },
   "activityDrawer": {
     "title": "Activity",

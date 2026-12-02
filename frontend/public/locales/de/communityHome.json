@@ -34,7 +34,9 @@
       "scheduled_other": "neu terminiert",
       "published_one": "veröffentlicht",
       "published_other": "veröffentlicht"
-    }
+    },
+    "edited": "Bearbeitet: {{fields}}",
+    "seeChanges": "Änderungen ansehen"
   },
   "activityDrawer": {
     "title": "Aktivität",
