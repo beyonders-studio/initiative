@@ -206,9 +206,9 @@ def _parse_csv(data: bytes, name: str, *, tab: bool, strict: bool) -> dict[str, 
     }
 
 
-# What a number looks like, matching ``coerceScalar`` in
-# ``frontend/src/lib/spreadsheet/csv.ts``. A field pasted from the clipboard
-# and the same field read from a file have to become the same value.
+# What a plain number looks like, matching ``parseCellInput`` in
+# ``frontend/src/lib/spreadsheet/csv.ts``. A number pasted from the clipboard
+# and the same number read from a file have to become the same value.
 _NUMERIC_RE = re.compile(r"^-?\d*\.?\d+([eE][-+]?\d+)?$")
 
 
