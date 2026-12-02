@@ -153,6 +153,11 @@ class CaptureSpec:
     #: Every label ``facet_expr`` can yield, for the vocabularies that have to
     #: know the names before a row exists. Empty where ``facet`` is the answer.
     facet_values: frozenset[str] = frozenset()
+    #: The resource types a label of ``facet_values`` can name, where that is
+    #: fewer than ``resource_types`` (``ReportsAs.facet_resources``).
+    facet_resources: Mapping[str, frozenset[str]] = field(
+        default_factory=dict, compare=False
+    )
     #: Row expression yielding the initiative this trigger's events are scoped
     #: to, where the table's own answer is not this report's. ``None`` leaves
     #: the table's registry entry to answer, which is the ordinary case.
@@ -385,6 +390,7 @@ def build_specs(tools: ToolSet = BUILTIN_TOOLS) -> list[CaptureSpec]:
                         label=report.label,
                         facet_expr=facet_expr,
                         facet_values=facet_values,
+                        facet_resources=report.facet_resources,
                         initiative_expr=(
                             report.initiative_expr(ROW)
                             if report.initiative_expr is not None

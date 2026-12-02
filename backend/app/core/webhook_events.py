@@ -86,9 +86,11 @@ def _vocabulary(tools: ToolSet = BUILTIN_TOOLS) -> dict[str, frozenset[str]]:
             # every one of them can name the label. A facet the ROW decides
             # brings its whole vocabulary: an edge says ``tags`` or
             # ``attachments`` depending on what it is, and both are nameable.
-            labels = spec.facet_values or {spec.facet}
-            for resource in spec.resource_types:
-                fields.setdefault(resource_name(resource, tools), set()).update(labels)
+            # A label the row decides may name fewer of them: a value's
+            # ``metadata`` is on only the kinds that carry an owner's.
+            for label in spec.facet_values or {spec.facet}:
+                for resource in spec.facet_resources.get(label, spec.resource_types):
+                    fields.setdefault(resource_name(resource, tools), set()).add(label)
             continue
         bucket = fields.setdefault(
             resource_name(spec.static_resource_type, tools), set()
