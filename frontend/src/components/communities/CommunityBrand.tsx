@@ -10,9 +10,11 @@
  * community takes all of it away again.
  */
 
+import { Capacitor } from "@capacitor/core";
 import { useEffect } from "react";
 
 import { useReadCommunityBrand } from "@/api/generated/communities/communities";
+import { refreshUploadToken } from "@/lib/uploadToken";
 import { resolveUploadUrl } from "@/lib/uploadUrl";
 import { BRAND_COLOR_ROLES, BRAND_FONT_ROLES, setBrand } from "@/ui/host";
 
@@ -46,7 +48,14 @@ export function CommunityBrand({ communityId }: { communityId: number }) {
       let family: string;
       if (font.url) {
         const name = `brand-${font.url.split("/").pop()}`;
-        const response = await fetch(resolveUploadUrl(font.url) ?? font.url);
+        const url = font.url;
+        let response = await fetch(resolveUploadUrl(url) ?? url);
+        // A device's upload token may have lapsed: fetch a fresh one and ask
+        // once more.
+        if (!response.ok && Capacitor.isNativePlatform() && (await refreshUploadToken())) {
+          response = await fetch(resolveUploadUrl(url) ?? url);
+        }
+        if (!response.ok) return;
         const face = new FontFace(name, await response.arrayBuffer());
         await face.load();
         if (left) return;

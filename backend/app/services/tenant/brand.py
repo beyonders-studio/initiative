@@ -1,8 +1,9 @@
 """A community's brand (``app.schemas.tenant.brand``), kept on its settings row.
 
 An uploaded font is a community upload: in its blob store, claimed for the
-whole community, which every member reads. A font replaced or removed is
-released once nothing shows it.
+whole community, which every member reads. Its stored name says it is a brand
+font (``BRAND_FONT_PREFIX``), so only the brand lets go of it: replaced or
+removed here, it is released, and its file deleted once that commits.
 """
 
 from __future__ import annotations
@@ -11,22 +12,26 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import get_args
 
+from sqlalchemy import update
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db import post_commit
+from app.db.query import ids_in
 from app.models.tenant.guild_setting import GuildSetting
+from app.models.tenant.upload import Upload
 from app.schemas.tenant.brand import Brand, BrandColorRole, BrandFont, BrandFontRole
 from app.services.tenant.attachments import (
-    claim_uploads,
     delete_blobs,
-    release_uploads,
+    drop_upload_rows,
+    upload_names,
 )
 
 #: The largest font file kept: every member downloads it on entering.
 MAX_FONT_BYTES = 2 * 1024 * 1024
 
 
-async def settings_row(session, *, lock: bool = False) -> GuildSetting:
+async def settings_row(session: AsyncSession, *, lock: bool = False) -> GuildSetting:
     """The community's settings row, which every community is made with;
     ``lock`` holds it until the transaction ends, for a write that reads the
     brand it replaces."""
@@ -48,9 +53,11 @@ def read(settings: GuildSetting) -> Brand:
     )
 
 
-async def font_names(session) -> dict[str, str]:
-    """Each brand font's name, by role."""
-    brand = read(await settings_row(session))
+async def font_names(session: AsyncSession) -> dict[str, str]:
+    """Each brand font's name, by role. Reads the brand column alone, which is
+    all of the settings row an installed plug-in's exports may read."""
+    stored = (await session.exec(select(GuildSetting.brand))).first()
+    brand = Brand.model_validate(stored or {})
     return {role: font.name for role, font in brand.fonts.items()}
 
 
@@ -82,18 +89,22 @@ def keeps_files(old: Brand, new: Brand) -> bool:
 
 
 async def write(
-    session, settings: GuildSetting, brand: Brand, *, guild_id: int
+    session: AsyncSession, settings: GuildSetting, brand: Brand, *, guild_id: int
 ) -> None:
-    """Store ``brand`` and claim its fonts for the community. The fonts it
-    lets go are released, and their files deleted once the write commits."""
+    """Store ``brand`` and claim its fonts for the whole community. The fonts
+    it lets go are released, and their files deleted once the write commits."""
     old = read(settings)
     settings.brand = brand.model_dump(mode="json", exclude_none=True)
     settings.updated_at = datetime.now(UTC)
     session.add(settings)
-    await claim_uploads(session, settings)
-    shown = {font.url for font in brand.fonts.values()}
-    released = await release_uploads(
-        session, [font.url for font in old.fonts.values() if font.url not in shown]
-    )
+    shown = upload_names(font.url for font in brand.fonts.values())
+    if shown:
+        await session.exec(
+            update(Upload)
+            .where(ids_in(Upload.filename, shown), Upload.claimed_at.is_(None))  # type: ignore[union-attr]
+            .values(claimed_at=datetime.now(UTC), initiative_id=None)
+        )
+    gone = upload_names(font.url for font in old.fonts.values()) - shown
+    released = await drop_upload_rows(session, gone)
     if released:
         post_commit.after_commit(session, partial(delete_blobs, guild_id, released))

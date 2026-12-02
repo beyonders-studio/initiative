@@ -479,11 +479,38 @@ async def test_the_deployments_rules_stand_over_the_seat_until_withdrawn(
         refused_item = await _sync(client, (guild_id, 4, {**restricted, "rules": bad}))
         assert refused_item.json()["results"][0]["error"] == "BILLING_INVALID_PAYLOAD"
 
+    # A row under a key this build no longer has, as a renamed rule leaves on
+    # a billed deployment, goes with the next sync.
+    await session.exec(
+        text(
+            "INSERT INTO public.rule_key_writers (key, set_by)"
+            " VALUES ('banner_image', 'deployment') ON CONFLICT DO NOTHING"
+        )
+    )
+    await session.exec(
+        text(
+            "INSERT INTO public.community_rules"
+            " (guild_id, key, user_id, set_by, enabled, updated_at)"
+            " VALUES (:guild_id, 'banner_image', NULL, 'deployment', true, now())"
+        ),
+        params={"guild_id": guild_id},
+    )
+    await session.commit()
+    await _sync(client, (guild_id, 6, restricted))
+    stale = await session.exec(
+        text(
+            "SELECT count(*) FROM public.community_rules"
+            " WHERE guild_id = :guild_id AND key = 'banner_image'"
+        ),
+        params={"guild_id": guild_id},
+    )
+    assert stale.scalar() == 0
+
     # A rule the deployment offers nothing to meet refuses the item.
     await rules.put(session, "login_methods", frozenset({LoginMethod.password}))
     await session.commit()
     factor = [{"key": "require_second_factor", "value": True}]
-    response = await _sync(client, (guild_id, 5, _fields(rules=factor)))
+    response = await _sync(client, (guild_id, 7, _fields(rules=factor)))
     assert response.json()["results"][0]["error"] == "BILLING_RULE_NOT_OFFERED"
 
 

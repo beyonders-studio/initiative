@@ -24,6 +24,7 @@ from app.services import storage_config
 from app.services.platform import rules
 from app.services.tenant import brand as brand_service
 from app.services.tenant.attachments import (
+    BRAND_FONT_PREFIX,
     FileTooLargeError,
     enforce_storage_quota,
     new_upload_filename,
@@ -115,7 +116,7 @@ async def set_community_brand_font(
     font.url = await store_upload(
         session,
         guild_id=guild_id,
-        filename=new_upload_filename(extension),
+        filename=new_upload_filename(extension, prefix=BRAND_FONT_PREFIX),
         data=contents,
         content_type=content_type,
     )

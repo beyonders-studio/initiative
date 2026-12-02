@@ -738,8 +738,7 @@ PLUGIN_ROLE_MACHINERY_READS: dict[str, tuple[str, ...]] = {
     # The community's trash retention, which dates a row an install bins
     # (``soft_delete.trash``), and the row's id, which tells "no settings row
     # yet" from "keep it forever". And its brand, which every member reads,
-    # and which shows the font files a purge asks about
-    # (``attachments._upload_columns``).
+    # for the font names an export of the install's writes in Word or Excel.
     "guild_settings": ("id", "retention_days", "brand"),
     # A form response's read policy asks whether a join request names it.
     "initiative_join_requests": ("response_id",),
