@@ -49,30 +49,23 @@ async def _publish_pack(client, owner) -> str:
     return path
 
 
-class TestAPackCarriesItsArt:
-    async def test_the_shelf_shows_each_decorations_picture(self, client, acting_user):
-        owner = await acting_user("owner")
-        path = await _publish_pack(client, owner)
-        member = await acting_user("member")
+async def test_the_shelf_and_the_installers_library_draw_the_packs_art(
+    client, acting_user
+):
+    owner = await acting_user("owner")
+    path = await _publish_pack(client, owner)
+    member = await acting_user("member")
 
-        shelf = await client.get("/api/v1/me/decoration-packs", headers=member.headers)
+    shelf = await client.get("/api/v1/me/decoration-packs", headers=member.headers)
 
-        assert shelf.status_code == 200, shelf.text
-        [pack] = [item for item in shelf.json()["items"] if item["uid"] == UID]
-        assert pack["contents"][0]["image_url"] == path
+    assert shelf.status_code == 200, shelf.text
+    [pack] = [item for item in shelf.json()["items"] if item["uid"] == UID]
+    assert pack["contents"][0]["image_url"] == path
 
-    async def test_the_library_of_whoever_installs_it_draws_it(
-        self, client, acting_user
-    ):
-        owner = await acting_user("owner")
-        path = await _publish_pack(client, owner)
-        member = await acting_user("member")
-        installed = await client.post(
-            f"/api/v1/me/decoration-packs/{UID}", headers=member.headers
-        )
-        assert installed.status_code == 200, installed.text
-
-        library = await client.get("/api/v1/me/decorations", headers=member.headers)
-
-        [star] = [item for item in library.json()["items"] if item["id"] == "ours.star"]
-        assert star["image_url"] == path
+    installed = await client.post(
+        f"/api/v1/me/decoration-packs/{UID}", headers=member.headers
+    )
+    assert installed.status_code == 200, installed.text
+    library = await client.get("/api/v1/me/decorations", headers=member.headers)
+    [star] = [item for item in library.json()["items"] if item["id"] == "ours.star"]
+    assert star["image_url"] == path

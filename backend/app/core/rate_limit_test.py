@@ -36,132 +36,104 @@ from app.main import app
 from app.testing import create_user, get_auth_headers, in_request_tasks
 
 
-@pytest.mark.parametrize(
-    ("configured", "expected"),
-    [
+def test_the_default_limits_are_derived_from_the_setting(monkeypatch):
+    for configured, expected in (
         ("100/minute", ["100/minute"]),
         # An empty value means "no global default" — and must NOT be passed to
         # slowapi as ``[""]`` (which raises ValueError during parsing).
         ("", []),
         ("   ", []),
-    ],
-)
-def test_the_default_limits_are_derived_from_the_setting(
-    monkeypatch, configured: str, expected: list[str]
-):
-    monkeypatch.setattr(settings, "RATE_LIMIT_DEFAULT", configured)
-    assert _default_limits() == expected
-    # A limiter built from it constructs without error.
-    built = build_limiter(settings.RATE_LIMIT_STORAGE_URI)
-    assert len(built._default_limits) == len(expected)
+    ):
+        monkeypatch.setattr(settings, "RATE_LIMIT_DEFAULT", configured)
+        assert _default_limits() == expected, configured
+        # A limiter built from it constructs without error.
+        built = build_limiter(settings.RATE_LIMIT_STORAGE_URI)
+        assert len(built._default_limits) == len(expected), configured
 
 
-class TestRouteResolution:
-    """The middleware has to read the route the router will actually run.
+def _scope(path: str, method: str = "GET", host=app) -> dict:
+    return {
+        "type": "http",
+        "method": method,
+        "path": path,
+        "headers": [],
+        "root_path": "",
+        "app": host,
+    }
 
-    Upstream picks one by scanning every route and keeping the LAST that
+
+def test_the_middleware_reads_the_route_the_router_runs():
+    """Upstream picks one by scanning every route and keeping the LAST that
     matches; this app ends with a catch-all serving the SPA, which matches
-    everything. ``route_endpoint`` resolves the way the router does instead.
-    """
+    everything. ``route_endpoint`` resolves the way the router does instead,
+    once for every layer that asks (the body bound and the default limit).
 
-    @staticmethod
-    def _scope(path: str, method: str = "GET", host=app) -> dict:
-        return {
-            "type": "http",
-            "method": method,
-            "path": path,
-            "headers": [],
-            "root_path": "",
-            "app": host,
-        }
+    A mount carries no endpoint. That must not read back as "no route", which
+    slowapi treats as exempt — a whole mounted surface would lose the default
+    limit. Built here rather than read off the app so the case is covered
+    whether or not this configuration mounts anything."""
+    assert route_endpoint(_scope("/api/v1/version")).__name__ == "get_version"
+    assert route_endpoint(_scope("/api/v1/readyz")).__name__ == "readyz"
+    assert route_endpoint(_scope("/api/v1/version", method="DELETE")) is None
 
-    def _endpoint(self, path: str, method: str = "GET", host=app):
-        return route_endpoint(self._scope(path, method, host))
+    scope = _scope("/api/v1/version")
+    first = route_endpoint(scope)
+    scope["app"] = Starlette()
+    assert route_endpoint(scope) is first
 
-    def test_resolves_the_route_the_router_runs(self):
-        assert self._endpoint("/api/v1/version").__name__ == "get_version"
-        assert self._endpoint("/api/v1/readyz").__name__ == "readyz"
+    # Pins why this app cannot use the stock middleware. Should a later
+    # slowapi resolve first-match, this fails and the override can go.
+    upstream = _scope("/api/v1/version")
+    del upstream["app"]
+    assert _find_route_handler(app.routes, upstream).__name__ == "serve_spa"
 
-    def test_a_request_is_resolved_once_for_every_layer_that_asks(self):
-        """The body bound and the default limit share one resolution."""
-        scope = self._scope("/api/v1/version")
-        first = route_endpoint(scope)
-        scope["app"] = Starlette()
-        assert route_endpoint(scope) is first
-
-    def test_upstream_would_have_answered_the_catch_all(self):
-        """Pins why this app cannot use the stock middleware. Should a later
-        slowapi resolve first-match, this fails and the override can go."""
-        scope = {
-            "type": "http",
-            "method": "GET",
-            "path": "/api/v1/version",
-            "headers": [],
-            "root_path": "",
-        }
-        assert _find_route_handler(app.routes, scope).__name__ == "serve_spa"
-
-    def test_an_unmatched_request_resolves_to_nothing(self):
-        assert self._endpoint("/api/v1/version", method="DELETE") is None
-
-    def test_a_mounted_sub_app_is_told_apart_from_no_match(self):
-        """A mount carries no endpoint. That must not read back as "no route",
-        which slowapi treats as exempt — a whole mounted surface would lose the
-        default limit. Built here rather than read off the app so the case is
-        covered whether or not this configuration mounts anything."""
-        host = Starlette(routes=[Mount("/sub", app=Starlette())])
-        assert self._endpoint("/sub/anything", host=host) is MOUNTED
+    host = Starlette(routes=[Mount("/sub", app=Starlette())])
+    assert route_endpoint(_scope("/sub/anything", host=host)) is MOUNTED
 
 
-class TestDefaultLimitThrottlesUndecoratedRoute:
-    """The global default applied via the middleware actually throttles a route
-    that has no ``@limiter.limit`` decorator.
+def _burst_app(burst_limiter: Limiter) -> FastAPI:
+    burst_app = FastAPI()
+    burst_app.state.limiter = burst_limiter
+    burst_app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+    burst_app.add_middleware(SlowAPIMiddleware)
 
-    Built on a throwaway app + a fresh Limiter (its own in-memory storage), so
-    it shares no state with the suite-wide limiter and can't flake against other
-    tests' requests. Enabled here on purpose; the suite-wide limiter stays off.
-    """
+    @burst_app.get("/undecorated")
+    async def undecorated() -> dict[str, bool]:
+        return {"ok": True}
 
-    def _build_app(self, default: str, burst_limiter: Limiter | None = None) -> FastAPI:
-        burst_limiter = burst_limiter or Limiter(
+    return burst_app
+
+
+# slowapi announces the fallback with the deprecated ``Logger.warn``.
+@pytest.mark.filterwarnings("ignore:The 'warn' method is deprecated:DeprecationWarning")
+async def test_the_default_limit_throttles_an_undecorated_route(monkeypatch):
+    """Built on a throwaway app + a fresh Limiter (its own in-memory storage),
+    so it shares no state with the suite-wide limiter and can't flake against
+    other tests' requests. Enabled here on purpose; the suite-wide limiter
+    stays off.
+
+    With RATE_LIMIT_DEFAULT unset, undecorated routes are unthrottled. With
+    the shared storage down, the limits are counted in memory rather than
+    every request failing."""
+    unthrottled = _burst_app(
+        Limiter(
             key_func=lambda request: "fixed-test-key",
-            default_limits=[default] if default else [],
+            default_limits=[],
             storage_uri="memory://",
         )
-        burst_app = FastAPI()
-        burst_app.state.limiter = burst_limiter
-        burst_app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
-        burst_app.add_middleware(SlowAPIMiddleware)
-
-        @burst_app.get("/undecorated")
-        async def undecorated() -> dict[str, bool]:
-            return {"ok": True}
-
-        return burst_app
-
-    # slowapi announces the fallback with the deprecated ``Logger.warn``.
-    @pytest.mark.filterwarnings(
-        "ignore:The 'warn' method is deprecated:DeprecationWarning"
     )
-    async def test_unreachable_storage_still_throttles(self, monkeypatch):
-        """With the shared storage down, the limits are counted in memory
-        rather than every request failing."""
-        monkeypatch.setattr(settings, "RATE_LIMIT_DEFAULT", "3/minute")
-        unreachable = build_limiter("redis://127.0.0.1:1/0")
-        burst_app = self._build_app("", unreachable)
-        transport = ASGITransport(app=in_request_tasks(burst_app))
-        async with AsyncClient(transport=transport, base_url="http://test") as c:
-            statuses = [(await c.get("/undecorated")).status_code for _ in range(5)]
-        assert unreachable._storage_dead
-        assert statuses == [200, 200, 200, 429, 429]
+    transport = ASGITransport(app=in_request_tasks(unthrottled))
+    async with AsyncClient(transport=transport, base_url="http://test") as c:
+        statuses = [(await c.get("/undecorated")).status_code for _ in range(10)]
+    assert all(code == 200 for code in statuses)
 
-    async def test_empty_default_does_not_throttle(self):
-        """With RATE_LIMIT_DEFAULT unset, undecorated routes are unthrottled."""
-        burst_app = self._build_app("")
-        transport = ASGITransport(app=in_request_tasks(burst_app))
-        async with AsyncClient(transport=transport, base_url="http://test") as c:
-            statuses = [(await c.get("/undecorated")).status_code for _ in range(10)]
-        assert all(code == 200 for code in statuses)
+    monkeypatch.setattr(settings, "RATE_LIMIT_DEFAULT", "3/minute")
+    unreachable = build_limiter("redis://127.0.0.1:1/0")
+    transport = ASGITransport(app=in_request_tasks(_burst_app(unreachable)))
+    async with AsyncClient(transport=transport, base_url="http://test") as c:
+        statuses = [(await c.get("/undecorated")).status_code for _ in range(5)]
+    assert unreachable._storage_dead
+    assert statuses == [200, 200, 200, 429, 429]
 
 
 def _session_token(subject: str) -> str:
@@ -186,167 +158,132 @@ def _install_token() -> str:
     return token
 
 
-class TestUserOrIpKey:
-    """``get_user_or_ip_key`` counts per account where there is one.
+def _request(
+    *,
+    user_id: int | None = None,
+    headers: list[tuple[bytes, bytes]] | None = None,
+    query: bytes = b"",
+) -> Request:
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/",
+            "headers": headers or [],
+            "query_string": query,
+        }
+    )
+    if user_id is not None:
+        request.state.user_id = user_id
+    return request
 
-    Several accounts commonly share one address, so the account is the
+
+def _bearer(token: str) -> Request:
+    return _request(headers=[(b"authorization", f"Bearer {token}".encode())])
+
+
+def test_every_limit_is_keyed_by_the_account_where_there_is_one():
+    """Several accounts commonly share one address, so the account is the
     counter rather than the address it arrived from — the one the request was
-    admitted as, or before that, the one its credential names.
-    """
+    admitted as, or before that, the one its credential names. The address is
+    the one the request's context holds, as the outermost middleware reads
+    it."""
+    assert limiter._key_func is get_user_or_ip_key
+    upload = "app.api.v1.platform_endpoints.auth.issue_upload_token"
+    assert all(
+        limit.key_func is get_user_or_ip_key for limit in limiter._route_limits[upload]
+    )
 
-    @pytest.fixture(autouse=True)
-    def _from_one_address(self):
-        """The address the request's context holds, as the outermost
-        middleware reads it."""
-        _, token = audit_context.begin(request_id="x", source_ip="198.51.100.7")
-        yield
-        audit_context.end(token)
-
-    @staticmethod
-    def _request(
-        *,
-        user_id: int | None = None,
-        headers: list[tuple[bytes, bytes]] | None = None,
-        query: bytes = b"",
-    ) -> Request:
-        request = Request(
-            {
-                "type": "http",
-                "method": "POST",
-                "path": "/",
-                "headers": headers or [],
-                "query_string": query,
-            }
-        )
-        if user_id is not None:
-            request.state.user_id = user_id
-        return request
-
-    def _bearer(self, token: str) -> Request:
-        return self._request(headers=[(b"authorization", f"Bearer {token}".encode())])
-
-    def test_every_limit_is_keyed_by_it(self):
-        assert limiter._key_func is get_user_or_ip_key
-        upload = "app.api.v1.platform_endpoints.auth.issue_upload_token"
-        assert all(
-            limit.key_func is get_user_or_ip_key
-            for limit in limiter._route_limits[upload]
-        )
-
-    def test_a_session_is_counted_by_its_subject_before_it_is_admitted(self):
-        assert get_user_or_ip_key(self._bearer(_session_token("ref-1"))) == (
-            "subject:ref-1"
-        )
-
-    def test_a_token_that_fails_its_check_is_counted_by_address(self):
+    _, context = audit_context.begin(request_id="x", source_ip="198.51.100.7")
+    try:
+        # A session is counted by its subject before it is admitted.
+        assert get_user_or_ip_key(_bearer(_session_token("ref-1"))) == "subject:ref-1"
+        # A token that fails its check is counted by address.
         forged = jwt.encode({"sub": "ref-1"}, "x" * 32, algorithm="HS256")
-        assert get_user_or_ip_key(self._bearer(forged)) == "198.51.100.7"
-        assert get_user_or_ip_key(self._bearer("junk")) == "198.51.100.7"
-
-    def test_an_upload_token_in_the_url_is_counted_by_its_account(self):
+        assert get_user_or_ip_key(_bearer(forged)) == "198.51.100.7"
+        assert get_user_or_ip_key(_bearer("junk")) == "198.51.100.7"
+        # An upload token in the URL is counted by its account.
         token, _ = create_upload_token(user_id=9)
-        request = self._request(query=f"token={token}".encode())
-        assert get_user_or_ip_key(request) == "user:9"
-
-    def test_an_installed_plugins_bearer_token_is_counted_by_its_install(self):
-        assert get_user_or_ip_key(self._bearer(_install_token())) == (
+        assert get_user_or_ip_key(_request(query=f"token={token}".encode())) == (
+            "user:9"
+        )
+        # An installed plug-in's token is counted by its install, and read
+        # only as a bearer.
+        assert get_user_or_ip_key(_bearer(_install_token())) == (
             "install:acme.widgets:7:3"
         )
-
-    def test_an_installed_plugins_token_is_read_only_as_a_bearer(self):
         cookie = f"{SESSION_COOKIE_NAME}={_install_token()}".encode()
-        request = self._request(headers=[(b"cookie", cookie)])
-        assert get_user_or_ip_key(request) == "198.51.100.7"
-
-    def test_a_signed_in_account_is_its_own_counter(self):
-        assert get_user_or_ip_key(self._request(user_id=42)) == "user:42"
-
-    def test_the_address_is_the_counter_when_nobody_is_named(self):
-        assert get_user_or_ip_key(self._request()) == "198.51.100.7"
-        _, token = audit_context.begin(request_id="y", source_ip="testclient")
-        try:
-            assert get_user_or_ip_key(self._request()) == "127.0.0.1"
-        finally:
-            audit_context.end(token)
-
-    def test_an_installed_plugin_is_counted_by_client_and_install(self):
-        request = self._request()
+        assert get_user_or_ip_key(_request(headers=[(b"cookie", cookie)])) == (
+            "198.51.100.7"
+        )
+        # A signed-in account is its own counter, and an admitted plug-in is
+        # counted by client and install.
+        assert get_user_or_ip_key(_request(user_id=42)) == "user:42"
+        request = _request()
         request.state.plugin_install = ("acme.widgets", 7, 3)
         assert get_user_or_ip_key(request) == "install:acme.widgets:7:3"
+        # The address is the counter when nobody is named.
+        assert get_user_or_ip_key(_request()) == "198.51.100.7"
+    finally:
+        audit_context.end(context)
+    _, context = audit_context.begin(request_id="y", source_ip="testclient")
+    try:
+        assert get_user_or_ip_key(_request()) == "127.0.0.1"
+    finally:
+        audit_context.end(context)
 
 
-class TestDefaultLimitOnTheRealApp:
-    """What the default does on the app as assembled, catch-all and all.
+async def test_the_default_limit_on_the_real_app(
+    client, session, monkeypatch, tmp_path, rate_limit_of_one_per_minute
+):
+    """What the default does on the app as assembled, catch-all and all,
+    through the real router, where slowapi's last-match resolution does not
+    land on the right route.
 
-    ``TestDefaultLimitThrottlesUndecoratedRoute`` above builds a throwaway app
-    with two routes, where slowapi's last-match resolution happens to land on
-    the right one. These go through the real router, which is where it does
-    not.
-    """
+    - A route carrying ``@limiter.limit`` is left to its decorator rather than
+      also counted against the default, so one set ABOVE the default is not
+      quietly held down to it: ``/auth/upload-token`` asks for 60 a minute.
+    - An undecorated route takes the default, counted per account; a junk
+      credential shares the address with none.
+    - The default limit reads the credential before the dependencies run, and
+      they read what it read rather than decoding it again.
+    - An exempt route takes no limit, and neither does a built file; a path
+      that falls back to the index is counted like any other request."""
+    from app import main
 
-    @pytest.fixture(autouse=True)
-    def _throttled(self, rate_limit_of_one_per_minute):
-        pass
-
-    async def test_a_decorated_route_takes_its_own_limit_instead(self, client, session):
-        """A route carrying ``@limiter.limit`` is left to its decorator rather
-        than also counted against the default, so one set ABOVE the default is
-        not quietly held down to it. ``/auth/upload-token`` asks for 60 a
-        minute, so under a 1-a-minute default it still answers a second time."""
-        headers = get_auth_headers(await create_user(session))
-        for _ in range(2):
-            response = await client.post("/api/v1/auth/upload-token", headers=headers)
-            assert response.status_code == 200, response.text
-
-    async def test_accounts_behind_one_address_each_get_their_own_allowance(
-        self, client, session
-    ):
-        """An undecorated route takes the default, counted per account."""
-        first = get_auth_headers(await create_user(session))
-        second = get_auth_headers(await create_user(session))
-        assert (await client.get("/api/v1/version", headers=first)).status_code == 200
-        assert (await client.get("/api/v1/version", headers=first)).status_code == 429
-        assert (await client.get("/api/v1/version", headers=second)).status_code == 200
-
-    async def test_a_junk_credential_shares_the_address_with_none(self, client):
-        junk = {"Authorization": "Bearer junk"}
-        assert (await client.get("/api/v1/version", headers=junk)).status_code == 200
-        assert (await client.get("/api/v1/version")).status_code == 429
-
-    async def test_the_credential_is_read_once_for_the_limit_and_the_route(
-        self, client, session, monkeypatch
-    ):
-        """The default limit reads the credential before the dependencies run,
-        and they read what it read rather than decoding it again."""
-        headers = get_auth_headers(await create_user(session))
-        decoded: list[str] = []
-        decode = identify.decode_session_token
-
-        def _counting(token: str):
-            decoded.append(token)
-            return decode(token)
-
-        monkeypatch.setattr(identify, "decode_session_token", _counting)
-        response = await client.get("/api/v1/me", headers=headers)
+    first = get_auth_headers(await create_user(session))
+    second = get_auth_headers(await create_user(session))
+    for _ in range(2):
+        response = await client.post("/api/v1/auth/upload-token", headers=first)
         assert response.status_code == 200, response.text
-        assert len(decoded) == 1
 
-    async def test_an_exempt_route_takes_no_limit_at_all(self, client):
-        assert (await client.get("/api/v1/healthz")).status_code == 200
-        assert (await client.get("/api/v1/healthz")).status_code == 200
+    assert (await client.get("/api/v1/version", headers=first)).status_code == 200
+    assert (await client.get("/api/v1/version", headers=first)).status_code == 429
+    assert (await client.get("/api/v1/version", headers=second)).status_code == 200
+    junk = {"Authorization": "Bearer junk"}
+    assert (await client.get("/api/v1/version", headers=junk)).status_code == 200
+    assert (await client.get("/api/v1/version")).status_code == 429
 
-    async def test_the_apps_own_files_take_no_limit(
-        self, client, tmp_path, monkeypatch
-    ):
-        """A built file is served without counting; a path that falls back to
-        the index is counted like any other request."""
-        from app import main
+    decoded: list[str] = []
+    decode = identify.decode_session_token
 
-        (tmp_path / "assets").mkdir()
-        (tmp_path / "assets" / "index.js").write_text("")
-        monkeypatch.setattr(main, "static_path", tmp_path)
-        monkeypatch.setattr(main, "static_root", tmp_path.resolve())
-        for _ in range(2):
-            assert (await client.get("/assets/index.js")).status_code == 200
-        assert (await client.get("/no-such-page")).status_code != 429
-        assert (await client.get("/no-such-page")).status_code == 429
+    def _counting(token: str):
+        decoded.append(token)
+        return decode(token)
+
+    monkeypatch.setattr(identify, "decode_session_token", _counting)
+    response = await client.get("/api/v1/me", headers=second)
+    assert response.status_code == 200, response.text
+    assert len(decoded) == 1
+
+    assert (await client.get("/api/v1/healthz")).status_code == 200
+    assert (await client.get("/api/v1/healthz")).status_code == 200
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "index.js").write_text("")
+    monkeypatch.setattr(main, "static_path", tmp_path)
+    monkeypatch.setattr(main, "static_root", tmp_path.resolve())
+    for _ in range(2):
+        assert (await client.get("/assets/index.js")).status_code == 200
+    assert (await client.get("/no-such-page")).status_code != 429
+    assert (await client.get("/no-such-page")).status_code == 429

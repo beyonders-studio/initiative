@@ -1,5 +1,6 @@
-"""Two ways a run can differ from the gates': quarantined tests, and a
-shuffled order. Both are for the nightly run (.github/workflows/nightly.yml).
+"""Three ways a run can differ from the gates': quarantined tests, a
+shuffled order, and one shard of the suite. The first two are for the nightly
+run (.github/workflows/nightly.yml); CI splits the backend tests into shards.
 
 A flaky test is marked ``@pytest.mark.quarantine(issue=1234,
 since="2026-09-30")`` and leaves every run that doesn't ask for it.
@@ -10,9 +11,14 @@ quarantined longer than two weeks: by then it is fixed or deleted.
 in a random order, so a test that passes only after another one does is found.
 The same seed gives the same order, which is how every xdist worker agrees on
 it and how a failure is reproduced.
+
+``--shard=K/N`` runs the K-th of N parts of the suite. A test's part comes from
+its id alone, so every xdist worker agrees on it, a test stays in its part from
+run to run, and each part's test selection data names only its own tests.
 """
 
 import random
+import zlib
 from datetime import date, timedelta
 from typing import Protocol
 
@@ -33,6 +39,11 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         type=int,
         metavar="SEED",
         help="run modules, and the tests in each, in an order drawn from SEED",
+    )
+    group.addoption(
+        "--shard",
+        metavar="K/N",
+        help="run only the K-th of N parts of the suite (1-based)",
     )
 
 
@@ -89,6 +100,16 @@ def pytest_collection_modifyitems(
         raise pytest.UsageError(
             "Quarantined for more than two weeks; fix or delete:\n" + "\n".join(overdue)
         )
+    shard = config.getoption("shard")
+    if shard is not None:
+        part, _, parts = shard.partition("/")
+        if not (part.isdigit() and parts.isdigit() and 1 <= int(part) <= int(parts)):
+            raise pytest.UsageError(f"--shard takes K/N with 1 <= K <= N, not {shard}")
+        kept = []
+        for item in selected:
+            mine = zlib.crc32(item.nodeid.encode()) % int(parts) == int(part) - 1
+            (kept if mine else deselected).append(item)
+        selected = kept
     if deselected:
         config.hook.pytest_deselected(items=deselected)
         items[:] = selected

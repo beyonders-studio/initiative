@@ -26,14 +26,12 @@ def _request(headers: dict[str, str]) -> Request:
     )
 
 
-def test_an_unknown_country_takes_the_highest_declared_age():
+def test_the_minimum_age_for_a_country():
     # Not knowing where somebody is must never let them in younger.
     assert minimum_for(AUTO, None) == 16
     assert minimum_for({"minimum_age": {"US": 13, "KR": 14}}, None) == 14
     assert age_allows(AUTO, AgeViewer(age=16, country=None)) is True
-
-
-def test_a_country_with_no_entry_and_no_default_has_no_limit():
+    # A country with no entry and no default has no limit.
     assert minimum_for({"minimum_age": {"US": 13}}, "FR") is None
 
 
@@ -44,9 +42,9 @@ def test_the_country_comes_from_the_configured_header_only(monkeypatch):
     monkeypatch.setattr(settings, "CLIENT_COUNTRY_HEADER", "CF-IPCountry")
     assert request_country(_request({"CF-IPCountry": "us"})) == "US"
     assert request_country(_request({})) is None
-
-
-@pytest.mark.parametrize("value", ["XX", "T1", "USA", "1", ""])
-def test_a_header_value_naming_no_country_is_unknown(monkeypatch, value):
-    monkeypatch.setattr(settings, "CLIENT_COUNTRY_HEADER", "CF-IPCountry")
-    assert request_country(_request({"CF-IPCountry": value})) is None
+    # A value naming no country is unknown.
+    named = {
+        value: request_country(_request({"CF-IPCountry": value}))
+        for value in ("XX", "T1", "USA", "1", "")
+    }
+    assert named == dict.fromkeys(named), named

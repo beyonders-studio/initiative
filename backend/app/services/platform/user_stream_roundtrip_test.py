@@ -1,115 +1,69 @@
 """The bus against a real Postgres, not a stand-in.
 
-Everything else about the cross-worker half is tested with the transport
-mocked out, which proves the wiring and not the mechanism. This one opens an
-actual ``LISTEN``, sends an actual ``NOTIFY`` from a second connection, and
-asserts a socket on this side received it — the two-worker shape, with the
-database in the middle doing the part we are trusting it for.
-
-It runs against the suite's own database over a direct connection.
-``LISTEN`` is session state and cannot survive a pool that hands out a
-different backend per transaction, so an address that pools that way skips
-rather than fails — with a reason, so a skip is never mistaken for a pass.
+These hold an actual ``LISTEN`` on the suite's own database, over a direct
+connection, and send actual ``NOTIFY``s, with the database in the middle doing
+the part we are trusting it for: from a second connection standing in for
+another worker, and from this one.
 """
 
 import asyncio
 import json
 
 import asyncpg
-import pytest
 
-from app.core.config import settings
 from app.services.platform import notify_bus, user_stream
-from conftest import TEST_DATABASE_URL
+from app.testing.sockets import settle
 
 
-async def _wait_for(predicate, timeout: float = 5.0) -> bool:
-    """Poll until true or the timeout — delivery is asynchronous by nature."""
-    deadline = asyncio.get_running_loop().time() + timeout
-    while asyncio.get_running_loop().time() < deadline:
-        if predicate():
-            return True
-        await asyncio.sleep(0.05)
-    return False
-
-
-async def test_a_frame_crosses_between_two_connections(
-    account_socket, monkeypatch
-) -> None:
-    monkeypatch.setattr(settings, "DATABASE_URL_LISTEN", TEST_DATABASE_URL)
-
+async def test_a_frame_crosses_between_two_connections(bus, account_socket) -> None:
+    await bus.come_up(user_stream.CHANNEL)
     tab = account_socket(7)
 
-    bus = notify_bus.NotifyBus()
-    bus.register(user_stream.CHANNEL, user_stream.deliver_remote)
-    await bus.start()
+    # A second connection standing in for another worker: a different origin,
+    # so our listener must not filter it out.
+    other = await asyncpg.connect(dsn=notify_bus._dsn())
     try:
-        if not await _wait_for(lambda: bus.running, timeout=10.0):
-            pytest.skip(
-                "this address cannot hold a LISTEN (a transaction pooler); "
-                "the round trip is unverified here"
-            )
-
-        # A second connection standing in for another worker: a different
-        # origin, so our listener must not filter it out.
-        other = await asyncpg.connect(dsn=notify_bus._dsn())
-        try:
-            await other.execute(
-                "SELECT pg_notify($1, $2)",
-                user_stream.CHANNEL,
-                json.dumps(
-                    {
-                        "origin": "a-different-worker",
-                        "user_ids": [7],
-                        "frame": user_stream.build_frame("account", "membership"),
-                    }
-                ),
-            )
-        finally:
-            await other.close()
-
-        assert await _wait_for(lambda: len(tab.sent) == 1), (
-            "no frame arrived over the bus"
+        await other.execute(
+            "SELECT pg_notify($1, $2)",
+            user_stream.CHANNEL,
+            json.dumps(
+                {
+                    "origin": "a-different-worker",
+                    "user_ids": [7],
+                    "frame": user_stream.build_frame("account", "membership"),
+                }
+            ),
         )
-        assert tab.sent[0]["resource"] == "account"
-        assert tab.sent[0]["ids"] == {}
     finally:
-        await bus.stop()
+        await other.close()
+
+    await bus.hear(user_stream.CHANNEL)
+    assert len(tab.sent) == 1, "no frame arrived over the bus"
+    assert tab.sent[0]["resource"] == "account"
+    assert tab.sent[0]["ids"] == {}
 
 
-async def test_our_own_publish_does_not_come_back_around(
-    account_socket, monkeypatch
-) -> None:
+async def test_our_own_publish_does_not_come_back_around(bus, account_socket) -> None:
     """The dedupe, end to end: publish delivers locally exactly once, to each
     reader one notice names.
 
     Our own listener sees the echo and must drop it — otherwise every frame on
     a single-worker install would arrive twice.
     """
-    monkeypatch.setattr(settings, "DATABASE_URL_LISTEN", TEST_DATABASE_URL)
-
+    await bus.come_up()
     tabs = {user_id: account_socket(user_id) for user_id in range(1, 16)}
 
-    bus = notify_bus.NotifyBus()
-    monkeypatch.setattr(notify_bus, "bus", bus)
-    bus.register(user_stream.CHANNEL, user_stream.deliver_remote)
-    await bus.start()
-    try:
-        if not await _wait_for(lambda: bus.running, timeout=10.0):
-            pytest.skip("this address cannot hold a LISTEN (a transaction pooler)")
+    await user_stream.publish(
+        list(tabs), user_stream.build_frame("account", "community")
+    )
+    await settle()
 
-        await user_stream.publish(
-            list(tabs), user_stream.build_frame("account", "community")
-        )
-
-        # Give the echo every chance to arrive before claiming it did not.
-        await asyncio.sleep(0.5)
-        assert all(len(tab.sent) == 1 for tab in tabs.values())
-    finally:
-        await bus.stop()
+    # The echo came back around, and was dropped.
+    assert len(bus.heard) == 1
+    assert all(len(tab.sent) == 1 for tab in tabs.values())
 
 
-async def test_a_burst_of_frames_all_reach_the_bus(monkeypatch) -> None:
+async def test_a_burst_of_frames_all_reach_the_bus(bus) -> None:
     """The fan-out shape: many frames published at once, none lost.
 
     A connection performs one operation at a time, and the after-commit hook
@@ -118,27 +72,20 @@ async def test_a_burst_of_frames_all_reach_the_bus(monkeypatch) -> None:
     caller treats a refused send as "no cross-process delivery" and moves on:
     the frames disappear without a trace. This is the test that sees that.
     """
-    monkeypatch.setattr(settings, "DATABASE_URL_LISTEN", TEST_DATABASE_URL)
+    await bus.come_up()
 
-    bus = notify_bus.NotifyBus()
-    bus.register(user_stream.CHANNEL, user_stream.deliver_remote)
-    await bus.start()
-    try:
-        if not await _wait_for(lambda: bus.running, timeout=10.0):
-            pytest.skip("this address cannot hold a LISTEN (a transaction pooler)")
+    results = await asyncio.gather(
+        *[
+            bus.notify(
+                user_stream.CHANNEL,
+                json.dumps({"origin": "another", "user_ids": [n], "frame": {}}),
+            )
+            for n in range(25)
+        ],
+        return_exceptions=True,
+    )
+    await settle()
 
-        results = await asyncio.gather(
-            *[
-                bus.notify(
-                    user_stream.CHANNEL,
-                    json.dumps({"origin": "another", "user_ids": [n], "frame": {}}),
-                )
-                for n in range(25)
-            ],
-            return_exceptions=True,
-        )
-
-        failures = [r for r in results if isinstance(r, Exception)]
-        assert failures == [], f"{len(failures)} of 25 frames never reached the bus"
-    finally:
-        await bus.stop()
+    failures = [r for r in results if isinstance(r, Exception)]
+    assert failures == [], f"{len(failures)} of 25 frames never reached the bus"
+    assert len(bus.heard) == 25

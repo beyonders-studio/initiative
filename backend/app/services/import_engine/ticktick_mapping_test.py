@@ -5,8 +5,6 @@ has to validate as a real ``ProjectExportEnvelope``, because the apply path
 knows nothing about TickTick.
 """
 
-import pytest
-
 from app.models.tenant.task import TaskPriority, TaskStatusCategory
 from app.schemas.tenant.project_export import ProjectExportEnvelope
 from app.services.import_engine import ticktick_mapping as tm
@@ -61,63 +59,16 @@ def _build(content, selection="Work"):
     return tm.build_project_envelope(content, selection=selection, app_version="1.2.3")
 
 
-# --- finding the real header ----------------------------------------------
+# --- finding the real header and which list -------------------------------
 
 
-_WEEKLY = "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO"
-
-
-@pytest.mark.parametrize(
-    ("repeat", "status", "fields"),
-    [
-        (
-            _WEEKLY,
-            "0",
-            {
-                "recurrence": _WEEKLY,
-                "recurrence_shift": 1440,
-                "recurrence_strategy": "fixed",
-            },
-        ),
-        ("RRULE:FREQ=DAILY;TT_SKIP=HOLIDAY", "0", {}),
-        ("RRULE:FREQ=HOURLY;INTERVAL=4", "0", {}),
-        (_WEEKLY, "2", {}),
-    ],
-    ids=[
-        "picked in the task's zone",
-        "a rule a task cannot repeat by",
-        "a fixed hourly rule is kept as a one-off",
-        "a finished task holds no repeat",
-    ],
-)
-def test_a_repeat_is_read_in_the_tasks_zone(repeat, status, fields):
-    """Mondays at midnight in Berlin are Sundays in UTC, which the shift
-    keeps; a rule with TickTick's own parts, or a finished task, leaves the
-    task a one-off."""
-    row = _row(
-        Status=status,
-        Repeat=repeat,
-        Timezone="Europe/Berlin",
-        **{"Due Date": "2026-03-08T23:00:00+0000"},
-    )
-    task = _build(_csv(row)).envelope["tasks"][0]
-    assert {key: task[key] for key in fields} == fields
-    assert ("recurrence" in task) == bool(fields)
-
-
-def test_the_preamble_is_skipped_however_long_it_is():
+def test_preview_finds_the_header_and_lists_each_list_largest_first():
     content = "one\ntwo\nthree\nfour\nfive\nsix\nseven\n" + HEADER + _row()
     assert [o.name for o in tm.preview(content)] == ["Work"]
 
-
-def test_a_file_that_is_not_a_ticktick_backup_yields_nothing():
+    # A file that is not a TickTick backup yields nothing.
     assert tm.preview("just,some,columns\n1,2,3\n") == []
 
-
-# --- which list -----------------------------------------------------------
-
-
-def test_preview_lists_each_list_largest_first():
     content = _csv(
         _row(**{"List Name": "Work", "Title": "a"}),
         _row(**{"List Name": "Home", "Title": "b"}),
@@ -126,10 +77,15 @@ def test_preview_lists_each_list_largest_first():
     options = tm.preview(content)
     assert [(o.name, o.task_count) for o in options] == [("Work", 2), ("Home", 1)]
 
+    # Subtasks are not counted as tasks.
+    content = _csv(
+        _row(taskId="1", Title="Parent"),
+        _row(taskId="2", Title="Child", parentId="1"),
+    )
+    assert tm.preview(content)[0].task_count == 1
 
-def test_a_list_is_qualified_by_its_folder():
-    """Two lists can share a name in different folders; merging them would be
-    an import nobody asked for."""
+    # Two lists can share a name in different folders; merging them would be
+    # an import nobody asked for.
     content = _csv(
         _row(**{"Folder Name": "Personal", "List Name": "Notes", "Title": "a"}),
         _row(**{"Folder Name": "Team", "List Name": "Notes", "Title": "b"}),
@@ -143,18 +99,10 @@ def test_a_list_is_qualified_by_its_folder():
     assert [t["title"] for t in mapped.envelope["tasks"]] == ["b"]
 
 
-def test_subtasks_are_not_counted_as_tasks():
-    content = _csv(
-        _row(taskId="1", Title="Parent"),
-        _row(taskId="2", Title="Child", parentId="1"),
-    )
-    assert tm.preview(content)[0].task_count == 1
-
-
 # --- the fields the old importer dropped -----------------------------------
 
 
-def test_tags_come_across():
+def test_a_task_keeps_its_tags_dates_priority_and_identifier():
     mapped = _build(_csv(_row(Tags="urgent, backend, Urgent")))
     assert mapped.envelope["tasks"][0]["tags"] == [
         {"name": "urgent", "color": "#6366F1"},
@@ -162,8 +110,7 @@ def test_tags_come_across():
     ]
     assert [t["name"] for t in mapped.envelope["tags"]] == ["urgent", "backend"]
 
-
-def test_the_four_date_columns_come_across():
+    # The four date columns come across.
     mapped = _build(
         _csv(
             _row(
@@ -182,23 +129,58 @@ def test_the_four_date_columns_come_across():
     assert task["created_at"].startswith("2026-02-01")
     assert task["completed_at"].startswith("2026-03-10")
 
-
-@pytest.mark.parametrize(
-    "raw,expected",
-    [
+    # Priority skips values.
+    for raw, expected in (
         ("0", TaskPriority.low),
         ("1", TaskPriority.low),
         ("3", TaskPriority.medium),
         ("5", TaskPriority.high),
         ("", TaskPriority.low),
-    ],
-)
-def test_priority_skips_values(raw, expected):
-    mapped = _build(_csv(_row(Priority=raw)))
-    assert mapped.envelope["tasks"][0]["priority"] == expected.value
+    ):
+        mapped = _build(_csv(_row(Priority=raw)))
+        assert mapped.envelope["tasks"][0]["priority"] == expected.value, raw
+
+    mapped = _build(_csv(_row(taskId="abc123")))
+    assert mapped.envelope["tasks"][0]["external_ref"] == "ticktick:abc123"
 
 
-def test_columns_become_statuses():
+_WEEKLY = "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO"
+
+
+def test_a_repeat_is_read_in_the_tasks_zone():
+    """Mondays at midnight in Berlin are Sundays in UTC, which the shift
+    keeps; a rule with TickTick's own parts, or a finished task, leaves the
+    task a one-off."""
+    for case, (repeat, status, fields) in {
+        "picked in the task's zone": (
+            _WEEKLY,
+            "0",
+            {
+                "recurrence": _WEEKLY,
+                "recurrence_shift": 1440,
+                "recurrence_strategy": "fixed",
+            },
+        ),
+        "a rule a task cannot repeat by": ("RRULE:FREQ=DAILY;TT_SKIP=HOLIDAY", "0", {}),
+        "a fixed hourly rule is kept as a one-off": (
+            "RRULE:FREQ=HOURLY;INTERVAL=4",
+            "0",
+            {},
+        ),
+        "a finished task holds no repeat": (_WEEKLY, "2", {}),
+    }.items():
+        row = _row(
+            Status=status,
+            Repeat=repeat,
+            Timezone="Europe/Berlin",
+            **{"Due Date": "2026-03-08T23:00:00+0000"},
+        )
+        task = _build(_csv(row)).envelope["tasks"][0]
+        assert {key: task[key] for key in fields} == fields, case
+        assert ("recurrence" in task) == bool(fields), case
+
+
+def test_columns_become_statuses_and_subtasks_checklist_lines():
     mapped = _build(
         _csv(
             _row(Title="a", **{"Column Name": "Backlog"}),
@@ -210,13 +192,10 @@ def test_columns_become_statuses():
     assert statuses[0]["category"] == TaskStatusCategory.backlog.value
     assert statuses[1]["category"] == TaskStatusCategory.done.value
 
-
-def test_a_task_with_no_column_still_lands_somewhere():
+    # A task with no column still lands somewhere.
     mapped = _build(_csv(_row()))
     assert mapped.envelope["tasks"][0]["status_name"] == tm.NO_COLUMN
 
-
-def test_a_subtask_becomes_its_parents_checklist_line():
     mapped = _build(
         _csv(
             _row(taskId="1", Title="Parent"),
@@ -226,8 +205,7 @@ def test_a_subtask_becomes_its_parents_checklist_line():
     (task,) = mapped.envelope["tasks"]
     assert task["checklist"] == [{"text": "Step", "done": True}]
 
-
-def test_a_subtask_whose_parent_is_in_another_list_is_counted_not_lost():
+    # A subtask whose parent is in another list is counted, not lost.
     mapped = _build(
         _csv(
             _row(taskId="1", Title="Here"),
@@ -235,11 +213,6 @@ def test_a_subtask_whose_parent_is_in_another_list_is_counted_not_lost():
         )
     )
     assert mapped.skipped_rows == 1
-
-
-def test_the_task_id_becomes_an_external_ref():
-    mapped = _build(_csv(_row(taskId="abc123")))
-    assert mapped.envelope["tasks"][0]["external_ref"] == "ticktick:abc123"
 
 
 # --- the one that matters --------------------------------------------------

@@ -3,8 +3,6 @@ project is tested through the import endpoint, in ``imports_test``."""
 
 from datetime import UTC, datetime
 
-import pytest
-
 from app.models.tenant.task import TaskPriority, TaskStatusCategory
 from app.schemas.tenant.project_export import ProjectExportEnvelope
 from app.services.import_engine import todoist_mapping as tm
@@ -30,20 +28,18 @@ def _titles(envelope):
 # --- reading the file ------------------------------------------------------
 
 
-def test_a_bom_and_a_semicolon_file_still_read():
+def test_a_bom_and_a_semicolon_file_still_read_and_only_tasks_are_tasks():
     """A CSV that went through a spreadsheet comes back with a BOM, and in
     some locales with semicolons. Both are the same file."""
     semis = HEADER.replace(",", ";") + "task;Write it up;;1;1;;;;;;;;;;\n"
-    mapped = _build("﻿" + semis)
+    mapped = _build("\ufeff" + semis)
     assert _titles(mapped.envelope) == ["Write it up"]
 
-
-def test_meta_rows_are_not_tasks():
+    # Meta rows are not tasks.
     mapped = _build(_csv("meta,,,,,,,,,,,,view_style=board,,"))
     assert mapped.envelope["tasks"] == []
 
-
-def test_a_row_with_no_content_is_skipped_and_counted():
+    # A row with no content is skipped and counted.
     mapped = _build(_csv("task,,,4,1,,,,,,,,,,"))
     assert mapped.envelope["tasks"] == []
     assert mapped.skipped_rows == 1
@@ -66,8 +62,7 @@ def test_sections_become_statuses_in_file_order():
     assert statuses[1]["category"] == TaskStatusCategory.done.value
     assert [t["status_name"] for t in mapped.envelope["tasks"]] == ["Planned", "Done"]
 
-
-def test_tasks_before_any_section_get_their_own_first_column():
+    # Tasks before any section get their own first column.
     mapped = _build(
         _csv(
             "task,Loose,,4,1,,,,,,,,,,",
@@ -79,8 +74,7 @@ def test_tasks_before_any_section_get_their_own_first_column():
     assert names == [tm.UNSECTIONED, "Later"]
     assert mapped.envelope["tasks"][0]["status_name"] == tm.UNSECTIONED
 
-
-def test_a_file_with_no_sections_still_has_a_column():
+    # A file with no sections still has a column.
     mapped = _build(_csv("task,Only,,4,1,,,,,,,,,,"))
     assert len(mapped.envelope["task_statuses"]) == 1
     assert mapped.envelope["task_statuses"][0]["is_default"] is True
@@ -89,23 +83,23 @@ def test_a_file_with_no_sections_still_has_a_column():
 # --- the fields the old importer dropped -----------------------------------
 
 
-@pytest.mark.parametrize(
-    "raw,expected",
-    [
+def test_a_row_keeps_its_priority_assignee_notes_and_checklist():
+    # Priority counts down.
+    for raw, expected in (
         ("1", TaskPriority.urgent),
         ("2", TaskPriority.high),
         ("3", TaskPriority.medium),
         ("4", TaskPriority.low),
         ("", TaskPriority.low),
         ("nonsense", TaskPriority.low),
-    ],
-)
-def test_priority_counts_down(raw, expected):
-    mapped = _build(_csv(f"task,T,,{raw},1,,,,,,,,,,"))
-    assert mapped.envelope["tasks"][0]["priority"] == expected.value
+    ):
+        mapped = _build(_csv(f"task,T,,{raw},1,,,,,,,,,,"))
+        assert mapped.envelope["tasks"][0]["priority"] == expected.value, raw
 
+    mapped = _build(_csv("task,T,,4,1,,Sam Reed (99),,,,,,,,"))
+    assert mapped.envelope["tasks"][0]["assignee_handles"] == ["Sam Reed"]
 
-def test_a_note_row_becomes_a_comment_on_the_row_above():
+    # A note row becomes a comment on the row above.
     mapped = _build(
         _csv(
             "task,Ship it,,4,1,,,,,,,,,,",
@@ -115,30 +109,42 @@ def test_a_note_row_becomes_a_comment_on_the_row_above():
     (task,) = mapped.envelope["tasks"]
     assert task["comments"] == [{"author_name": "Dana", "body": "Blocked on legal"}]
 
-
-def test_a_note_with_no_task_above_it_is_counted_not_attached():
+    # A note with no task above it is counted, not attached.
     mapped = _build(_csv("note,Orphaned,,,,,,,,,,,,,"))
     assert mapped.envelope["tasks"] == []
     assert mapped.skipped_rows == 1
 
+    # An indented row is the checklist of the task above.
+    mapped = _build(
+        _csv(
+            "task,Parent,,4,1,,,,,,,,,,",
+            "task,Step one,,4,2,,,,,,,,,,",
+            "task,Step two,,4,3,,,,,,,,,,",
+        )
+    )
+    (task,) = mapped.envelope["tasks"]
+    assert [item["text"] for item in task["checklist"]] == ["Step one", "Step two"]
 
-def test_a_deadline_is_the_due_date_and_the_date_becomes_the_start():
+
+def test_dates_deadlines_and_repeats_come_across():
+    """Todoist writes the phrase a repeat was typed as in the date column,
+    and drops when it started, so the task is due on its first date from the
+    import. A time of day is in the task's zone; ``every!`` counts from
+    completion."""
+    # A deadline is the due date and the date becomes the start.
     mapped = _build(_csv("task,T,,4,1,,,2026-03-01,,,,,,2026-03-09,"))
     task = mapped.envelope["tasks"][0]
     assert task["due_date"].startswith("2026-03-09")
     assert task["start_date"].startswith("2026-03-01")
 
-
-def test_a_lone_date_is_the_due_date():
+    # A lone date is the due date.
     mapped = _build(_csv("task,T,,4,1,,,2026-03-01,,,,,,,"))
     task = mapped.envelope["tasks"][0]
     assert task["due_date"].startswith("2026-03-01")
     assert "start_date" not in task
 
-
-@pytest.mark.parametrize(
-    ("phrase", "zone", "due", "rule", "strategy"),
-    [
+    now = datetime(2026, 9, 30, 15, tzinfo=UTC)
+    for phrase, zone, due, rule, strategy in (
         ("every day", "", "2026-09-30T00:00:00+00:00", "RRULE:FREQ=DAILY", "fixed"),
         # Imported at 3pm, so today's 9am has gone.
         (
@@ -169,34 +175,21 @@ def test_a_lone_date_is_the_due_date():
             "RRULE:FREQ=YEARLY;BYMONTHDAY=15;BYMONTH=1",
             "fixed",
         ),
-    ],
-)
-def test_a_repeating_date_is_due_on_its_next_date_and_repeats(
-    phrase, zone, due, rule, strategy
-):
-    """Todoist writes the phrase a repeat was typed as in the date column,
-    and drops when it started, so the task is due on its first date from the
-    import. A time of day is in the task's zone; ``every!`` counts from
-    completion."""
-    mapped = tm.build_project_envelope(
-        _csv(f"task,T,,4,1,,,{phrase},en,{zone},,,,,"),
-        selection="P",
-        app_version="1.2.3",
-        now=datetime(2026, 9, 30, 15, tzinfo=UTC),
-    )
-    task = mapped.envelope["tasks"][0]
-    assert (task["due_date"], task["recurrence"], task["recurrence_strategy"]) == (
-        due,
-        rule,
-        strategy,
-    )
-    ProjectExportEnvelope.model_validate(mapped.envelope)
+    ):
+        mapped = tm.build_project_envelope(
+            _csv(f"task,T,,4,1,,,{phrase},en,{zone},,,,,"),
+            selection="P",
+            app_version="1.2.3",
+            now=now,
+        )
+        task = mapped.envelope["tasks"][0]
+        got = (task["due_date"], task["recurrence"], task["recurrence_strategy"])
+        assert got == (due, rule, strategy), phrase
+        ProjectExportEnvelope.model_validate(mapped.envelope)
 
-
-@pytest.mark.parametrize(
-    ("phrase", "zone", "deadline", "due", "rule"),
-    [
-        (
+    # A deadline beside a repeat is when it stops.
+    for case, (phrase, zone, deadline, due, rule) in {
+        "the repeat stops at it": (
             "every monday",
             "",
             "2026-10-31",
@@ -204,67 +197,44 @@ def test_a_repeating_date_is_due_on_its_next_date_and_repeats(
             "RRULE:FREQ=WEEKLY;UNTIL=20261031T235959Z;BYDAY=MO",
         ),
         # 9pm on the 31st in New York is the 1st in UTC, and still before it.
-        (
+        "at the end of its day where the repeat is": (
             "every day at 9pm",
             "America/New_York",
             "2026-10-31",
             "2026-10-01T01:00:00+00:00",
             "RRULE:FREQ=DAILY;UNTIL=20261101T035959Z",
         ),
-        ("every monday", "", "2026-09-01", "2026-09-01T00:00:00+00:00", None),
-    ],
-    ids=[
-        "the repeat stops at it",
-        "at the end of its day where the repeat is",
-        "a deadline already gone is the due date",
-    ],
-)
-def test_a_deadline_beside_a_repeat_is_when_it_stops(phrase, zone, deadline, due, rule):
-    mapped = tm.build_project_envelope(
-        _csv(f"task,T,,4,1,,,{phrase},en,{zone},,,,{deadline},"),
-        selection="P",
-        app_version="1.2.3",
-        now=datetime(2026, 9, 30, 15, tzinfo=UTC),
-    )
-    task = mapped.envelope["tasks"][0]
-    assert (task["due_date"], task.get("recurrence")) == (due, rule)
-
-
-@pytest.mark.parametrize(
-    "row",
-    [
-        "task,T,,4,1,,,every hour,en,,,,,,",
-        "task,T,,4,1,,,every day until may 20,en,,,,,,",
-        "task,T,,4,1,,,jeden tag,de,,,,,,",
-    ],
-    ids=["a task cannot repeat hourly", "an end it cannot read", "another language"],
-)
-def test_a_repeat_it_cannot_read_is_dropped_rather_than_guessed(row):
-    task = _build(_csv(row)).envelope["tasks"][0]
-    assert "due_date" not in task and "recurrence" not in task
-
-
-def test_the_responsible_column_becomes_an_assignee():
-    mapped = _build(_csv("task,T,,4,1,,Sam Reed (99),,,,,,,,"))
-    assert mapped.envelope["tasks"][0]["assignee_handles"] == ["Sam Reed"]
-
-
-def test_an_indented_row_is_the_checklist_of_the_task_above():
-    mapped = _build(
-        _csv(
-            "task,Parent,,4,1,,,,,,,,,,",
-            "task,Step one,,4,2,,,,,,,,,,",
-            "task,Step two,,4,3,,,,,,,,,,",
+        "a deadline already gone is the due date": (
+            "every monday",
+            "",
+            "2026-09-01",
+            "2026-09-01T00:00:00+00:00",
+            None,
+        ),
+    }.items():
+        mapped = tm.build_project_envelope(
+            _csv(f"task,T,,4,1,,,{phrase},en,{zone},,,,{deadline},"),
+            selection="P",
+            app_version="1.2.3",
+            now=now,
         )
-    )
-    (task,) = mapped.envelope["tasks"]
-    assert [item["text"] for item in task["checklist"]] == ["Step one", "Step two"]
+        task = mapped.envelope["tasks"][0]
+        assert (task["due_date"], task.get("recurrence")) == (due, rule), case
+
+    # A repeat it cannot read is dropped rather than guessed.
+    for case, row in {
+        "a task cannot repeat hourly": "task,T,,4,1,,,every hour,en,,,,,,",
+        "an end it cannot read": "task,T,,4,1,,,every day until may 20,en,,,,,,",
+        "another language": "task,T,,4,1,,,jeden tag,de,,,,,,",
+    }.items():
+        task = _build(_csv(row)).envelope["tasks"][0]
+        assert "due_date" not in task and "recurrence" not in task, case
 
 
 # --- preview ---------------------------------------------------------------
 
 
-def test_preview_counts_only_top_level_tasks():
+def test_preview_counts_only_top_level_tasks_and_the_project_is_named_and_warned():
     options = tm.preview(
         _csv(
             "task,Parent,,4,1,,,,,,,,,,",
@@ -275,19 +245,15 @@ def test_preview_counts_only_top_level_tasks():
     assert len(options) == 1
     assert options[0].task_count == 2
 
-
-def test_preview_of_an_empty_file_says_nothing_is_there():
+    # Preview of an empty file says nothing is there.
     assert tm.preview("")[0].task_count == 0
 
-
-def test_an_unnamed_import_still_gets_a_project_name():
+    # An unnamed import still gets a project name.
     mapped = _build(_csv("task,T,,4,1,,,,,,,,,,"), name="")
     ProjectExportEnvelope.model_validate(mapped.envelope)
     assert mapped.envelope["project"]["name"] == "Todoist import"
 
-
-def test_a_file_with_tasks_warns_that_completed_ones_are_missing():
-    """Todoist's export omits completed tasks. The wizard says so; this is
-    where that is decided."""
+    # Todoist's export omits completed tasks. The wizard says so; this is
+    # where that is decided.
     mapped = _build(_csv("task,T,,4,1,,,,,,,,,,"))
     assert "TODOIST_EXPORT_OMITS_COMPLETED" in mapped.warnings

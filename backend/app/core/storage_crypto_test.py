@@ -49,15 +49,14 @@ def _read(stored: bytes, *, guild_id: int = GUILD, key: bytes = KEY, rng=None):
     )
 
 
-@pytest.mark.parametrize("size", [0, 1, CHUNK - 1, CHUNK, CHUNK + 1, 3 * CHUNK + 5])
-def test_an_object_reads_back_whole(size):
-    plaintext = os.urandom(size)
-    stored = encrypt(plaintext, KEY, guild_id=GUILD, generation=1, chunk_size=CHUNK)
-    assert stored.startswith(MAGIC)
-    assert _read(stored) == plaintext
+def test_an_object_reads_back_whole_and_any_range_only_its_bytes():
+    """An object stored in the clear has no header."""
+    for size in (0, 1, CHUNK - 1, CHUNK, CHUNK + 1, 3 * CHUNK + 5):
+        plaintext = os.urandom(size)
+        stored = encrypt(plaintext, KEY, guild_id=GUILD, generation=1, chunk_size=CHUNK)
+        assert stored.startswith(MAGIC), size
+        assert _read(stored) == plaintext, size
 
-
-def test_any_range_reads_only_its_bytes():
     plaintext = os.urandom(10 * CHUNK + 3)
     stored = encrypt(plaintext, KEY, guild_id=GUILD, generation=1, chunk_size=CHUNK)
     picker = random.Random(5)
@@ -66,8 +65,11 @@ def test_any_range_reads_only_its_bytes():
         end = picker.randrange(start, len(plaintext))
         assert _read(stored, rng=(start, end)) == plaintext[start : end + 1]
 
+    assert parse_header(b"%PDF-1.7 and the rest of a document" * 4) is None
+    assert parse_header(b"") is None
 
-def test_pieces_of_any_size_seal_the_same_object():
+
+def test_pieces_of_any_size_seal_the_same_object_and_no_more_than_promised():
     plaintext = os.urandom(5 * CHUNK + 7)
     header, dek = new_header(
         KEY, guild_id=GUILD, length=len(plaintext), generation=1, chunk_size=CHUNK
@@ -80,8 +82,6 @@ def test_pieces_of_any_size_seal_the_same_object():
     assert sealer.feed(b"") == b""
     assert _read(bytes(out)) == plaintext
 
-
-def test_more_bytes_than_promised_are_refused():
     header, dek = new_header(
         KEY, guild_id=GUILD, length=4, generation=1, chunk_size=CHUNK
     )
@@ -89,38 +89,29 @@ def test_more_bytes_than_promised_are_refused():
         Sealer(header, dek, guild_id=GUILD).feed(b"12345")
 
 
-def test_an_altered_chunk_does_not_decrypt():
-    stored = bytearray(
-        encrypt(
-            os.urandom(3 * CHUNK), KEY, guild_id=GUILD, generation=1, chunk_size=CHUNK
-        )
-    )
-    stored[HEADER_SIZE + CHUNK + 20] ^= 1
-    with pytest.raises(StorageCryptoError):
-        _read(bytes(stored))
-
-
-def test_an_altered_header_does_not_unwrap():
-    stored = bytearray(
-        encrypt(b"x" * 40, KEY, guild_id=GUILD, generation=1, chunk_size=CHUNK)
-    )
-    # The length field: a reader told the object is shorter learns nothing.
-    stored[8 + 7] ^= 1
-    with pytest.raises(StorageCryptoError):
-        _read(bytes(stored))
-
-
-def test_another_community_cannot_open_it():
-    stored = encrypt(b"secret", KEY, guild_id=GUILD, generation=1, chunk_size=CHUNK)
-    with pytest.raises(StorageCryptoError):
-        _read(stored, guild_id=GUILD + 1)
-
-
-def test_a_cut_short_object_is_noticed():
+def test_an_altered_cut_short_or_foreign_object_does_not_open():
+    """An altered chunk does not decrypt; an altered header does not unwrap (a
+    reader told the object is shorter learns nothing); another community
+    cannot open it; a cut-short object is noticed."""
     stored = encrypt(
         os.urandom(3 * CHUNK), KEY, guild_id=GUILD, generation=1, chunk_size=CHUNK
     )
+    altered = bytearray(stored)
+    altered[HEADER_SIZE + CHUNK + 20] ^= 1
+    with pytest.raises(StorageCryptoError):
+        _read(bytes(altered))
+
+    altered = bytearray(stored)
+    # The length field.
+    altered[8 + 7] ^= 1
+    with pytest.raises(StorageCryptoError):
+        _read(bytes(altered))
+
+    with pytest.raises(StorageCryptoError):
+        _read(stored, guild_id=GUILD + 1)
+
     header = parse_header(stored)
+    assert header is not None
     dek = unwrap(header, KEY, guild_id=GUILD)
     with pytest.raises(StorageCryptoError):
         b"".join(
@@ -137,14 +128,10 @@ def test_a_cut_short_object_is_noticed():
         )
 
 
-def test_an_object_stored_in_the_clear_has_no_header():
-    assert parse_header(b"%PDF-1.7 and the rest of a document" * 4) is None
-    assert parse_header(b"") is None
-
-
-@pytest.mark.parametrize(
-    ("header", "wanted"),
-    [
+def test_ranges_are_read_as_the_store_reads_them():
+    parsed = parse_header(encrypt(b"y" * 100, KEY, guild_id=GUILD, generation=1))
+    assert parsed is not None
+    for header, wanted in (
         (None, None),
         ("bytes=0-9", (0, 9)),
         ("bytes=90-", (90, 99)),
@@ -153,16 +140,13 @@ def test_an_object_stored_in_the_clear_has_no_header():
         # Past the end, or nothing asked: served whole, as the store would.
         ("bytes=100-", None),
         ("bytes=-0", None),
-    ],
-)
-def test_ranges_are_read_as_the_store_reads_them(header, wanted):
-    parsed = parse_header(encrypt(b"y" * 100, KEY, guild_id=GUILD, generation=1))
-    assert plaintext_range(parsed, header) == wanted
+    ):
+        assert plaintext_range(parsed, header) == wanted, header
 
-
-def test_an_empty_object_has_no_range():
-    parsed = parse_header(encrypt(b"", KEY, guild_id=GUILD, generation=1))
-    assert storage_crypto.plaintext_range(parsed, "bytes=0-5") is None
+    # An empty object has no range.
+    empty = parse_header(encrypt(b"", KEY, guild_id=GUILD, generation=1))
+    assert empty is not None
+    assert plaintext_range(empty, "bytes=0-5") is None
 
 
 def test_sealing_the_same_chunk_twice_never_repeats_a_nonce():

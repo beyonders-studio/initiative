@@ -76,9 +76,9 @@ class _Uses(ast.NodeVisitor):
             self._hit()
 
 
-def _uses(name: str) -> set[str]:
+def _uses(modules: list[tuple[str, ast.Module]], name: str) -> set[str]:
     found: set[str] = set()
-    for rel, tree in _modules():
+    for rel, tree in modules:
         visitor = _Uses(rel, name)
         visitor.visit(tree)
         found |= visitor.found
@@ -102,21 +102,22 @@ def _docstrings(tree: ast.Module) -> set[int]:
     return found
 
 
-def test_only_the_community_hook_queue_calls_call_hook():
-    assert _uses("call_hook") == {f"{_SENDER}::_send", f"{_SENDER}::call_now"}, (
+def test_only_the_community_hook_queue_sends_a_hook():
+    modules = _modules()
+    assert _uses(modules, "call_hook") == {
+        f"{_SENDER}::_send",
+        f"{_SENDER}::call_now",
+    }, (
         "call_hook is used outside community_hooks' two sends. Queue the hook "
         "(community_hooks.queue_community_hooks), or, for a hook whose answer "
         "the caller waits on, send it with community_hooks.call_now."
     )
 
-
-def test_the_hook_address_is_used_by_call_hook_alone():
-    assert _uses("HOOKS_PATH") == {f"{_FLOWS}::call_hook"}
-
-
-def test_nothing_else_spells_out_the_hook_path():
+    # The hook address is used by call_hook alone, and nothing else spells out
+    # the hook path.
+    assert _uses(modules, "HOOKS_PATH") == {f"{_FLOWS}::call_hook"}
     spelled: set[str] = set()
-    for rel, tree in _modules():
+    for rel, tree in modules:
         skip = _docstrings(tree)
         for node in ast.walk(tree):
             if (

@@ -65,29 +65,68 @@ def _app_role_family() -> list[str]:
     ]
 
 
-async def test_no_app_role_is_superuser_and_only_app_admin_bypasses_rls(engine):
+async def test_no_app_role_holds_standing_power(engine):
+    """No app role is SUPERUSER and only ``app_admin`` bypasses RLS. No app
+    role may CREATE in ``public``; only the provisioning role defines objects
+    there. The login roles hold their memberships in scoped (guild/platform)
+    roles INHERIT FALSE, so they reach them only through ``SET ROLE``. And
+    new shared tables grant the login roles nothing until a migration decides
+    (routed access for new tables comes via platform_base / app_guild_base,
+    whose defaults are kept)."""
     roles = _app_role_family()
     async with engine.connect() as conn:
         rows = (
             await conn.execute(
                 text(
-                    "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles "
-                    "WHERE rolname = ANY(:r)"
+                    "SELECT rolname, rolsuper, rolbypassrls, "
+                    "has_schema_privilege(oid, 'public', 'CREATE') "
+                    "FROM pg_roles WHERE rolname = ANY(:r)"
                 ),
                 {"r": roles},
             )
         ).all()
-    found = {r[0]: (r[1], r[2]) for r in rows}
-    assert "app_user" in found and "app_admin" in found, "login roles must exist"
-    for name, (is_super, bypass) in found.items():
-        assert not is_super, f"{name} must never be SUPERUSER"
-        if name == "app_admin":
-            assert bypass, (
-                "app_admin is the designated trusted-batch actor (BYPASSRLS, "
-                "bounded by enumerated grants)"
+        memberships = (
+            await conn.execute(
+                text(
+                    "SELECT m.rolname AS member, r.rolname AS granted, "
+                    "am.inherit_option "
+                    "FROM pg_auth_members am "
+                    "JOIN pg_roles m ON m.oid = am.member "
+                    "JOIN pg_roles r ON r.oid = am.roleid "
+                    "WHERE m.rolname IN ('app_user', 'app_admin') "
+                    "AND (r.rolname LIKE '%guild\\_%' OR r.rolname LIKE '%platform\\_%' "
+                    "OR r.rolname LIKE '%initiative\\_billing')"
+                )
             )
-        else:
-            assert not bypass, f"{name} must not carry BYPASSRLS"
+        ).all()
+        default_grants = (
+            await conn.execute(
+                text(
+                    "SELECT r.rolname, d.defaclobjtype, a.privilege_type "
+                    "FROM pg_default_acl d, LATERAL aclexplode(d.defaclacl) a "
+                    "JOIN pg_roles r ON r.oid = a.grantee "
+                    "WHERE d.defaclnamespace = 'public'::regnamespace "
+                    "AND r.rolname IN ('app_admin', 'app_user')"
+                )
+            )
+        ).all()
+    found = {r[0]: (r[1], r[2], r[3]) for r in rows}
+    assert "app_user" in found and "app_admin" in found, "login roles must exist"
+    assert set(found) == set(roles), sorted(set(roles) - set(found))
+    for name, (is_super, bypass, can_create) in found.items():
+        assert not is_super, f"{name} must never be SUPERUSER"
+        assert bypass is (name == "app_admin"), (
+            f"{name}: app_admin is the designated trusted-batch actor (BYPASSRLS, "
+            "bounded by enumerated grants), and no other role carries BYPASSRLS"
+        )
+        assert not can_create, f"{name} must not CREATE in public"
+    inheriting = [(m, g) for m, g, inh in memberships if inh]
+    assert inheriting == [], (
+        f"login-role memberships must be INHERIT FALSE (SET ROLE only): {inheriting}"
+    )
+    assert default_grants == [], (
+        f"default privileges grant future objects to login roles: {default_grants}"
+    )
 
 
 async def _table_grants_for(engine, role: str) -> dict[str, set[str]]:
@@ -110,22 +149,25 @@ async def _table_grants_for(engine, role: str) -> dict[str, set[str]]:
     return live
 
 
-def _assert_matrix(role: str, live: dict[str, set[str]], matrix) -> None:
+def _drift(role: str, live: dict[str, set[str]], matrix) -> list[str]:
+    drift = []
     for table, expected in matrix.items():
         got = live.pop(table, set())
-        assert got == (expected or set()), (
-            f"{role} grants drifted on {table!r}: expected "
-            f"{sorted(expected or set())}, catalog has {sorted(got)}"
+        if got != (expected or set()):
+            drift.append(
+                f"{role} grants drifted on {table!r}: expected "
+                f"{sorted(expected or set())}, catalog has {sorted(got)}"
+            )
+    if live:
+        drift.append(
+            f"shared tables with {role} grants but no decision in the "
+            "app/db/public_rls.py registry (add it to the table's Grants, and have "
+            f"the migration's GRANT/REVOKE match it): {sorted(live)}"
         )
-    assert live == {}, (
-        f"shared tables with {role} grants but no decision in the "
-        f"app/db/public_rls.py registry (add it to the table's Grants, and have the "
-        f"migration's GRANT/REVOKE match it): {sorted(live)}"
-    )
+    return drift
 
 
-@pytest.mark.parametrize("role", sorted(ROLE_GRANTS))
-async def test_role_grants_match_the_registry(engine, role):
+async def test_role_grants_match_the_registry(engine):
     """Each role's reach into ``public`` is what the registry says.
 
     The guild and platform floors are granted by the schema default rather
@@ -133,22 +175,21 @@ async def test_role_grants_match_the_registry(engine, role):
     added later has had its reach decided (a ``REVOKE`` in the migration where
     the registry says ``None``) instead of inherited. The seat and install
     floors take no default privileges, so anything they hold that the registry
-    does not name arrived by a hand-written grant."""
-    live = await _table_grants_for(engine, grantee(role))
-    _assert_matrix(role, live, ROLE_GRANTS[role])
+    does not name arrived by a hand-written grant.
 
-
-async def test_platform_tier_grants_match_the_tier_registry(engine):
-    """Each tier holds, of its own, what the tier registry renders and nothing
-    more.
-
-    Only the grants naming the tier role itself are read: what it inherits
-    from ``platform_base`` is the platform floor's matrix, checked above. A
-    tier the registry gives nothing holds no table grant at all."""
+    Each tier holds, of its own, what the tier registry renders and nothing
+    more. Only the grants naming the tier role itself are read: what it
+    inherits from ``platform_base`` is the platform floor's matrix. A tier the
+    registry gives nothing holds no table grant at all."""
+    drift = []
+    for role in sorted(ROLE_GRANTS):
+        live = await _table_grants_for(engine, grantee(role))
+        drift += _drift(role, live, ROLE_GRANTS[role])
     for tier, tables in sorted(tier_table_grants().items()):
         role = role_name(tier)
         live = await _table_grants_for(engine, role)
-        _assert_matrix(role, live, tables)
+        drift += _drift(role, live, tables)
+    assert not drift, drift
 
 
 async def test_the_guild_floor_does_not_delete_a_community(engine):
@@ -206,7 +247,11 @@ async def test_the_seat_floor_alone_writes_the_sign_in_rule(engine):
     """Setting how a community signs its members in is the seat's.
 
     Every floor reads the rule — the gate function runs under whichever role
-    the request assumed — and only the floor a seat route inherits writes it."""
+    the request assumed — and only the floor a seat route inherits writes it.
+    The seat changes nothing else about the community: it writes no column of
+    ``guilds``. A name, an icon, an owner or a lifecycle status is not the
+    seat's, and a new column on ``guilds`` is not either until a migration
+    says so."""
     async with engine.connect() as conn:
         for role in (
             "app_guild_base",
@@ -231,16 +276,6 @@ async def test_the_seat_floor_alone_writes_the_sign_in_rule(engine):
                 {"verb": verb},
             )
             assert held, f"app_superadmin must hold {verb} on community_rules"
-
-
-async def test_the_seat_writes_its_rules_and_nothing_of_the_guild_row(engine):
-    """The seat changes what its community asks of the people reaching it, and
-    nothing else about the community: it writes ``community_rules`` and no
-    column of ``guilds``. A name, an icon, an owner or a lifecycle status is
-    not the seat's, and a new column on ``guilds`` is not either until a
-    migration says so.
-    """
-    async with engine.connect() as conn:
         writable = (
             await conn.execute(
                 text(
@@ -258,11 +293,6 @@ async def test_the_seat_writes_its_rules_and_nothing_of_the_guild_row(engine):
                 {"t": "public.guilds", "v": verb},
             )
             assert not held, f"the seat floor must not hold {verb} on guilds"
-            held = await conn.scalar(
-                text("SELECT has_table_privilege('app_superadmin', :t, :v)"),
-                {"t": "public.community_rules", "v": verb},
-            )
-            assert held, f"the seat floor must hold {verb} on community_rules"
 
 
 async def test_guild_image_bytes_are_unreadable_by_request_roles(engine):
@@ -450,8 +480,7 @@ async def test_users_role_is_writable_only_by_the_system_engine(engine):
     floors too, or this test fails — the same "decide it explicitly" discipline
     as the table-grant registry."""
     # ``app_guild_base`` is absent: the guild-routed path holds nothing on the
-    # table at all (0221), which
-    # ``test_the_guild_path_holds_nothing_on_the_users_table`` asserts instead.
+    # table at all (0221), asserted below.
     request_roles = [
         role_name("platform_base"),
         "app_user",
@@ -503,12 +532,9 @@ async def test_users_role_is_writable_only_by_the_system_engine(engine):
         ).scalar()
         assert admin_can, "app_admin must retain UPDATE on users.role"
 
-
-async def test_users_request_path_insert_is_pinned_to_member(engine):
-    """A request-path insert into ``users`` may only create a plain member; the
-    RESTRICTIVE policy from migration 0144 enforces it (``app_admin`` bypasses
-    RLS and still seeds the bootstrap owner)."""
-    async with engine.connect() as conn:
+        # A request-path insert may only create a plain member; the
+        # RESTRICTIVE policy from migration 0144 enforces it (``app_admin``
+        # bypasses RLS and still seeds the bootstrap owner).
         row = (
             await conn.execute(
                 text(
@@ -518,13 +544,52 @@ async def test_users_request_path_insert_is_pinned_to_member(engine):
                 )
             )
         ).one_or_none()
-    assert row is not None, "member-only insert policy on users is missing"
-    permissive, cmd, with_check = row
-    assert permissive == "RESTRICTIVE", "insert-member policy must be RESTRICTIVE"
-    assert cmd == "INSERT"
-    assert "role" in (with_check or "") and "member" in (with_check or ""), (
-        f"insert-member policy check does not pin role to member: {with_check!r}"
-    )
+        assert row is not None, "member-only insert policy on users is missing"
+        permissive, cmd, with_check = row
+        assert permissive == "RESTRICTIVE", "insert-member policy must be RESTRICTIVE"
+        assert cmd == "INSERT"
+        assert "role" in (with_check or "") and "member" in (with_check or ""), (
+            f"insert-member policy check does not pin role to member: {with_check!r}"
+        )
+
+        # A guild-routed session cannot name ``public.users``.
+        # ``app_guild_base`` is what every ``guild_<id>`` and ``guild_<id>_ro``
+        # role inherits its shared-table access from, so this one role is the
+        # whole guild path: the projection it reads is
+        # ``public.guild_member_profiles`` (0220). Asserted per column as well
+        # as per table, because a column grant outlives a table-level revoke —
+        # which is also what makes a column added to ``users`` private by
+        # construction.
+        for verb in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+            held = (
+                await conn.execute(
+                    text(
+                        "SELECT has_table_privilege('app_guild_base', "
+                        f"'public.users', '{verb}')"
+                    )
+                )
+            ).scalar()
+            assert not held, f"app_guild_base must not hold {verb} on public.users"
+        for verb in ("SELECT", "INSERT", "UPDATE"):
+            reachable = {
+                row[0]
+                for row in (
+                    await conn.execute(
+                        text(
+                            "SELECT column_name, has_column_privilege("
+                            "'app_guild_base', 'public.users', column_name, "
+                            f"'{verb}') FROM information_schema.columns "
+                            "WHERE table_schema = 'public' AND table_name = 'users'"
+                        )
+                    )
+                ).all()
+                if row[1]
+            }
+            assert not reachable, (
+                f"app_guild_base holds {verb} on users columns "
+                f"{sorted(reachable)} — the guild path reads "
+                "public.guild_member_profiles instead"
+            )
 
 
 async def test_guild_billing_columns_are_not_writable_by_request_roles(engine):
@@ -612,7 +677,15 @@ async def test_guild_membership_role_is_writable_only_by_the_system_engine(engin
     UPDATE of — enough for the ``SELECT ... FOR UPDATE`` row locks the
     self-leave and last-admin checks take — and the name a member gives
     themselves in a community, which only the routed guild floor writes.
-    ``app_admin`` keeps the full grant (migrations 0145, 0266, 0438)."""
+    ``app_admin`` keeps the full grant (migrations 0145, 0266, 0438).
+
+    Every request-path membership write is scoped to the caller's own row:
+    self-leave DELETE and the reorder UPDATE both match on
+    ``app.current_user_id`` (migrations 0145, 0266). Joining is the system
+    engine's (0354): no request-path role holds INSERT and no policy admits
+    one. The UPDATE matching the caller rather than the routed guild is what
+    lets the guild list be reordered from the platform path, which carries no
+    guild at all."""
     request_roles = {
         "app_guild_base": {"position", "display_name"},
         role_name("platform_base"): {"position"},
@@ -649,17 +722,6 @@ async def test_guild_membership_role_is_writable_only_by_the_system_engine(engin
             )
         ).scalar()
         assert admin_can, "app_admin must retain UPDATE on guild_memberships.role"
-
-
-async def test_guild_membership_write_policies_are_tightened(engine):
-    """Every request-path membership write is scoped to the caller's own row.
-
-    Self-leave DELETE and the reorder UPDATE both match on
-    ``app.current_user_id`` (migrations 0145, 0266). Joining is the system
-    engine's (0354): no request-path role holds INSERT and no policy admits
-    one. The UPDATE matching the caller rather than the routed guild is what
-    lets the guild list be reordered from the platform path, which carries no
-    guild at all."""
     async with engine.connect() as conn:
         policies = {
             name: (permissive, cmd, qual, with_check)
@@ -748,6 +810,8 @@ async def test_access_grants_are_writable_only_by_the_system_engine(engine):
 
 
 async def test_rls_shared_tables_are_forced(engine):
+    """Every RLS-enabled shared table is FORCEd, and the retired
+    ``is_superadmin`` GUC appears in no policy anywhere."""
     async with engine.connect() as conn:
         rows = (
             await conn.execute(
@@ -755,6 +819,15 @@ async def test_rls_shared_tables_are_forced(engine):
                     "SELECT relname, relrowsecurity, relforcerowsecurity "
                     "FROM pg_class WHERE relnamespace = 'public'::regnamespace "
                     "AND relkind = 'r'"
+                )
+            )
+        ).all()
+        retired = (
+            await conn.execute(
+                text(
+                    "SELECT schemaname, tablename, policyname FROM pg_policies "
+                    "WHERE COALESCE(qual, '') LIKE '%is_superadmin%' "
+                    "OR COALESCE(with_check, '') LIKE '%is_superadmin%'"
                 )
             )
         ).all()
@@ -768,130 +841,7 @@ async def test_rls_shared_tables_are_forced(engine):
     assert not_forced == set(), (
         f"RLS tables must be FORCEd (owners obey policies too): {sorted(not_forced)}"
     )
-
-
-async def test_no_policy_references_retired_superadmin_guc(engine):
-    async with engine.connect() as conn:
-        rows = (
-            await conn.execute(
-                text(
-                    "SELECT schemaname, tablename, policyname FROM pg_policies "
-                    "WHERE COALESCE(qual, '') LIKE '%is_superadmin%' "
-                    "OR COALESCE(with_check, '') LIKE '%is_superadmin%'"
-                )
-            )
-        ).all()
-    assert rows == [], f"policies still reference the retired GUC: {rows}"
-
-
-async def test_no_app_role_can_create_in_public(engine):
-    """A role that can CREATE in ``public`` could shadow the shared,
-    unqualified-name trigger functions/types via search_path — only the
-    provisioning (owner) role may define objects."""
-    async with engine.connect() as conn:
-        for role in _app_role_family():
-            can_create = (
-                await conn.execute(
-                    text("SELECT has_schema_privilege(:r, 'public', 'CREATE')"),
-                    {"r": role},
-                )
-            ).scalar()
-            assert not can_create, f"{role} must not CREATE in public"
-
-
-async def test_login_role_memberships_in_scoped_roles_are_inherit_false(engine):
-    """The login roles may only reach scoped (guild/platform) roles via an
-    explicit ``SET ROLE`` — a standing (INHERIT) membership would grant every
-    request ambient access to every guild."""
-    async with engine.connect() as conn:
-        rows = (
-            await conn.execute(
-                text(
-                    "SELECT m.rolname AS member, r.rolname AS granted, "
-                    "am.inherit_option "
-                    "FROM pg_auth_members am "
-                    "JOIN pg_roles m ON m.oid = am.member "
-                    "JOIN pg_roles r ON r.oid = am.roleid "
-                    "WHERE m.rolname IN ('app_user', 'app_admin') "
-                    "AND (r.rolname LIKE '%guild\\_%' OR r.rolname LIKE '%platform\\_%' "
-                    "OR r.rolname LIKE '%initiative\\_billing')"
-                )
-            )
-        ).all()
-    inheriting = [(m, g) for m, g, inh in rows if inh]
-    assert inheriting == [], (
-        f"login-role memberships must be INHERIT FALSE (SET ROLE only): {inheriting}"
-    )
-
-
-async def test_no_default_privileges_for_login_roles(engine):
-    """New shared tables must grant the login roles nothing until a migration
-    decides (0129/0130 revoked the blanket future-table grants). Routed access
-    for new tables comes via platform_base / app_guild_base, whose defaults
-    are deliberately kept."""
-    async with engine.connect() as conn:
-        hits = (
-            await conn.execute(
-                text(
-                    "SELECT r.rolname, d.defaclobjtype, a.privilege_type "
-                    "FROM pg_default_acl d, LATERAL aclexplode(d.defaclacl) a "
-                    "JOIN pg_roles r ON r.oid = a.grantee "
-                    "WHERE d.defaclnamespace = 'public'::regnamespace "
-                    "AND r.rolname IN ('app_admin', 'app_user')"
-                )
-            )
-        ).all()
-    assert hits == [], (
-        f"default privileges silently grant future objects to login roles: {hits}"
-    )
-
-
-async def test_the_guild_path_holds_nothing_on_the_users_table(engine):
-    """A guild-routed session cannot name ``public.users``.
-
-    ``app_guild_base`` is what every ``guild_<id>`` and ``guild_<id>_ro`` role
-    inherits its shared-table access from, so this one role is the whole guild
-    path. It holds no table privilege and no column privilege: the projection
-    it reads is ``public.guild_member_profiles`` (0220), and the table went
-    with 0221.
-
-    Asserted per column as well as per table, because the two are granted
-    separately and a column grant outlives a table-level revoke. This is also
-    what makes a column added to ``users`` private by construction — there is
-    no grant to forget to narrow.
-    """
-    async with engine.connect() as conn:
-        for verb in ("SELECT", "INSERT", "UPDATE", "DELETE"):
-            held = (
-                await conn.execute(
-                    text(
-                        "SELECT has_table_privilege('app_guild_base', "
-                        f"'public.users', '{verb}')"
-                    )
-                )
-            ).scalar()
-            assert not held, f"app_guild_base must not hold {verb} on public.users"
-
-        for verb in ("SELECT", "INSERT", "UPDATE"):
-            reachable = {
-                row[0]
-                for row in (
-                    await conn.execute(
-                        text(
-                            "SELECT column_name, has_column_privilege("
-                            "'app_guild_base', 'public.users', column_name, "
-                            f"'{verb}') FROM information_schema.columns "
-                            "WHERE table_schema = 'public' AND table_name = 'users'"
-                        )
-                    )
-                ).all()
-                if row[1]
-            }
-            assert not reachable, (
-                f"app_guild_base holds {verb} on users columns "
-                f"{sorted(reachable)} — the guild path reads "
-                "public.guild_member_profiles instead"
-            )
+    assert retired == [], f"policies still reference the retired GUC: {retired}"
 
 
 async def test_guild_member_view_publishes_the_guild_projection(engine):

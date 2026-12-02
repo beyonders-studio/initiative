@@ -22,6 +22,7 @@ from app.core.notification_categories import NotificationCategory
 from app.core.tools import Tool
 from app.db.request_context import Platform, SystemGuild, Unattributed
 from app.db.session import set_rls_context
+from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.guild import CommunityRole, CommunityStatus, Guild
 from app.models.platform.notice_outbox import NoticeOutboxItem
 from app.models.platform.notification import Notification, NotificationType
@@ -42,6 +43,7 @@ from app.models.tenant.task import (
     TaskStatus,
     TaskStatusCategory,
 )
+from app.services import email as email_service
 from app.services.guild_sweeps import Scan, Scope, each_guild
 from app.services.notifications import (
     ASSIGNMENT_BATCH,
@@ -59,7 +61,7 @@ from app.services.notifications import (
     reminder_scan,
 )
 from app.services.platform import accounts as accounts_service
-from app.services.platform import email_outbox, push_config
+from app.services.platform import push_config
 from app.services.tenant import expiry
 from app.services.tenant.task_types import get_default_type
 from app.testing import (
@@ -521,6 +523,20 @@ async def _queued_pushes(session: AsyncSession) -> list[NoticeOutboxItem]:
     )
 
 
+def _email_on(monkeypatch) -> None:
+    """Resolve the mail server as configured, so a sweep's email is written
+    down at all."""
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
+
+
+async def _queued_emails(session: AsyncSession) -> list[EmailOutboxItem]:
+    """The emails the sweeps wrote down, oldest first, read unrouted."""
+    await set_rls_context(session, Unattributed())
+    return list(
+        (await session.exec(select(EmailOutboxItem).order_by(EmailOutboxItem.id))).all()
+    )
+
+
 async def test_overdue_digest_pushes_alongside_email(
     session: AsyncSession, monkeypatch
 ):
@@ -537,19 +553,15 @@ async def test_overdue_digest_pushes_alongside_email(
     )
     await _overdue_task_in_new_guild(session, user, label="Alpha")
 
-    emails: list[int] = []
-
-    async def _capture_email(sess, recipient, **kwargs):
-        emails.append(recipient.id)
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
     _push_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
     await _sweep(overdue_scan(now=datetime.now(UTC)))
 
-    assert emails == [user.id]
+    [email] = await _queued_emails(session)
+    assert email.user_id == user.id
+    assert email.category == NotificationCategory.overdue.value
     [push] = await _queued_pushes(session)
     assert push.user_id == user.id
     assert push.type == NotificationType.overdue_tasks.value
@@ -585,10 +597,7 @@ async def test_overdue_digest_pushes_when_email_opted_out(
     )
     await _overdue_task_in_new_guild(session, user, label="Alpha")
 
-    async def _fail_email(sess, recipient, **kwargs):  # pragma: no cover
-        raise AssertionError("email must not be sent to an opted-out user")
-
-    monkeypatch.setattr(email_outbox, "enqueue", _fail_email)
+    _email_on(monkeypatch)
     _push_on(monkeypatch)
 
     # Midday, so the second pass falls on the same day.
@@ -596,6 +605,7 @@ async def test_overdue_digest_pushes_when_email_opted_out(
     await set_rls_context(session, Unattributed())
     await _sweep(overdue_scan(now=now))
     assert len(await _queued_pushes(session)) == 1
+    assert await _queued_emails(session) == []
 
     # Second pass the same day is a no-op (the stamp landed on the push alone).
     session.expunge_all()
@@ -630,10 +640,9 @@ async def test_overdue_digest_skips_push_when_opted_out(
     )
     await _overdue_task_in_new_guild(session, user, label="Alpha")
 
-    async def _capture_email(sess, recipient, **kwargs):
-        return False
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    monkeypatch.setattr(
+        email_service, "email_configured", AsyncMock(return_value=False)
+    )
     _push_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
@@ -641,6 +650,7 @@ async def test_overdue_digest_skips_push_when_opted_out(
 
     assert await _queued_pushes(session) == []
     # With no mail server either, nothing went, so the day is handed back.
+    assert await _queued_emails(session) == []
     session.expunge_all()
     refreshed = (await session.exec(select(User).where(User.id == user.id))).one()
     assert refreshed.last_overdue_notification_at is None
@@ -673,14 +683,7 @@ async def test_overdue_digest_holds_what_its_reader_reaches_in_every_guild(
     )
     await _overdue_task_in_new_guild(session, user, label="Elsewhere", access="outside")
 
-    captured: dict = {}
-
-    async def _capture_email(sess, recipient, **kwargs):
-        captured["user_id"] = recipient.id
-        captured["titles"] = _titles(kwargs["pieces"].body)
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
     _push_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
@@ -691,13 +694,15 @@ async def test_overdue_digest_holds_what_its_reader_reaches_in_every_guild(
         only=[alpha.id],
     )
 
-    assert captured.get("user_id") == user.id
-    assert {"Alpha overdue", "Beta overdue"} <= captured["titles"]
+    [email] = await _queued_emails(session)
+    assert email.user_id == user.id
+    titles = _titles(email.body)
+    assert {"Alpha overdue", "Beta overdue"} <= titles
     left_out = {
         f"{label} overdue"
         for label in ("Template", "ArchivedProject", "ArchivedTask", "Elsewhere")
     }
-    assert left_out.isdisjoint(captured["titles"])
+    assert left_out.isdisjoint(titles)
     [push] = await _queued_pushes(session)
     assert not any(title in (push.push_body or "") for title in left_out)
 
@@ -791,20 +796,15 @@ async def test_coming_up_digest_lists_what_is_due_and_starting(
             session, project, title=title, due_date=due, assignees=[user, owner]
         )
 
-    sent: dict[int, str] = {}
-
-    async def _capture_email(sess, recipient, **kwargs):
-        assert kwargs["category"] is NotificationCategory.coming_up
-        sent[recipient.id] = kwargs["pieces"].body
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
     await _sweep(coming_up_scan(now=now))
 
-    assert list(sent) == [user.id]
-    body = sent[user.id]
+    [email] = await _queued_emails(session)
+    assert email.user_id == user.id
+    assert email.category == NotificationCategory.coming_up.value
+    body = email.body
     assert body.index("Soon") < body.index("Standup")
     assert {"Later", "Late"}.isdisjoint(_titles(body))
 
@@ -828,14 +828,7 @@ async def test_assignment_batch_gathers_items_across_user_guilds(
         session, user, label="Elsewhere", access="outside"
     )
 
-    captured: dict = {}
-
-    async def _capture_email(sess, recipient, **kwargs):
-        captured["user_id"] = recipient.id
-        captured["titles"] = _titles(kwargs["pieces"].body)
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
     # Past the quiet period, so the items have settled and the digest is due.
@@ -843,9 +836,12 @@ async def test_assignment_batch_gathers_items_across_user_guilds(
         batch_scan(ASSIGNMENT_BATCH, now=datetime.now(UTC) + BATCH_QUIET_PERIOD)
     )
 
-    assert captured.get("user_id") == user.id
-    assert {"Alpha task", "Shared task"} <= captured["titles"]
-    assert "Elsewhere task" not in captured["titles"]
+    [email] = await _queued_emails(session)
+    assert email.user_id == user.id
+    assert email.category == NotificationCategory.assignments.value
+    titles = _titles(email.body)
+    assert {"Alpha task", "Shared task"} <= titles
+    assert "Elsewhere task" not in titles
 
     # Items were marked processed in each guild's own schema.
     for guild, unsent in ((alpha, 0), (shared, 0), (elsewhere, 1)):
@@ -879,18 +875,15 @@ async def test_assignment_batch_leaves_a_community_on_hold_waiting(
     )
     await session.commit()
 
-    sent: dict[int, set[str]] = {}
-
-    async def _capture_email(sess, recipient, **kwargs):
-        sent[recipient.id] = _titles(kwargs["pieces"].body)
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
 
     await _sweep(
         batch_scan(ASSIGNMENT_BATCH, now=datetime.now(UTC) + BATCH_QUIET_PERIOD)
     )
 
+    emails = await _queued_emails(session)
+    sent = {email.user_id: _titles(email.body) for email in emails}
+    assert len(emails) == len(sent) == 2
     assert "First task" in sent[first.id]
     assert "Open task" in sent[second.id] and "Held task" not in sent[second.id]
     await route_session_to_guild(session, held.id)
@@ -919,21 +912,17 @@ async def test_assignment_batch_takes_an_opted_out_community_unsent(
         },
     )
 
-    captured: dict = {}
-
-    async def _capture_email(sess, recipient, **kwargs):
-        captured["titles"] = _titles(kwargs["pieces"].body)
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
     await _sweep(
         batch_scan(ASSIGNMENT_BATCH, now=datetime.now(UTC) + BATCH_QUIET_PERIOD)
     )
 
-    assert "Alpha task" in captured["titles"]
-    assert "Beta task" not in captured["titles"]
+    [email] = await _queued_emails(session)
+    assert email.user_id == user.id
+    assert "Alpha task" in _titles(email.body)
+    assert "Beta task" not in _titles(email.body)
     await route_as(session, user_id=user.id, guild_id=muted.id)
     pending = (
         await session.exec(
@@ -952,18 +941,12 @@ async def test_assignment_batch_waits_for_the_flurry_to_end(
     user = await create_user(session, email="debounce@example.com")
     await _assignment_item_in_new_guild(session, user, label="Alpha")
 
-    sent: list[int] = []
-
-    async def _capture_email(sess, recipient, **kwargs):
-        sent.append(kwargs["pieces"].body.count("<li>"))
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
 
     # Item just landed — still accumulating, nothing goes out.
     await set_rls_context(session, Unattributed())
     await _sweep(batch_scan(ASSIGNMENT_BATCH, now=datetime.now(UTC)))
-    assert sent == []
+    assert await _queued_emails(session) == []
 
     # A second item lands, and the quiet period restarts from it: the run at
     # what would have been the first item's deadline must still hold.
@@ -976,7 +959,7 @@ async def test_assignment_batch_waits_for_the_flurry_to_end(
             now=datetime.now(UTC) + BATCH_QUIET_PERIOD / 2,
         )
     )
-    assert sent == []
+    assert await _queued_emails(session) == []
 
     # Once it has been quiet, both items ship together.
     session.expunge_all()
@@ -984,7 +967,9 @@ async def test_assignment_batch_waits_for_the_flurry_to_end(
     await _sweep(
         batch_scan(ASSIGNMENT_BATCH, now=datetime.now(UTC) + BATCH_QUIET_PERIOD)
     )
-    assert sent == [2]
+    [email] = await _queued_emails(session)
+    assert email.user_id == user.id
+    assert email.body.count("<li>") == 2
 
 
 async def test_assignment_batch_waits_for_a_community_it_did_not_visit(
@@ -1003,8 +988,7 @@ async def test_assignment_batch_waits_for_a_community_it_did_not_visit(
         )
     )
     await session.commit()
-    sent = AsyncMock(return_value=True)
-    monkeypatch.setattr(email_outbox, "enqueue", sent)
+    _email_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
     await each_guild(
@@ -1014,7 +998,7 @@ async def test_assignment_batch_waits_for_a_community_it_did_not_visit(
         only=[alpha.id],
     )
 
-    sent.assert_not_called()
+    assert await _queued_emails(session) == []
 
 
 async def test_assignment_batch_caps_a_steady_trickle(
@@ -1025,19 +1009,15 @@ async def test_assignment_batch_caps_a_steady_trickle(
     user = await create_user(session, email="trickle@example.com")
     await _assignment_item_in_new_guild(session, user, label="Alpha")
 
-    sent: list[int] = []
-
-    async def _capture_email(sess, recipient, **kwargs):
-        sent.append(kwargs["pieces"].body.count("<li>"))
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
 
     # An item that landed a moment ago would normally hold the digest, but the
     # window opened long enough ago that it ships regardless.
     await set_rls_context(session, Unattributed())
     await _sweep(batch_scan(ASSIGNMENT_BATCH, now=datetime.now(UTC) + BATCH_MAX_WINDOW))
-    assert sent == [1]
+    [email] = await _queued_emails(session)
+    assert email.user_id == user.id
+    assert email.body.count("<li>") == 1
 
 
 async def test_assignment_batch_sends_both_channels_together(
@@ -1049,13 +1029,7 @@ async def test_assignment_batch_sends_both_channels_together(
     await _assignment_item_in_new_guild(session, user, label="Alpha")
     await _assignment_item_in_new_guild(session, user, label="Beta")
 
-    emails: list[int] = []
-
-    async def _capture_email(sess, recipient, **kwargs):
-        emails.append(kwargs["pieces"].body.count("<li>"))
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
     _push_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
@@ -1063,7 +1037,9 @@ async def test_assignment_batch_sends_both_channels_together(
         batch_scan(ASSIGNMENT_BATCH, now=datetime.now(UTC) + BATCH_QUIET_PERIOD)
     )
 
-    assert emails == [2]
+    [email] = await _queued_emails(session)
+    assert email.user_id == user.id
+    assert email.body.count("<li>") == 2
     [push] = await _queued_pushes(session)
     # A multi-task digest spans guilds, so it lands on My Tasks.
     assert push.push_data == {
@@ -1081,10 +1057,6 @@ async def test_assignment_batch_of_one_deep_links_to_the_task(
     user = await create_user(session, email="digest-one@example.com")
     guild = await _assignment_item_in_new_guild(session, user, label="Alpha")
 
-    async def _capture_email(sess, recipient, **kwargs):
-        return False
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
     _push_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
@@ -1112,10 +1084,7 @@ async def test_assignment_batch_pushes_when_email_opted_out(
     )
     await _assignment_item_in_new_guild(session, user, label="Alpha")
 
-    async def _fail_email(sess, recipient, **kwargs):  # pragma: no cover
-        raise AssertionError("email must not be sent to an opted-out user")
-
-    monkeypatch.setattr(email_outbox, "enqueue", _fail_email)
+    _email_on(monkeypatch)
     _push_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
@@ -1124,6 +1093,7 @@ async def test_assignment_batch_pushes_when_email_opted_out(
     )
 
     assert len(await _queued_pushes(session)) == 1
+    assert await _queued_emails(session) == []
 
 
 async def test_assignment_batch_honours_a_preference_changed_mid_pass(
@@ -1135,10 +1105,7 @@ async def test_assignment_batch_honours_a_preference_changed_mid_pass(
     user = await create_user(session, email="pref-race@example.com")
     await _assignment_item_in_new_guild(session, user, label="Alpha")
 
-    async def _fail_email(sess, recipient, **kwargs):  # pragma: no cover
-        raise AssertionError("email must not be sent after opting out")
-
-    monkeypatch.setattr(email_outbox, "enqueue", _fail_email)
+    _email_on(monkeypatch)
     _push_on(monkeypatch)
 
     # Turn the email off after the items were queued — as a request handled
@@ -1158,6 +1125,7 @@ async def test_assignment_batch_honours_a_preference_changed_mid_pass(
 
     # Push is still on, and still goes.
     assert len(await _queued_pushes(session)) == 1
+    assert await _queued_emails(session) == []
 
 
 async def test_assignment_gc_drops_items_past_retention(session: AsyncSession):
@@ -1277,20 +1245,14 @@ async def test_reaction_batch_gathers_across_guilds_and_marks_processed(
     guild_a = await _reaction_item_in_new_guild(session, user, label="Alpha")
     guild_b = await _reaction_item_in_new_guild(session, user, label="Beta", emoji="🎉")
 
-    captured: dict = {}
-
-    async def _capture_email(sess, recipient, **kwargs):
-        captured["user_id"] = recipient.id
-        captured["body"] = kwargs["pieces"].body
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
     await _sweep(batch_scan(REACTION_BATCH, now=datetime.now(UTC) + BATCH_QUIET_PERIOD))
 
-    assert captured.get("user_id") == user.id
-    assert {"\U0001f44d", "\U0001f389"} <= set(captured["body"])
+    [email] = await _queued_emails(session)
+    assert email.user_id == user.id
+    assert {"\U0001f44d", "\U0001f389"} <= set(email.body)
 
     for guild_id in (guild_a.id, guild_b.id):
         await route_as(session, user_id=user.id, guild_id=guild_id)
@@ -1316,18 +1278,12 @@ async def test_reaction_batch_respects_the_opt_out(session: AsyncSession, monkey
     )
     await _reaction_item_in_new_guild(session, user, label="Alpha")
 
-    sent: list[int] = []
-
-    async def _capture_email(sess, recipient, **kwargs):
-        sent.append(kwargs["pieces"].body.count("<li>"))
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
     _push_on(monkeypatch)
 
     await set_rls_context(session, Unattributed())
     await _sweep(batch_scan(REACTION_BATCH, now=datetime.now(UTC) + BATCH_QUIET_PERIOD))
-    assert sent == []
+    assert await _queued_emails(session) == []
     assert await _queued_pushes(session) == []
 
 
@@ -1433,13 +1389,7 @@ async def test_two_passes_at_once_send_one_digest(session: AsyncSession, monkeyp
 
     user = await create_user(session, email="claimed-digest@example.com")
     await _assignment_item_in_new_guild(session, user, label="Gamma")
-    sent: list[int] = []
-
-    async def _capture_email(sess, recipient, **kwargs):
-        sent.append(recipient.id)
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _capture_email)
+    _email_on(monkeypatch)
     now = datetime.now(UTC) + BATCH_QUIET_PERIOD
 
     await asyncio.gather(
@@ -1447,4 +1397,4 @@ async def test_two_passes_at_once_send_one_digest(session: AsyncSession, monkeyp
         _sweep(batch_scan(ASSIGNMENT_BATCH, now=now)),
     )
 
-    assert sent == [user.id]
+    assert [email.user_id for email in await _queued_emails(session)] == [user.id]

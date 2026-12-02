@@ -8,6 +8,7 @@ records about how it was opened.
 """
 
 import secrets
+from unittest.mock import AsyncMock
 from urllib.parse import urlsplit
 
 import pytest
@@ -24,8 +25,10 @@ from app.core.security import (
 )
 from app.models.platform.auth_challenge import AuthChallenge
 from app.models.platform.auth_session import AuthSession
+from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.user import User, UserStatus
 from app.models.platform.user_passkey import UserPasskey
+from app.services import email as email_service
 from app.services.auth import passkeys as passkey_service
 from app.services.platform import email_outbox
 from app.testing import (
@@ -120,6 +123,8 @@ async def _seed(session: AsyncSession, user: User, count: int) -> None:
 async def test_the_list_says_what_it_would_take_and_reads_oldest_first(
     client: AsyncClient, session: AsyncSession, ceremony
 ):
+    """An account provisioned through an identity provider has no password to
+    re-check, so the form does not ask it for one."""
     user = await _account(session, "pk-empty@example.com")
     response = await client.get("/api/v1/auth/passkeys", headers=get_auth_headers(user))
     assert response.status_code == 200, response.text
@@ -137,19 +142,15 @@ async def test_the_list_says_what_it_would_take_and_reads_oldest_first(
     assert response.status_code == 200, response.text
     assert [row["name"] for row in response.json()["passkeys"]] == ["First", "Second"]
 
-
-async def test_an_account_with_no_password_is_not_asked_for_one(
-    client: AsyncClient, session: AsyncSession
-):
-    """Provisioned through an identity provider: there is no password to
-    re-check, so the form does not ask for one."""
-    user = await create_user(
+    provisioned = await create_user(
         session,
         email="pk-nopassword@example.com",
         hashed_password=None,
         status=UserStatus.active,
     )
-    response = await client.get("/api/v1/auth/passkeys", headers=get_auth_headers(user))
+    response = await client.get(
+        "/api/v1/auth/passkeys", headers=get_auth_headers(provisioned)
+    )
     assert response.status_code == 200, response.text
     assert response.json()["password_required"] is False
 
@@ -159,38 +160,32 @@ async def test_an_account_with_no_password_is_not_asked_for_one(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("password", "detail"),
-    [
-        (None, "USER_CURRENT_PASSWORD_REQUIRED"),
-        ("not-it", "USER_CURRENT_PASSWORD_INCORRECT"),
-    ],
-)
-async def test_beginning_asks_for_the_password(
-    client: AsyncClient, session: AsyncSession, password: str | None, detail: str
-):
-    user = await _account(session, "pk-nopw@example.com")
-    body = {"name": "Laptop"}
-    if password is not None:
-        body["current_password"] = password
-    response = await client.post(BEGIN, json=body, headers=get_auth_headers(user))
-    assert response.status_code == 400
-    assert response.json()["detail"] == detail
-
-
-async def test_a_plain_name_begins_a_ceremony_naming_this_deployment(
+async def test_beginning_asks_for_the_password_a_plain_name_and_room_for_one(
     client: AsyncClient, session: AsyncSession
 ):
     """The same name rule the finish route holds is applied before a ceremony
     is begun, so nothing is issued for a name that will not be stored. A plain
     name begins one: its options name this deployment, ask for the person and
     not merely the device, and exclude what the account already holds, so an
-    authenticator that has one says so rather than quietly making a second."""
+    authenticator that has one says so rather than quietly making a second. An
+    account at the limit cannot begin another."""
     from app.core.config import settings
 
     user = await _account(session, "pk-sigil@example.com")
     user_id = user.id
     headers = get_auth_headers(user)
+
+    for password, detail in (
+        (None, "USER_CURRENT_PASSWORD_REQUIRED"),
+        ("not-it", "USER_CURRENT_PASSWORD_INCORRECT"),
+    ):
+        body = {"name": "Laptop"}
+        if password is not None:
+            body["current_password"] = password
+        response = await client.post(BEGIN, json=body, headers=headers)
+        assert response.status_code == 400, password
+        assert response.json()["detail"] == detail, password
+
     await create_passkey(session, user)
 
     response = await client.post(
@@ -228,6 +223,17 @@ async def test_a_plain_name_begins_a_ceremony_naming_this_deployment(
         bytes_to_base64url(b"credential-one")
     ]
 
+    full = await _account(session, "pk-limit@example.com")
+    await _seed(session, full, passkey_service.MAX_PASSKEYS_PER_USER)
+
+    response = await client.post(
+        BEGIN,
+        json={"current_password": PASSWORD, "name": "Laptop"},
+        headers=get_auth_headers(full),
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "PASSKEY_LIMIT_REACHED"
+
 
 async def test_a_deployment_on_plain_http_cannot_begin_one_or_sign_in(
     client: AsyncClient, session: AsyncSession, monkeypatch
@@ -259,105 +265,60 @@ async def test_a_deployment_on_plain_http_cannot_begin_one_or_sign_in(
     assert signed_in.json()["detail"] == "PASSKEY_SITE_UNSUPPORTED"
 
 
-async def test_an_account_at_the_limit_cannot_begin_another(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await _account(session, "pk-limit@example.com")
-    await _seed(session, user, passkey_service.MAX_PASSKEYS_PER_USER)
-
-    response = await client.post(
-        BEGIN,
-        json={"current_password": PASSWORD, "name": "Laptop"},
-        headers=get_auth_headers(user),
-    )
-    assert response.status_code == 409
-    assert response.json()["detail"] == "PASSKEY_LIMIT_REACHED"
-
-
 # ---------------------------------------------------------------------------
 # Finishing
 # ---------------------------------------------------------------------------
 
 
-async def test_a_challenge_nobody_issued_is_refused(
-    client: AsyncClient, session: AsyncSession, ceremony
+async def test_finishing_keeps_one_credential_for_the_account_that_began_it(
+    client: AsyncClient, session: AsyncSession, ceremony, monkeypatch, capfd
 ):
-    user = await _account(session, "pk-unknown@example.com")
-    response = await client.post(
+    """A challenge nobody issued is refused, and a credential lands on the
+    account whose ceremony it answers, once, and on no other. The row keeps
+    the domain it was made under and what the ceremony reported; the record of
+    it never carries the credential or its key. The transports list arrives
+    from the client and is handed back to a browser later, so what is kept is
+    what the specification names. A ceremony that does not verify is
+    refused."""
+    user = await _account(session, "pk-keep@example.com")
+    user_id = user.id
+    other = await _account(session, "pk-theirs@example.com")
+
+    unknown = await client.post(
         FINISH,
         json={"credential": registration_for("never-issued"), "name": "Laptop"},
         headers=get_auth_headers(user),
     )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
+    assert unknown.status_code == 400
+    assert unknown.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
 
+    challenge = await _begin(client, user)
+    theirs = await client.post(
+        FINISH,
+        json={"credential": registration_for(challenge), "name": "Laptop"},
+        headers=get_auth_headers(other),
+    )
+    assert theirs.status_code == 400
+    assert theirs.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
+    session.expire_all()
+    assert (await session.exec(select(UserPasskey))).all() == []
+    user = await session.get(User, user_id)
+    assert user is not None
 
-async def test_finishing_keeps_the_credential(
-    client: AsyncClient, session: AsyncSession, ceremony, capfd
-):
-    """The row keeps the domain it was made under and what the ceremony
-    reported; the record of it never carries the credential or its key."""
-    user = await _account(session, "pk-keep@example.com")
-    user_id = user.id
     capfd.readouterr()
-    body = await _register(client, user, name="Work laptop")
-
+    challenge = await _begin(client, user, name="Work laptop")
+    credential = registration_for(challenge)
+    first = await client.post(
+        FINISH,
+        json={"credential": credential, "name": "Work laptop"},
+        headers=get_auth_headers(user),
+    )
+    assert first.status_code == 201, first.text
+    body = first.json()
     assert body["name"] == "Work laptop"
     assert body["backed_up"] is True
     assert body["user_verified"] is True
     assert body["transports"] == ["internal", "hybrid"]
-
-    session.expire_all()
-    rows = (
-        await session.exec(select(UserPasskey).where(UserPasskey.user_id == user_id))
-    ).all()
-    assert len(rows) == 1
-    assert rows[0].rp_id == passkey_service.relying_party_id()
-    assert rows[0].name == "Work laptop"
-
-    events = emitted(capfd, AuditEventType.AUTH_PASSKEY_REGISTERED)
-    assert [row["actor_user_id"] for row in events] == [user_id]
-    detail = events[0]["detail"]
-    assert detail["passkey_id"] == body["id"]
-    assert detail["backed_up"] is True
-    assert detail["user_verified"] is True
-    assert "credential_id" not in detail
-    assert "public_key" not in detail
-
-
-async def test_only_the_transports_webauthn_names_are_kept(
-    client: AsyncClient, session: AsyncSession, ceremony
-):
-    """The list arrives from the client and is handed back to a browser later,
-    so what is kept is what the specification names."""
-    user = await _account(session, "pk-transports@example.com")
-    challenge = await _begin(client, user)
-    credential = registration_for(challenge)
-    credential["response"]["transports"] = ["usb", "nonsense", 123, "<b>x</b>"]
-
-    response = await client.post(
-        FINISH,
-        json={"credential": credential, "name": "Key"},
-        headers=get_auth_headers(user),
-    )
-    assert response.status_code == 201, response.text
-    assert response.json()["transports"] == ["usb"]
-
-
-async def test_a_challenge_answers_one_registration(
-    client: AsyncClient, session: AsyncSession, ceremony
-):
-    user = await _account(session, "pk-once@example.com")
-    user_id = user.id
-    challenge = await _begin(client, user)
-    credential = registration_for(challenge)
-
-    first = await client.post(
-        FINISH,
-        json={"credential": credential, "name": "Laptop"},
-        headers=get_auth_headers(user),
-    )
-    assert first.status_code == 201, first.text
 
     again = await client.post(
         FINISH,
@@ -372,45 +333,44 @@ async def test_a_challenge_answers_one_registration(
         await session.exec(select(UserPasskey).where(UserPasskey.user_id == user_id))
     ).all()
     assert len(rows) == 1
+    assert rows[0].rp_id == passkey_service.relying_party_id()
+    assert rows[0].name == "Work laptop"
+    user = await session.get(User, user_id)
+    assert user is not None
 
+    events = emitted(capfd, AuditEventType.AUTH_PASSKEY_REGISTERED)
+    assert [row["actor_user_id"] for row in events] == [user_id]
+    detail = events[0]["detail"]
+    assert detail["passkey_id"] == body["id"]
+    assert detail["backed_up"] is True
+    assert detail["user_verified"] is True
+    assert "credential_id" not in detail
+    assert "public_key" not in detail
 
-async def test_a_challenge_belongs_to_the_account_that_began_it(
-    client: AsyncClient, session: AsyncSession, ceremony
-):
-    """A credential lands on the account whose ceremony it answers, and on no
-    other."""
-    one = await _account(session, "pk-mine@example.com")
-    two = await _account(session, "pk-theirs@example.com")
-    challenge = await _begin(client, one)
-
+    challenge = await _begin(client, user)
+    credential = registration_for(challenge, credential_id="credential-two")
+    credential["response"]["transports"] = ["usb", "nonsense", 123, "<b>x</b>"]
     response = await client.post(
         FINISH,
-        json={"credential": registration_for(challenge), "name": "Laptop"},
-        headers=get_auth_headers(two),
+        json={"credential": credential, "name": "Key"},
+        headers=get_auth_headers(user),
     )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
+    assert response.status_code == 201, response.text
+    assert response.json()["transports"] == ["usb"]
 
-    session.expire_all()
-    rows = (await session.exec(select(UserPasskey))).all()
-    assert rows == []
-
-
-async def test_a_ceremony_that_does_not_verify_is_refused(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
     def refuse(**kwargs):
         raise ValueError("the ceremony did not verify")
 
     monkeypatch.setattr(
         passkey_service.webauthn, "verify_registration_response", refuse
     )
-    user = await _account(session, "pk-unverified@example.com")
     challenge = await _begin(client, user)
-
     response = await client.post(
         FINISH,
-        json={"credential": registration_for(challenge), "name": "Laptop"},
+        json={
+            "credential": registration_for(challenge, credential_id="credential-three"),
+            "name": "Laptop",
+        },
         headers=get_auth_headers(user),
     )
     assert response.status_code == 400
@@ -422,25 +382,14 @@ async def test_a_ceremony_that_does_not_verify_is_refused(
 # ---------------------------------------------------------------------------
 
 
-async def test_renaming_changes_only_the_name(
+async def test_only_the_owner_names_a_passkey_in_a_session_of_their_own(
     client: AsyncClient, session: AsyncSession, ceremony
 ):
-    user = await _account(session, "pk-rename@example.com")
-    body = await _register(client, user, name="Laptop")
+    """Another account's passkey cannot be renamed or removed. Adding or naming
+    a way in is done while the person is here, not through a credential
+    running without them. Renaming changes only the name."""
+    from app.services.platform import api_keys as api_keys_service
 
-    response = await client.patch(
-        f"/api/v1/auth/passkeys/{body['id']}",
-        json={"name": "Desk key"},
-        headers=get_auth_headers(user),
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["name"] == "Desk key"
-    assert response.json()["id"] == body["id"]
-
-
-async def test_another_accounts_passkey_cannot_be_renamed_or_removed(
-    client: AsyncClient, session: AsyncSession, ceremony
-):
     owner = await _account(session, "pk-owner@example.com")
     other = await _account(session, "pk-other@example.com")
     body = await _register(client, owner, name="Laptop")
@@ -459,18 +408,8 @@ async def test_another_accounts_passkey_cannot_be_renamed_or_removed(
         assert response.status_code == 404
         assert response.json()["detail"] == "PASSKEY_NOT_FOUND"
 
-
-async def test_a_standing_credential_cannot_register_or_rename_one(
-    client: AsyncClient, session: AsyncSession, ceremony
-):
-    """Adding or naming a way in is done while the person is here, not through
-    a credential running without them."""
-    from app.services.platform import api_keys as api_keys_service
-
-    user = await _account(session, "pk-renamekey@example.com")
-    body = await _register(client, user, name="Laptop")
     secret, _row = await api_keys_service.create_api_key(
-        session, user=user, name="script"
+        session, user=owner, name="script"
     )
     await session.commit()
     key = {"Authorization": f"Bearer {secret}"}
@@ -485,30 +424,42 @@ async def test_a_standing_credential_cannot_register_or_rename_one(
         assert response.status_code == 403
         assert response.json()["detail"] == "SESSION_REQUIRED"
 
+    response = await client.patch(
+        f"/api/v1/auth/passkeys/{body['id']}",
+        json={"name": "Desk key"},
+        headers=get_auth_headers(owner),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Desk key"
+    assert response.json()["id"] == body["id"]
 
-async def test_removing_asks_for_the_password(
-    client: AsyncClient, session: AsyncSession, ceremony
+
+async def test_removing_asks_for_the_password_and_tells_the_account(
+    client: AsyncClient, session: AsyncSession, ceremony, monkeypatch, capfd
 ):
-    user = await _account(session, "pk-removepw@example.com")
-    body = await _register(client, user)
+    """The account is told about both changes. A letter that cannot go does
+    not undo the change: a deployment with no mail configured still registers
+    the credential."""
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
 
-    response = await client.post(
+    user = await _account(session, "pk-letter@example.com")
+    user_id = user.id
+    body = await _register(client, user, name="Phone")
+    letters = select(EmailOutboxItem).where(EmailOutboxItem.security.is_(True))
+    [added] = (await session.exec(letters)).all()
+    assert added.user_id == user_id
+    assert added.subject == email_t("passkey.added.subject", "en", escape=False)
+    assert "Phone" in added.body
+
+    unasked = await client.post(
         f"/api/v1/auth/passkeys/{body['id']}/remove",
         json={},
         headers=get_auth_headers(user),
     )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "USER_CURRENT_PASSWORD_REQUIRED"
+    assert unasked.status_code == 400
+    assert unasked.json()["detail"] == "USER_CURRENT_PASSWORD_REQUIRED"
 
-
-async def test_removing_forgets_the_credential(
-    client: AsyncClient, session: AsyncSession, ceremony, capfd
-):
-    user = await _account(session, "pk-remove@example.com")
-    user_id = user.id
-    body = await _register(client, user)
     capfd.readouterr()
-
     response = await client.post(
         f"/api/v1/auth/passkeys/{body['id']}/remove",
         json={"current_password": PASSWORD},
@@ -528,55 +479,18 @@ async def test_removing_forgets_the_credential(
     ]
     assert len(events) == 1
     assert events[0]["detail"]["passkey_id"] == body["id"]
-
-
-# ---------------------------------------------------------------------------
-# What the account is told, and who may ask
-# ---------------------------------------------------------------------------
-
-
-async def test_the_account_is_told_about_both_changes(
-    client: AsyncClient, session: AsyncSession, ceremony, monkeypatch
-):
-    sent: list[dict] = []
-
-    async def record(user, pieces, **_) -> None:
-        sent.append(
-            {"user_id": user.id, "subject": pieces.subject, "body": pieces.body}
-        )
-
-    monkeypatch.setattr(email_outbox, "enqueue_account_letter", record)
-
-    user = await _account(session, "pk-letter@example.com")
-    body = await _register(client, user, name="Phone")
-    [added] = sent
-    assert added["user_id"] == user.id
-    assert added["subject"] == email_t("passkey.added.subject", "en", escape=False)
-    assert "Phone" in added["body"]
-
-    response = await client.post(
-        f"/api/v1/auth/passkeys/{body['id']}/remove",
-        json={"current_password": PASSWORD},
-        headers=await signed_in_headers(session, user, amr=["hwk"]),
-    )
-    assert response.status_code == 200, response.text
-    assert sent[-1]["subject"] == email_t("passkey.removed.subject", "en", escape=False)
-    assert "Phone" in sent[-1]["body"]
-
-
-async def test_a_letter_that_cannot_go_does_not_undo_the_change(
-    client: AsyncClient, session: AsyncSession, ceremony, monkeypatch
-):
-    """A deployment with no mail configured still registered the credential."""
+    *_, removed = (await session.exec(letters.order_by(EmailOutboxItem.id))).all()
+    assert removed.user_id == user_id
+    assert removed.subject == email_t("passkey.removed.subject", "en", escape=False)
+    assert "Phone" in removed.body
 
     async def fail(*args, **kwargs) -> None:
         raise RuntimeError("no mail")
 
     monkeypatch.setattr(email_outbox, "enqueue_account_letter", fail)
-
-    user = await _account(session, "pk-nomail@example.com")
-    user_id = user.id
-    body = await _register(client, user)
+    user = await session.get(User, user_id)
+    assert user is not None
+    body = await _register(client, user, credential_id="credential-two")
 
     session.expire_all()
     rows = (
@@ -617,46 +531,42 @@ async def _withdraw_passkeys(session: AsyncSession) -> None:
     await session.commit()
 
 
-async def test_beginning_names_the_deployment_and_nobody_else(
-    client: AsyncClient, session: AsyncSession
+async def test_an_assertion_opens_one_session(
+    client: AsyncClient, session: AsyncSession, assertion, monkeypatch, capfd
 ):
-    """No allow-list is what lets somebody sign in without typing who they are,
-    and the challenge it stores belongs to no account."""
+    """Beginning names no allow-list, which is what lets somebody sign in
+    without typing who they are, and the challenge it stores belongs to no
+    account. A device-bound key records ``hwk``, and ``mfa`` beside it because
+    the ceremony proved the person as well as the device; one a password
+    manager syncs between devices records ``swk``. The counter and the
+    last-used stamp land in the same commit as the session, and a challenge
+    answers one sign-in."""
     from app.core.config import settings
 
-    response = await client.post(SIGN_IN_BEGIN, json={})
-    assert response.status_code == 200, response.text
-    options = response.json()["options"]
-    assert options["rpId"] == urlsplit(settings.APP_URL).hostname
-    assert not options.get("allowCredentials")
-    assert options["userVerification"] == "required"
-
-    session.expire_all()
-    rows = (
-        await session.exec(
-            select(AuthChallenge).where(AuthChallenge.purpose == "passkey_sign_in")
-        )
-    ).all()
-    assert len(rows) == 1
-    assert rows[0].user_id is None
-
-
-async def test_an_assertion_opens_a_session(
-    client: AsyncClient, session: AsyncSession, assertion, capfd
-):
-    """A device-bound key records ``hwk``, and ``mfa`` beside it because the
-    ceremony proved the person as well as the device. The counter and the
-    last-used stamp land in the same commit as the session."""
     user = await _account(session, "pk-signin@example.com")
     user_id = user.id
     row = await create_passkey(session, user)
     row_id = row.id
     capfd.readouterr()
 
-    challenge = await _begin_sign_in(client)
-    response = await client.post(
-        SIGN_IN_FINISH, json={"credential": assertion_for(challenge)}
-    )
+    begun = await client.post(SIGN_IN_BEGIN, json={})
+    assert begun.status_code == 200, begun.text
+    options = begun.json()["options"]
+    assert options["rpId"] == urlsplit(settings.APP_URL).hostname
+    assert not options.get("allowCredentials")
+    assert options["userVerification"] == "required"
+
+    session.expire_all()
+    challenges = (
+        await session.exec(
+            select(AuthChallenge).where(AuthChallenge.purpose == "passkey_sign_in")
+        )
+    ).all()
+    assert len(challenges) == 1
+    assert challenges[0].user_id is None
+
+    credential = assertion_for(options["challenge"])
+    response = await client.post(SIGN_IN_FINISH, json={"credential": credential})
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["access_token"]
@@ -682,42 +592,6 @@ async def test_an_assertion_opens_a_session(
     assert len(events) == 1
     assert events[0]["detail"]["method"] == "passkey"
 
-
-async def test_a_synced_key_says_so(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
-    """One a password manager syncs between devices records ``swk``."""
-    stub_assertion(monkeypatch, backed_up=True)
-    user = await _account(session, "pk-synced@example.com")
-    user_id = user.id
-    await create_passkey(session, user, backed_up=True)
-
-    challenge = await _begin_sign_in(client)
-    response = await client.post(
-        SIGN_IN_FINISH, json={"credential": assertion_for(challenge)}
-    )
-    assert response.status_code == 200, response.text
-
-    session.expire_all()
-    opened = (
-        await session.exec(select(AuthSession).where(AuthSession.user_id == user_id))
-    ).one()
-    assert opened.amr == ["swk", "mfa"]
-
-
-async def test_a_challenge_answers_one_sign_in(
-    client: AsyncClient, session: AsyncSession, assertion
-):
-    user = await _account(session, "pk-once-signin@example.com")
-    user_id = user.id
-    await create_passkey(session, user)
-
-    challenge = await _begin_sign_in(client)
-    credential = assertion_for(challenge)
-
-    first = await client.post(SIGN_IN_FINISH, json={"credential": credential})
-    assert first.status_code == 200, first.text
-
     again = await client.post(SIGN_IN_FINISH, json={"credential": credential})
     assert again.status_code == 400
     assert again.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
@@ -728,39 +602,85 @@ async def test_a_challenge_answers_one_sign_in(
     ).all()
     assert len(sessions) == 1
 
-
-async def test_a_credential_nobody_registered_is_refused(
-    client: AsyncClient, session: AsyncSession, assertion, capfd
-):
-    user = await _account(session, "pk-stranger@example.com")
-    await create_passkey(session, user)
-    capfd.readouterr()
+    client.cookies.clear()
+    stub_assertion(monkeypatch, backed_up=True)
+    synced = await _account(session, "pk-synced@example.com")
+    synced_id = synced.id
+    await create_passkey(
+        session, synced, credential_id="credential-two", backed_up=True
+    )
 
     challenge = await _begin_sign_in(client)
     response = await client.post(
         SIGN_IN_FINISH,
-        json={"credential": assertion_for(challenge, credential_id="never-registered")},
+        json={"credential": assertion_for(challenge, credential_id="credential-two")},
     )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
+    assert response.status_code == 200, response.text
 
-    events = emitted(capfd, AuditEventType.AUTH_SIGN_IN_FAILED)
-    assert len(events) == 1
-    detail = events[0]["detail"]
-    assert detail["method"] == "passkey"
-    assert detail["reason"] == "unknown"
-    # Nobody resolved, so the record names nobody.
-    assert events[0]["target_user_id"] is None
+    session.expire_all()
+    opened = (
+        await session.exec(select(AuthSession).where(AuthSession.user_id == synced_id))
+    ).one()
+    assert opened.amr == ["swk", "mfa"]
 
 
-async def test_a_credential_that_does_not_verify_names_its_account(
-    client: AsyncClient, session: AsyncSession, monkeypatch, capfd
+async def test_a_refused_assertion_is_recorded_against_the_account_it_names(
+    client: AsyncClient, session: AsyncSession, assertion, monkeypatch, capfd
 ):
     """The client is told the same thing either way; the record is not. A
-    credential this deployment holds names the account it belongs to."""
-    user = await _account(session, "pk-unverified@example.com")
-    user_id = user.id
-    await create_passkey(session, user)
+    credential nobody registered names nobody. One this deployment holds names
+    the account it belongs to: one made under a domain the deployment has
+    since moved from, one whose account is inactive, and one that does not
+    verify. An inactive account gets no session, and nothing is kept from the
+    assertion."""
+    holder = await _account(session, "pk-unverified@example.com")
+    holder_id = holder.id
+    await create_passkey(session, holder)
+
+    moved = await _account(session, "pk-moved-domain@example.com")
+    moved_id = moved.id
+    row = await create_passkey(session, moved, credential_id="moved")
+    row.rp_id = "before.example.org"
+    session.add(row)
+    await session.commit()
+
+    gone = await _account(session, "pk-gone@example.com")
+    gone_id = gone.id
+    gone_key = await create_passkey(session, gone, credential_id="gone")
+    gone_key_id = gone_key.id
+    gone.status = UserStatus.deactivated
+    session.add(gone)
+    await session.commit()
+
+    for credential_id, detail, target, reason in (
+        ("never-registered", "PASSKEY_SIGN_IN_INVALID", None, "unknown"),
+        ("moved", "PASSKEY_SIGN_IN_INVALID", moved_id, "wrong_rp"),
+        ("gone", "INACTIVE_USER", gone_id, "inactive"),
+    ):
+        capfd.readouterr()
+        challenge = await _begin_sign_in(client)
+        response = await client.post(
+            SIGN_IN_FINISH,
+            json={"credential": assertion_for(challenge, credential_id=credential_id)},
+        )
+        assert response.status_code == 400, credential_id
+        assert response.json()["detail"] == detail, credential_id
+
+        events = emitted(capfd, AuditEventType.AUTH_SIGN_IN_FAILED)
+        assert [
+            (row["target_user_id"], row["detail"]["method"], row["detail"]["reason"])
+            for row in events
+        ] == [(target, "passkey", reason)], credential_id
+
+    session.expire_all()
+    sessions = (
+        await session.exec(select(AuthSession).where(AuthSession.user_id == gone_id))
+    ).all()
+    assert sessions == []
+    # The counter the assertion moved went back with the transaction.
+    stored = await session.get(UserPasskey, gone_key_id)
+    assert stored.sign_count == 0
+    assert stored.last_used_at is None
 
     def refuse(**kwargs):
         raise ValueError("signature")
@@ -779,77 +699,8 @@ async def test_a_credential_that_does_not_verify_names_its_account(
 
     events = emitted(capfd, AuditEventType.AUTH_SIGN_IN_FAILED)
     assert len(events) == 1
-    assert events[0]["target_user_id"] == user_id
+    assert events[0]["target_user_id"] == holder_id
     assert events[0]["detail"]["reason"] == "invalid"
-
-
-async def test_a_credential_from_another_domain_is_recorded_and_left_there(
-    client: AsyncClient, session: AsyncSession, assertion, capfd
-):
-    """A deployment that has moved domain refuses every credential made under
-    the old one. The refusal is written down against the account the credential
-    belongs to: what the record says is about the move, not about the
-    account."""
-    user = await _account(session, "pk-moved-domain@example.com")
-    user_id = user.id
-    row = await create_passkey(session, user)
-    row.rp_id = "before.example.org"
-    session.add(row)
-    await session.commit()
-    capfd.readouterr()
-
-    challenge = await _begin_sign_in(client)
-    response = await client.post(
-        SIGN_IN_FINISH, json={"credential": assertion_for(challenge)}
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
-
-    events = emitted(capfd, AuditEventType.AUTH_SIGN_IN_FAILED)
-    assert len(events) == 1
-    assert events[0]["target_user_id"] == user_id
-    assert events[0]["detail"]["reason"] == "wrong_rp"
-
-
-async def test_an_inactive_account_is_refused(
-    client: AsyncClient, session: AsyncSession, assertion, capfd
-):
-    """No session, nothing kept from the assertion, and the refusal written
-    down against the account the credential named."""
-    user = await _account(session, "pk-gone@example.com")
-    user_id = user.id
-    row = await create_passkey(session, user)
-    row_id = row.id
-
-    user.status = UserStatus.deactivated
-    session.add(user)
-    await session.commit()
-    capfd.readouterr()
-
-    challenge = await _begin_sign_in(client)
-    response = await client.post(
-        SIGN_IN_FINISH, json={"credential": assertion_for(challenge)}
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "INACTIVE_USER"
-
-    session.expire_all()
-    sessions = (
-        await session.exec(select(AuthSession).where(AuthSession.user_id == user_id))
-    ).all()
-    assert sessions == []
-
-    # The counter the assertion moved went back with the transaction.
-    stored = await session.get(UserPasskey, row_id)
-    assert stored.sign_count == 0
-    assert stored.last_used_at is None
-
-    events = emitted(capfd, AuditEventType.AUTH_SIGN_IN_FAILED)
-    assert len(events) == 1
-    assert events[0]["target_user_id"] == user_id
-    detail = events[0]["detail"]
-    assert detail["method"] == "passkey"
-    assert detail["reason"] == "inactive"
 
 
 async def test_each_ceremony_answers_for_its_own_purpose(
@@ -942,41 +793,38 @@ async def test_the_app_finishes_the_sign_in_it_began(
 # ---------------------------------------------------------------------------
 
 
-async def test_a_withdrawn_method_closes_both_sign_in_routes(
+async def test_a_withdrawn_method_closes_every_passkey_ceremony(
     client: AsyncClient, session: AsyncSession, assertion
 ):
+    """Both sign-in routes, a new registration and a step-up against an open
+    session all refuse. The credentials an account already holds are left
+    alone; what stops is adding another."""
     user = await _account(session, "pk-withdrawn@example.com")
     await create_passkey(session, user)
     challenge = await _begin_sign_in(client)
+    _id, headers = await _open_session(session, user)
     await _withdraw_passkeys(session)
 
-    began = await client.post(SIGN_IN_BEGIN, json={})
-    assert began.status_code == 403
-    assert began.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
-
-    finished = await client.post(
-        SIGN_IN_FINISH, json={"credential": assertion_for(challenge)}
-    )
-    assert finished.status_code == 403
-    assert finished.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
-
-
-async def test_a_withdrawn_method_stops_new_registrations(
-    client: AsyncClient, session: AsyncSession, ceremony
-):
-    """The credentials an account already holds are left alone; what stops is
-    adding another."""
-    user = await _account(session, "pk-noadd@example.com")
-    await create_passkey(session, user)
-    await _withdraw_passkeys(session)
-
-    began = await client.post(
-        BEGIN,
-        json={"current_password": PASSWORD, "name": "Laptop"},
-        headers=get_auth_headers(user),
-    )
-    assert began.status_code == 403
-    assert began.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
+    refused = [
+        await client.post(SIGN_IN_BEGIN, json={}),
+        await client.post(
+            SIGN_IN_FINISH, json={"credential": assertion_for(challenge)}
+        ),
+        await client.post(
+            BEGIN,
+            json={"current_password": PASSWORD, "name": "Laptop"},
+            headers=get_auth_headers(user),
+        ),
+        await client.post(STEP_UP_BEGIN, headers=headers),
+        await client.post(
+            STEP_UP_FINISH,
+            json={"credential": assertion_for("challenge-value")},
+            headers=headers,
+        ),
+    ]
+    for response in refused:
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
 
     listed = await client.get("/api/v1/auth/passkeys", headers=get_auth_headers(user))
     assert listed.status_code == 200, listed.text
@@ -1029,22 +877,31 @@ async def _begin_step_up(client: AsyncClient, headers: dict) -> str:
     return response.json()["options"]["challenge"]
 
 
-async def test_stepping_up_offers_only_this_accounts_credentials(
-    client: AsyncClient, session: AsyncSession
+async def test_an_assertion_adds_the_passkey_to_the_session_once(
+    client: AsyncClient, session: AsyncSession, assertion
 ):
     """There is already an account here, so the browser is asked for one of its
-    own credentials rather than for whatever the authenticator holds."""
-    user = await _account(session, "pk-stepup-list@example.com")
+    own credentials rather than for whatever the authenticator holds. The
+    session is upgraded rather than replaced: what it had proved carries
+    forward, the key it just presented is added, and the old row is retired.
+    A step-up challenge answers one ceremony."""
+    from app.core.security import decode_session_token
+
+    user = await _account(session, "pk-stepup@example.com")
     user_id = user.id
     await create_passkey(session, user)
     other = await _account(session, "pk-stepup-other@example.com")
     await create_passkey(session, other, credential_id="credential-two")
-    _id, headers = await _open_session(session, user)
+    prior_id, headers = await _open_session(
+        session, user, amr=["pwd", "oidc:corp"], satisfied_providers=[9]
+    )
 
     response = await client.post(STEP_UP_BEGIN, headers=headers)
     assert response.status_code == 200, response.text
-    offered = response.json()["options"]["allowCredentials"]
-    assert [entry["id"] for entry in offered] == [bytes_to_base64url(b"credential-one")]
+    options = response.json()["options"]
+    assert [entry["id"] for entry in options["allowCredentials"]] == [
+        bytes_to_base64url(b"credential-one")
+    ]
 
     session.expire_all()
     rows = (
@@ -1055,36 +912,9 @@ async def test_stepping_up_offers_only_this_accounts_credentials(
     assert len(rows) == 1
     assert rows[0].user_id == user_id
 
-
-async def test_an_account_with_no_passkey_is_told_so(
-    client: AsyncClient, session: AsyncSession
-):
-    """Nothing to present, so the answer sends the person to add one rather
-    than opening a prompt that can only fail."""
-    user = await _account(session, "pk-stepup-none@example.com")
-    _id, headers = await _open_session(session, user)
-
-    response = await client.post(STEP_UP_BEGIN, headers=headers)
-    assert response.status_code == 400
-    assert response.json()["detail"] == "PASSKEY_NOT_FOUND"
-
-
-async def test_an_assertion_adds_the_passkey_to_the_session(
-    client: AsyncClient, session: AsyncSession, assertion
-):
-    """The session is upgraded rather than replaced: what it had proved carries
-    forward, the key it just presented is added, and the old row is retired."""
-    from app.core.security import decode_session_token
-
-    user = await _account(session, "pk-stepup@example.com")
-    await create_passkey(session, user)
-    prior_id, headers = await _open_session(
-        session, user, amr=["pwd", "oidc:corp"], satisfied_providers=[9]
-    )
-
-    challenge = await _begin_step_up(client, headers)
+    credential = assertion_for(options["challenge"])
     response = await client.post(
-        STEP_UP_FINISH, json={"credential": assertion_for(challenge)}, headers=headers
+        STEP_UP_FINISH, json={"credential": credential}, headers=headers
     )
     assert response.status_code == 200, response.text
     claims = decode_session_token(response.json()["access_token"])
@@ -1095,62 +925,6 @@ async def test_an_assertion_adds_the_passkey_to_the_session(
     retired = await session.get(AuthSession, prior_id)
     assert retired.revoked_at is not None
 
-
-@pytest.mark.parametrize(
-    ("credential_id", "reason"),
-    [("credential-two", "other_account"), ("credential-nobody", "unknown")],
-)
-async def test_a_step_up_with_a_credential_not_this_accounts_is_refused(
-    client: AsyncClient,
-    session: AsyncSession,
-    assertion,
-    capfd,
-    credential_id: str,
-    reason: str,
-):
-    """The assertion has to name this account's own credential; the refusal
-    is recorded against the account that asked, saying which it was."""
-    user = await _account(session, "pk-stepup-mine@example.com")
-    user_id = user.id
-    await create_passkey(session, user)
-    other = await _account(session, "pk-stepup-theirs@example.com")
-    await create_passkey(session, other, credential_id="credential-two")
-    _id, headers = await _open_session(session, user)
-    capfd.readouterr()
-
-    challenge = await _begin_step_up(client, headers)
-    response = await client.post(
-        STEP_UP_FINISH,
-        json={"credential": assertion_for(challenge, credential_id=credential_id)},
-        headers=headers,
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
-
-    events = [
-        row
-        for row in emitted(capfd, AuditEventType.AUTH_SECOND_FACTOR_FAILED)
-        if row["actor_user_id"] == user_id
-    ]
-    assert [row["detail"] for row in events] == [
-        {"method": "passkey", "during": "step_up", "reason": reason}
-    ]
-
-
-async def test_a_step_up_challenge_answers_one_ceremony(
-    client: AsyncClient, session: AsyncSession, assertion
-):
-    user = await _account(session, "pk-stepup-twice@example.com")
-    await create_passkey(session, user)
-    _id, headers = await _open_session(session, user)
-
-    challenge = await _begin_step_up(client, headers)
-    credential = assertion_for(challenge)
-    first = await client.post(
-        STEP_UP_FINISH, json={"credential": credential}, headers=headers
-    )
-    assert first.status_code == 200, first.text
-
     again = await client.post(
         STEP_UP_FINISH, json={"credential": credential}, headers=headers
     )
@@ -1158,19 +932,27 @@ async def test_a_step_up_challenge_answers_one_ceremony(
     assert again.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
 
 
-async def test_a_standing_credential_cannot_step_up(
-    client: AsyncClient, session: AsyncSession
+async def test_a_step_up_needs_a_session_and_this_accounts_own_passkey(
+    client: AsyncClient, session: AsyncSession, assertion, capfd
 ):
     """The step-up hands back an interactive session, so it is made by the
-    person in one of their own."""
+    person in one of their own, and nothing is stored for a request that has
+    no session to add the key to. An account with nothing to present is sent
+    to add one rather than opening a prompt that can only fail. The assertion
+    has to name this account's own credential; the refusal is recorded
+    against the account that asked, saying which it was."""
     from app.services.platform import api_keys as api_keys_service
 
-    user = await _account(session, "pk-stepup-apikey@example.com")
+    user = await _account(session, "pk-stepup-mine@example.com")
+    user_id = user.id
     await create_passkey(session, user)
+    other = await _account(session, "pk-stepup-theirs@example.com")
+    await create_passkey(session, other, credential_id="credential-two")
     secret, _row = await api_keys_service.create_api_key(
         session, user=user, name="script"
     )
     await session.commit()
+    _id, headers = await _open_session(session, user)
 
     response = await client.post(
         STEP_UP_BEGIN, headers={"Authorization": f"Bearer {secret}"}
@@ -1178,8 +960,6 @@ async def test_a_standing_credential_cannot_step_up(
     assert response.status_code == 403
     assert response.json()["detail"] == "SESSION_REQUIRED"
 
-    # Answered before a ceremony is begun: nothing is stored for a request
-    # that has no session to add the key to.
     session.expire_all()
     rows = (
         await session.exec(
@@ -1188,28 +968,34 @@ async def test_a_standing_credential_cannot_step_up(
     ).all()
     assert rows == []
 
+    nothing = await _account(session, "pk-stepup-none@example.com")
+    _id, nothing_headers = await _open_session(session, nothing)
+    response = await client.post(STEP_UP_BEGIN, headers=nothing_headers)
+    assert response.status_code == 400
+    assert response.json()["detail"] == "PASSKEY_NOT_FOUND"
 
-async def test_a_withdrawn_method_stops_a_step_up(
-    client: AsyncClient, session: AsyncSession
-):
-    """Withdrawing passkeys closes the ceremony against an open session too,
-    not only the ones that open a new one."""
-    user = await _account(session, "pk-stepup-withdrawn@example.com")
-    await create_passkey(session, user)
-    _id, headers = await _open_session(session, user)
-    await _withdraw_passkeys(session)
+    for credential_id, reason in (
+        ("credential-two", "other_account"),
+        ("credential-nobody", "unknown"),
+    ):
+        capfd.readouterr()
+        challenge = await _begin_step_up(client, headers)
+        response = await client.post(
+            STEP_UP_FINISH,
+            json={"credential": assertion_for(challenge, credential_id=credential_id)},
+            headers=headers,
+        )
+        assert response.status_code == 400, credential_id
+        assert response.json()["detail"] == "PASSKEY_SIGN_IN_INVALID", credential_id
 
-    began = await client.post(STEP_UP_BEGIN, headers=headers)
-    assert began.status_code == 403
-    assert began.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
-
-    finished = await client.post(
-        STEP_UP_FINISH,
-        json={"credential": assertion_for("challenge-value")},
-        headers=headers,
-    )
-    assert finished.status_code == 403
-    assert finished.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
+        events = [
+            row
+            for row in emitted(capfd, AuditEventType.AUTH_SECOND_FACTOR_FAILED)
+            if row["actor_user_id"] == user_id
+        ]
+        assert [row["detail"] for row in events] == [
+            {"method": "passkey", "during": "step_up", "reason": reason}
+        ]
 
 
 # ---------------------------------------------------------------------------
@@ -1227,64 +1013,53 @@ async def _passwordless(session: AsyncSession, email: str) -> User:
     )
 
 
-@pytest.mark.parametrize("withdrawn", [False, True])
-async def test_the_last_credential_of_a_passwordless_account_stays(
-    client: AsyncClient, session: AsyncSession, withdrawn: bool
+async def test_the_last_way_in_stays_until_another_is_held(
+    client: AsyncClient, session: AsyncSession
 ):
-    """Nothing else opens a session for this account, so the credential is not
-    somebody's to remove — and a deployment that stopped accepting passkeys
-    leaves it with nothing that does either."""
-    user = await _passwordless(session, "pk-last@example.com")
-    row = await create_passkey(session, user, credential_id="last-one")
-    headers = await signed_in_headers(session, user, amr=["webauthn"])
-    if withdrawn:
-        await _withdraw_passkeys(session)
+    """Nothing else opens a session for a passwordless account holding one
+    credential, so it is not somebody's to remove — and a deployment that
+    stopped accepting passkeys leaves it with nothing that does either. A
+    password or a second credential beside it lets it go. From a new sign-in,
+    one of two goes at once; the last one waits, and stays until then."""
+    alone = await _passwordless(session, "pk-last@example.com")
+    alone_key = await create_passkey(session, alone, credential_id="last-one")
+    alone_key_id = alone_key.id
+    alone_headers = await signed_in_headers(session, alone, amr=["webauthn"])
 
     response = await client.post(
-        f"/api/v1/auth/passkeys/{row.id}/remove", json={}, headers=headers
+        f"/api/v1/auth/passkeys/{alone_key_id}/remove", json={}, headers=alone_headers
     )
     assert response.status_code == 409
     assert response.json()["detail"] == "PASSKEY_IS_LAST_METHOD"
 
-
-async def test_a_password_beside_it_lets_the_credential_go(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await _account(session, "pk-last-password@example.com")
-    row = await create_passkey(session, user, credential_id="last-with-password")
-
+    with_password = await _account(session, "pk-last-password@example.com")
+    beside = await create_passkey(
+        session, with_password, credential_id="last-with-password"
+    )
     response = await client.post(
-        f"/api/v1/auth/passkeys/{row.id}/remove",
+        f"/api/v1/auth/passkeys/{beside.id}/remove",
         json={"current_password": PASSWORD},
-        headers=await signed_in_headers(session, user, amr=["hwk"]),
+        headers=await signed_in_headers(session, with_password, amr=["hwk"]),
     )
     assert response.status_code == 200, response.text
 
-
-async def test_a_second_credential_lets_the_first_go(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await _passwordless(session, "pk-two-keys@example.com")
-    first = await create_passkey(session, user, credential_id="one-of-two")
-    await create_passkey(session, user, credential_id="two-of-two")
-
+    two_keys = await _passwordless(session, "pk-two-keys@example.com")
+    first = await create_passkey(session, two_keys, credential_id="one-of-two")
+    await create_passkey(session, two_keys, credential_id="two-of-two")
     response = await client.post(
         f"/api/v1/auth/passkeys/{first.id}/remove",
         json={},
-        headers=await signed_in_headers(session, user, amr=["webauthn"]),
+        headers=await signed_in_headers(session, two_keys, amr=["webauthn"]),
     )
     assert response.status_code == 200, response.text
 
-
-async def test_the_last_passkey_removed_from_a_new_sign_in_waits(
-    client: AsyncClient, session: AsyncSession
-):
-    """One of two goes at once. The last one waits, and stays until then."""
-    user = await _account(session, "pk-held@example.com")
-    first = await create_passkey(session, user, credential_id="held-one")
-    last = await create_passkey(session, user, credential_id="held-two", name="Phone")
-    first_id, last_id = first.id, last.id
-    headers = await signed_in_headers(session, user)
+    held_user = await _account(session, "pk-held@example.com")
+    held_first = await create_passkey(session, held_user, credential_id="held-one")
+    held_last = await create_passkey(
+        session, held_user, credential_id="held-two", name="Phone"
+    )
+    first_id, last_id = held_first.id, held_last.id
+    headers = await signed_in_headers(session, held_user)
 
     gone = await client.post(
         f"/api/v1/auth/passkeys/{first_id}/remove",
@@ -1303,3 +1078,10 @@ async def test_the_last_passkey_removed_from_a_new_sign_in_waits(
     assert held.json()["held"]["subject"] == "Phone"
     session.expire_all()
     assert await session.get(UserPasskey, last_id) is not None
+
+    await _withdraw_passkeys(session)
+    response = await client.post(
+        f"/api/v1/auth/passkeys/{alone_key_id}/remove", json={}, headers=alone_headers
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "PASSKEY_IS_LAST_METHOD"

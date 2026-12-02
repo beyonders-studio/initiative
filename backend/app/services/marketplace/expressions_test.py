@@ -265,16 +265,26 @@ CORPUS = [
 ]
 
 
-@pytest.mark.parametrize("expression,document,expected", CORPUS)
-async def test_an_expression_answers_what_the_sdk_answers(
-    expression, document, expected
-):
-    assert await expressions.evaluate(expression, document, millis=MILLIS) == expected
+async def test_an_expression_answers_what_the_sdk_answers():
+    wrong = []
+    for expression, document, expected in CORPUS:
+        got = await expressions.evaluate(expression, document, millis=MILLIS)
+        if got != expected:
+            wrong.append((expression, got, expected))
+    assert not wrong, wrong
+
+    # A predicate holds by JSONata's boolean.
+    assert await expressions.holds(
+        "response.body.more", {"response": {"body": {"more": [0, 1]}}}
+    )
+    assert not await expressions.holds("response.body.more", {"response": {"body": {}}})
+    assert not await expressions.holds('""', {})
 
 
-@pytest.mark.parametrize(
-    "expression,why,transient",
-    [
+async def test_an_evaluation_is_bounded():
+    """Running out of time or memory may not happen again; the other bounds
+    are the expression's own."""
+    for expression, why, transient in [
         ("($f := function($n) { $f($n + 1) + 1 }; $f(0))", "Stack overflow", False),
         (f'$pad("", {expressions.OUTPUT_BYTES}, "x")', "over 1048576 bytes", False),
         # Slow but small: one large range runs out of memory before time.
@@ -284,21 +294,14 @@ async def test_an_expression_answers_what_the_sdk_answers(
             True,
         ),
         ('$pad("", 2000000000, "x")', "ran out of memory", True),
-    ],
-    ids=["depth", "output", "time", "memory"],
-)
-async def test_an_evaluation_is_bounded(expression, why, transient):
-    """Running out of time or memory may not happen again; the other bounds
-    are the expression's own."""
-    with pytest.raises(ExpressionError, match=why) as refused:
-        await expressions.evaluate(expression, {})
-    assert refused.value.transient is transient
+    ]:
+        with pytest.raises(ExpressionError, match=why) as refused:
+            await expressions.evaluate(expression, {})
+        assert refused.value.transient is transient, why
 
-
-async def test_a_step_that_never_yields_is_stopped():
-    """One step the library cannot interrupt, a backtracking regular
-    expression, is stopped with its worker, and the next evaluation runs on a
-    fresh one."""
+    # One step the library cannot interrupt, a backtracking regular
+    # expression, is stopped with its worker, and the next evaluation runs on
+    # a fresh one.
     started = time.monotonic()
     with pytest.raises(ExpressionError, match="timeout") as refused:
         await expressions.evaluate(
@@ -307,14 +310,6 @@ async def test_a_step_that_never_yields_is_stopped():
     assert refused.value.transient
     assert time.monotonic() - started < expressions.TIME_MS / 1000 + 2
     assert await expressions.evaluate("1 + 1", {}) == 2
-
-
-async def test_a_predicate_holds_by_jsonatas_boolean():
-    assert await expressions.holds(
-        "response.body.more", {"response": {"body": {"more": [0, 1]}}}
-    )
-    assert not await expressions.holds("response.body.more", {"response": {"body": {}}})
-    assert not await expressions.holds('""', {})
 
 
 def test_parsing_names_the_place_and_the_steps_read():

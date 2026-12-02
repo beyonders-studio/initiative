@@ -74,11 +74,27 @@ async def _appeal(client, headers, body="It was my sister.", files=None):
 
 
 async def test_a_suspended_account_appeals_and_follows_it(
-    client, session, appeals_desk
+    client, session, acting_user, appeals_desk
 ):
     """Filed from the time-out screen, connected to the account, and read
-    back there as a conversation it may answer."""
+    back there as a conversation it may answer, and the team may write to
+    whoever filed it. One appeal is open at a time, words alone, and the cap
+    is the appeal's own: the account's reports are not appeals, and a report
+    stays one-way. A suspended account reads its other tickets — they are its
+    own — but answers none and files nothing else; an account in good standing
+    has nothing to appeal. The time-out screen is reachable without the
+    deployment's second factor, and a suspended account cannot enrol one, so
+    its appeal is too; an active account is still asked."""
+    from app.core.login_methods import SecondFactorRequirement
+    from app.services.platform import rules
+
     account = await create_user(session)
+    other = await open_case(
+        IntakeStream.support,
+        title="Help",
+        filer=CaseFiler(user_id=account.id, subject="Help", words="Help."),
+    )
+    assert other is not None
     await _suspend(client, session, account)
     headers = get_auth_headers(account)
 
@@ -86,16 +102,50 @@ async def test_a_suspended_account_appeals_and_follows_it(
     assert screen["can_appeal"] is True
     assert screen["appeal_task_id"] is None
 
+    listed = await client.get(TICKETS, headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert [t["task_id"] for t in listed.json()["items"]] == [other.task_id]
+    for response in (
+        await client.post(
+            f"{TICKETS}/{other.task_id}/replies",
+            data={"body": "Still here."},
+            headers=headers,
+        ),
+        await client.post(
+            TICKETS,
+            data={
+                "payload": json.dumps(
+                    {
+                        "stream": "support",
+                        "type": "account",
+                        "subject": "Let me back in",
+                        "body": "Please.",
+                    }
+                )
+            },
+            headers=headers,
+        ),
+    ):
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"] == AuthMessages.ACCOUNT_SUSPENDED
+    response = await _appeal(
+        client, headers, files=[("files", ("note.txt", b"words", "text/plain"))]
+    )
+    assert response.status_code == 400, response.text
+
     filed = await _appeal(client, headers)
     assert filed.status_code == 202, filed.text
 
     await set_rls_context(session, SystemGuild(appeals_desk["guild_id"]))
-    case = (await session.exec(select(IntakeCase))).one()
+    case = (
+        await session.exec(select(IntakeCase).where(IntakeCase.topic == "appeal"))
+    ).one()
     assert case.stream == IntakeStream.moderation
-    assert case.topic == "appeal"
     assert case.filer_user_id == account.id
-    task = (await session.exec(select(Task).where(Task.id == case.task_id))).one()
-    assert "Spam in three communities" in task.description
+    description = (
+        await session.exec(select(Task.description).where(Task.id == case.task_id))
+    ).one()
+    assert "Spam in three communities" in description
     await set_rls_context(session, Unattributed())
 
     screen = (await client.get("/api/v1/me/time-out", headers=headers)).json()
@@ -116,125 +166,6 @@ async def test_a_suspended_account_appeals_and_follows_it(
     )
     assert answered.status_code == 201, answered.text
 
-
-async def test_one_appeal_is_open_at_a_time(client, session, appeals_desk):
-    account = await create_user(session)
-    await _suspend(client, session, account)
-    headers = get_auth_headers(account)
-
-    assert (await _appeal(client, headers)).status_code == 202
-    again = await _appeal(client, headers, body="Please.")
-    assert again.status_code == 409, again.text
-    assert again.json()["detail"] == TicketMessages.TOO_MANY_OPEN
-
-    await set_rls_context(session, SystemGuild(appeals_desk["guild_id"]))
-    done = (
-        await session.exec(
-            select(TaskStatus).where(
-                TaskStatus.project_id == appeals_desk["project_id"],
-                TaskStatus.category == TaskStatusCategory.done,
-            )
-        )
-    ).first()
-    task = (await session.exec(select(Task))).one()
-    task.task_status_id = done.id
-    session.add(task)
-    await session.commit()
-    await set_rls_context(session, Unattributed())
-
-    assert (await _appeal(client, headers, body="Please.")).status_code == 202
-
-
-async def test_an_appeal_does_not_count_against_reports(
-    client, session, acting_user, appeals_desk
-):
-    """The cap is the appeal's own: the account's reports are not appeals."""
-    account = await create_user(session)
-    await open_case(
-        IntakeStream.moderation,
-        title="An earlier report",
-        filer=CaseFiler(user_id=account.id, subject=None, words="Spam."),
-    )
-    await _suspend(client, session, account)
-    assert (await _appeal(client, get_auth_headers(account))).status_code == 202
-
-
-async def test_an_account_in_good_standing_has_nothing_to_appeal(
-    client, acting_user, appeals_desk
-):
-    member = await acting_user()
-    response = await _appeal(client, member.headers)
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"] == AppealMessages.NOT_SUSPENDED
-
-
-async def test_a_suspended_account_files_nothing_else(client, session, appeals_desk):
-    account = await create_user(session)
-    await _suspend(client, session, account)
-    payload = {
-        "stream": "support",
-        "type": "account",
-        "subject": "Let me back in",
-        "body": "Please.",
-    }
-    response = await client.post(
-        TICKETS,
-        data={"payload": json.dumps(payload)},
-        headers=get_auth_headers(account),
-    )
-    assert response.status_code == 403, response.text
-    assert response.json()["detail"] == AuthMessages.ACCOUNT_SUSPENDED
-
-
-async def test_a_suspended_account_answers_on_its_appeal_alone(
-    client, session, appeals_desk
-):
-    """It reads its other tickets — they are its own — but answers none."""
-    account = await create_user(session)
-    outcome = await open_case(
-        IntakeStream.support,
-        title="Help",
-        filer=CaseFiler(user_id=account.id, subject="Help", words="Help."),
-    )
-    assert outcome is not None
-    await _suspend(client, session, account)
-    headers = get_auth_headers(account)
-
-    listed = await client.get(TICKETS, headers=headers)
-    assert listed.status_code == 200, listed.text
-    assert [t["task_id"] for t in listed.json()["items"]] == [outcome.task_id]
-
-    response = await client.post(
-        f"{TICKETS}/{outcome.task_id}/replies",
-        data={"body": "Still here."},
-        headers=headers,
-    )
-    assert response.status_code == 403, response.text
-    assert response.json()["detail"] == AuthMessages.ACCOUNT_SUSPENDED
-
-
-async def test_an_appeal_is_words_alone(client, session, appeals_desk):
-    account = await create_user(session)
-    await _suspend(client, session, account)
-    response = await _appeal(
-        client,
-        get_auth_headers(account),
-        files=[("files", ("note.txt", b"words", "text/plain"))],
-    )
-    assert response.status_code == 400, response.text
-
-
-async def test_the_team_answers_an_appeal(client, session, appeals_desk):
-    """Moderation cases are not conversations; an appeal is one, so the team
-    may write to whoever filed it."""
-    account = await create_user(session)
-    await _suspend(client, session, account)
-    assert (await _appeal(client, get_auth_headers(account))).status_code == 202
-
-    await set_rls_context(session, SystemGuild(appeals_desk["guild_id"]))
-    case = (await session.exec(select(IntakeCase))).one()
-    await set_rls_context(session, Unattributed())
-
     staff = appeals_desk["staff"]
     response = await client.post(
         staff.g("/comments/"),
@@ -247,69 +178,63 @@ async def test_the_team_answers_an_appeal(client, session, appeals_desk):
         headers=staff.headers,
     )
     assert response.status_code == 201, response.text
-
-    detail = (
-        await client.get(f"{TICKETS}/{case.task_id}", headers=get_auth_headers(account))
-    ).json()
-    said = [m["content"] for m in detail["messages"] if not m["mine"]]
+    detail = await client.get(f"{TICKETS}/{case.task_id}", headers=headers)
+    said = [m["content"] for m in detail.json()["messages"] if not m["mine"]]
     assert said == ["We have lifted it."]
 
+    again = await _appeal(client, headers, body="Please.")
+    assert again.status_code == 409, again.text
+    assert again.json()["detail"] == TicketMessages.TOO_MANY_OPEN
+    await set_rls_context(session, SystemGuild(appeals_desk["guild_id"]))
+    done = (
+        await session.exec(
+            select(TaskStatus).where(
+                TaskStatus.project_id == appeals_desk["project_id"],
+                TaskStatus.category == TaskStatusCategory.done,
+            )
+        )
+    ).first()
+    task = (await session.exec(select(Task).where(Task.id == case.task_id))).one()
+    task.task_status_id = done.id
+    session.add(task)
+    await session.commit()
+    await set_rls_context(session, Unattributed())
+    assert (await _appeal(client, headers, body="Please.")).status_code == 202
 
-async def test_with_nothing_bound_the_screen_offers_the_address(client, session):
-    account = await create_user(session)
-    await _suspend(client, session, account)
-    headers = get_auth_headers(account)
-
-    screen = (await client.get("/api/v1/me/time-out", headers=headers)).json()
-    assert screen["can_appeal"] is False
-    response = await _appeal(client, headers)
-    assert response.status_code == 503, response.text
-    assert response.json()["detail"] == AppealMessages.NOWHERE_TO_SEND
-
-
-async def test_a_report_still_has_no_conversation(client, session, appeals_desk):
-    """The appeal's conversation is its own; a report stays one-way."""
-    account = await create_user(session)
-    outcome = await open_case(
+    reporter = await create_user(session)
+    report = await open_case(
         IntakeStream.moderation,
         title="A report",
-        filer=CaseFiler(user_id=account.id, subject=None, words="Spam."),
+        filer=CaseFiler(user_id=reporter.id, subject=None, words="Spam."),
     )
-    assert outcome is not None
-    detail = (
-        await client.get(
-            f"{TICKETS}/{outcome.task_id}", headers=get_auth_headers(account)
-        )
-    ).json()
-    assert detail["conversation"] == "none"
-    assert detail["can_reply"] is False
-
+    assert report is not None
+    detail = await client.get(
+        f"{TICKETS}/{report.task_id}", headers=get_auth_headers(reporter)
+    )
+    assert detail.json()["conversation"] == "none"
+    assert detail.json()["can_reply"] is False
     await set_rls_context(session, SystemGuild(appeals_desk["guild_id"]))
     said = (
-        await session.exec(select(Comment).where(said_on("task", outcome.task_id)))
+        await session.exec(select(Comment).where(said_on("task", report.task_id)))
     ).all()
     assert [c.audience for c in said] == [CommentAudience.filer]
     await set_rls_context(session, Unattributed())
+    await _suspend(client, session, reporter)
+    assert (await _appeal(client, get_auth_headers(reporter))).status_code == 202
 
+    member = await acting_user()
+    response = await _appeal(client, member.headers)
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == AppealMessages.NOT_SUSPENDED
 
-async def test_a_suspended_account_appeals_without_the_factor_it_cannot_enrol(
-    client, session, appeals_desk
-):
-    """Its time-out screen is reachable without the deployment's second
-    factor, and a suspended account cannot enrol one, so its appeal is too.
-    An active account is still asked."""
-    from app.core.login_methods import SecondFactorRequirement
-    from app.services.platform import rules
-
-    account = await create_user(session)
-    await _suspend(client, session, account)
+    without_factor = await create_user(session)
+    await _suspend(client, session, without_factor)
     await set_rls_context(session, Unattributed())
     await rules.put(
         session, "second_factor_requirement", SecondFactorRequirement.everyone
     )
     await session.commit()
-    headers = get_auth_headers(account)
-
+    headers = get_auth_headers(without_factor)
     assert (await _appeal(client, headers)).status_code == 202
     listed = await client.get(TICKETS, headers=headers)
     assert listed.status_code == 200, listed.text
@@ -325,3 +250,15 @@ async def test_a_suspended_account_appeals_without_the_factor_it_cannot_enrol(
     active = await create_user(session)
     refused = await client.get(TICKETS, headers=get_auth_headers(active))
     assert refused.status_code == 401, refused.text
+
+
+async def test_with_nothing_bound_the_screen_offers_the_address(client, session):
+    account = await create_user(session)
+    await _suspend(client, session, account)
+    headers = get_auth_headers(account)
+
+    screen = (await client.get("/api/v1/me/time-out", headers=headers)).json()
+    assert screen["can_appeal"] is False
+    response = await _appeal(client, headers)
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"] == AppealMessages.NOWHERE_TO_SEND

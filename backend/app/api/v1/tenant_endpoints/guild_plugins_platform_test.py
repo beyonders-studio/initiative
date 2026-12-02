@@ -29,7 +29,7 @@ So are the seat's own routes for placement and scopes.
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Any, ClassVar
+from typing import Any
 
 import jwt
 import pytest
@@ -232,20 +232,19 @@ async def _take_out_of_service(session: AsyncSession, registration, how: str):
 # ---------------------------------------------------------------------------
 
 
-class TestInstallState:
-    @pytest.mark.parametrize("how", ["everywhere", "suspended", "on_hold", "deleted"])
-    async def test_a_plugin_out_of_service_here_is_invisible_until_it_is_back(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        registration,
-        how: str,
-    ):
-        """Its list, its read and its page, settings included. The install
-        stays — this is a stop, not a teardown — and comes back as it was."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
+async def test_a_plugin_out_of_service_here_is_invisible_until_it_is_back(
+    client: AsyncClient, acting_user, session: AsyncSession, registration
+):
+    """Suspended everywhere, or suspended, on hold or deleted here: its list,
+    its read and its page, settings included. The install stays — this is a
+    stop, not a teardown — and comes back as it was. A read-only one is shown as
+    read-only. Availability is the one definition of live: not suspended, its
+    publisher switched on, and a key set to verify against; the mint reads the
+    same definition as the data plane."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _installed(session, a)
+
+    for how in ("everywhere", "suspended", "on_hold", "deleted"):
         if how == "everywhere":
             await _mark(session, registration, suspended_at=datetime.now(UTC))
         else:
@@ -257,14 +256,14 @@ class TestInstallState:
             )
 
         items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
-        assert items == []
+        assert items == [], how
         read = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        assert read.status_code == 404
+        assert read.status_code == 404, how
         assert read.json()["detail"] == GuildPluginMessages.NOT_FOUND
         opened = await client.post(
             a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
         )
-        assert opened.status_code == 404
+        assert opened.status_code == 404, how
 
         if how == "everywhere":
             await _mark(session, registration, suspended_at=None)
@@ -276,53 +275,56 @@ class TestInstallState:
         assert [
             (item["id"], item["name"], item["available"], item["mandatory"])
             for item in items
-        ] == [(plugin.id, "WidgetCo", True, False)]
+        ] == [(plugin.id, "WidgetCo", True, False)], how
 
-    async def test_a_read_only_plugin_is_shown_as_read_only(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        await set_install_state(session, a.guild.id, plugin.id, status="read_only")
+    await set_install_state(session, a.guild.id, plugin.id, status="read_only")
+    items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+    assert [(item["read_only"], item["available"]) for item in items] == [(True, True)]
+    await set_install_state(session, a.guild.id, plugin.id, status="active")
 
-        items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
-        assert [(item["read_only"], item["available"]) for item in items] == [
-            (True, True)
-        ]
-
-    async def test_an_unregistered_service_plugin_is_unavailable(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        """Installed here, wired up nowhere: nothing it offers can be reached,
-        and the read says so rather than showing a working plug-in. A state
-        staff gave it holds all the same."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-
-        items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
-        assert [item["available"] for item in items] == [False]
-
-        await set_install_state(session, a.guild.id, plugin.id, status="on_hold")
-        items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
-        assert items == []
-
-    @pytest.mark.parametrize("how", NOT_LIVE)
-    async def test_only_a_live_registration_is_available(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        registration,
-        how: str,
-    ):
-        """Availability is the one definition of live: not suspended, its
-        publisher switched on, and a key set to verify against."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        await _installed(session, a)
+    jwks = registration.jwks
+    for how in NOT_LIVE:
         await _take_out_of_service(session, registration, how)
-
         items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
-        assert [item["available"] for item in items] == [False]
+        assert [item["available"] for item in items] == [False], how
+        response = await client.post(
+            a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
+        )
+        assert response.status_code == 409, how
+        assert response.json()["detail"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
+
+        await _mark(session, registration, jwks=jwks)
+        publisher = await session.get(Publisher, registration.publisher_id)
+        await _mark(session, publisher, enabled=True)
+
+
+async def test_an_unregistered_service_plugin_is_unavailable_and_mints_nothing(
+    client: AsyncClient, acting_user, session: AsyncSession
+):
+    """Installed here, wired up nowhere: nothing it offers can be reached, and
+    the read says so rather than showing a working plug-in, with nothing
+    grantable. A state staff gave it holds all the same."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _installed(session, a)
+
+    items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+    assert [item["available"] for item in items] == [False]
+    read = (await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)).json()
+    assert read["requested_scopes"] == [
+        "projects:read",
+        "projects:write",
+        "comments:read",
+    ]
+    assert read["grantable_scopes"] == []
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
+
+    await set_install_state(session, a.guild.id, plugin.id, status="on_hold")
+    items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+    assert items == []
 
 
 # ---------------------------------------------------------------------------
@@ -330,70 +332,60 @@ class TestInstallState:
 # ---------------------------------------------------------------------------
 
 
-class TestMandatory:
-    async def test_the_seat_renames_one_but_cannot_remove_or_disable_it(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """A guild may call it whatever it likes; what it cannot do is make it
-        go away."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        await _mark(session, registration, mandatory=True)
+async def test_a_mandatory_plugin_is_renamed_but_stays_until_the_flag_is_cleared(
+    client: AsyncClient, acting_user, session: AsyncSession, registration
+):
+    """A guild may call it whatever it likes; what it cannot do is make it go
+    away. Mandatory constrains guild admins, not the operator: a suspended
+    registration stops a mandatory plug-in exactly like any other. Nothing is
+    deleted when a plug-in stops being compulsory: the same install becomes an
+    ordinary one a guild admin may now remove, and removing it switches off the
+    webhook subscriptions it registered, and only those."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _installed(session, a)
+    await _mark(session, registration, mandatory=True)
 
-        response = await client.delete(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        assert response.status_code == 409
-        assert response.json()["detail"] == GuildPluginMessages.MANDATORY
-        response = await client.patch(
-            a.g(f"/plugins/{plugin.id}"), headers=a.headers, json={"enabled": False}
-        )
-        assert response.status_code == 409
-        assert response.json()["detail"] == GuildPluginMessages.MANDATORY
+    response = await client.delete(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
+    assert response.status_code == 409
+    assert response.json()["detail"] == GuildPluginMessages.MANDATORY
+    response = await client.patch(
+        a.g(f"/plugins/{plugin.id}"), headers=a.headers, json={"enabled": False}
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == GuildPluginMessages.MANDATORY
+    response = await client.patch(
+        a.g(f"/plugins/{plugin.id}"), headers=a.headers, json={"name": "Ours"}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Ours"
+    assert response.json()["mandatory"] is True
+    assert response.json()["enabled"] is True
 
-        response = await client.patch(
-            a.g(f"/plugins/{plugin.id}"), headers=a.headers, json={"name": "Ours"}
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["name"] == "Ours"
-        assert response.json()["mandatory"] is True
-        assert response.json()["enabled"] is True
+    await _mark(session, registration, suspended_at=datetime.now(UTC))
+    read = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
+    assert read.status_code == 404
+    opened = await client.post(
+        a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
+    )
+    assert opened.status_code == 404
 
-    async def test_clearing_the_flag_leaves_the_install_and_frees_it(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """Nothing is deleted when a plug-in stops being compulsory: the same
-        install becomes an ordinary one a guild admin may now remove."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        await _mark(session, registration, mandatory=True)
-        await _mark(session, registration, mandatory=False)
+    await _mark(session, registration, suspended_at=None, mandatory=False)
+    read = (await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)).json()
+    assert read["mandatory"] is False
+    assert read["name"] == "Ours"
 
-        read = (
-            await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        ).json()
-        assert read["mandatory"] is False
-        assert read["name"] == "WidgetCo"
-
-        removed = await client.delete(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        assert removed.status_code == 204
-
-    async def test_a_suspension_outranks_the_flag(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """Mandatory constrains guild admins, not the operator: a suspended
-        registration stops a mandatory plug-in exactly like any other."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        await _mark(
-            session, registration, mandatory=True, suspended_at=datetime.now(UTC)
-        )
-
-        read = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        assert read.status_code == 404
-
-        opened = await client.post(
-            a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
-        )
-        assert opened.status_code == 404
+    theirs = await create_webhook_subscription(
+        session, a.guild, a.user, plugin_install_id=plugin.id
+    )
+    # A member's own, registered against a URL of their own: nothing to do with
+    # this install, and untouched by its removal.
+    mine = await create_webhook_subscription(session, a.guild, a.user)
+    removed = await client.delete(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
+    assert removed.status_code == 204, removed.text
+    await session.refresh(theirs)
+    await session.refresh(mine)
+    assert theirs.active is False
+    assert mine.active is True
 
 
 # ---------------------------------------------------------------------------
@@ -401,267 +393,178 @@ class TestMandatory:
 # ---------------------------------------------------------------------------
 
 
-class TestHandoff:
-    async def test_a_member_may_not_open_a_community_level_surface(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """At the community level a surface's permission is held as an admin
-        surface is, which a member holds none of."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+async def test_who_opens_a_community_level_surface_and_what_its_token_says(
+    client: AsyncClient,
+    acting_user,
+    session: AsyncSession,
+    registration,
+    monkeypatch,
+):
+    """At the community level a surface's permission is held as an admin
+    surface is: a member holds none, the admin rung holds every one, and a
+    custom role on it keeps the ones it lists. This route names no initiative,
+    so a surface declared only for one is not found here, and no initiative
+    role reaches the ones it does render. The token names the guild, the
+    install and the surface, and nothing else about the person; the iframe is
+    built from the address the operator published; and a deployment with no
+    signing key refuses rather than minting a token no plug-in can verify."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _installed(session, a)
+    member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    narrowed = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    pm = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=True
+    )
+    await route_session_to_guild(session, a.guild.id)
+    role = CustomRole(name="Boards", base_rung="admin", surfaces=[])
+    session.add(role)
+    await session.flush()
+    session.add(CustomRoleMember(user_id=narrowed.user.id, role_id=role.id))
+    session.add(
+        CustomRolePluginPermission(
+            role_id=role.id, install_id=plugin.id, permission="use"
+        )
+    )
+    await session.commit()
 
-        for surface in ("board", "console"):
-            response = await client.post(
-                member.g(f"/plugins/{plugin.id}/handoff/{surface}"),
-                headers=member.headers,
-            )
-            assert response.status_code == 403, surface
-            assert response.json()["detail"] == (
-                GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
-            )
-
-    async def test_a_guild_admin_opens_a_community_level_surface(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-
+    for surface in ("board", "console"):
         response = await client.post(
-            a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
+            member.g(f"/plugins/{plugin.id}/handoff/{surface}"), headers=member.headers
         )
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["page_url"] == "https://widgetco.example.test/embed/board"
-        assert body["allowed_origins"] == ["https://widgetco.example.test"]
-        assert body["audience"] == f"initiative-plugin:{SERVICE_ID}"
-        assert body["expires_in_seconds"] == 60
-        assert body["handoff_token"]
-
-    async def test_the_iframe_opens_at_the_browser_address(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """A deployment may call a plug-in somewhere a browser cannot reach, so the
-        iframe is built from the address the operator published, not the one the
-        server dials."""
-        await _mark(
-            session,
-            registration,
-            base_url="http://widgetco.internal:8200",
-            page_origin="https://widgetco.example.test",
-        )
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
-        )
-
-        assert response.status_code == 200, response.text
-        assert response.json()["page_url"] == (
-            "https://widgetco.example.test/embed/board"
-        )
-
-    async def test_the_token_names_the_guild_the_install_and_the_surface(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """And nothing else about the person: a plug-in receives an identity here
-        because a human is opening a surface, not a profile it never asked
-        for."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-
-        body = (
-            await client.post(
-                a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
-            )
-        ).json()
-        claims = jwt.decode(
-            body["handoff_token"],
-            options={"verify_signature": False},
-            audience=body["audience"],
-        )
-        # The guild by reference for the same reason as the subject below: an
-        # index names a row to us, not an entity to somebody else.
-        assert claims["community_ref"] == await ensure_plugin_guild_ref(
-            guild_id=a.guild.id, public_id=plugin.definition["service"]["public_id"]
-        )
-        assert "guild_id" not in claims
-        # Where the community stands, which every token carries.
-        assert claims["community_status"] == "active"
-        assert claims["plugin_install_id"] == plugin.id
-        assert claims["surface_id"] == "board"
-        assert claims["jti"]
-        assert "email" not in claims and "guild_role" not in claims
-        assert jwt.get_unverified_header(body["handoff_token"])["typ"] == (
-            "initiative-handoff+jwt"
-        )
-        # Whether the viewer administers the community, and no other role.
-        assert claims["community_admin"] is True
-        # Opened at community level, there is no initiative to moderate.
-        assert "initiative_id" not in claims
-        assert "initiative_moderator" not in claims
-
-        # The subject is pairwise (OIDC Core §8.1): it names the member to this
-        # install and is not the row id, so a plug-in storing `sub` as its key for
-        # a person is not storing something another plug-in would recognize.
-        assert claims["sub"] != str(a.user.id)
-        assert claims["sub"] == await ensure_plugin_ref(
-            guild_id=a.guild.id,
-            public_id=plugin.definition["service"]["public_id"],
-            user_id=a.user.id,
-        )
-
-        # The community's standing is read at each mint.
-        a.guild.status = CommunityStatus.read_only.value
-        session.add(a.guild)
-        await session.commit()
-        body = (
-            await client.post(
-                a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
-            )
-        ).json()
-        claims = jwt.decode(
-            body["handoff_token"],
-            options={"verify_signature": False},
-            audience=body["audience"],
-        )
-        assert claims["community_status"] == "read_only"
-
-    async def test_a_guild_admin_may_open_an_admin_surface(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """The admin rung holds every community permission, and a custom role
-        on it keeps the ones it lists."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        narrowed = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
-        await route_session_to_guild(session, a.guild.id)
-        role = CustomRole(name="Boards", base_rung="admin", surfaces=[])
-        session.add(role)
-        await session.flush()
-        session.add(CustomRoleMember(user_id=narrowed.user.id, role_id=role.id))
-        session.add(
-            CustomRolePluginPermission(
-                role_id=role.id, install_id=plugin.id, permission="use"
-            )
-        )
-        await session.commit()
-
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/handoff/console"), headers=a.headers
-        )
-        assert response.status_code == 200, response.text
-        for surface, status in (("board", 200), ("console", 403)):
-            response = await client.post(
-                narrowed.g(f"/plugins/{plugin.id}/handoff/{surface}"),
-                headers=narrowed.headers,
-            )
-            assert response.status_code == status, surface
-
-    async def test_a_surface_that_renders_only_inside_an_initiative_is_not_here(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """The route has to agree with the surface before anyone is measured:
-        this route names no initiative, so a surface declared only for one is
-        not found here, for everyone."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
-        for actor in (member, a):
-            response = await client.post(
-                actor.g(f"/plugins/{plugin.id}/handoff/inside"), headers=actor.headers
-            )
-            assert response.status_code == 404, response.text
-            assert response.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
-
-    async def test_managing_an_initiative_does_not_open_the_guild_wide_entry(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """This route names no initiative, so no initiative role reaches it.
-
-        The surface renders in both scopes. Inside an initiative the
-        initiative's roles decide; out here the community's.
-        """
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        pm = await acting_user(
-            guild_role=CommunityRole.member, guild=a.guild, initiative=True
-        )
-
-        response = await client.post(
-            pm.g(f"/plugins/{plugin.id}/handoff/runs"), headers=pm.headers
-        )
-        assert response.status_code == 403
+        assert response.status_code == 403, surface
         assert response.json()["detail"] == (
             GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
         )
 
-        # The guild admin opens it, and the token names no initiative: absent
-        # rather than null, so "which initiative is this?" has one answer.
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/handoff/runs"), headers=a.headers
-        )
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert "initiative_id" not in jwt.decode(
-            body["handoff_token"],
-            options={"verify_signature": False},
-            audience=body["audience"],
-        )
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["page_url"] == "https://widgetco.example.test/embed/board"
+    assert body["allowed_origins"] == ["https://widgetco.example.test"]
+    assert body["audience"] == f"initiative-plugin:{SERVICE_ID}"
+    assert body["expires_in_seconds"] == 60
+    assert body["handoff_token"]
+    claims = jwt.decode(
+        body["handoff_token"],
+        options={"verify_signature": False},
+        audience=body["audience"],
+    )
+    # The guild by reference for the same reason as the subject below: an index
+    # names a row to us, not an entity to somebody else.
+    assert claims["community_ref"] == await ensure_plugin_guild_ref(
+        guild_id=a.guild.id, public_id=plugin.definition["service"]["public_id"]
+    )
+    assert "guild_id" not in claims
+    # Where the community stands, which every token carries.
+    assert claims["community_status"] == "active"
+    assert claims["plugin_install_id"] == plugin.id
+    assert claims["surface_id"] == "board"
+    assert claims["jti"]
+    assert "email" not in claims and "guild_role" not in claims
+    assert jwt.get_unverified_header(body["handoff_token"])["typ"] == (
+        "initiative-handoff+jwt"
+    )
+    # Whether the viewer administers the community, and no other role.
+    assert claims["community_admin"] is True
+    # Opened at community level, there is no initiative to moderate.
+    assert "initiative_id" not in claims
+    assert "initiative_moderator" not in claims
+    # The subject is pairwise (OIDC Core §8.1): it names the member to this
+    # install and is not the row id, so a plug-in storing `sub` as its key for a
+    # person is not storing something another plug-in would recognize.
+    assert claims["sub"] != str(a.user.id)
+    assert claims["sub"] == await ensure_plugin_ref(
+        guild_id=a.guild.id,
+        public_id=plugin.definition["service"]["public_id"],
+        user_id=a.user.id,
+    )
 
-    async def test_an_undeclared_surface_is_a_404(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/handoff/console"), headers=a.headers
+    )
+    assert response.status_code == 200, response.text
+    for surface, status in (("board", 200), ("console", 403)):
         response = await client.post(
-            a.g(f"/plugins/{plugin.id}/handoff/nope"), headers=a.headers
+            narrowed.g(f"/plugins/{plugin.id}/handoff/{surface}"),
+            headers=narrowed.headers,
         )
-        assert response.status_code == 404
+        assert response.status_code == status, surface
+
+    for actor, surface in ((member, "inside"), (a, "inside"), (a, "nope")):
+        response = await client.post(
+            actor.g(f"/plugins/{plugin.id}/handoff/{surface}"), headers=actor.headers
+        )
+        assert response.status_code == 404, response.text
         assert response.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
 
-    async def test_an_unregistered_plugin_mints_nothing(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
-        )
-        assert response.status_code == 409
-        assert response.json()["detail"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
+    # The surface renders in both scopes. Inside an initiative the initiative's
+    # roles decide; out here the community's.
+    response = await client.post(
+        pm.g(f"/plugins/{plugin.id}/handoff/runs"), headers=pm.headers
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
+    # The guild admin opens it, and the token names no initiative: absent
+    # rather than null, so "which initiative is this?" has one answer.
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/handoff/runs"), headers=a.headers
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert "initiative_id" not in jwt.decode(
+        body["handoff_token"],
+        options={"verify_signature": False},
+        audience=body["audience"],
+    )
 
-    @pytest.mark.parametrize("how", NOT_LIVE)
-    async def test_only_a_live_registration_mints(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
+    # A deployment may call a plug-in somewhere a browser cannot reach.
+    await _mark(
+        session,
         registration,
-        how: str,
-    ):
-        """The mint reads the same definition of live as the data plane."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        await _take_out_of_service(session, registration, how)
+        base_url="http://widgetco.internal:8200",
+        page_origin="https://widgetco.example.test",
+    )
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["page_url"] == "https://widgetco.example.test/embed/board"
 
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
-        )
-        assert response.status_code == 409
-        assert response.json()["detail"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
+    monkeypatch.setattr(settings, "PLUGIN_PLATFORM_SIGNING_PRIVATE_KEY_PEM", None)
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == PluginServiceMessages.SIGNING_NOT_CONFIGURED
+    monkeypatch.setattr(
+        settings, "PLUGIN_PLATFORM_SIGNING_PRIVATE_KEY_PEM", _SIGNING_KEY_PEM
+    )
+
+    # The community's standing is read at each mint.
+    a.guild.status = CommunityStatus.read_only.value
+    session.add(a.guild)
+    await session.commit()
+    body = (
+        await client.post(a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers)
+    ).json()
+    claims = jwt.decode(
+        body["handoff_token"],
+        options={"verify_signature": False},
+        audience=body["audience"],
+    )
+    assert claims["community_status"] == "read_only"
 
 
 class TestInitiativeHandoff:
     """The same install, opened from inside one initiative.
 
-    The gates stack here, and each is asserted on its own: the initiative has
-    to be one the caller can reach, the surface has to have asked to render in
-    an initiative, the seat has to have placed the plug-in there, and the
-    caller's role there has to hold the permission the surface names, as a
-    manager's always does — or the caller be a guild admin.
+    The gates stack here: the initiative has to be one the caller can reach,
+    the surface has to have asked to render in an initiative, the seat has to
+    have placed the plug-in there, and the caller's role there has to hold the
+    permission the surface names, as a manager's always does — or the caller
+    be a guild admin.
     """
 
     @staticmethod
@@ -686,17 +589,123 @@ class TestInitiativeHandoff:
             initiative_role=role,
         )
 
-    async def test_a_role_holding_use_opens_it(
+    async def test_the_gates_stack_inside_an_initiative(
         self, client: AsyncClient, acting_user, session: AsyncSession, registration
     ):
         a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
         plugin = await _installed(session, a)
-        await _allow(session, a, plugin, a.initiative.id, "member")
         member = await self._member(acting_user, a)
+        moderator = await self._member(acting_user, a, "moderator")
+        manager = await self._member(acting_user, a, "project_manager")
+        # An admin rung below the seat, holding only a member's role here.
+        admin = await acting_user(
+            guild_role=CommunityRole.admin,
+            guild=a.guild,
+            initiative=a.initiative,
+            initiative_role="member",
+        )
+        outside_admin = await acting_user(
+            guild_role=CommunityRole.superadmin, guild=a.guild
+        )
+        outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+        elsewhere = await acting_user(
+            guild_role=CommunityRole.member, guild=a.guild, initiative=True
+        )
+
+        # Not placed is not found, for the admin as much as for anyone: the
+        # seat's answer to where the plug-in belongs, not a rule about who.
+        for actor in (member, a):
+            response = await client.post(
+                self._path(a, a.initiative.id, plugin.id, "inside"),
+                headers=actor.headers,
+            )
+            assert response.status_code == 404, response.text
+            assert response.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
+
+        await _allow(session, a, plugin, a.initiative.id)
+
+        # No rule says, and the plug-in starts members without ``use``, so a
+        # plain member is refused — and told it is their role, not the plug-in.
+        for surface in ("inside", "runs"):
+            response = await client.post(
+                self._path(a, a.initiative.id, plugin.id, surface),
+                headers=member.headers,
+            )
+            assert response.status_code == 403, surface
+            assert response.json()["detail"] == (
+                GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
+            )
+        # An initiative's managers and admins always hold it.
+        for actor, status in ((moderator, 200), (a, 200), (member, 403)):
+            response = await client.post(
+                self._path(a, a.initiative.id, plugin.id, "settings"),
+                headers=actor.headers,
+            )
+            assert response.status_code == status, response.text
 
         response = await client.post(
-            self._path(member, a.initiative.id, plugin.id, "inside"),
-            headers=member.headers,
+            self._path(a, a.initiative.id, plugin.id, "inside"),
+            headers=moderator.headers,
+        )
+        assert response.status_code == 200, response.text
+        claims = self._claims(response.json())
+        assert claims["initiative_moderator"] is True
+        assert claims["community_admin"] is False
+        assert claims["permissions"] == ["use", "settings"]
+
+        # The claim is the standing's admin leg, not the seat.
+        response = await client.post(
+            self._path(a, a.initiative.id, plugin.id, "runs"), headers=admin.headers
+        )
+        assert response.status_code == 200, response.text
+        assert self._claims(response.json())["community_admin"] is True
+
+        # The route's answer, not the caller's — so a plug-in can scope what it
+        # shows without trusting a parameter or asking a second question.
+        response = await client.post(
+            self._path(a, a.initiative.id, plugin.id, "runs"), headers=a.headers
+        )
+        assert response.status_code == 200, response.text
+        claims = self._claims(response.json())
+        assert claims["initiative_id"] == a.initiative.id
+        assert claims["community_ref"] == await ensure_plugin_guild_ref(
+            guild_id=a.guild.id, public_id=plugin.definition["service"]["public_id"]
+        )
+        assert "guild_id" not in claims
+        assert claims["plugin_install_id"] == plugin.id
+        assert claims["surface_id"] == "runs"
+
+        # A surface that never asked to render in an initiative must not pick
+        # one up as a claim.
+        for surface in ("board", "console"):
+            response = await client.post(
+                self._path(a, a.initiative.id, plugin.id, surface), headers=a.headers
+            )
+            assert response.status_code == 404, response.text
+            assert response.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
+
+        # Nothing blocks a guild admin inside their own guild — not initiative
+        # membership, and not the roles a placement allows.
+        response = await client.post(
+            self._path(a, a.initiative.id, plugin.id, "runs"),
+            headers=outside_admin.headers,
+        )
+        assert response.status_code == 200, response.text
+
+        # Opening a surface in an initiative means reaching the initiative,
+        # under the same scope rule that governs its content; a role in another
+        # initiative says nothing about this one.
+        for actor, surface in ((outsider, "inside"), (elsewhere, "runs")):
+            response = await client.post(
+                self._path(a, a.initiative.id, plugin.id, surface),
+                headers=actor.headers,
+            )
+            assert response.status_code == 404
+            assert response.json()["detail"] == InitiativeMessages.NOT_FOUND
+
+        await _allow(session, a, plugin, a.initiative.id, "member")
+        response = await client.post(
+            self._path(a, a.initiative.id, plugin.id, "inside"), headers=member.headers
         )
         assert response.status_code == 200, response.text
         claims = self._claims(response.json())
@@ -707,127 +716,9 @@ class TestInitiativeHandoff:
         assert claims["community_admin"] is False
         assert claims["initiative_moderator"] is False
         assert claims["permissions"] == ["use"]
-
-    async def test_a_moderator_is_told_so_in_the_token(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a, placed=[a.initiative.id])
-        moderator = await self._member(acting_user, a, role="moderator")
-
+        # Holding ``use`` is not holding the permission a surface names.
         response = await client.post(
-            self._path(moderator, a.initiative.id, plugin.id, "inside"),
-            headers=moderator.headers,
-        )
-
-        assert response.status_code == 200, response.text
-        claims = self._claims(response.json())
-        assert claims["initiative_moderator"] is True
-        assert claims["community_admin"] is False
-        assert claims["permissions"] == ["use", "settings"]
-
-    async def test_a_project_manager_does_not_moderate(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """A project manager manages the initiative without "Full access", and
-        moderating takes both."""
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a)
-        await _allow(session, a, plugin, a.initiative.id, "project_manager")
-        manager = await self._member(acting_user, a, role="project_manager")
-
-        response = await client.post(
-            self._path(manager, a.initiative.id, plugin.id, "inside"),
-            headers=manager.headers,
-        )
-
-        assert response.status_code == 200, response.text
-        assert self._claims(response.json())["initiative_moderator"] is False
-
-    async def test_a_guild_admin_is_told_so_in_the_token(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """An admin rung below the seat carries the same fact: the claim is the
-        standing's admin leg, not the seat."""
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a, placed=[a.initiative.id])
-        admin = await acting_user(
-            guild_role=CommunityRole.admin,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-
-        response = await client.post(
-            self._path(admin, a.initiative.id, plugin.id, "runs"), headers=admin.headers
-        )
-
-        assert response.status_code == 200, response.text
-        assert self._claims(response.json())["community_admin"] is True
-
-    async def test_a_role_with_no_answer_takes_the_plug_in_s_default(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """No rule says, and the plug-in starts members without ``use``, so a
-        plain member is refused — and told it is their role, not the plug-in."""
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a, placed=[a.initiative.id])
-        member = await self._member(acting_user, a)
-
-        for surface in ("inside", "runs"):
-            response = await client.post(
-                self._path(member, a.initiative.id, plugin.id, surface),
-                headers=member.headers,
-            )
-            assert response.status_code == 403, surface
-            assert response.json()["detail"] == (
-                GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
-            )
-
-    async def test_an_initiative_s_managers_and_admins_always_hold_it(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a)
-        await _allow(session, a, plugin, a.initiative.id)
-        moderator = await self._member(acting_user, a, "moderator")
-        member = await self._member(acting_user, a)
-
-        for actor, status in ((moderator, 200), (a, 200), (member, 403)):
-            response = await client.post(
-                self._path(actor, a.initiative.id, plugin.id, "settings"),
-                headers=actor.headers,
-            )
-            assert response.status_code == status, response.text
-
-    async def test_an_initiative_the_plugin_is_not_placed_in_has_no_surface(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """Not placed is not found, for the admin as much as for anyone: the
-        seat's answer to where the plug-in belongs, not a rule about who."""
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a)
-        member = await self._member(acting_user, a)
-
-        for actor in (member, a):
-            response = await client.post(
-                self._path(actor, a.initiative.id, plugin.id, "inside"),
-                headers=actor.headers,
-            )
-            assert response.status_code == 404, response.text
-            assert response.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
-
-    async def test_a_surface_naming_a_permission_refuses_a_role_holding_use(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """Holding ``use`` is not holding the permission a surface names."""
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a)
-        await _allow(session, a, plugin, a.initiative.id, "member", "moderator")
-        member = await self._member(acting_user, a)
-
-        response = await client.post(
-            self._path(member, a.initiative.id, plugin.id, "settings"),
+            self._path(a, a.initiative.id, plugin.id, "settings"),
             headers=member.headers,
         )
         assert response.status_code == 403
@@ -835,525 +726,268 @@ class TestInitiativeHandoff:
             GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
         )
 
-    async def test_the_token_names_the_initiative_it_was_opened_in(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """The route's answer, not the caller's — so a plug-in can scope what it
-        shows without trusting a parameter or asking a second question."""
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a, placed=[a.initiative.id])
+        # A project manager manages the initiative without "Full access", and
+        # moderating takes both.
+        await _allow(session, a, plugin, a.initiative.id, "project_manager")
+        response = await client.post(
+            self._path(a, a.initiative.id, plugin.id, "inside"), headers=manager.headers
+        )
+        assert response.status_code == 200, response.text
+        assert self._claims(response.json())["initiative_moderator"] is False
 
-        body = (
-            await client.post(
-                self._path(a, a.initiative.id, plugin.id, "runs"), headers=a.headers
-            )
+
+async def test_the_read_says_where_each_surface_opens_as_the_handoff_decides(
+    client: AsyncClient, acting_user, session: AsyncSession, registration
+):
+    """Computed by the same decision the handoff makes, so each answer is
+    checked against the handoff for the same viewer; a member is offered only
+    the placements they hold a role in."""
+    a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    plugin = await _installed(session, a)
+    await _allow(session, a, plugin, a.initiative.id, "member")
+    member = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    surfaces = ("board", "console", "runs", "inside", "settings")
+
+    for actor in (member, a):
+        read = (
+            await client.get(actor.g(f"/plugins/{plugin.id}"), headers=actor.headers)
         ).json()
-        claims = self._claims(body)
-        assert claims["initiative_id"] == a.initiative.id
-        assert claims["community_ref"] == await ensure_plugin_guild_ref(
-            guild_id=a.guild.id, public_id=plugin.definition["service"]["public_id"]
-        )
-        assert "guild_id" not in claims
-        assert claims["plugin_install_id"] == plugin.id
-        assert claims["surface_id"] == "runs"
-
-    async def test_a_guild_member_outside_the_initiative_reaches_none_of_it(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """Opening a surface in an initiative means reaching the initiative,
-        under the same scope rule that governs its content; a role in another
-        initiative says nothing about this one."""
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a, placed=[a.initiative.id])
-        outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        elsewhere = await acting_user(
-            guild_role=CommunityRole.member, guild=a.guild, initiative=True
-        )
-
-        for actor, surface in ((outsider, "inside"), (elsewhere, "runs")):
-            response = await client.post(
-                self._path(actor, a.initiative.id, plugin.id, surface),
+        access = {one["surface_id"]: one for one in read["surface_access"]}
+        assert set(access) == set(surfaces)
+        if actor is member:
+            assert access["inside"]["openable_initiatives"] == [a.initiative.id]
+            assert access["runs"]["openable_initiatives"] == [a.initiative.id]
+            assert access["runs"]["openable_community_wide"] is False
+            assert access["settings"]["openable_initiatives"] == []
+            assert access["board"]["openable_community_wide"] is False
+        else:
+            assert access["settings"]["openable_initiatives"] == [a.initiative.id]
+            assert access["board"]["openable_community_wide"] is True
+        for surface in surfaces:
+            guild_wide = await client.post(
+                actor.g(f"/plugins/{plugin.id}/handoff/{surface}"),
                 headers=actor.headers,
             )
-            assert response.status_code == 404
-            assert response.json()["detail"] == InitiativeMessages.NOT_FOUND
-
-    async def test_a_guild_admin_reaches_an_initiative_they_are_not_in(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """Nothing blocks a guild admin inside their own guild — not initiative
-        membership, and not the roles a placement allows."""
-        owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-        admin = await acting_user(
-            guild_role=CommunityRole.superadmin, guild=owner.guild
-        )
-        plugin = await _installed(session, admin, placed=[owner.initiative.id])
-
-        response = await client.post(
-            self._path(admin, owner.initiative.id, plugin.id, "runs"),
-            headers=admin.headers,
-        )
-        assert response.status_code == 200, response.text
-
-    async def test_a_guild_wide_surface_is_not_offered_in_here(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """The mirror of the guild route's refusal. A surface that never asked
-        to render in an initiative must not pick one up as a claim."""
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a, placed=[a.initiative.id])
-
-        for surface in ("board", "console"):
-            response = await client.post(
-                self._path(a, a.initiative.id, plugin.id, surface), headers=a.headers
+            assert (guild_wide.status_code == 200) is access[surface][
+                "openable_community_wide"
+            ], (surface, guild_wide.text)
+            inside = await client.post(
+                actor.g(
+                    f"/initiatives/{a.initiative.id}/plugins/{plugin.id}/handoff/{surface}"
+                ),
+                headers=actor.headers,
             )
-            assert response.status_code == 404, response.text
-            assert response.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
+            assert (inside.status_code == 200) is (
+                a.initiative.id in access[surface]["openable_initiatives"]
+            ), (surface, inside.text)
 
 
-class TestOpenability:
-    """What the plug-in read tells the viewer about where each surface opens.
+async def test_the_seat_places_it_in_initiatives_this_guild_has(
+    client: AsyncClient, acting_user, session: AsyncSession, registration
+):
+    """Placement is the seat's answer to where a plug-in belongs, not an
+    audience rule — so unlike the roles a placement allows, it reads the same
+    for a guild admin as for anyone else, the admin who placed it included. It
+    leaves the guild-wide surface alone.
 
-    Computed by the same decision the handoff makes, so each answer here is
-    checked against the handoff for the same viewer.
-    """
-
-    @staticmethod
-    async def _access(client: AsyncClient, actor, plugin_id: int) -> dict:
-        read = (
-            await client.get(actor.g(f"/plugins/{plugin_id}"), headers=actor.headers)
-        ).json()
-        return {one["surface_id"]: one for one in read["surface_access"]}
-
-    async def test_the_read_agrees_with_the_handoff(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a)
-        await _allow(session, a, plugin, a.initiative.id, "member")
-        member = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-        surfaces = ("board", "console", "runs", "inside", "settings")
-
-        for actor in (member, a):
-            access = await self._access(client, actor, plugin.id)
-            assert set(access) == set(surfaces)
-            for surface in surfaces:
-                guild_wide = await client.post(
-                    actor.g(f"/plugins/{plugin.id}/handoff/{surface}"),
-                    headers=actor.headers,
-                )
-                assert (guild_wide.status_code == 200) is access[surface][
-                    "openable_community_wide"
-                ], (surface, guild_wide.text)
-                inside = await client.post(
-                    actor.g(
-                        f"/initiatives/{a.initiative.id}/plugins/{plugin.id}/handoff/{surface}"
-                    ),
-                    headers=actor.headers,
-                )
-                assert (inside.status_code == 200) is (
-                    a.initiative.id in access[surface]["openable_initiatives"]
-                ), (surface, inside.text)
-
-    async def test_a_member_is_offered_only_the_placements_they_hold_a_role_in(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a)
-        await _allow(session, a, plugin, a.initiative.id, "member")
-        member = await acting_user(
-            guild_role=CommunityRole.member,
-            guild=a.guild,
-            initiative=a.initiative,
-            initiative_role="member",
-        )
-
-        access = await self._access(client, member, plugin.id)
-        assert access["inside"]["openable_initiatives"] == [a.initiative.id]
-        assert access["runs"]["openable_initiatives"] == [a.initiative.id]
-        assert access["runs"]["openable_community_wide"] is False
-        assert access["settings"]["openable_initiatives"] == []
-        assert access["board"]["openable_community_wide"] is False
-
-        admin_access = await self._access(client, a, plugin.id)
-        assert admin_access["settings"]["openable_initiatives"] == [a.initiative.id]
-        assert admin_access["board"]["openable_community_wide"] is True
-
-
-class TestPlacement:
-    """Which initiatives a plug-in's initiative surfaces appear in.
-
-    Placement is the seat's answer to where a plug-in belongs, not an audience
-    rule — so unlike the roles a placement allows, it reads the same for a
-    guild admin as for anyone else.
-    """
-
-    @staticmethod
-    def _path(actor, initiative_id: int, plugin_id: int, surface: str) -> str:
-        return actor.g(
-            f"/initiatives/{initiative_id}/plugins/{plugin_id}/handoff/{surface}"
-        )
-
-    async def test_the_seat_places_it_and_every_member_reads_where(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a)
-
-        response = await client.patch(
-            a.g(f"/plugins/{plugin.id}"),
-            headers=a.headers,
-            json={"placed_initiative_ids": [a.initiative.id]},
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["placed_initiative_ids"] == [a.initiative.id]
-
-        # Placement is where the plug-in belongs, so it reads the same for
-        # everyone.
-        admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
-        detail = (
-            await client.get(admin.g(f"/plugins/{plugin.id}"), headers=admin.headers)
-        ).json()
-        assert detail["placed_initiative_ids"] == [a.initiative.id]
-
-        # A change that leaves placement out leaves it alone.
-        response = await client.patch(
-            a.g(f"/plugins/{plugin.id}"), headers=a.headers, json={"name": "Renamed"}
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["placed_initiative_ids"] == [a.initiative.id]
-
-    async def test_it_may_only_name_an_initiative_this_guild_has(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """Stated as an id this guild has no initiative for, rather than as one
-        borrowed from another guild: initiative ids are per-guild, so the two
-        guilds' numbering can coincide and a borrowed id would only be refused
-        when the numbers happened to differ."""
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a)
-
-        response = await client.patch(
-            a.g(f"/plugins/{plugin.id}"),
-            headers=a.headers,
-            json={"placed_initiative_ids": [a.initiative.id + 10_000]},
-        )
-        assert response.status_code == 422
-        assert response.json()["detail"] == GuildPluginMessages.PLACEMENT_INVALID
-
-    async def test_a_surface_placed_elsewhere_is_not_in_this_initiative(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """And not for the admin who placed it either — this is where the plug-in
-        goes, which is their own answer rather than a rule about them."""
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        other = await acting_user(
-            guild_role=CommunityRole.superadmin, guild=a.guild, initiative=True
-        )
-        plugin = await _installed(session, a, placed=[a.initiative.id])
-
-        response = await client.patch(
-            a.g(f"/plugins/{plugin.id}"),
-            headers=a.headers,
-            json={"placed_initiative_ids": [other.initiative.id]},
-        )
-        assert response.status_code == 200, response.text
-
-        placed = await client.post(
-            self._path(a, other.initiative.id, plugin.id, "runs"), headers=a.headers
-        )
-        assert placed.status_code == 200, placed.text
-
-        elsewhere = await client.post(
-            self._path(a, a.initiative.id, plugin.id, "runs"), headers=a.headers
-        )
-        assert elsewhere.status_code == 404
-        assert elsewhere.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
-
-    async def test_placement_leaves_the_guild_wide_surface_alone(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-        plugin = await _installed(session, a, placed=[a.initiative.id])
-        await client.patch(
-            a.g(f"/plugins/{plugin.id}"),
-            headers=a.headers,
-            json={"placed_initiative_ids": []},
-        )
-
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/handoff/runs"), headers=a.headers
-        )
-        assert response.status_code == 200, response.text
-
-
-class TestScopesRoute:
-    """The seat grants an install a subset of what it asks for, within what the
-    deployment allows it."""
-
-    CEILING: ClassVar[list[str]] = ["comments:read", "projects:read", "tags:read"]
-
-    @staticmethod
-    def _path(actor, plugin_id: int) -> str:
-        return actor.g(f"/plugins/{plugin_id}/scopes")
-
-    async def test_the_seat_grants_what_is_requested_and_allowed(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        await _mark(session, registration, scope_ceiling=self.CEILING)
-
-        response = await client.put(
-            self._path(a, plugin.id),
-            headers=a.headers,
-            json={"granted": ["projects:read", "comments:read"]},
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["granted_scopes"] == ["comments:read", "projects:read"]
-
-        withdrawn = await client.put(
-            self._path(a, plugin.id), headers=a.headers, json={"granted": []}
-        )
-        assert withdrawn.status_code == 200, withdrawn.text
-        assert withdrawn.json()["granted_scopes"] == []
-
-    @pytest.mark.parametrize(
-        ("granted", "code"),
-        [
-            # Within the ceiling, but the plug-in never asked.
-            ("tags:read", GuildPluginMessages.SCOPE_NOT_REQUESTED),
-            # Requested, but the deployment does not allow it.
-            ("projects:write", GuildPluginMessages.SCOPE_ABOVE_CEILING),
-        ],
+    An initiative it names is stated as an id this guild has no initiative for,
+    rather than one borrowed from another guild: initiative ids are per-guild,
+    so the two guilds' numbering can coincide and a borrowed id would only be
+    refused when the numbers happened to differ."""
+    a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    other = await acting_user(
+        guild_role=CommunityRole.superadmin, guild=a.guild, initiative=True
     )
-    async def test_a_scope_not_both_requested_and_allowed_is_refused(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        registration,
-        granted,
-        code,
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        await _mark(session, registration, scope_ceiling=self.CEILING)
+    plugin = await _installed(session, a)
+    url = a.g(f"/plugins/{plugin.id}")
 
+    response = await client.patch(
+        url,
+        headers=a.headers,
+        json={"placed_initiative_ids": [a.initiative.id + 10_000]},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == GuildPluginMessages.PLACEMENT_INVALID
+
+    response = await client.patch(
+        url, headers=a.headers, json={"placed_initiative_ids": [a.initiative.id]}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["placed_initiative_ids"] == [a.initiative.id]
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    detail = (
+        await client.get(admin.g(f"/plugins/{plugin.id}"), headers=admin.headers)
+    ).json()
+    assert detail["placed_initiative_ids"] == [a.initiative.id]
+    # A change that leaves placement out leaves it alone.
+    response = await client.patch(url, headers=a.headers, json={"name": "Renamed"})
+    assert response.status_code == 200, response.text
+    assert response.json()["placed_initiative_ids"] == [a.initiative.id]
+
+    response = await client.patch(
+        url, headers=a.headers, json={"placed_initiative_ids": [other.initiative.id]}
+    )
+    assert response.status_code == 200, response.text
+    placed = await client.post(
+        a.g(f"/initiatives/{other.initiative.id}/plugins/{plugin.id}/handoff/runs"),
+        headers=a.headers,
+    )
+    assert placed.status_code == 200, placed.text
+    elsewhere = await client.post(
+        a.g(f"/initiatives/{a.initiative.id}/plugins/{plugin.id}/handoff/runs"),
+        headers=a.headers,
+    )
+    assert elsewhere.status_code == 404
+    assert elsewhere.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
+
+    await client.patch(url, headers=a.headers, json={"placed_initiative_ids": []})
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/handoff/runs"), headers=a.headers
+    )
+    assert response.status_code == 200, response.text
+
+
+async def test_the_seat_grants_a_subset_of_what_is_requested_and_allowed(
+    client: AsyncClient, acting_user, session: AsyncSession, registration
+):
+    """Within what the deployment allows it. ``projects:write`` is requested
+    and above the ceiling, so it is requested but not grantable; ``tags:read``
+    is allowed but never asked for, so it is neither."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _installed(session, a)
+    await _mark(
+        session,
+        registration,
+        scope_ceiling=["comments:read", "projects:read", "tags:read"],
+    )
+    url = f"/plugins/{plugin.id}/scopes"
+
+    read = (await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)).json()
+    assert read["requested_scopes"] == [
+        "projects:read",
+        "projects:write",
+        "comments:read",
+    ]
+    assert read["grantable_scopes"] == ["projects:read", "comments:read"]
+    # The list read stays without them.
+    listed = (await client.get(a.g("/plugins/"), headers=a.headers)).json()
+    assert "requested_scopes" not in listed["items"][0]
+
+    for role in (CommunityRole.admin, CommunityRole.member):
+        actor = await acting_user(guild_role=role, guild=a.guild)
         response = await client.put(
-            self._path(a, plugin.id), headers=a.headers, json={"granted": [granted]}
+            actor.g(url), headers=actor.headers, json={"granted": ["projects:read"]}
         )
-        assert response.status_code == 422
+        assert response.status_code == 403, role
+        assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+
+    for granted, code in (
+        # Within the ceiling, but the plug-in never asked.
+        ("tags:read", GuildPluginMessages.SCOPE_NOT_REQUESTED),
+        # Requested, but the deployment does not allow it.
+        ("projects:write", GuildPluginMessages.SCOPE_ABOVE_CEILING),
+    ):
+        response = await client.put(
+            a.g(url), headers=a.headers, json={"granted": [granted]}
+        )
+        assert response.status_code == 422, granted
         assert response.json()["detail"] == code
 
-    async def test_the_detail_says_what_is_requested_and_grantable(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        """``projects:write`` is requested and above the ceiling, so it is
-        requested but not grantable; ``tags:read`` is allowed but never asked
-        for, so it is neither."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        await _mark(session, registration, scope_ceiling=self.CEILING)
-
-        read = (
-            await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        ).json()
-        assert read["requested_scopes"] == [
-            "projects:read",
-            "projects:write",
-            "comments:read",
-        ]
-        assert read["grantable_scopes"] == ["projects:read", "comments:read"]
-
-        # The list read stays without them.
-        listed = (await client.get(a.g("/plugins/"), headers=a.headers)).json()
-        assert "requested_scopes" not in listed["items"][0]
-
-    async def test_nothing_is_grantable_without_a_registration(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-
-        read = (
-            await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        ).json()
-        assert read["requested_scopes"] == [
-            "projects:read",
-            "projects:write",
-            "comments:read",
-        ]
-        assert read["grantable_scopes"] == []
-
-    async def test_only_the_seat_grants(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        await _mark(session, registration, scope_ceiling=self.CEILING)
-
-        for role in (CommunityRole.admin, CommunityRole.member):
-            actor = await acting_user(guild_role=role, guild=a.guild)
-            response = await client.put(
-                self._path(actor, plugin.id),
-                headers=actor.headers,
-                json={"granted": ["projects:read"]},
-            )
-            assert response.status_code == 403, role
-            assert (
-                response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
-            )
-
-
-class TestHandoffWithoutASigningKey:
-    async def test_it_fails_closed(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        registration,
-        monkeypatch,
-    ):
-        """The plug-in platform's keypair has no fallback: an unconfigured
-        deployment refuses rather than minting a token no plug-in can verify."""
-        monkeypatch.setattr(settings, "PLUGIN_PLATFORM_SIGNING_PRIVATE_KEY_PEM", None)
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
-        )
-        assert response.status_code == 503
-        assert response.json()["detail"] == PluginServiceMessages.SIGNING_NOT_CONFIGURED
+    response = await client.put(
+        a.g(url),
+        headers=a.headers,
+        json={"granted": ["projects:read", "comments:read"]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["granted_scopes"] == ["comments:read", "projects:read"]
+    withdrawn = await client.put(a.g(url), headers=a.headers, json={"granted": []})
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert withdrawn.json()["granted_scopes"] == []
 
 
 # ---------------------------------------------------------------------------
 # Starting a member's vendor flow
 # ---------------------------------------------------------------------------
 
+#: A plug-in with one connection a member makes through the vendor.
+CONNECT_DEFINITION: dict[str, Any] = {
+    "plugin_kind": "service",
+    "service": {"public_id": SERVICE_ID, "protocol": 1},
+    "features": [],
+    "connections": [
+        {
+            "id": "github",
+            "scope": "interactive",
+            "label": {"en": "GitHub"},
+            "fields": [
+                {
+                    "key": "login",
+                    "type": "string",
+                    "label": {"en": "Login"},
+                    "managed": True,
+                }
+            ],
+            "flow": {
+                "type": "oauth2",
+                "authorize_url": "https://github.test/login/oauth/authorize",
+                "token_url": "https://github.test/login/oauth/access_token",
+                "client_id": "{vendor.client_id}",
+                "client_secret": "{vendor.client_secret}",
+                "after_connect": True,
+            },
+        }
+    ],
+}
 
-class TestConnectLaunch:
+
+async def test_only_a_live_registration_sends_a_member_to_the_vendor(
+    client: AsyncClient, acting_user, session: AsyncSession, registration
+):
     """A member is sent to the vendor only while the plug-in's service is
     registered and live here. The address itself is pinned in
     ``guild_plugin_connections_test`` and the whole trip in
     ``plugin_connection_flows_test``."""
+    await _mark(
+        session,
+        registration,
+        vendor_values=sealed_vendor_values(
+            {"client_id": "client-123", "client_secret": "client-secret-456"}
+        ),
+    )
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    nowhere = await create_guild_plugin(
+        session,
+        a.guild,
+        a.user,
+        definition={
+            **CONNECT_DEFINITION,
+            "service": {"public_id": "tests.nowhere", "protocol": 1},
+        },
+        listing_uid=marketplace_uid("nowhere"),
+    )
+    response = await client.post(
+        a.g(f"/plugins/{nowhere.id}/connections/github/connect"), headers=a.headers
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
 
-    CONNECT_DEFINITION: ClassVar[dict[str, Any]] = {
-        "plugin_kind": "service",
-        "service": {"public_id": SERVICE_ID, "protocol": 1},
-        "features": [],
-        "connections": [
-            {
-                "id": "github",
-                "scope": "interactive",
-                "label": {"en": "GitHub"},
-                "fields": [
-                    {
-                        "key": "login",
-                        "type": "string",
-                        "label": {"en": "Login"},
-                        "managed": True,
-                    }
-                ],
-                "flow": {
-                    "type": "oauth2",
-                    "authorize_url": "https://github.test/login/oauth/authorize",
-                    "token_url": "https://github.test/login/oauth/access_token",
-                    "client_id": "{vendor.client_id}",
-                    "client_secret": "{vendor.client_secret}",
-                    "after_connect": True,
-                },
-            }
-        ],
-    }
-
-    @pytest.fixture(autouse=True)
-    async def vendor_client(self, session: AsyncSession, registration):
-        await _mark(
-            session,
-            registration,
-            vendor_values=sealed_vendor_values(
-                {"client_id": "client-123", "client_secret": "client-secret-456"}
-            ),
-        )
-
-    async def _install(self, session: AsyncSession, actor):
-        return await create_guild_plugin(
-            session,
-            actor.guild,
-            actor.user,
-            definition=self.CONNECT_DEFINITION,
-            listing_uid=SERVICE_UID,
-        )
-
-    async def test_an_unregistered_plugin_sends_nobody_anywhere(
-        self, client: AsyncClient, acting_user, session: AsyncSession
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await create_guild_plugin(
-            session,
-            a.guild,
-            a.user,
-            definition={
-                **self.CONNECT_DEFINITION,
-                "service": {"public_id": "tests.nowhere", "protocol": 1},
-            },
-            listing_uid=SERVICE_UID,
-        )
-
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/connections/github/connect"), headers=a.headers
-        )
-        assert response.status_code == 409
-        assert response.json()["detail"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
-
-    async def test_a_suspended_registration_sends_nobody_anywhere(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await self._install(session, a)
-        await _mark(session, registration, suspended_at=datetime.now(UTC))
-
-        response = await client.post(
-            a.g(f"/plugins/{plugin.id}/connections/github/connect"), headers=a.headers
-        )
-        assert response.status_code == 404
-
-
-class TestUninstallStopsDeliveries:
-    """An install is what makes a plug-in present in a guild, so removing it ends
-    what that plug-in is sent.
-
-    The subscription outlives the install as a record of what was going where,
-    and a reinstall registers afresh — but it stops matching events, and it
-    stops minting the names its deliveries would have arrived under.
-    """
-
-    async def test_uninstalling_switches_off_what_that_install_registered(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-        theirs = await create_webhook_subscription(
-            session, a.guild, a.user, plugin_install_id=plugin.id
-        )
-        # A member's own, registered against a URL of their own: nothing to do
-        # with this install, and untouched by its removal.
-        mine = await create_webhook_subscription(session, a.guild, a.user)
-
-        removed = await client.delete(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
-        assert removed.status_code == 204, removed.text
-
-        await session.refresh(theirs)
-        await session.refresh(mine)
-        assert theirs.active is False
-        assert mine.active is True
+    plugin = await create_guild_plugin(
+        session,
+        a.guild,
+        a.user,
+        definition=CONNECT_DEFINITION,
+        listing_uid=SERVICE_UID,
+    )
+    await _mark(session, registration, suspended_at=datetime.now(UTC))
+    response = await client.post(
+        a.g(f"/plugins/{plugin.id}/connections/github/connect"), headers=a.headers
+    )
+    assert response.status_code == 404
 
 
 # ---------------------------------------------------------------------------
@@ -1405,83 +1039,45 @@ class TestMinimumAge:
             actor.g(f"/plugins/{plugin.id}/handoff/board"), headers=headers
         )
 
-    async def test_old_enough_where_they_are_opens(
+    async def test_it_opens_for_who_is_old_enough_where_they_are(
         self, client: AsyncClient, acting_user, session: AsyncSession, registration
     ):
+        """An admin too, since an age limit is about the person; where the
+        country is not known, the plug-in's highest age applies, and no date on
+        file is refused. The read does not offer what the handoff refuses. A
+        plug-in declaring no age, or a deployment with no age check, opens with
+        no date on file."""
         a = await acting_user(guild_role=CommunityRole.superadmin)
         plugin = await self._aged(session, a, 14)
 
         response = await self._open(client, a, plugin, "US")
+        assert response.status_code == 200, response.text
+        # A stricter country, no header, and an unknown one.
+        for country in ("DE", None, "XX"):
+            response = await self._open(client, a, plugin, country)
+            assert response.status_code == 403, country
+            assert response.json()["detail"] == GuildPluginMessages.AGE_RESTRICTED
+        headers = {**a.headers, "CF-IPCountry": "DE"}
+        read = (await client.get(a.g(f"/plugins/{plugin.id}"), headers=headers)).json()
+        board = next(s for s in read["surface_access"] if s["surface_id"] == "board")
+        assert board["openable_community_wide"] is False
 
+        undated = await acting_user(guild_role=CommunityRole.superadmin)
+        limited = await self._aged(session, undated, None)
+        response = await self._open(client, undated, limited, "US")
+        assert response.status_code == 403
+        assert response.json()["detail"] == GuildPluginMessages.AGE_RESTRICTED
+
+        plain = await acting_user(guild_role=CommunityRole.superadmin)
+        response = await self._open(
+            client, plain, await _installed(session, plain), None
+        )
         assert response.status_code == 200, response.text
 
-    @pytest.mark.parametrize(
-        "country",
-        ["DE", None, "XX"],
-        ids=["a stricter country", "no header", "unknown"],
-    )
-    async def test_too_young_where_they_are_is_refused(
-        self,
-        client: AsyncClient,
-        acting_user,
-        session: AsyncSession,
-        registration,
-        country,
-    ):
-        """An admin too, since an age limit is about the person; and where the
-        country is not known, the plug-in's highest age applies."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await self._aged(session, a, 14)
-
-        response = await self._open(client, a, plugin, country)
-
-        assert response.status_code == 403
-        assert response.json()["detail"] == GuildPluginMessages.AGE_RESTRICTED
-
-    async def test_no_date_on_file_is_refused(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await self._aged(session, a, None)
-
-        response = await self._open(client, a, plugin, "US")
-
-        assert response.status_code == 403
-        assert response.json()["detail"] == GuildPluginMessages.AGE_RESTRICTED
-
-    async def test_no_age_check_opens_it_with_no_date_on_file(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
         from app.services.platform import rules
 
         await rules.put(session, "community_directory_enabled", False)
         await rules.put(session, "community_age_gate_enabled", False)
         await session.commit()
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await self._aged(session, a, None)
-
-        response = await self._open(client, a, plugin, None)
-
-        assert response.status_code == 200, response.text
-
-    async def test_the_read_does_not_offer_what_the_handoff_refuses(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await self._aged(session, a, 14)
-        headers = {**a.headers, "CF-IPCountry": "DE"}
-
-        read = (await client.get(a.g(f"/plugins/{plugin.id}"), headers=headers)).json()
-
-        board = next(s for s in read["surface_access"] if s["surface_id"] == "board")
-        assert board["openable_community_wide"] is False
-
-    async def test_a_plugin_declaring_no_age_opens_without_a_date(
-        self, client: AsyncClient, acting_user, session: AsyncSession, registration
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _installed(session, a)
-
-        response = await self._open(client, a, plugin, None)
-
+        response = await self._open(client, undated, limited, None)
         assert response.status_code == 200, response.text

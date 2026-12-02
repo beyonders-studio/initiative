@@ -45,7 +45,9 @@ def _finish(writer, **kwargs):
     )
 
 
-async def test_files_are_written_as_they_arrive_and_listed_when_named(tmp_path):
+async def test_files_are_written_as_they_arrive_and_the_bundle_is_left_whole_or_not_at_all(
+    tmp_path,
+):
     picture, notes, unshown = (
         _stored("k1.png"),
         _stored("k2.txt", content_type="text/plain", size=5),
@@ -75,13 +77,11 @@ async def test_files_are_written_as_they_arrive_and_listed_when_named(tmp_path):
         archive.close()
     assert not path.exists()
 
-
-async def test_a_listed_file_that_never_arrived_is_refused():
+    # A listed file that never arrived is refused.
     with BundleWriter() as writer, pytest.raises(RuntimeError):
         _finish(writer, images=[_stored("missing.png")])
 
-
-def test_an_unfinished_bundle_leaves_no_file_behind():
+    # An unfinished bundle leaves no file behind.
     with BundleWriter() as writer:
         path = writer.path
         assert path.exists()

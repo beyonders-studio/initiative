@@ -2,9 +2,9 @@
 questions and the answers given to them, placed on the people the target
 initiative has; a file that breaks the builder's rules is refused."""
 
+import copy
 from datetime import date
 
-import pytest
 from httpx2 import AsyncClient
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -38,7 +38,7 @@ async def _import(client: AsyncClient, a, envelope: dict, initiative_id: int):
     )
 
 
-async def test_a_form_comes_back_with_its_versions_questions_and_answers(
+async def test_a_form_comes_back_with_its_versions_questions_and_answers_or_is_refused(
     client: AsyncClient, acting_user, session: AsyncSession
 ):
     """Both versions come back published under their numbers, each question
@@ -46,7 +46,8 @@ async def test_a_form_comes_back_with_its_versions_questions_and_answers(
     version with its answers, about the initiative it was imported into. A
     response from somebody the target does not have is left out and named; a
     signature is not given again; what a response was about that the import
-    did not carry is let go."""
+    did not carry is let go. A file that breaks the builder's rules is
+    refused."""
     a, b = await _actors(session, acting_user)
     form, _ = await form_with_two_versions(session, a, b)
     # Somebody only the form's own initiative has.
@@ -166,32 +167,23 @@ async def test_a_form_comes_back_with_its_versions_questions_and_answers(
     }
     assert "Sign here" not in bea
 
-
-@pytest.mark.parametrize(
-    "break_it",
-    [
+    # A file that breaks the builder's rules is not imported.
+    for case, break_it in {
         # A section shown on a question that is not a choice.
-        lambda env: env["versions"][1]["sections"][1].update(
+        "show_when": lambda env: env["versions"][1]["sections"][1].update(
             show_when={"question": "name", "options": ["x"]}
         ),
         # A response to a version the file does not carry.
-        lambda env: env["responses"][0].update(version_number=7),
+        "version": lambda env: env["responses"][0].update(version_number=7),
         # The same question asked twice in one version.
-        lambda env: env["versions"][0]["sections"][0]["questions"].append(
-            env["versions"][0]["sections"][0]["questions"][0]
-        ),
-    ],
-    ids=["show_when", "version", "duplicate_key"],
-)
-async def test_a_form_the_builder_would_refuse_is_not_imported(
-    client: AsyncClient, acting_user, session: AsyncSession, break_it
-):
-    a, b = await _actors(session, acting_user)
-    form, _ = await form_with_two_versions(session, a, b)
-    envelope = (await _export(client, a, form, "json")).json()
-    break_it(envelope)
+        "duplicate_key": lambda env: env["versions"][0]["sections"][0][
+            "questions"
+        ].append(env["versions"][0]["sections"][0]["questions"][0]),
+    }.items():
+        broken = copy.deepcopy(envelope)
+        break_it(broken)
 
-    resp = await _import(client, a, envelope, a.initiative.id)
+        resp = await _import(client, a, broken, a.initiative.id)
 
-    assert resp.status_code == 400, resp.text
-    assert resp.json()["detail"] == ImportEngineMessages.IMPORT_INVALID_ENVELOPE
+        assert resp.status_code == 400, (case, resp.text)
+        assert resp.json()["detail"] == ImportEngineMessages.IMPORT_INVALID_ENVELOPE

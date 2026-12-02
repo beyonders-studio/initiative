@@ -1,7 +1,5 @@
 """Which saves ask the vendor: the values a vendor check reads."""
 
-import pytest
-
 from app.services.marketplace.vendor_check import reads
 
 EVERY = {"app_id", "app_name", "private_key", "hook_secret"}
@@ -18,9 +16,8 @@ def _check(*holds: str, url: str = "'https://api.vendor.example/app'") -> dict:
     }
 
 
-@pytest.mark.parametrize(
-    ("holds", "read"),
-    [
+def test_a_check_reads_what_it_signs_with_and_names():
+    for holds, read in [
         # What it signs with, and the value it names.
         (
             "response.body.name = vendor.app_name",
@@ -32,7 +29,5 @@ def _check(*holds: str, url: str = "'https://api.vendor.example/app'") -> dict:
         ("vendor[app_name = 'x'].app_id", EVERY),
         # A value named under another root is not the vendor's.
         ("response.vendor.hook_secret = 'x'", {"app_id", "private_key"}),
-    ],
-)
-def test_a_check_reads_what_it_signs_with_and_names(holds, read):
-    assert reads(_check(holds), every=EVERY) == read
+    ]:
+        assert reads(_check(holds), every=EVERY) == read, holds

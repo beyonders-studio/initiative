@@ -629,165 +629,17 @@ async def _readers(session, guild_id: int, kind: Tool, row, user_ids) -> set[int
     return await named_people.readers(session, governing, set(user_ids))
 
 
-async def test_a_restored_item_is_shared_as_it_was(kitchen, session):
-    """Restored into its own community, the restricted project is still the
-    planners' and its owner's alone, and the open one is read by every
-    member: nobody gains a way in that they did not have."""
-    a, planner, cook = kitchen["a"], kitchen["planner"], kitchen["cook"]
-    initiative, _ = await _restore(session, kitchen["guild"], a, kitchen["bundle"])
-
-    roles = {
-        role.name: role.id
-        for role in await session.exec(
-            select(InitiativeRoleModel).where(
-                InitiativeRoleModel.initiative_id == initiative.id
-            )
-        )
-    }
-    secret = await _one(
-        session,
-        Project,
-        Project.initiative_id == initiative.id,
-        Project.name == "Secret plan",
-    )
-    assert await _grants(session, "project", secret.id) == {
-        ("owner", a, None, False),
-        ("write", None, roles["planner"], False),
-        ("read", planner, None, False),
-    }
-    assert await _readers(
-        session, kitchen["guild"], Tool.project, secret, [planner, cook]
-    ) == {planner}
-    open_plan = await _one(
-        session,
-        Project,
-        Project.initiative_id == initiative.id,
-        Project.name == "Open plan",
-    )
-    assert await _grants(session, "project", open_plan.id) == {
-        ("owner", a, None, False),
-        ("read", None, None, True),
-    }
-    assert await _readers(
-        session, kitchen["guild"], Tool.project, open_plan, [planner, cook]
-    ) == {
-        planner,
-        cook,
-    }
-
-
-async def test_sharing_nobody_here_holds_is_dropped_never_widened(kitchen, session):
-    """Restored into a community the planner is not in, the grant naming
-    them is left off rather than given to anybody else, and the project
-    shared with a role stays shared with that role alone."""
-    a, cook = kitchen["a"], kitchen["cook"]
-    guild = await _second_community(session, kitchen)
-    initiative, _ = await _restore(session, guild, a, kitchen["bundle"])
-
-    planners = await _one(
-        session,
-        InitiativeRoleModel,
-        InitiativeRoleModel.initiative_id == initiative.id,
-        InitiativeRoleModel.name == "planner",
-    )
-    secret = await _one(
-        session,
-        Project,
-        Project.initiative_id == initiative.id,
-        Project.name == "Secret plan",
-    )
-    assert await _grants(session, "project", secret.id) == {
-        ("owner", a, None, False),
-        ("write", None, planners.id, False),
-    }
-    assert await _readers(session, guild, Tool.project, secret, [cook]) == set()
-    # Nobody but the cook was seated: the planner has no account here.
-    seated = set(
-        await session.exec(
-            select(InitiativeMember.user_id).where(
-                InitiativeMember.initiative_id == initiative.id
-            )
-        )
-    )
-    assert seated == {a, cook}
-
-
-async def test_a_copy_for_a_visitor_opens_no_more_than_the_source(kitchen, session):
-    """A demo-style copy seats its visitor as a plain member of every
-    initiative. Each item keeps its own sharing: the visitor reads the open
-    project, cannot open the restricted one, and edits neither."""
-    a = kitchen["a"]
-    guild = await _second_community(session, kitchen)
-    visitor = await _visitor(session, guild)
-    initiative, _ = await _restore(session, guild, a, kitchen["bundle"], join=[visitor])
-
-    projects = {
-        project.name: project
-        for project in await session.exec(
-            select(Project).where(Project.initiative_id == initiative.id)
-        )
-    }
-    assert (
-        await _readers(session, guild, Tool.project, projects["Secret plan"], [visitor])
-        == set()
-    )
-    assert await _readers(
-        session, guild, Tool.project, projects["Open plan"], [visitor]
-    ) == {visitor}
-    widened = await session.exec(
-        select(ResourceGrant).where(
-            ResourceGrant.initiative_id == initiative.id,
-            ResourceGrant.all_initiative_members.is_(True),
-            ResourceGrant.level == ResourceAccessLevel.write,
-        )
-    )
-    assert widened.all() == []
-
-
-async def test_an_archive_without_sharing_shares_with_who_joins(
-    kitchen, session, tmp_path
+async def test_a_restore_at_home_brings_back_authors_threads_edges_and_sharing(
+    kitchen, session
 ):
-    """An archive written before sharing was carried restores as it always
-    has: everything it made is shared with the members who join, to edit."""
-    a = kitchen["a"]
-    old = tmp_path / "old.zip"
-    with (
-        zipfile.ZipFile(kitchen["bundle"]) as source,
-        zipfile.ZipFile(old, "w") as target,
-    ):
-        manifest = json.loads(source.read("manifest.json"))
-        manifest["entries"] = [
-            entry
-            for entry in manifest["entries"]
-            if entry["type"] != "initiative-sharing"
-        ]
-        manifest.pop("carries_sharing")
-        for info in source.infolist():
-            if info.filename == "manifest.json" or info.filename.endswith(
-                "sharing.json"
-            ):
-                continue
-            target.writestr(info, source.read(info))
-        target.writestr("manifest.json", json.dumps(manifest))
-    guild = await _second_community(session, kitchen)
-    visitor = await _visitor(session, guild)
-    initiative, _ = await _restore(session, guild, a, old, join=[visitor])
-
-    secret = await _one(
-        session,
-        Project,
-        Project.initiative_id == initiative.id,
-        Project.name == "Secret plan",
-    )
-    assert ("write", None, None, True) in await _grants(session, "project", secret.id)
-
-
-async def test_who_wrote_what_and_what_was_said_comes_back(kitchen, session):
     """Each notice and page keeps its author and its dates, its thread with
     who said what in reply to whom, its reactions, and whether it was
     archived; the event its attendees, their answers and whether it is open
     to more; the initiative its members, their roles and when they joined,
-    and what its member role was allowed."""
+    and what its member role was allowed. Restored again, the restricted
+    project is still the planners' and its owner's alone, the open one is
+    read by every member, and the edges between items come back from either
+    end."""
     a, planner, cook = kitchen["a"], kitchen["planner"], kitchen["cook"]
     initiative, _ = await _restore(
         session,
@@ -886,14 +738,12 @@ async def test_who_wrote_what_and_what_was_said_comes_back(kitchen, session):
     )
     assert rule.enabled is True
 
-
-async def test_the_edges_between_items_come_back_from_either_end(kitchen, session):
-    """An edge stored at the far end from a task — an event's, a file's —
-    comes back, and so do one between two contacts and a document's place in
-    its wiki."""
-    a = kitchen["a"]
+    # Restored again, with no people named.
     initiative, _ = await _restore(session, kitchen["guild"], a, kitchen["bundle"])
 
+    # An edge stored at the far end from a task — an event's, a file's — comes
+    # back, and so do one between two contacts and a document's place in its
+    # wiki.
     def named(model, name_field, value):
         return _one(
             session,
@@ -936,12 +786,57 @@ async def test_the_edges_between_items_come_back_from_either_end(kitchen, sessio
         if e[2] == "related_to"
     )
 
+    # Nobody gains a way in that they did not have.
+    roles = {
+        role.name: role.id
+        for role in await session.exec(
+            select(InitiativeRoleModel).where(
+                InitiativeRoleModel.initiative_id == initiative.id
+            )
+        )
+    }
+    secret = await _one(
+        session,
+        Project,
+        Project.initiative_id == initiative.id,
+        Project.name == "Secret plan",
+    )
+    assert await _grants(session, "project", secret.id) == {
+        ("owner", a, None, False),
+        ("write", None, roles["planner"], False),
+        ("read", planner, None, False),
+    }
+    assert await _readers(
+        session, kitchen["guild"], Tool.project, secret, [planner, cook]
+    ) == {planner}
+    assert await _grants(session, "project", open_plan.id) == {
+        ("owner", a, None, False),
+        ("read", None, None, True),
+    }
+    assert await _readers(
+        session, kitchen["guild"], Tool.project, open_plan, [planner, cook]
+    ) == {
+        planner,
+        cook,
+    }
 
-async def test_a_layout_keeps_the_tags_and_people_it_names(kitchen, session):
-    """A project's saved filter on a tag and a person names them here, by
-    their names, in a community where both have other ids."""
+
+async def test_a_restore_elsewhere_names_what_is_here_and_never_widens_sharing(
+    kitchen, session, tmp_path
+):
+    """Restored into another community, which has settings of its own and
+    which the planner is not in: a saved filter names its tag, person and
+    property by their names here; the restore adds the tags it lacks and
+    leaves the rest of the settings alone unless asked to fill them; the
+    grant naming the planner is left off rather than given to anybody else;
+    a copy that seats a visitor opens no more than the source; and an
+    archive written before sharing was carried shares with who joins."""
     a, cook = kitchen["a"], kitchen["cook"]
     guild = await _second_community(session, kitchen)
+    target = await session.get(Guild, guild)
+    target.description = "Our own"
+    session.add(target)
+    await session.commit()
     initiative, _ = await _restore(session, guild, a, kitchen["bundle"])
 
     open_plan = await _one(
@@ -980,19 +875,33 @@ async def test_a_layout_keeps_the_tags_and_people_it_names(kitchen, session):
         {"property_id": station.id, "op": "eq", "value": "oven"}
     ]
 
+    planners = await _one(
+        session,
+        InitiativeRoleModel,
+        InitiativeRoleModel.initiative_id == initiative.id,
+        InitiativeRoleModel.name == "planner",
+    )
+    secret = await _one(
+        session,
+        Project,
+        Project.initiative_id == initiative.id,
+        Project.name == "Secret plan",
+    )
+    assert await _grants(session, "project", secret.id) == {
+        ("owner", a, None, False),
+        ("write", None, planners.id, False),
+    }
+    assert await _readers(session, guild, Tool.project, secret, [cook]) == set()
+    # Nobody but the cook was seated: the planner has no account here.
+    seated = set(
+        await session.exec(
+            select(InitiativeMember.user_id).where(
+                InitiativeMember.initiative_id == initiative.id
+            )
+        )
+    )
+    assert seated == {a, cook}
 
-async def test_community_settings_apply_only_when_asked(kitchen, session):
-    """Into a community with settings of its own, a restore adds the tags it
-    lacks in their colours and leaves the rest alone; asked to fill it, it
-    takes the archive's description and pictures too."""
-    a = kitchen["a"]
-    guild = await _second_community(session, kitchen)
-    target = await session.get(Guild, guild)
-    target.description = "Our own"
-    session.add(target)
-    await session.commit()
-
-    await _restore(session, guild, a, kitchen["bundle"])
     await route_session_to_guild(session, guild)
     unused = await _one(session, Tag, Tag.name == "Unused")
     assert unused.color == "#00ff00"
@@ -1013,19 +922,98 @@ async def test_community_settings_apply_only_when_asked(kitchen, session):
     )
     assert icon.byte_size > 0
 
+    # A demo-style copy seats its visitor as a plain member of every
+    # initiative. Each item keeps its own sharing: the visitor reads the open
+    # project, cannot open the restricted one, and edits neither.
+    visitor = await _visitor(session, guild)
+    initiative, _ = await _restore(session, guild, a, kitchen["bundle"], join=[visitor])
 
-async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, session):
+    projects = {
+        project.name: project
+        for project in await session.exec(
+            select(Project).where(Project.initiative_id == initiative.id)
+        )
+    }
+    assert (
+        await _readers(session, guild, Tool.project, projects["Secret plan"], [visitor])
+        == set()
+    )
+    assert await _readers(
+        session, guild, Tool.project, projects["Open plan"], [visitor]
+    ) == {visitor}
+    widened = await session.exec(
+        select(ResourceGrant).where(
+            ResourceGrant.initiative_id == initiative.id,
+            ResourceGrant.all_initiative_members.is_(True),
+            ResourceGrant.level == ResourceAccessLevel.write,
+        )
+    )
+    assert widened.all() == []
+
+    # An archive written before sharing was carried restores as it always
+    # has: everything it made is shared with the members who join, to edit.
+    old = tmp_path / "old.zip"
+    with (
+        zipfile.ZipFile(kitchen["bundle"]) as source,
+        zipfile.ZipFile(old, "w") as target_zip,
+    ):
+        manifest = json.loads(source.read("manifest.json"))
+        manifest["entries"] = [
+            entry
+            for entry in manifest["entries"]
+            if entry["type"] != "initiative-sharing"
+        ]
+        manifest.pop("carries_sharing")
+        for info in source.infolist():
+            if info.filename == "manifest.json" or info.filename.endswith(
+                "sharing.json"
+            ):
+                continue
+            target_zip.writestr(info, source.read(info))
+        target_zip.writestr("manifest.json", json.dumps(manifest))
+    initiative, _ = await _restore(session, guild, a, old, join=[visitor])
+
+    secret = await _one(
+        session,
+        Project,
+        Project.initiative_id == initiative.id,
+        Project.name == "Secret plan",
+    )
+    assert ("write", None, None, True) in await _grants(session, "project", secret.id)
+
+
+async def test_the_communitys_own_calendar_and_contacts_come_back(
+    kitchen, session, tmp_path, monkeypatch
+):
     """A calendar, a contact, a dashboard and a form of the community's own,
     outside every initiative, come back as what they were, into the plug-ins
     that hold them here, shared as they were; the form with its version and
     the cook's answers, about the initiative they asked to join, and asked by
-    that initiative and on its notices."""
+    that initiative and on its notices. Every entry the apply writes beats the
+    job's heartbeat, the community's own rows as well as each initiative's,
+    so a long restore is not taken for one that stopped."""
+    beats: list[None] = []
+
+    def counting(beat):
+        async def tick() -> None:
+            beats.append(None)
+
+        return tick
+
+    monkeypatch.setattr(import_worker, "throttled", counting)
     a = kitchen["a"]
     guild = await _second_community(session, kitchen)
     plugins = await _install_community_tools(
         session, await session.get(Guild, guild), await session.get(User, a)
     )
-    restored, _ = await _restore(session, guild, a, kitchen["bundle"])
+    restored, result = await _restore(session, guild, a, kitchen["bundle"])
+
+    with zipfile.ZipFile(kitchen["bundle"]) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+    assert manifest["assets"] == []
+    community = [e for e in result["entries"] if e["path"].startswith("guild/")]
+    assert community and all(e["status"] == "created" for e in community)
+    assert len(beats) == len(manifest["entries"])
 
     await route_session_to_guild(session, guild)
     calendar = await _one(
@@ -1107,14 +1095,9 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(kitchen, sessi
         )
     ).first()
 
-
-async def test_a_community_form_asking_for_a_file_is_refused(
-    kitchen, session, tmp_path
-):
-    """A community form has no initiative to keep a file in, so the builder
-    asks it for none, and a backup whose community form asks for one fails
-    that form, as a malformed one does; the rest comes back."""
-    a = kitchen["a"]
+    # A community form has no initiative to keep a file in, so the builder
+    # asks it for none, and a backup whose community form asks for one fails
+    # that form, as a malformed one does; the rest comes back.
     guild = await _second_community(session, kitchen)
     await _install_community_tools(
         session, await session.get(Guild, guild), await session.get(User, a)
@@ -1223,36 +1206,6 @@ async def test_an_archive_with_nothing_shared_shares_nothing_on_join(
         ("owner", user_id, None, False)
     }
     assert await _readers(session, guild_id, Tool.project, project, [visitor]) == set()
-
-
-async def test_the_communitys_own_rows_keep_the_job_alive(
-    kitchen, session, monkeypatch
-):
-    """Every entry an apply writes beats the job's heartbeat — the
-    community's own rows as well as each initiative's — so a long restore is
-    not taken for one that stopped."""
-    beats: list[None] = []
-
-    def counting(beat):
-        async def tick() -> None:
-            beats.append(None)
-
-        return tick
-
-    monkeypatch.setattr(import_worker, "throttled", counting)
-    a = kitchen["a"]
-    guild = await _second_community(session, kitchen)
-    await _install_community_tools(
-        session, await session.get(Guild, guild), await session.get(User, a)
-    )
-    _, result = await _restore(session, guild, a, kitchen["bundle"])
-
-    with zipfile.ZipFile(kitchen["bundle"]) as archive:
-        manifest = json.loads(archive.read("manifest.json"))
-    assert manifest["assets"] == []
-    community = [e for e in result["entries"] if e["path"].startswith("guild/")]
-    assert community and all(e["status"] == "created" for e in community)
-    assert len(beats) == len(manifest["entries"])
 
 
 async def test_activity_too_big_for_one_file_comes_back_from_its_parts(

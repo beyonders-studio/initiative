@@ -33,10 +33,44 @@ async def _reload(session, guild_id: int, job_id: int) -> DataJob:
     return job
 
 
-async def test_gc_reaches_a_community_that_is_not_active(acting_user, session):
-    """A staged payload past its deadline goes, with the job's secret, from a
-    community that is not active too."""
+async def test_gc_clears_a_secret_only_from_a_job_that_is_over_in_any_community(
+    acting_user, session
+):
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    cases = [
+        (DataJobStatus.done, None, False),
+        (DataJobStatus.failed, None, False),
+        (DataJobStatus.cancelled, None, False),
+        # A queued job before its deadline still needs its secret to start.
+        (DataJobStatus.queued, timedelta(hours=1), True),
+    ]
+    jobs = [
+        (
+            (
+                await create_import_job(
+                    session,
+                    a.guild,
+                    a.user,
+                    status=status,
+                    secret_encrypted="sealed",
+                    expires_at=datetime.now(UTC) + expires_in if expires_in else None,
+                )
+            ).id,
+            status,
+            keeps_secret,
+        )
+        for status, expires_in, keeps_secret in cases
+    ]
+
+    await each_guild([(Scope.PROVISIONED, data_jobs.expire_files)], name="t")
+
+    for job_id, status, keeps_secret in jobs:
+        after = await _reload(session, a.guild.id, job_id)
+        assert after.status == status.value, status
+        assert (after.secret_encrypted == "sealed") is keeps_secret, status
+
+    # A staged payload past its deadline goes, with the job's secret, from a
+    # community that is not active too.
     key = "imports/gc-elsewhere.zip"
     get_guild_storage(a.guild.id).write(key, b"PK-fake", content_type="application/zip")
     job = await create_import_job(
@@ -62,36 +96,6 @@ async def test_gc_reaches_a_community_that_is_not_active(acting_user, session):
         None,
         None,
     )
-
-
-@pytest.mark.parametrize(
-    ("status", "expires_in", "keeps_secret"),
-    [
-        (DataJobStatus.done, None, False),
-        (DataJobStatus.failed, None, False),
-        (DataJobStatus.cancelled, None, False),
-        # A queued job before its deadline still needs its secret to start.
-        (DataJobStatus.queued, timedelta(hours=1), True),
-    ],
-)
-async def test_gc_clears_a_secret_only_from_a_job_that_is_over(
-    acting_user, session, status, expires_in, keeps_secret
-):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    job = await create_import_job(
-        session,
-        a.guild,
-        a.user,
-        status=status,
-        secret_encrypted="sealed",
-        expires_at=datetime.now(UTC) + expires_in if expires_in else None,
-    )
-
-    await each_guild([(Scope.PROVISIONED, data_jobs.expire_files)], name="t")
-
-    after = await _reload(session, a.guild.id, job.id)
-    assert after.status == status.value
-    assert (after.secret_encrypted == "sealed") is keeps_secret
 
 
 async def test_the_apply_session_comes_from_the_communitys_cohort(session):

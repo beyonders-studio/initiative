@@ -2,7 +2,6 @@
 
 import json
 
-import pytest
 from httpx2 import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -50,7 +49,10 @@ async def test_owner_creates_provider_secret_write_only(
 ):
     """The secret is stored, never returned, and never written to the audit
     record, which names every field the row was born with and carries a value
-    only for those whose type rules out a secret."""
+    only for those whose type rules out a secret. A taken slug conflicts, a
+    non-https issuer is refused, and a slug, which forms the login URLs, is
+    lowercase alphanumerics and inner dashes only. An enabled provider is
+    offered by the public login-page listing; a disabled one is not."""
     owner = await create_user(session, role=UserRole.owner)
     owner_id = owner.id
     headers = get_auth_headers(owner)
@@ -89,56 +91,99 @@ async def test_owner_creates_provider_secret_write_only(
         "s3cret-value"
     )
 
+    response = await client.post(BASE, headers=headers, json=_VALID_CREATE)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "AUTH_PROVIDER_SLUG_TAKEN"
 
-@pytest.mark.parametrize("role", [UserRole.member, UserRole.operator])
+    for refused in (
+        {"slug": "other", "issuer": "http://idp.example.com"},
+        {"slug": "corp-"},
+        {"slug": "-corp"},
+        {"slug": "Corp"},
+        {"slug": "a" * 65},
+    ):
+        response = await client.post(
+            BASE, headers=headers, json={**_VALID_CREATE, **refused}
+        )
+        assert response.status_code == 422, refused
+
+    await client.post(
+        BASE,
+        headers=headers,
+        json={**_VALID_CREATE, "slug": "dark", "enabled": False},
+    )
+    listing = await client.get("/api/v1/auth/providers")
+    slugs = [p["slug"] for p in listing.json()["providers"]]
+    assert "corp" in slugs
+    assert "dark" not in slugs
+
+
 async def test_non_owner_tiers_are_refused(
-    client: AsyncClient, session: AsyncSession, capfd, role: UserRole
+    client: AsyncClient, session: AsyncSession, capfd
 ):
     """config.manage is owner-only; every verb refuses lower tiers, and a
     refusal records nothing."""
-    user = await create_user(session, role=role)
-    headers = get_auth_headers(user)
     provider = await create_auth_provider(session)
-    capfd.readouterr()
+    for role in (UserRole.member, UserRole.operator):
+        headers = get_auth_headers(await create_user(session, role=role))
+        capfd.readouterr()
 
-    assert (await client.get(BASE, headers=headers)).status_code == 403
-    assert (
-        await client.post(BASE, headers=headers, json=_VALID_CREATE)
-    ).status_code == 403
-    assert (
-        await client.patch(
-            f"{BASE}{provider.id}", headers=headers, json={"display_name": "X"}
-        )
-    ).status_code == 403
-    assert (
-        await client.delete(f"{BASE}{provider.id}", headers=headers)
-    ).status_code == 403
-    written = [r["event_type"] for r in emitted(capfd)]
-    assert [e for e in written if e.startswith("auth_provider.")] == []
+        assert (await client.get(BASE, headers=headers)).status_code == 403
+        assert (
+            await client.post(BASE, headers=headers, json=_VALID_CREATE)
+        ).status_code == 403
+        assert (
+            await client.patch(
+                f"{BASE}{provider.id}", headers=headers, json={"display_name": "X"}
+            )
+        ).status_code == 403
+        assert (
+            await client.delete(f"{BASE}{provider.id}", headers=headers)
+        ).status_code == 403
+        written = [r["event_type"] for r in emitted(capfd)]
+        assert [e for e in written if e.startswith("auth_provider.")] == [], role
 
 
-async def test_the_platform_slug_is_an_ordinary_slug(
+async def test_a_providers_address_is_fixed_for_its_lifetime(
     client: AsyncClient, session: AsyncSession, capfd
 ):
-    """``oidc`` is the slug the pre-generalization callback URL resolves to,
-    and that is all it is: it creates, edits and deletes like any other. Its
-    deletion is recorded with the kind it was."""
+    """The callback URL follows the slug and a slug never changes, so the
+    address an operator registers with their IdP is good for as long as the
+    provider is — which is what makes showing it worth doing. ``oidc`` is the
+    slug the pre-generalization callback URL resolves to, and that is all it
+    is: it edits and deletes like any other, and its deletion is recorded with
+    the kind it was."""
     owner = await create_user(session, role=UserRole.owner)
     owner_id = owner.id
     headers = get_auth_headers(owner)
+    row = await create_auth_provider(session, slug="corp")
+    row_id = row.id
     platform_row = await create_auth_provider(session, slug="oidc")
     platform_id = platform_row.id
 
+    async def _listed() -> dict[int, dict]:
+        return {e["id"]: e for e in (await client.get(BASE, headers=headers)).json()}
+
+    before = (await _listed())[row_id]["callback_url"]
+    await client.patch(
+        f"{BASE}{row_id}",
+        headers=headers,
+        json={"display_name": "Renamed", "slug": "acme"},
+    )
+    after = (await _listed())[row_id]
+    assert after["display_name"] == "Renamed"
+    assert after["slug"] == "corp"
+    assert after["callback_url"] == before
+
     update = await client.patch(
-        f"{BASE}{platform_row.id}", headers=headers, json={"display_name": "X"}
+        f"{BASE}{platform_id}", headers=headers, json={"display_name": "X"}
     )
     assert update.status_code == 200, update.text
     assert update.json()["display_name"] == "X"
-
-    listing = await client.get(BASE, headers=headers)
-    entries = {e["slug"]: e for e in listing.json()}
     # The address an install has already registered with its IdP.
-    assert entries["oidc"]["callback_url"].endswith("/api/v1/auth/oidc/callback")
+    assert (await _listed())[platform_id]["callback_url"].endswith(
+        "/api/v1/auth/oidc/callback"
+    )
 
     capfd.readouterr()
     assert (
@@ -150,66 +195,14 @@ async def test_the_platform_slug_is_an_ordinary_slug(
     ]
 
 
-async def test_a_providers_address_is_fixed_for_its_lifetime(
-    client: AsyncClient, session: AsyncSession
-):
-    """The callback URL follows the slug and a slug never changes, so the
-    address an operator registers with their IdP is good for as long as the
-    provider is — which is what makes showing it worth doing."""
-    headers = await _owner_headers(session)
-    row = await create_auth_provider(session, slug="corp")
-
-    before = (await client.get(BASE, headers=headers)).json()[0]["callback_url"]
-    await client.patch(
-        f"{BASE}{row.id}",
-        headers=headers,
-        json={"display_name": "Renamed", "slug": "acme"},
-    )
-    after = (await client.get(BASE, headers=headers)).json()[0]
-
-    assert after["display_name"] == "Renamed"
-    assert after["slug"] == "corp"
-    assert after["callback_url"] == before
-
-
-async def test_duplicate_slug_conflicts(client: AsyncClient, session: AsyncSession):
-    headers = await _owner_headers(session)
-    await create_auth_provider(session, slug="corp")
-
-    response = await client.post(BASE, headers=headers, json=_VALID_CREATE)
-    assert response.status_code == 409
-    assert response.json()["detail"] == "AUTH_PROVIDER_SLUG_TAKEN"
-
-
-async def test_non_https_issuer_rejected(client: AsyncClient, session: AsyncSession):
-    headers = await _owner_headers(session)
-    response = await client.post(
-        BASE,
-        headers=headers,
-        json={**_VALID_CREATE, "issuer": "http://idp.example.com"},
-    )
-    assert response.status_code == 422
-
-
-@pytest.mark.parametrize("slug", ["corp-", "-corp", "Corp", "a" * 65])
-async def test_malformed_slug_rejected(
-    client: AsyncClient, session: AsyncSession, slug: str
-):
-    """Slugs form the login URLs: lowercase alphanumerics and inner dashes
-    only, no leading/trailing dash."""
-    headers = await _owner_headers(session)
-    response = await client.post(
-        BASE, headers=headers, json={**_VALID_CREATE, "slug": slug}
-    )
-    assert response.status_code == 422, slug
-
-
 async def test_update_secret_semantics(
     client: AsyncClient, session: AsyncSession, capfd
 ):
     """client_secret: absent = keep, empty = clear, value = replace. Each
     edit is recorded with what moved and whether the secret did, never its
-    value; an edit that changes nothing records nothing."""
+    value; an edit that changes nothing records nothing. An explicit null on
+    issuer/client_id/display_name/enabled would leave an enabled provider the
+    login flow refuses, so the schema rejects it."""
     owner = await create_user(session, role=UserRole.owner)
     owner_id = owner.id
     headers = get_auth_headers(owner)
@@ -265,18 +258,9 @@ async def test_update_secret_semantics(
     session.expire_all()
     assert await session.get(AuthProviderSecret, provider_id) is None
 
-
-async def test_update_rejects_explicit_null_on_required_config(
-    client: AsyncClient, session: AsyncSession
-):
-    """An explicit null on issuer/client_id/display_name would leave an
-    enabled provider the login flow refuses — rejected at the schema."""
-    headers = await _owner_headers(session)
-    provider = await create_auth_provider(session)
-
     for field_name in ("issuer", "client_id", "display_name", "enabled"):
         response = await client.patch(
-            f"{BASE}{provider.id}", headers=headers, json={field_name: None}
+            f"{BASE}{provider_id}", headers=headers, json={field_name: None}
         )
         assert response.status_code == 422, field_name
 
@@ -337,136 +321,49 @@ async def test_delete_cascades_identity_links(
     assert await session.get(ClaimRuleInitiative, (rule_id, 0)) is None
 
 
-async def test_delete_refused_when_provider_is_a_sole_credential(
+async def test_delete_refused_while_the_provider_is_an_accounts_only_way_in(
     client: AsyncClient, session: AsyncSession
 ):
     """An account with no password, linked only to this provider, holds it as
-    its only credential — so the delete is refused."""
-    headers = await _owner_headers(session)
-    provider = await create_auth_provider(session, slug="corp")
-    sso_only = await create_user(session, hashed_password=None)
-    await create_federated_identity(session, sso_only, provider=provider)
-    provider_id = provider.id
-
-    response = await client.delete(f"{BASE}{provider_id}", headers=headers)
-    assert response.status_code == 409
-    assert response.json()["detail"] == "AUTH_PROVIDER_SOLE_CREDENTIAL"
-
-    session.expire_all()
-    assert await session.get(AuthProvider, provider_id) is not None
-
-
-async def test_delete_allowed_when_account_holds_another_provider(
-    client: AsyncClient, session: AsyncSession
-):
-    """A second link is another way in, so the provider is free to go."""
-    headers = await _owner_headers(session)
-    provider = await create_auth_provider(session, slug="corp")
-    spare = await create_auth_provider(session, slug="spare")
-    sso_only = await create_user(session, hashed_password=None)
-    await create_federated_identity(session, sso_only, provider=provider)
-    await create_federated_identity(session, sso_only, provider=spare)
-    provider_id = provider.id
-
-    response = await client.delete(f"{BASE}{provider_id}", headers=headers)
-    assert response.status_code == 204
-
-    session.expire_all()
-    assert await session.get(AuthProvider, provider_id) is None
-
-
-async def test_delete_refused_when_the_stored_hash_cannot_verify(
-    client: AsyncClient, session: AsyncSession
-):
-    """A hash no scheme accepts is not a password. The 0152 downgrade writes
-    ``'!'`` into rows that had none, and such an account still reaches its
-    account only through the provider."""
-    headers = await _owner_headers(session)
-    provider = await create_auth_provider(session, slug="corp")
-    marked = await create_user(session, hashed_password="!")
-    await create_federated_identity(session, marked, provider=provider)
-    provider_id = provider.id
-
-    response = await client.delete(f"{BASE}{provider_id}", headers=headers)
-    assert response.status_code == 409
-    assert response.json()["detail"] == "AUTH_PROVIDER_SOLE_CREDENTIAL"
-
-
-async def test_delete_refused_when_the_only_other_provider_is_disabled(
-    client: AsyncClient, session: AsyncSession
-):
-    """A disabled provider cannot serve a login, so a link to one is not a
-    second way in."""
-    headers = await _owner_headers(session)
-    provider = await create_auth_provider(session, slug="corp")
-    dormant = await create_auth_provider(session, slug="dormant", enabled=False)
-    sso_only = await create_user(session, hashed_password=None)
-    await create_federated_identity(session, sso_only, provider=provider)
-    await create_federated_identity(session, sso_only, provider=dormant)
-    provider_id = provider.id
-
-    response = await client.delete(f"{BASE}{provider_id}", headers=headers)
-    assert response.status_code == 409
-    assert response.json()["detail"] == "AUTH_PROVIDER_SOLE_CREDENTIAL"
-
-
-async def test_delete_refused_when_the_only_other_provider_is_the_secretless_platform_row(
-    client: AsyncClient, session: AsyncSession
-):
-    """The platform login has always needed a stored client secret — PKCE-only
-    is a guild-provider affordance — so a platform row without one cannot
-    answer a login and is not a second way in."""
-    from app.services.auth.platform_provider import PLATFORM_OIDC_SLUG
-
-    headers = await _owner_headers(session)
-    provider = await create_auth_provider(session, slug="corp")
-    platform = await create_auth_provider(session, slug=PLATFORM_OIDC_SLUG)
-    sso_only = await create_user(session, hashed_password=None)
-    await create_federated_identity(session, sso_only, provider=provider)
-    await create_federated_identity(session, sso_only, provider=platform)
-    provider_id = provider.id
-
-    response = await client.delete(f"{BASE}{provider_id}", headers=headers)
-    assert response.status_code == 409
-    assert response.json()["detail"] == "AUTH_PROVIDER_SOLE_CREDENTIAL"
-
-
-async def test_delete_allowed_when_the_platform_row_carries_its_secret(
-    client: AsyncClient, session: AsyncSession
-):
-    """With the secret stored, the platform row can answer a login, so it is a
-    real alternative and the delete goes ahead."""
+    its only credential, so the delete is refused and the provider stays. A
+    hash no scheme accepts is not a password (the 0152 downgrade writes
+    ``'!'`` into rows that had none). A second enabled link is another way in,
+    so the provider is free to go; a disabled provider cannot serve a login,
+    so a link to one is not. The platform login has always needed a stored
+    client secret — PKCE-only is a guild-provider affordance — so the platform
+    row is a real alternative only once it carries one."""
     from app.services.auth import provider_registry
     from app.services.auth.platform_provider import PLATFORM_OIDC_SLUG
 
     headers = await _owner_headers(session)
-    provider = await create_auth_provider(session, slug="corp")
+    spare = await create_auth_provider(session, slug="spare")
+    dormant = await create_auth_provider(session, slug="dormant", enabled=False)
     platform = await create_auth_provider(session, slug=PLATFORM_OIDC_SLUG)
+
+    async def _delete(slug: str, *, hashed_password=None, also=None) -> int:
+        provider = await create_auth_provider(session, slug=slug)
+        user = await create_user(session, hashed_password=hashed_password)
+        await create_federated_identity(session, user, provider=provider)
+        if also is not None:
+            await create_federated_identity(session, user, provider=also)
+        provider_id = provider.id
+        response = await client.delete(f"{BASE}{provider_id}", headers=headers)
+        kept = (
+            await session.exec(
+                select(AuthProvider.id).where(AuthProvider.id == provider_id)
+            )
+        ).one_or_none() is not None
+        if response.status_code == 409:
+            assert response.json()["detail"] == "AUTH_PROVIDER_SOLE_CREDENTIAL"
+        assert kept is (response.status_code == 409), slug
+        return response.status_code
+
+    assert await _delete("sole") == 409
+    assert await _delete("marked", hashed_password="!") == 409
+    assert await _delete("beside-spare", also=spare) == 204
+    assert await _delete("beside-dormant", also=dormant) == 409
+    assert await _delete("beside-secretless", also=platform) == 409
+
     await provider_registry.set_provider_secret(session, platform.id, "s3cret")
     await session.commit()
-    sso_only = await create_user(session, hashed_password=None)
-    await create_federated_identity(session, sso_only, provider=provider)
-    await create_federated_identity(session, sso_only, provider=platform)
-    provider_id = provider.id
-
-    response = await client.delete(f"{BASE}{provider_id}", headers=headers)
-    assert response.status_code == 204
-
-
-async def test_created_provider_reaches_login_page_listing(
-    client: AsyncClient, session: AsyncSession
-):
-    """A CRUD-created, enabled provider is offered by the public login-page
-    listing; a disabled one is not."""
-    headers = await _owner_headers(session)
-    await client.post(BASE, headers=headers, json=_VALID_CREATE)
-    await client.post(
-        BASE,
-        headers=headers,
-        json={**_VALID_CREATE, "slug": "dark", "enabled": False},
-    )
-
-    listing = await client.get("/api/v1/auth/providers")
-    slugs = [p["slug"] for p in listing.json()["providers"]]
-    assert "corp" in slugs
-    assert "dark" not in slugs
+    assert await _delete("beside-platform", also=platform) == 204

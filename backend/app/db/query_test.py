@@ -7,7 +7,6 @@ a mapped column or is dropped, and a value is bound as a parameter.
 import json
 from datetime import UTC, date, datetime
 
-import pytest
 from sqlalchemy import (
     Boolean,
     Column,
@@ -84,21 +83,26 @@ def _tail(stmt) -> str:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("conditions", "allowed", "present", "absent"),
-    [
-        pytest.param(
-            [C(field="name", value="alice")], None, ["name = 'alice'"], [], id="eq"
+def test_apply_filters():
+    offenders = []
+    for case, conditions, allowed, present, absent in [
+        (
+            "eq",
+            [C(field="name", value="alice")],
+            None,
+            ["name = 'alice'"],
+            [],
         ),
         # SA turns NOT(x = y) into x != y, and NOT(x > y) into x <= y.
-        pytest.param(
+        (
+            "negated eq",
             [C(field="name", value="bob", negate=True)],
             None,
             ["name != 'bob'"],
             [],
-            id="negated eq",
         ),
-        pytest.param(
+        (
+            "negated in",
             [
                 C(
                     field="priority",
@@ -110,16 +114,16 @@ def _tail(stmt) -> str:
             None,
             ["NOT IN", "'low'"],
             [],
-            id="negated in",
         ),
-        pytest.param(
+        (
+            "negated gt",
             [C(field="score", op=FilterOp.gt, value=5, negate=True)],
             None,
             ["score <= 5"],
             [],
-            id="negated gt",
         ),
-        pytest.param(
+        (
+            "comparisons",
             [
                 C(field="score", op=FilterOp.gt, value=5),
                 C(field="score", op=FilterOp.lte, value=100),
@@ -127,58 +131,58 @@ def _tail(stmt) -> str:
             None,
             ["score > 5", "score <= 100"],
             [],
-            id="comparisons",
         ),
-        pytest.param(
+        (
+            "in",
             [C(field="priority", op=FilterOp.in_, value=["high", "urgent"])],
             None,
             ["IN", "'high'", "'urgent'"],
             [],
-            id="in",
         ),
-        pytest.param(
+        (
+            "empty in is skipped",
             [C(field="priority", op=FilterOp.in_, value=[])],
             None,
             [],
             ["WHERE"],
-            id="empty in is skipped",
         ),
-        pytest.param(
+        (
+            "ilike",
             [C(field="name", op=FilterOp.ilike, value="test")],
             None,
             ["LIKE"],
             [],
-            id="ilike",
         ),
-        pytest.param(
+        (
+            "is null",
             [C(field="name", op=FilterOp.is_null, value=True)],
             None,
             ["IS NULL"],
             [],
-            id="is null",
         ),
-        pytest.param(
+        (
+            "is not null",
             [C(field="name", op=FilterOp.is_null, value=False)],
             None,
             ["IS NOT NULL"],
             [],
-            id="is not null",
         ),
-        pytest.param(
+        (
+            "unknown field is dropped",
             [C(field=_UNKNOWN, value="x")],
             _NAME_ONLY,
             [],
             ["WHERE", "DROP TABLE"],
-            id="unknown field is dropped",
         ),
-        pytest.param(
+        (
+            "allowlist",
             [C(field="name", value="alice"), C(field="priority", value="high")],
             _NAME_ONLY,
             ["name = 'alice'"],
             ["priority"],
-            id="allowlist",
         ),
-        pytest.param(
+        (
+            "several",
             [
                 C(field="name", value="alice"),
                 C(field="score", op=FilterOp.gte, value=10),
@@ -187,26 +191,32 @@ def _tail(stmt) -> str:
             None,
             ["name = 'alice'", "score >= 10", "is_active"],
             [],
-            id="several",
         ),
-        pytest.param([], None, [], ["WHERE"], id="none"),
+        (
+            "none",
+            [],
+            None,
+            [],
+            ["WHERE"],
+        ),
         # A date filter arrives as a string and binds as a date.
-        pytest.param(
+        (
+            "each date of an in list",
             [C(field="due_on", op=FilterOp.in_, value=["2026-06-01", "2026-06-02"])],
             None,
             ["'2026-06-01'"],
             [],
-            id="each date of an in list",
         ),
-        pytest.param(
+        (
+            "is null on a date column",
             [C(field="due_at", op=FilterOp.is_null, value=True)],
             None,
             ["IS NULL"],
             [],
-            id="is null on a date column",
         ),
         # Groups.
-        pytest.param(
+        (
+            "or group",
             [
                 G(
                     logic="or",
@@ -219,9 +229,9 @@ def _tail(stmt) -> str:
             None,
             ["OR", "'alice'", "'bob'"],
             ["NOT"],
-            id="or group",
         ),
-        pytest.param(
+        (
+            "and group",
             [
                 G(
                     logic="and",
@@ -234,9 +244,9 @@ def _tail(stmt) -> str:
             None,
             ["name = 'alice'", "score > 5"],
             [],
-            id="and group",
         ),
-        pytest.param(
+        (
+            "group keeps to the allowlist",
             [
                 G(
                     logic="or",
@@ -249,9 +259,9 @@ def _tail(stmt) -> str:
             _NAME_ONLY,
             ["'alice'"],
             ["score"],
-            id="group keeps to the allowlist",
         ),
-        pytest.param(
+        (
+            "beside a group",
             [
                 C(field="is_active", value=True),
                 G(
@@ -265,9 +275,9 @@ def _tail(stmt) -> str:
             None,
             ["is_active", "OR", "'alice'", "'bob'"],
             [],
-            id="beside a group",
         ),
-        pytest.param(
+        (
+            "or across operators",
             [
                 G(
                     logic="or",
@@ -280,9 +290,9 @@ def _tail(stmt) -> str:
             None,
             ["OR", "score > 90", "IS NULL"],
             [],
-            id="or across operators",
         ),
-        pytest.param(
+        (
+            "empty group is skipped",
             [
                 G(
                     logic="or",
@@ -295,16 +305,16 @@ def _tail(stmt) -> str:
             _NAME_ONLY,
             [],
             ["WHERE"],
-            id="empty group is skipped",
         ),
-        pytest.param(
+        (
+            "one-condition group is unwrapped",
             [G(logic="or", conditions=[C(field="name", value="alice")])],
             None,
             ["name = 'alice'"],
             ["OR"],
-            id="one-condition group is unwrapped",
         ),
-        pytest.param(
+        (
+            "negated or group",
             [
                 G(
                     logic="or",
@@ -318,9 +328,9 @@ def _tail(stmt) -> str:
             None,
             ["NOT", "OR", "'archived'", "'deleted'"],
             [],
-            id="negated or group",
         ),
-        pytest.param(
+        (
+            "negated and group",
             [
                 G(
                     logic="and",
@@ -334,17 +344,17 @@ def _tail(stmt) -> str:
             None,
             ["NOT", "'alice'", "score > 5"],
             [],
-            id="negated and group",
         ),
-        pytest.param(
+        (
+            "negated one-condition group",
             [G(logic="or", negate=True, conditions=[C(field="name", value="alice")])],
             None,
             ["name != 'alice'"],
             [],
-            id="negated one-condition group",
         ),
         # Callable handlers in the allowlist.
-        pytest.param(
+        (
+            "handler",
             [C(field="status_category", op=FilterOp.in_, value=["active", "done"])],
             {
                 "status_category": lambda op, value: _dummy_table.c.priority.in_(
@@ -353,23 +363,23 @@ def _tail(stmt) -> str:
             },
             ["IN", "'active'", "'done'"],
             [],
-            id="handler",
         ),
-        pytest.param(
+        (
+            "negated handler",
             [C(field="custom", value="alice", negate=True)],
             {"custom": lambda op, value: _dummy_table.c.name == value},
             ["name != 'alice'"],
             [],
-            id="negated handler",
         ),
-        pytest.param(
+        (
+            "handler answering nothing is skipped",
             [C(field="custom", value="x")],
             {"custom": lambda op, value: None},
             [],
             ["WHERE"],
-            id="handler answering nothing is skipped",
         ),
-        pytest.param(
+        (
+            "handler in a group",
             [
                 G(
                     logic="or",
@@ -385,9 +395,9 @@ def _tail(stmt) -> str:
             },
             ["OR", "'alice'", "score > 90"],
             [],
-            id="handler in a group",
         ),
-        pytest.param(
+        (
+            "handler beside a column",
             [
                 C(field="name", value="bob"),
                 C(field="min_score", op=FilterOp.gte, value=50),
@@ -398,20 +408,18 @@ def _tail(stmt) -> str:
             },
             ["name = 'bob'", "score >= 50"],
             [],
-            id="handler beside a column",
         ),
-    ],
-)
-def test_apply_filters(conditions, allowed, present, absent):
-    tail = _tail(
-        apply_filters(
-            select(_dummy_table), _DummyModel, conditions, allowed_fields=allowed
+    ]:
+        tail = _tail(
+            apply_filters(
+                select(_dummy_table), _DummyModel, conditions, allowed_fields=allowed
+            )
         )
-    )
-    for want in present:
-        assert want in tail
-    for unwanted in absent:
-        assert unwanted not in tail
+        missing = [want for want in present if want not in tail]
+        found = [unwanted for unwanted in absent if unwanted in tail]
+        if missing or found:
+            offenders.append((case, missing, found, tail))
+    assert not offenders, offenders
 
 
 def test_a_handler_receives_the_conditions_op_and_value():
@@ -441,59 +449,76 @@ def test_a_filter_value_is_bound_as_a_parameter():
     assert f"%{_UNKNOWN}%" in compiled.params.values()
 
 
-@pytest.mark.parametrize(
-    ("field", "op", "value", "bound"),
-    [
-        pytest.param(
+def test_a_date_string_binds_as_a_date():
+    """JSON has no date type, and a str binds as VARCHAR even against a
+    timestamp column, which Postgres refuses to compare."""
+    offenders = []
+    for case, field, op, value, bound in [
+        (
+            "timestamp",
             "due_at",
             FilterOp.gte,
             "2026-06-01T00:00:00+00:00",
             datetime(2026, 6, 1, tzinfo=UTC),
-            id="timestamp",
         ),
         # The shape JS toISOString() produces.
-        pytest.param(
+        (
+            "z suffix",
             "due_at",
             FilterOp.lte,
             "2026-06-30T23:59:59.999Z",
             datetime(2026, 6, 30, 23, 59, 59, 999000, tzinfo=UTC),
-            id="z suffix",
         ),
-        pytest.param("due_on", FilterOp.eq, "2026-06-01", date(2026, 6, 1), id="date"),
+        (
+            "date",
+            "due_on",
+            FilterOp.eq,
+            "2026-06-01",
+            date(2026, 6, 1),
+        ),
         # A caller windowing a date column sends a full timestamp.
-        pytest.param(
+        (
+            "date from a timestamp",
             "due_on",
             FilterOp.gte,
             "2026-06-01T12:30:00.000Z",
             date(2026, 6, 1),
-            id="date from a timestamp",
         ),
-        pytest.param(
+        (
+            "timestamp from a date",
             "due_at",
             FilterOp.gte,
             "2026-06-01",
             datetime(2026, 6, 1),
-            id="timestamp from a date",
         ),
         # Passed through rather than dropped: ignoring a filter the caller
         # asked for would widen the result set.
-        pytest.param("due_at", FilterOp.gte, "whenever", "whenever", id="unparseable"),
-        pytest.param(
-            "name", FilterOp.eq, "2026-06-01", "2026-06-01", id="not a date column"
+        (
+            "unparseable",
+            "due_at",
+            FilterOp.gte,
+            "whenever",
+            "whenever",
         ),
-    ],
-)
-def test_a_date_string_binds_as_a_date(field, op, value, bound):
-    """JSON has no date type, and a str binds as VARCHAR even against a
-    timestamp column, which Postgres refuses to compare."""
-    stmt = apply_filters(
-        select(_dummy_table), _DummyModel, [C(field=field, op=op, value=value)]
-    )
-    bind = list(stmt.whereclause.get_children())[1]
-    assert bind.value == bound
-    assert type(bind.value) is type(bound)
-    if isinstance(bound, datetime):
-        assert isinstance(bind.type, DateTime)
+        (
+            "not a date column",
+            "name",
+            FilterOp.eq,
+            "2026-06-01",
+            "2026-06-01",
+        ),
+    ]:
+        stmt = apply_filters(
+            select(_dummy_table), _DummyModel, [C(field=field, op=op, value=value)]
+        )
+        bind = list(stmt.whereclause.get_children())[1]
+        if (
+            bind.value != bound
+            or type(bind.value) is not type(bound)
+            or (isinstance(bound, datetime) and not isinstance(bind.type, DateTime))
+        ):
+            offenders.append((case, bind.value, bind.type))
+    assert not offenders, offenders
 
 
 # ---------------------------------------------------------------------------
@@ -501,28 +526,29 @@ def test_a_date_string_binds_as_a_date(field, op, value, bound):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("kwargs", "present", "absent"),
-    [
-        pytest.param(
+def test_apply_sorting():
+    offenders = []
+    for case, kwargs, present, absent in [
+        (
+            "asc, id breaks ties",
             {"sort_by": "name", "sort_dir": "asc"},
             ["ORDER BY dummy_items.name ASC NULLS LAST, dummy_items.id ASC"],
             [],
-            id="asc, id breaks ties",
         ),
-        pytest.param(
+        (
+            "desc",
             {"sort_by": "score", "sort_dir": "desc"},
             ["ORDER BY", "DESC"],
             [],
-            id="desc",
         ),
-        pytest.param(
+        (
+            "several",
             {"sort_by": "name,score", "sort_dir": "asc,desc"},
             ["ORDER BY", "name", "score"],
             [],
-            id="several",
         ),
-        pytest.param(
+        (
+            "structured",
             {
                 "sort_fields": [
                     SortField(field="name", dir=SortDir.asc),
@@ -531,15 +557,15 @@ def test_a_date_string_binds_as_a_date(field, op, value, bound):
             },
             ["ORDER BY", "name", "score"],
             [],
-            id="structured",
         ),
-        pytest.param(
+        (
+            "default",
             {"default_sort": [(_DummyModel.score, "desc"), (_DummyModel.id, "asc")]},
             ["ORDER BY", "score"],
             [],
-            id="default",
         ),
-        pytest.param(
+        (
+            "default only without fields",
             {
                 "sort_by": "name",
                 "sort_dir": "asc",
@@ -547,9 +573,9 @@ def test_a_date_string_binds_as_a_date(field, op, value, bound):
             },
             ["name"],
             ["score"],
-            id="default only without fields",
         ),
-        pytest.param(
+        (
+            "unknown field falls back to the default",
             {
                 "sort_by": _UNKNOWN,
                 "sort_dir": "asc",
@@ -558,22 +584,22 @@ def test_a_date_string_binds_as_a_date(field, op, value, bound):
             },
             ["ORDER BY"],
             ["DROP TABLE"],
-            id="unknown field falls back to the default",
         ),
-        pytest.param(
+        (
+            "unknown field is dropped",
             {"sort_by": _UNKNOWN, "allowed_fields": _NAME_ONLY},
             [],
             ["ORDER BY", "DROP TABLE"],
-            id="unknown field is dropped",
         ),
         # getattr(model, field) resolves an unknown attribute to None.
-        pytest.param(
+        (
+            "unknown field without an allowlist",
             {"sort_by": _UNKNOWN},
             [],
             ["DROP TABLE"],
-            id="unknown field without an allowlist",
         ),
-        pytest.param(
+        (
+            "known field beside an unknown one",
             {
                 "sort_by": f"name,{_UNKNOWN}",
                 "sort_dir": "asc,asc",
@@ -581,17 +607,20 @@ def test_a_date_string_binds_as_a_date(field, op, value, bound):
             },
             ["ORDER BY"],
             ["DROP TABLE"],
-            id="known field beside an unknown one",
         ),
-        pytest.param({}, [], ["ORDER BY"], id="nothing to sort by"),
-    ],
-)
-def test_apply_sorting(kwargs, present, absent):
-    tail = _tail(apply_sorting(select(_dummy_table), _DummyModel, **kwargs))
-    for want in present:
-        assert want in tail
-    for unwanted in absent:
-        assert unwanted not in tail
+        (
+            "nothing to sort by",
+            {},
+            [],
+            ["ORDER BY"],
+        ),
+    ]:
+        tail = _tail(apply_sorting(select(_dummy_table), _DummyModel, **kwargs))
+        missing = [want for want in present if want not in tail]
+        found = [unwanted for unwanted in absent if unwanted in tail]
+        if missing or found:
+            offenders.append((case, missing, found, tail))
+    assert not offenders, offenders
 
 
 # ---------------------------------------------------------------------------
@@ -599,9 +628,8 @@ def test_apply_sorting(kwargs, present, absent):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("page", "page_size", "window", "expected"),
-    [
+def test_apply_pagination(monkeypatch):
+    for page, page_size, window, expected in [
         (1, 20, None, "LIMIT 20 OFFSET 0"),
         (2, 10, None, "LIMIT 10 OFFSET 10"),
         # "Fetch all" is bounded by the window, never an unbounded scan.
@@ -611,19 +639,16 @@ def test_apply_sorting(kwargs, present, absent):
         (3, 0, 7, "LIMIT 7 OFFSET 14"),
         # A positive size never exceeds the window either.
         (1, 50, 7, "LIMIT 7"),
-    ],
-)
-def test_apply_pagination(monkeypatch, page, page_size, window, expected):
-    if window:
-        monkeypatch.setattr(_WINDOW, window)
-    assert expected in _tail(
-        apply_pagination(select(_dummy_table), page=page, page_size=page_size)
-    )
+    ]:
+        monkeypatch.setattr(_WINDOW, window or FETCH_ALL_WINDOW)
+        tail = _tail(
+            apply_pagination(select(_dummy_table), page=page, page_size=page_size)
+        )
+        assert expected in tail, (page, page_size, window, tail)
 
 
-@pytest.mark.parametrize(
-    ("items", "total", "page", "page_size", "window", "has_next", "has_prev"),
-    [
+def test_build_paginated_response(monkeypatch):
+    for items, total, page, page_size, window, has_next, has_prev in [
         (["a", "b", "c"], 50, 2, 20, None, True, True),
         (["a", "b"], 5, 1, 3, None, True, False),
         (["e"], 5, 2, 4, None, False, True),
@@ -637,35 +662,30 @@ def test_apply_pagination(monkeypatch, page, page_size, window, expected):
         (["e"], 5, 3, 0, 2, False, True),
         (list(range(1000)), 1500, 1, 0, None, True, False),
         (list(range(42)), 42, 1, 0, None, False, False),
-    ],
-)
-def test_build_paginated_response(
-    monkeypatch, items, total, page, page_size, window, has_next, has_prev
-):
-    if window:
-        monkeypatch.setattr(_WINDOW, window)
-    assert build_paginated_response(
-        items=items,
-        total_count=total,
-        page=page,
-        page_size=page_size,
-        sort_by="name",
-        sort_dir="asc",
-    ) == {
-        "items": items,
-        "total_count": total,
-        "page": page,
-        "page_size": page_size,
-        "has_next": has_next,
-        "has_prev": has_prev,
-        "sort_by": "name",
-        "sort_dir": "asc",
-    }
+    ]:
+        monkeypatch.setattr(_WINDOW, window or FETCH_ALL_WINDOW)
+        got = build_paginated_response(
+            items=items,
+            total_count=total,
+            page=page,
+            page_size=page_size,
+            sort_by="name",
+            sort_dir="asc",
+        )
+        assert got == {
+            "items": items,
+            "total_count": total,
+            "page": page,
+            "page_size": page_size,
+            "has_next": has_next,
+            "has_prev": has_prev,
+            "sort_by": "name",
+            "sort_dir": "asc",
+        }, (total, page, page_size, window)
 
 
-@pytest.mark.parametrize(
-    ("page", "page_size", "total", "expected"),
-    [
+def test_clamp_page_and_the_effective_page_size(monkeypatch):
+    for page, page_size, total, expected in [
         (2, 10, 50, 2),
         (5, 20, 50, 1),  # three pages: page 5 is out of range
         (3, 20, 50, 3),
@@ -676,15 +696,11 @@ def test_build_paginated_response(
         # "Fetch all" pages are checked against windows of 10.
         (5, 0, 100, 5),
         (11, 0, 100, 1),
-    ],
-)
-def test_clamp_page(monkeypatch, page, page_size, total, expected):
-    if page_size == 0:
-        monkeypatch.setattr(_WINDOW, 10)
-    assert clamp_page(page, page_size, total) == expected
+    ]:
+        monkeypatch.setattr(_WINDOW, 10 if page_size == 0 else FETCH_ALL_WINDOW)
+        got = clamp_page(page, page_size, total)
+        assert got == expected, (page, page_size, total, got)
 
-
-def test_effective_page_size(monkeypatch):
     monkeypatch.setattr(_WINDOW, 10)
     assert effective_page_size(0) == 10
     assert effective_page_size(-5) == 10
@@ -692,9 +708,11 @@ def test_effective_page_size(monkeypatch):
     assert effective_page_size(50) == 10
 
 
-@pytest.mark.parametrize(
-    ("page", "page_size", "expected"),
-    [
+def test_a_window_walk_reassembles_the_complete_set(monkeypatch):
+    """The invariant the SPA relies on: concatenating windows until
+    page_has_next is false yields exactly the full set, no gaps, no dupes."""
+    monkeypatch.setattr(_WINDOW, 4)
+    for page, page_size, expected in [
         (1, 4, [0, 1, 2, 3]),
         (2, 4, [4, 5, 6, 7]),
         (3, 4, [8, 9]),
@@ -702,18 +720,10 @@ def test_effective_page_size(monkeypatch):
         (1, 0, [0, 1, 2, 3]),
         (2, 0, [4, 5, 6, 7]),
         (3, 0, [8, 9]),
-    ],
-)
-def test_paginate_sequence(monkeypatch, page, page_size, expected):
-    monkeypatch.setattr(_WINDOW, 4)
-    assert (
-        paginate_sequence(list(range(10)), page=page, page_size=page_size) == expected
-    )
+    ]:
+        got = paginate_sequence(list(range(10)), page=page, page_size=page_size)
+        assert got == expected, (page, page_size, got)
 
-
-def test_window_walk_reassembles_complete_set(monkeypatch):
-    """The invariant the SPA relies on: concatenating windows until
-    page_has_next is false yields exactly the full set, no gaps, no dupes."""
     monkeypatch.setattr(_WINDOW, 3)
     items = list(range(8))
     collected: list[int] = []
@@ -768,68 +778,91 @@ def test_parse_conditions():
     assert defaulted_group.logic == "and"
     assert isinstance(nested.conditions[0], FilterGroup)
 
-
-@pytest.mark.parametrize(
-    ("raw", "kwargs", "problem"),
-    [
-        pytest.param("x" * 10_001, {}, "size limit", id="oversized"),
-        pytest.param(
-            "x" * 101, {"max_length": 100}, "size limit", id="past a set size"
+    # Each refusal names what the payload was instead.
+    offenders = []
+    for case, raw, kwargs, problem in [
+        (
+            "oversized",
+            "x" * 10_001,
+            {},
+            "size limit",
         ),
-        pytest.param("{not json}", {}, "not valid JSON", id="not JSON"),
-        pytest.param(
-            '{"field": "name"}', {}, "must be a JSON array", id="not an array"
+        (
+            "past a set size",
+            "x" * 101,
+            {"max_length": 100},
+            "size limit",
         ),
-        pytest.param(
+        (
+            "not JSON",
+            "{not json}",
+            {},
+            "not valid JSON",
+        ),
+        (
+            "not an array",
+            '{"field": "name"}',
+            {},
+            "must be a JSON array",
+        ),
+        (
+            "not a condition",
             '[{"bad_key": "value"}]',
             {},
             "invalid condition structure",
-            id="not a condition",
         ),
-        pytest.param(
+        (
+            "an operator nobody serves",
             '[{"field": "name", "op": "DROP TABLE", "value": "x"}]',
             {},
             "invalid condition structure",
-            id="an operator nobody serves",
         ),
-        pytest.param(_many(51), {}, "too many conditions", id="too many"),
-        pytest.param(
+        (
+            "too many",
+            _many(51),
+            {},
+            "too many conditions",
+        ),
+        (
+            "past a set count",
             _many(3),
             {"max_conditions": 2},
             "too many conditions",
-            id="past a set count",
         ),
         # The count is of leaves, so conditions inside a group count too.
-        pytest.param(
+        (
+            "too many inside a group",
             json.dumps([{"conditions": json.loads(_many(51))}]),
             {},
             "too many conditions",
-            id="too many inside a group",
         ),
-        pytest.param(
+        (
+            "too deep",
             '[{"conditions": [{"conditions": [{"conditions": [{"field": "a", "value": 1}]}]}]}]',
             {},
             "nested too deeply",
-            id="too deep",
         ),
-        pytest.param(
+        (
+            "past a set depth",
             '[{"conditions": [{"conditions": [{"field": "a", "value": 1}]}]}]',
             {"max_depth": 1},
             "nested too deeply",
-            id="past a set depth",
         ),
-        pytest.param(
+        (
+            "not a condition inside a group",
             '[{"conditions": [{"bad_key": "value"}]}]',
             {},
             "invalid condition structure",
-            id="not a condition inside a group",
         ),
-    ],
-)
-def test_a_conditions_payload_is_refused(raw, kwargs, problem):
-    """Each refusal names what the payload was instead."""
-    with pytest.raises(ValueError, match=problem):
-        parse_conditions(raw, **kwargs)
+    ]:
+        try:
+            parse_conditions(raw, **kwargs)
+        except ValueError as exc:
+            if problem not in str(exc):
+                offenders.append((case, str(exc)))
+        else:
+            offenders.append((case, "accepted"))
+    assert not offenders, offenders
 
 
 def test_parse_sort_fields():
@@ -844,44 +877,59 @@ def test_parse_sort_fields():
         == 10
     )
 
-
-@pytest.mark.parametrize(
-    ("raw", "kwargs", "problem"),
-    [
-        pytest.param("x" * 10_001, {}, "size limit", id="oversized"),
-        pytest.param("{not json}", {}, "not valid JSON", id="not JSON"),
-        pytest.param(
-            '{"field": "name"}', {}, "must be a JSON array", id="not an array"
+    offenders = []
+    for case, raw, kwargs, problem in [
+        (
+            "oversized",
+            "x" * 10_001,
+            {},
+            "size limit",
         ),
-        pytest.param(
+        (
+            "not JSON",
+            "{not json}",
+            {},
+            "not valid JSON",
+        ),
+        (
+            "not an array",
+            '{"field": "name"}',
+            {},
+            "must be a JSON array",
+        ),
+        (
+            "not a sort field",
             '[{"bad_key": "value"}]',
             {},
             "invalid sort field structure",
-            id="not a sort field",
         ),
-        pytest.param(
+        (
+            "a direction that is not one",
             '[{"field": "name", "dir": "RANDOM"}]',
             {},
             "invalid sort field structure",
-            id="a direction that is not one",
         ),
-        pytest.param(
+        (
+            "too many",
             json.dumps([{"field": f"f{i}"} for i in range(11)]),
             {},
             "too many sort fields",
-            id="too many",
         ),
-        pytest.param(
+        (
+            "past a set count",
             json.dumps([{"field": f"f{i}"} for i in range(3)]),
             {"max_fields": 2},
             "too many sort fields",
-            id="past a set count",
         ),
-    ],
-)
-def test_a_sort_payload_is_refused(raw, kwargs, problem):
-    with pytest.raises(ValueError, match=problem):
-        parse_sort_fields(raw, **kwargs)
+    ]:
+        try:
+            parse_sort_fields(raw, **kwargs)
+        except ValueError as exc:
+            if problem not in str(exc):
+                offenders.append((case, str(exc)))
+        else:
+            offenders.append((case, "accepted"))
+    assert not offenders, offenders
 
 
 # ---------------------------------------------------------------------------
@@ -889,9 +937,8 @@ def test_a_sort_payload_is_refused(raw, kwargs, problem):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("conditions", "field", "expected"),
-    [
+def test_extract_condition_value_and_iter_leaf_conditions():
+    for conditions, field, expected in [
         (
             [
                 C(field="status", value="active"),
@@ -919,13 +966,10 @@ def test_a_sort_payload_is_refused(raw, kwargs, problem):
             "project_id",
             7,
         ),
-    ],
-)
-def test_extract_condition_value(conditions, field, expected):
-    assert extract_condition_value(conditions, field) == expected
+    ]:
+        got = extract_condition_value(conditions, field)
+        assert got == expected, (conditions, field, got)
 
-
-def test_iter_leaf_conditions():
     conditions = [
         C(field="a", value=1),
         G(

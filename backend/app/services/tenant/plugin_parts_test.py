@@ -285,6 +285,7 @@ class TestWhoIsAsked:
     async def test_only_a_container_we_publish_is_sent_backup(
         self, session, monkeypatch
     ):
+        """A suspended plug-in is sent nothing and its part fails."""
         user, guild, ours, job = await setup(session)
         theirs = await container(session, guild, user, public_id=THEIRS, uid=THEIRS_UID)
         session.add(
@@ -338,58 +339,38 @@ class TestWhoIsAsked:
             7,
         )
 
-    async def test_a_suspended_plugin_is_sent_nothing_and_its_part_fails(
-        self, session, monkeypatch
-    ):
-        _user, guild, install, job = await setup(session)
-        await set_install_state(session, guild.id, install.id, suspended=True)
-        plugins = answering(monkeypatch)
+        await set_install_state(session, guild.id, ours.id, suspended=True)
+        suspended = await ask(guild.id, job.id, ours.id)
 
-        asked = await ask(guild.id, job.id, install.id)
-
-        assert asked is not None and asked.answer == "failed"
-        assert plugins.calls == []
+        assert suspended is not None and suspended.answer == "failed"
+        assert len(plugins.calls) == 1
         assert (await parts(session, guild.id, job.id))[
-            asked.part_id
+            suspended.part_id
         ].state is PluginPartState.failed
-
-    async def test_asking_again_replaces_the_installs_part(self, session, monkeypatch):
-        _user, guild, install, job = await setup(session)
-        answering(monkeypatch, backup=[202])
-
-        first = await ask(guild.id, job.id, install.id)
-        second = await ask(guild.id, job.id, install.id)
-
-        assert first is not None and second is not None
-        assert list(await parts(session, guild.id, job.id)) == [second.part_id]
 
 
 class TestBackupAnswers:
-    @pytest.mark.parametrize(
-        ("answer", "said", "state"),
-        [
+    async def test_the_answer_is_the_parts_state(self, session, monkeypatch):
+        """Asking again replaces the install's part, and a part waiting past its
+        deadline fails."""
+        _user, guild, install, job = await setup(session)
+        for answer, said, state in (
             (202, "upload", PluginPartState.pending),
             (204, "empty", PluginPartState.empty),
             (404, "not_taken", PluginPartState.not_taken),
             (500, "failed", PluginPartState.failed),
             (200, "failed", PluginPartState.failed),
             (httpx2.ReadTimeout("no answer"), "failed", PluginPartState.failed),
-        ],
-    )
-    async def test_the_answer_is_the_parts_state(
-        self, session, monkeypatch, answer, said, state
-    ):
-        _user, guild, install, job = await setup(session)
-        answering(monkeypatch, backup=[answer])
+        ):
+            answering(monkeypatch, backup=[answer])
 
-        asked = await ask(guild.id, job.id, install.id)
+            asked = await ask(guild.id, job.id, install.id)
 
-        assert asked is not None and asked.answer == said
-        stored = await raw_parts(session, guild.id, job.id)
-        assert stored[asked.part_id]["state"] == state
+            assert asked is not None and asked.answer == said, answer
+            stored = await raw_parts(session, guild.id, job.id)
+            assert list(stored) == [asked.part_id], answer
+            assert stored[asked.part_id]["state"] == state, answer
 
-    async def test_a_part_waiting_past_its_deadline_fails(self, session, monkeypatch):
-        _user, guild, install, job = await setup(session)
         answering(monkeypatch, backup=[202])
         asked = await ask(guild.id, job.id, install.id)
         assert asked is not None
@@ -410,10 +391,42 @@ class TestRestore:
     async def test_restore_waits_behind_installed_and_mints_its_token_as_it_goes(
         self, session, monkeypatch, tmp_path
     ):
+        """A third party's container is handed nothing."""
         user, guild, install, _job = await setup(session)
+        theirs = await container(session, guild, user, public_id=THEIRS, uid=THEIRS_UID)
         job = await create_import_job(
             session, guild, user, status=DataJobStatus.running
         )
+        data = tmp_path / "theirs.bin"
+        data.write_bytes(b"rows")
+        async with cohorts.system_session(guild.id) as s:
+            await set_rls_context(s, SystemGuild(guild.id))
+            job_row = await s.get(DataJob, job.id)
+            their_install = await s.get(GuildPlugin, theirs.id)
+            assert job_row is not None and their_install is not None
+            assert (
+                await plugin_parts.queue_restore(
+                    s,
+                    guild_id=guild.id,
+                    job=job_row,
+                    install=their_install,
+                    data=data,
+                    format="vault",
+                    schema_version=1,
+                    id_map={},
+                    initiative_id=None,
+                )
+                is None
+            )
+            await s.commit()
+        assert await raw_parts(session, guild.id, job.id) == {}
+        await set_rls_context(session, Unattributed())
+        assert (
+            await session.exec(
+                select(PluginCommunityHook).where(PluginCommunityHook.hook == "restore")
+            )
+        ).all() == []
+
         plugins = answering(monkeypatch, installed=[500, 204], restore=[202])
         await community_hooks.deliver_community_hook(
             guild_id=guild.id, public_id=OURS, hook="installed", install_id=install.id
@@ -453,76 +466,28 @@ class TestRestore:
         ).one()
         assert (row.outcome, row.body) == ("delivered", {"part_id": part_id})
 
-    async def test_a_restore_the_plugin_does_not_take_settles_its_part(
+    async def test_a_restore_not_taken_or_past_its_deadline_settles_its_part(
         self, session, monkeypatch, tmp_path
     ):
+        """A restore past its deadline is not sent and fails; one the plug-in
+        does not take is settled as not taken."""
         user, guild, install, _job = await setup(session)
-        job = await create_import_job(
-            session, guild, user, status=DataJobStatus.running
-        )
-        answering(monkeypatch, restore=[404])
+        late_job, job = [
+            await create_import_job(session, guild, user, status=DataJobStatus.running)
+            for _ in range(2)
+        ]
+        plugins = answering(monkeypatch, restore=[404])
+        late = await queue_restore(guild.id, late_job.id, install.id, tmp_path)
+        await overdue(session, guild.id, late_job.id)
         part_id = await queue_restore(guild.id, job.id, install.id, tmp_path)
 
         await visit(guild.id)
 
-        stored = (await raw_parts(session, guild.id, job.id))[part_id]
-        assert stored["state"] == PluginPartState.not_taken
-
-    async def test_a_restore_past_its_deadline_is_not_sent(
-        self, session, monkeypatch, tmp_path
-    ):
-        user, guild, install, _job = await setup(session)
-        job = await create_import_job(
-            session, guild, user, status=DataJobStatus.running
-        )
-        plugins = answering(monkeypatch)
-        part_id = await queue_restore(guild.id, job.id, install.id, tmp_path)
-        await overdue(session, guild.id, job.id)
-
-        await visit(guild.id)
-
-        assert plugins.sent("restore") == []
-        assert (await raw_parts(session, guild.id, job.id))[part_id][
+        assert [body["restore"]["part_id"] for body in plugins.sent("restore")] == [
+            part_id
+        ]
+        assert (await raw_parts(session, guild.id, late_job.id))[late][
             "state"
         ] == PluginPartState.failed
-
-    async def test_a_third_party_container_is_handed_nothing(
-        self, session, monkeypatch, tmp_path
-    ):
-        user, guild, _install, _job = await setup(session)
-        theirs = await container(session, guild, user, public_id=THEIRS, uid=THEIRS_UID)
-        job = await create_import_job(
-            session, guild, user, status=DataJobStatus.running
-        )
-        data = tmp_path / "part.bin"
-        data.write_bytes(b"rows")
-
-        async with cohorts.system_session(guild.id) as s:
-            await set_rls_context(s, SystemGuild(guild.id))
-            row = await s.get(DataJob, job.id)
-            install = await s.get(GuildPlugin, theirs.id)
-            assert row is not None and install is not None
-            assert (
-                await plugin_parts.queue_restore(
-                    s,
-                    guild_id=guild.id,
-                    job=row,
-                    install=install,
-                    data=data,
-                    format="vault",
-                    schema_version=1,
-                    id_map={},
-                    initiative_id=None,
-                )
-                is None
-            )
-            await s.commit()
-
-        assert await raw_parts(session, guild.id, job.id) == {}
-        await set_rls_context(session, Unattributed())
-        queued = (
-            await session.exec(
-                select(PluginCommunityHook).where(PluginCommunityHook.hook == "restore")
-            )
-        ).all()
-        assert queued == []
+        stored = (await raw_parts(session, guild.id, job.id))[part_id]
+        assert stored["state"] == PluginPartState.not_taken
