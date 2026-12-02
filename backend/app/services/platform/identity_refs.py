@@ -18,10 +18,10 @@ import secrets
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, exists, func, or_
+from sqlalchemy import and_, exists, or_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
-from sqlmodel import delete, select, update
+from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db.request_context import Unattributed
@@ -53,8 +53,6 @@ __all__ = [
     "purge_orphaned_entity_refs",
     "purge_orphaned_sector_refs",
     "purge_retired_refs",
-    "reissue_all_refs",
-    "reissue_ref",
     "resolve_billing_ref",
     "resolve_billing_refs",
     "resolve_ref",
@@ -316,101 +314,6 @@ def _sector_clause(sector: Sector):
         if plugin is None
         else IdentityRef.sector_plugin == plugin,
     )
-
-
-async def reissue_ref(
-    session: AsyncSession,
-    *,
-    entity_type: IdentityEntity,
-    entity_id: int,
-    purpose: IdentityPurpose,
-    sector_guild_id: int | None = None,
-    sector_plugin: str | None = None,
-    now: datetime | None = None,
-) -> str:
-    """Replace one entity's reference for one sector, and return the new one.
-
-    The old value keeps resolving for ``REF_GRACE_PERIOD``. Nothing else about
-    the entity moves, and no other entity is touched.
-    """
-    moment = now or datetime.now(UTC)
-    sector = (sector_guild_id, sector_plugin)
-    await session.exec(
-        update(IdentityRef)
-        .where(
-            IdentityRef.entity_type == entity_type,
-            IdentityRef.entity_id == entity_id,
-            IdentityRef.purpose == purpose,
-            IdentityRef.retired_at.is_(None),
-            _sector_clause(sector),
-        )
-        .values(retired_at=moment)
-    )
-    return await ensure_ref(
-        session,
-        entity_type=entity_type,
-        entity_id=entity_id,
-        purpose=purpose,
-        sector_guild_id=sector_guild_id,
-        sector_plugin=sector_plugin,
-    )
-
-
-async def reissue_all_refs(
-    session: AsyncSession,
-    *,
-    entity_type: IdentityEntity,
-    purpose: IdentityPurpose,
-    sector_guild_id: int | None = None,
-    sector_plugin: str | None = None,
-    now: datetime | None = None,
-) -> int:
-    """Replace every entity's reference for one sector. Returns the count.
-
-    The coarse lever, for references that have to move together rather than one
-    holder at a time. Resumable: retiring and re-minting are separate steps, so
-    a run interrupted between them is completed by the next one — an entity left
-    with no live reference gets a fresh one, and an entity already re-minted is
-    skipped.
-    """
-    moment = now or datetime.now(UTC)
-    sector = (sector_guild_id, sector_plugin)
-    retired = await session.exec(
-        update(IdentityRef)
-        .where(
-            IdentityRef.entity_type == entity_type,
-            IdentityRef.purpose == purpose,
-            IdentityRef.retired_at.is_(None),
-            _sector_clause(sector),
-        )
-        .values(retired_at=moment)
-        .returning(IdentityRef.entity_id)
-    )
-    entity_ids = {row for row in retired.scalars().all()}
-
-    # Entities whose retirement landed on a previous, interrupted run.
-    stranded = await session.exec(
-        select(IdentityRef.entity_id)
-        .where(
-            IdentityRef.entity_type == entity_type,
-            IdentityRef.purpose == purpose,
-            _sector_clause(sector),
-        )
-        .group_by(IdentityRef.entity_id)
-        .having(func.count().filter(IdentityRef.retired_at.is_(None)) == 0)
-    )
-    entity_ids.update(stranded.all())
-
-    for entity_id in sorted(entity_ids):
-        await ensure_ref(
-            session,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            purpose=purpose,
-            sector_guild_id=sector_guild_id,
-            sector_plugin=sector_plugin,
-        )
-    return len(entity_ids)
 
 
 async def drop_entity_refs(

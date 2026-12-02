@@ -73,13 +73,10 @@ __all__ = [
     "forget_cached_install_refs",
     "forget_guild",
     "forget_plugin",
-    "guild_for_plugin_ref",
     "install_refs",
     "member_refs",
     "mint_guard",
     "plugins_with_refs",
-    "reissue_plugin_ref",
-    "reissue_plugin_refs",
     "resolve_plugin_guild_ref",
     "resolve_plugin_ref",
 ]
@@ -499,58 +496,6 @@ async def current_install_id(*, guild_id: int, public_id: str) -> int | None:
             )
             return None
     return None if found is None else int(found)
-
-
-async def reissue_plugin_ref(
-    session: AsyncSession, *, guild_id: int, public_id: str, user_id: int
-) -> str:
-    """Replace what one plug-in calls one member, and return the new value.
-
-    The old value keeps resolving for the grace window, so a call already in
-    flight lands.
-    """
-    return await identity_refs.reissue_ref(
-        session,
-        entity_type=IdentityEntity.user,
-        entity_id=user_id,
-        purpose=_PURPOSE,
-        sector_guild_id=guild_id,
-        sector_plugin=public_id,
-    )
-
-
-async def reissue_plugin_refs(
-    session: AsyncSession, *, guild_id: int, public_id: str
-) -> int:
-    """Replace what one plug-in calls every member in one guild. Returns the
-    count."""
-    return await identity_refs.reissue_all_refs(
-        session,
-        entity_type=IdentityEntity.user,
-        purpose=_PURPOSE,
-        sector_guild_id=guild_id,
-        sector_plugin=public_id,
-    )
-
-
-async def guild_for_plugin_ref(*, ref: str, public_id: str) -> int | None:
-    """Which guild a reference names, if it is ``public_id``'s own and that
-    plug-in is installed there now.
-
-    :func:`resolve_plugin_guild_ref` answers which plug-in a reference belongs to;
-    this adds the question a caller naming one of its own references is really
-    asking — that it IS one of its own, in a guild that has it. A value minted
-    for another plug-in resolves fine and is not an answer to this.
-    """
-    resolved = await resolve_plugin_guild_ref(ref=ref)
-    if resolved is None:
-        return None
-    guild_id, plugin = resolved
-    if plugin != public_id:
-        return None
-    if await current_install_id(guild_id=guild_id, public_id=public_id) is None:
-        return None
-    return guild_id
 
 
 async def plugins_with_refs(*, guild_id: int) -> list[str]:

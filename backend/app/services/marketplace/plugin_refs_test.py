@@ -20,11 +20,8 @@ from app.services.marketplace.plugin_refs import (
     ensure_plugin_ref,
     ensure_plugin_refs,
     existing_plugin_guild_ref,
-    guild_for_plugin_ref,
     member_refs,
     plugins_with_refs,
-    reissue_plugin_ref,
-    reissue_plugin_refs,
     resolve_plugin_guild_ref,
     resolve_plugin_ref,
 )
@@ -131,54 +128,9 @@ async def test_a_reference_resolves_only_as_a_plugin_reference_in_its_own_guild(
     assert await resolve_plugin_ref(session, ref=as_guild, guild_id=guild.id) is None
 
 
-async def test_a_member_can_be_made_unrecognisable_to_a_plugin(session):
-    owner = await create_user(session)
-    other = await create_user(session)
-    guild = await create_guild(session, creator=owner)
-    await _install(session, guild, owner)
-    await session.commit()
-
-    before = await ensure_plugin_ref(
-        guild_id=guild.id, public_id="acme.tracker", user_id=owner.id
-    )
-    after = await reissue_plugin_ref(
-        session, guild_id=guild.id, public_id="acme.tracker", user_id=owner.id
-    )
-    await session.commit()
-
-    assert after != before
-    # In flight during the swap still lands.
-    assert await resolve_plugin_ref(session, ref=before, guild_id=guild.id) is not None
-
-    # Every member for one plug-in can be moved together.
-    there = await create_guild(session, creator=owner)
-    await _install(session, there, owner)
-    await session.commit()
-    before = {
-        u.id: await ensure_plugin_ref(
-            guild_id=there.id, public_id="acme.tracker", user_id=u.id
-        )
-        for u in (owner, other)
-    }
-    moved = await reissue_plugin_refs(
-        session, guild_id=there.id, public_id="acme.tracker"
-    )
-    await session.commit()
-
-    assert moved == 2
-    for user_id, old in before.items():
-        assert (
-            await ensure_plugin_ref(
-                guild_id=there.id, public_id="acme.tracker", user_id=user_id
-            )
-            != old
-        )
-
-
 async def test_the_install_comes_and_goes_and_the_names_stay(session):
     """The install row is not the sector: removing it and installing the same
-    plug-in again names the guild and the member as before. A reference is its
-    plug-in's only while it is installed."""
+    plug-in again names the guild and the member as before."""
     user = await create_user(session)
     guild = await create_guild(session, creator=user)
     first = await _install(session, guild, user)
@@ -198,15 +150,11 @@ async def test_the_install_comes_and_goes_and_the_names_stay(session):
         guild_id=guild.id, public_id="acme.tracker"
     )
     assert await resolve_plugin_guild_ref(ref=community) == (guild.id, "acme.tracker")
-    assert (
-        await guild_for_plugin_ref(ref=community, public_id="acme.tracker") == guild.id
-    )
-    assert await guild_for_plugin_ref(ref=community, public_id="other.plugin") is None
 
     first_id = first.id
     await session.delete(first)
     await session.commit()
-    assert await guild_for_plugin_ref(ref=community, public_id="acme.tracker") is None
+    assert await current_install_id(guild_id=guild.id, public_id="acme.tracker") is None
     # The name itself stands, for when it comes back.
     assert (
         await existing_plugin_guild_ref(guild_id=guild.id, public_id="acme.tracker")

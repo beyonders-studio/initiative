@@ -1,15 +1,13 @@
-"""The properties a reference has to hold, stated as tests.
-
-Three groups: what a rendered value looks like, what minting and resolving
-guarantee, and what the two re-issue levers move — the fine one, which is one
-entity and one purpose, and the coarse one, which is every entity for a purpose.
-"""
+"""The properties a reference has to hold, stated as tests: what a rendered
+value looks like, what minting and resolving guarantee, and what removal and
+the sweep take."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlmodel import update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.identity_ref import (
@@ -17,6 +15,7 @@ from app.models.platform.identity_ref import (
     REF_RANDOM_LENGTH,
     IdentityEntity,
     IdentityPurpose,
+    IdentityRef,
     ref_prefix,
 )
 from app.services.platform.identity_refs import (
@@ -25,8 +24,6 @@ from app.services.platform.identity_refs import (
     ensure_ref,
     mint_ref,
     purge_retired_refs,
-    reissue_all_refs,
-    reissue_ref,
     resolve_ref,
 )
 
@@ -110,172 +107,6 @@ class TestMintingAndResolving:
         assert await resolve_ref(session, ref=candidate) is None
 
 
-class TestReissuingOne:
-    async def test_it_returns_a_new_value(self, session):
-        before = await ensure_ref(
-            session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-        )
-        after = await reissue_ref(
-            session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-        )
-        assert after != before
-
-    async def test_the_replaced_value_keeps_resolving_for_its_grace_window(
-        self, session
-    ):
-        before = await ensure_ref(
-            session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-        )
-        await reissue_ref(
-            session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-        )
-        row = await resolve_ref(session, ref=before)
-        assert row is not None and row.entity_id == 1
-
-    async def test_the_replaced_value_stops_resolving_after_it(self, session):
-        before = await ensure_ref(
-            session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-        )
-        await reissue_ref(
-            session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-        )
-        later = datetime.now(UTC) + REF_GRACE_PERIOD + timedelta(days=1)
-        assert await resolve_ref(session, ref=before, now=later) is None
-
-    async def test_it_moves_nothing_else(self, session):
-        target = await ensure_ref(
-            session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-        )
-        neighbour = await ensure_ref(
-            session, entity_type=IdentityEntity.guild, entity_id=2, purpose=BILLING
-        )
-        other_purpose = await ensure_ref(
-            session,
-            entity_type=IdentityEntity.guild,
-            entity_id=1,
-            purpose=IdentityPurpose.plugin,
-            sector_guild_id=3,
-            sector_plugin="acme.app7",
-        )
-        await reissue_ref(
-            session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-        )
-
-        assert (
-            await ensure_ref(
-                session, entity_type=IdentityEntity.guild, entity_id=2, purpose=BILLING
-            )
-            == neighbour
-        )
-        assert (
-            await ensure_ref(
-                session,
-                entity_type=IdentityEntity.guild,
-                entity_id=1,
-                purpose=IdentityPurpose.plugin,
-                sector_guild_id=3,
-                sector_plugin="acme.app7",
-            )
-            == other_purpose
-        )
-        assert (
-            await ensure_ref(
-                session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-            )
-            != target
-        )
-
-
-class TestReissuingEvery:
-    async def test_it_moves_every_entity_holding_that_purpose(self, session):
-        before = {
-            entity_id: await ensure_ref(
-                session,
-                entity_type=IdentityEntity.user,
-                entity_id=entity_id,
-                purpose=BILLING,
-            )
-            for entity_id in (1, 2, 3)
-        }
-
-        moved = await reissue_all_refs(
-            session, entity_type=IdentityEntity.user, purpose=BILLING
-        )
-        assert moved == 3
-
-        for entity_id, old in before.items():
-            current = await ensure_ref(
-                session,
-                entity_type=IdentityEntity.user,
-                entity_id=entity_id,
-                purpose=BILLING,
-            )
-            assert current != old
-            # Still resolvable, so nothing already in flight breaks.
-            assert (await resolve_ref(session, ref=old)) is not None
-
-    async def test_it_leaves_other_purposes_and_entities_alone(self, session):
-        at_plugin = await ensure_ref(
-            session,
-            entity_type=IdentityEntity.user,
-            entity_id=1,
-            purpose=IdentityPurpose.plugin,
-            sector_guild_id=3,
-            sector_plugin="acme.app7",
-        )
-        a_guild = await ensure_ref(
-            session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-        )
-        await ensure_ref(
-            session, entity_type=IdentityEntity.user, entity_id=1, purpose=BILLING
-        )
-
-        await reissue_all_refs(
-            session, entity_type=IdentityEntity.user, purpose=BILLING
-        )
-
-        assert (
-            await ensure_ref(
-                session,
-                entity_type=IdentityEntity.user,
-                entity_id=1,
-                purpose=IdentityPurpose.plugin,
-                sector_guild_id=3,
-                sector_plugin="acme.app7",
-            )
-            == at_plugin
-        )
-        assert (
-            await ensure_ref(
-                session, entity_type=IdentityEntity.guild, entity_id=1, purpose=BILLING
-            )
-            == a_guild
-        )
-
-    async def test_a_run_that_stopped_after_retiring_is_finished_by_the_next(
-        self, session
-    ):
-        await ensure_ref(
-            session, entity_type=IdentityEntity.user, entity_id=1, purpose=BILLING
-        )
-        # An interrupted run leaves the entity retired with nothing live.
-        await reissue_ref(
-            session, entity_type=IdentityEntity.user, entity_id=1, purpose=BILLING
-        )
-        await drop_live_ref(session, entity_id=1)
-
-        moved = await reissue_all_refs(
-            session, entity_type=IdentityEntity.user, purpose=BILLING
-        )
-        assert moved == 1
-        assert (
-            await ensure_ref(
-                session, entity_type=IdentityEntity.user, entity_id=1, purpose=BILLING
-            )
-            is not None
-        )
-
-
 class TestRemoval:
     async def test_a_deleted_guild_leaves_neither_half(self, session):
         """A guild is in this table twice and both have to go.
@@ -313,10 +144,13 @@ class TestRemoval:
         retired = await ensure_ref(
             session, entity_type=IdentityEntity.user, entity_id=2, purpose=BILLING
         )
-        await reissue_ref(
-            session, entity_type=IdentityEntity.user, entity_id=2, purpose=BILLING
+        await session.exec(
+            update(IdentityRef)
+            .where(IdentityRef.ref == retired)
+            .values(retired_at=datetime.now(UTC))
         )
 
+        assert (await resolve_ref(session, ref=retired)) is not None
         purged = await purge_retired_refs(session)
         assert purged == 0
 
@@ -324,25 +158,6 @@ class TestRemoval:
         assert await purge_retired_refs(session, now=later) == 1
         assert await resolve_ref(session, ref=live) is not None
         assert await resolve_ref(session, ref=retired) is None
-
-
-async def drop_live_ref(session, *, entity_id: int) -> None:
-    """Remove the live row for a user's billing reference, leaving retired ones.
-
-    Stands in for a bulk run that stopped between retiring and re-minting.
-    """
-    from sqlmodel import delete
-
-    from app.models.platform.identity_ref import IdentityRef
-
-    await session.exec(
-        delete(IdentityRef).where(
-            IdentityRef.entity_type == IdentityEntity.user,
-            IdentityRef.entity_id == entity_id,
-            IdentityRef.purpose == BILLING,
-            IdentityRef.retired_at.is_(None),
-        )
-    )
 
 
 class TestTheBillingPair:
