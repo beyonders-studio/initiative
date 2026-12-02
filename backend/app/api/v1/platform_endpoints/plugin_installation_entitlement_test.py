@@ -50,23 +50,49 @@ def _headers(installed):
     return install_headers(installed, [], client_id=CLIENT)
 
 
-async def test_the_statement_held_is_answered(
+async def test_the_statement_held_is_answered_when_it_names_the_community(
     client: AsyncClient, session: AsyncSession, acting_user, role_session, shipped_root
 ):
+    """An installation token is needed. No statement is 404
+    ``NO_ENTITLEMENT``, one naming no community is not handed on, and the one
+    held is answered exactly as the issuer sent it. A listing that is not
+    mandatory may neither read nor spend the community's credits."""
+    assert (await client.get(f"{BASE}/entitlement")).status_code == 401
     installed = await _installed(session, acting_user, role_session)
+
+    none_held = await client.get(f"{BASE}/entitlement", headers=_headers(installed))
+    assert none_held.status_code == 404
+    assert none_held.json()["detail"] == PluginChannelMessages.NO_ENTITLEMENT
+
     await create_listing_with_terms(
         session, uid=LISTING, public_id=CLIENT, access="entitled"
     )
+    spend = await _spend(client, installed)
+    read = await client.get(f"{BASE}/credits", headers=_headers(installed))
+    for response in (spend, read):
+        assert response.status_code == 403
+        assert response.json()["detail"] == PluginChannelMessages.CREDITS_NOT_ALLOWED
+
+    community_ref = await billing_guild_ref(installed.guild.id)
     values = {"active": True, "plan": "pro"}
+    unnamed = entitlement_statement(
+        community_ref=community_ref, listing_uid=LISTING, version=7, values=values
+    )
+    await plugin_entitlements.store_statement(
+        installed.guild.id, LISTING, statement=unnamed, version=7, values=values
+    )
+    response = await client.get(f"{BASE}/entitlement", headers=_headers(installed))
+    assert response.status_code == 404, response.text
+
     statement = entitlement_statement(
-        community_ref=await billing_guild_ref(installed.guild.id),
+        community_ref=community_ref,
         listing_uid=LISTING,
-        version=7,
+        version=8,
         values=values,
         sub="gplg_named",
     )
     await plugin_entitlements.store_statement(
-        installed.guild.id, LISTING, statement=statement, version=7, values=values
+        installed.guild.id, LISTING, statement=statement, version=8, values=values
     )
 
     response = await client.get(f"{BASE}/entitlement", headers=_headers(installed))
@@ -75,59 +101,19 @@ async def test_the_statement_held_is_answered(
     assert response.json() == {"statement": statement}
 
 
-async def test_a_statement_naming_no_community_is_not_handed_on(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, shipped_root
-):
-    installed = await _installed(session, acting_user, role_session)
-    await create_listing_with_terms(
-        session, uid=LISTING, public_id=CLIENT, access="entitled"
-    )
-    values = {"active": True}
-    statement = entitlement_statement(
-        community_ref=await billing_guild_ref(installed.guild.id),
-        listing_uid=LISTING,
-        version=7,
-        values=values,
-    )
-    await plugin_entitlements.store_statement(
-        installed.guild.id, LISTING, statement=statement, version=7, values=values
-    )
-
-    response = await client.get(f"{BASE}/entitlement", headers=_headers(installed))
-
-    assert response.status_code == 404, response.text
-
-
-async def test_no_statement_is_404(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    installed = await _installed(session, acting_user, role_session)
-
-    response = await client.get(f"{BASE}/entitlement", headers=_headers(installed))
-
-    assert response.status_code == 404
-    assert response.json()["detail"] == PluginChannelMessages.NO_ENTITLEMENT
-
-
-async def test_entitlement_needs_an_installation_token(client: AsyncClient):
-    response = await client.get(f"{BASE}/entitlement")
-
-    assert response.status_code == 401
-
-
 #: The listing's rates: credits per unit of each meter.
 RATES = {"step": 1, "call": 2.5}
 
 
-async def _spender(session, acting_user, role_session, *, mandatory=True):
+async def _spender(session, acting_user, role_session):
     installed = await _installed(session, acting_user, role_session)
     await create_listing_with_terms(
         session,
         uid=LISTING,
         public_id=CLIENT,
-        access="open" if mandatory else "entitled",
-        mandatory=mandatory,
-        meters=RATES if mandatory else None,
+        access="open",
+        mandatory=True,
+        meters=RATES,
     )
     return installed
 
@@ -151,7 +137,7 @@ async def _spend(client, installed, key="spend-1", **units):
     )
 
 
-async def test_the_pool_and_the_rates_are_answered(
+async def test_the_pool_and_the_rates_are_answered_under_the_shipped_terms(
     client: AsyncClient,
     session: AsyncSession,
     acting_user,
@@ -159,8 +145,27 @@ async def test_the_pool_and_the_rates_are_answered(
     shipped_root,
     monkeypatch,
 ):
-    billing_boundary.configure(monkeypatch, managed=True)
+    """Without billing a spend is priced and nothing is recorded. With it, the
+    read answers where the pool stands and the listing's rates, and a spend
+    answers the status and the statement as the read does. Under a root other
+    than the shipped one no listing has terms, so none may spend."""
     installed = await _spender(session, acting_user, role_session)
+
+    spent = await _spend(client, installed, call=2)
+    pool = await client.get(f"{BASE}/credits", headers=_headers(installed))
+
+    assert spent.json() == {
+        "credits": 5,
+        "from_allowance": 0,
+        "from_extras": 0,
+        "uncovered": 0,
+        "remaining": None,
+        "status": "active",
+        "statement_active": True,
+    }
+    assert (pool.json()["allowance"], pool.json()["used"]) == (None, 0)
+
+    billing_boundary.configure(monkeypatch, managed=True)
     await _allowance(session, installed.guild.id, 100, extras=20)
     values = {"active": False}
     await plugin_entitlements.store_statement(
@@ -168,7 +173,7 @@ async def test_the_pool_and_the_rates_are_answered(
     )
 
     response = await client.get(f"{BASE}/credits", headers=_headers(installed))
-    spent = await _spend(client, installed, call=1)
+    spent = await _spend(client, installed, key="spend-2", call=1)
 
     assert response.status_code == 200, response.text
     assert response.json() == {
@@ -191,6 +196,12 @@ async def test_the_pool_and_the_rates_are_answered(
         "statement_active": False,
     }
 
+    monkeypatch.setattr(tuf_registry, "configured_root_is_builtin", lambda: False)
+    response = await _spend(client, installed, key="spend-3")
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == PluginChannelMessages.CREDITS_NOT_ALLOWED
+
 
 async def test_a_spend_is_priced_drawn_and_kept_once(
     client: AsyncClient,
@@ -200,9 +211,32 @@ async def test_a_spend_is_priced_drawn_and_kept_once(
     shipped_root,
     monkeypatch,
 ):
+    """It needs an installation token, and a meter the terms do not rate or a
+    malformed spend, or one past the most units a meter may count, is refused
+    and charges nothing."""
+    assert (await client.get(f"{BASE}/credits")).status_code == 401
     billing_boundary.configure(monkeypatch, managed=True)
     installed = await _spender(session, acting_user, role_session)
     await _allowance(session, installed.guild.id, 4, extras=1)
+
+    unrated = await _spend(client, installed, step=1, seats=1)
+    assert unrated.status_code == 403
+    assert unrated.json()["detail"] == PluginChannelMessages.METER_NOT_ALLOWED
+    for body in (
+        {"key": "", "units": {"step": 1}},
+        {"key": "k" * 129, "units": {"step": 1}},
+        {"key": "k", "units": {}},
+        {"key": "k", "units": {"Step!": 1}},
+        {"key": "k", "units": {"step": -1}},
+        {"key": "k", "units": {"step": 1.5}},
+        {"key": "k", "units": {"step": "3"}},
+        {"key": "k", "units": {"step": 1_000_001}},
+        {"key": "k", "units": {"step": 1}, "credits": 1},
+    ):
+        response = await client.post(
+            f"{BASE}/credits/spends", json=body, headers=_headers(installed)
+        )
+        assert response.status_code == 422, body
 
     # One step and one call come to exactly 3.5 credits.
     first = await _spend(client, installed, step=1, call=1)
@@ -230,94 +264,3 @@ async def test_a_spend_is_priced_drawn_and_kept_once(
     }
     pool = (await client.get(f"{BASE}/credits", headers=_headers(installed))).json()
     assert (pool["used"], pool["extras_left"]) == (4, 0)
-
-
-async def test_without_billing_nothing_is_recorded(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, shipped_root
-):
-    installed = await _spender(session, acting_user, role_session)
-
-    spent = await _spend(client, installed, call=2)
-    pool = await client.get(f"{BASE}/credits", headers=_headers(installed))
-
-    assert spent.json() == {
-        "credits": 5,
-        "from_allowance": 0,
-        "from_extras": 0,
-        "uncovered": 0,
-        "remaining": None,
-        "status": "active",
-        "statement_active": True,
-    }
-    assert (pool.json()["allowance"], pool.json()["used"]) == (None, 0)
-
-
-async def test_a_meter_the_terms_do_not_rate_is_refused(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, shipped_root
-):
-    installed = await _spender(session, acting_user, role_session)
-
-    response = await _spend(client, installed, step=1, seats=1)
-
-    assert response.status_code == 403
-    assert response.json()["detail"] == PluginChannelMessages.METER_NOT_ALLOWED
-
-
-async def test_a_listing_that_is_not_mandatory_may_not_spend(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, shipped_root
-):
-    installed = await _spender(session, acting_user, role_session, mandatory=False)
-
-    spend = await _spend(client, installed)
-    read = await client.get(f"{BASE}/credits", headers=_headers(installed))
-
-    for response in (spend, read):
-        assert response.status_code == 403
-        assert response.json()["detail"] == PluginChannelMessages.CREDITS_NOT_ALLOWED
-
-
-async def test_no_listing_may_spend_without_terms(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, monkeypatch
-):
-    monkeypatch.setattr(tuf_registry, "configured_root_is_builtin", lambda: False)
-    installed = await _spender(session, acting_user, role_session)
-
-    response = await _spend(client, installed)
-
-    assert response.status_code == 403
-    assert response.json()["detail"] == PluginChannelMessages.CREDITS_NOT_ALLOWED
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        {"key": "", "units": {"step": 1}},
-        {"key": "k" * 129, "units": {"step": 1}},
-        {"key": "k", "units": {}},
-        {"key": "k", "units": {"Step!": 1}},
-        {"key": "k", "units": {"step": -1}},
-        {"key": "k", "units": {"step": 1.5}},
-        {"key": "k", "units": {"step": "3"}},
-        {"key": "k", "units": {"step": 1_000_001}},
-        {"key": "k", "units": {"step": 1}, "credits": 1},
-    ],
-)
-async def test_a_malformed_spend_is_refused(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    role_session,
-    shipped_root,
-    body,
-):
-    installed = await _spender(session, acting_user, role_session)
-
-    response = await client.post(
-        f"{BASE}/credits/spends", json=body, headers=_headers(installed)
-    )
-
-    assert response.status_code == 422
-
-
-async def test_credits_need_an_installation_token(client: AsyncClient):
-    assert (await client.get(f"{BASE}/credits")).status_code == 401

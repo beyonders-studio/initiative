@@ -47,382 +47,6 @@ async def _listing(client: AsyncClient, user) -> list[dict]:
     return response.json()["items"]
 
 
-async def test_a_synthetic_address_is_not_shown(
-    client: AsyncClient, session: AsyncSession
-):
-    """``{subject}@oidc.local`` is not a mailbox and nothing can be done with
-    it, so it is not offered as one."""
-    user = await create_user(session, email="sso@example.com")
-    addresses.record_address(
-        session,
-        user_id=user.id,
-        email="idp-subject-1@oidc.local",
-        source=addresses.SOURCE_SYNTHETIC,
-        verified=False,
-        is_primary=False,
-    )
-    await session.commit()
-
-    items = await _listing(client, user)
-    # The address it was created with, primary and proven.
-    assert [(i["email"], i["is_primary"], i["verified"]) for i in items] == [
-        ("sso@example.com", True, True)
-    ]
-
-
-async def test_adding_an_address_somebody_holds_says_the_same_thing(
-    client: AsyncClient, session: AsyncSession
-):
-    """Rule 5: the answer does not say whether the address was free. What
-    changes is that nothing is written down for this account."""
-    await _enable_smtp(session)
-    owner = await create_user(session, email="taken@example.com")
-    other = await create_user(session, email="asker@example.com")
-    owner_id, other_id = owner.id, other.id
-
-    taken = await client.post(
-        "/api/v1/me/emails",
-        json={"email": "taken@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(other),
-    )
-    free = await client.post(
-        "/api/v1/me/emails",
-        json={"email": "untaken@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(other),
-    )
-    assert taken.status_code == free.status_code
-    assert taken.json() == free.json()
-
-    assert taken.status_code == 202, taken.text
-
-    # The asker gained the free address, held unproven, and not the taken one.
-    listing = await _listing(client, other)
-    asker_holds = {normalize_email(i["email"]) for i in listing}
-    assert asker_holds == {"asker@example.com", "untaken@example.com"}
-    [added] = [i for i in listing if i["email"] == "untaken@example.com"]
-    assert added["verified"] is False
-    assert added["is_primary"] is False
-    assert added["source"] == addresses.SOURCE_ADDED
-
-    # The verification token names the address it proves, not just the account.
-    session.expire_all()
-    record = (
-        await session.exec(
-            select(UserToken).where(
-                UserToken.user_id == other_id,
-                UserToken.purpose == UserTokenPurpose.email_verification,
-            )
-        )
-    ).one()
-    assert record.user_email_id is not None
-
-    # And the taken address is still where it was.
-    session.expire_all()
-    still_theirs = await addresses.find_user_by_address(session, "taken@example.com")
-    assert still_theirs is not None and still_theirs.id == owner_id
-    assert other_id != owner_id
-
-
-async def test_the_primary_moves_only_to_a_proven_address(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await create_user(session, email="first@example.com")
-    unproven = addresses.record_address(
-        session,
-        user_id=user.id,
-        email="unproven@example.com",
-        source=addresses.SOURCE_ADDED,
-        verified=False,
-        is_primary=False,
-    )
-    proven = addresses.record_address(
-        session,
-        user_id=user.id,
-        email="proven@example.com",
-        source=addresses.SOURCE_ADDED,
-        verified=True,
-        is_primary=False,
-    )
-    await session.commit()
-    unproven_id, proven_id = unproven.id, proven.id
-
-    refused = await client.put(
-        f"/api/v1/me/emails/{unproven_id}/primary",
-        json=CONFIRM,
-        headers=await signed_in_headers(session, user, amr=PASSKEY),
-    )
-    assert refused.status_code == 400
-    assert refused.json()["detail"] == "ADDRESS_NOT_VERIFIED"
-
-    moved = await client.put(
-        f"/api/v1/me/emails/{proven_id}/primary",
-        json=CONFIRM,
-        headers=await signed_in_headers(session, user, amr=PASSKEY),
-    )
-    assert moved.status_code == 200, moved.text
-    assert moved.json()["is_primary"] is True
-
-    # Exactly one primary, still.
-    primaries = [i["email"] for i in await _listing(client, user) if i["is_primary"]]
-    assert primaries == ["proven@example.com"]
-
-
-async def test_the_primary_moves_off_a_minted_address(
-    client: AsyncClient, session: AsyncSession
-):
-    """An account a provider made with no address has the one minted for it
-    as primary; making a proved address primary stands it down."""
-    user = await create_user(session, email="proved-sso@example.com")
-    proved = (await _listing(client, user))[0]
-    row = await session.get(UserEmail, proved["id"])
-    assert row is not None
-    row.is_primary = False
-    session.add(row)
-    await session.flush()
-    addresses.record_address(
-        session,
-        user_id=user.id,
-        email=f"idp-{user.id}@oidc.local",
-        source=addresses.SOURCE_SYNTHETIC,
-        verified=False,
-        is_primary=True,
-    )
-    await session.commit()
-
-    moved = await client.put(
-        f"/api/v1/me/emails/{proved['id']}/primary",
-        json=CONFIRM,
-        headers=await signed_in_headers(session, user, amr=PASSKEY),
-    )
-    assert moved.status_code == 200, moved.text
-    assert moved.json()["is_primary"] is True
-
-
-async def test_the_last_proven_address_is_not_removed(
-    client: AsyncClient, session: AsyncSession
-):
-    """Even once it is no longer the primary: an account keeps a way back in."""
-    user = await create_user(session, email="proven@example.com")
-    spare = addresses.record_address(
-        session,
-        user_id=user.id,
-        email="spare@example.com",
-        source=addresses.SOURCE_ADDED,
-        verified=True,
-        is_primary=False,
-    )
-    await session.commit()
-    spare_id = spare.id
-
-    # Hand the primary to the spare, leaving the original merely proven.
-    moved = await client.put(
-        f"/api/v1/me/emails/{spare_id}/primary",
-        json=CONFIRM,
-        headers=await signed_in_headers(session, user, amr=PASSKEY),
-    )
-    assert moved.status_code == 200, moved.text
-
-    original = next(
-        i for i in await _listing(client, user) if i["email"] == "proven@example.com"
-    )
-    gone = await client.post(
-        f"/api/v1/me/emails/{original['id']}/remove",
-        json=CONFIRM,
-        headers=await signed_in_headers(session, user, amr=PASSKEY),
-    )
-    assert gone.status_code == 200, gone.text
-
-    # And now the spare is the only proven one, so it stays.
-    refused = await client.post(
-        f"/api/v1/me/emails/{spare_id}/remove",
-        json=CONFIRM,
-        headers=await signed_in_headers(session, user, amr=PASSKEY),
-    )
-    assert refused.status_code == 400
-    assert refused.json()["detail"] == "PRIMARY_ADDRESS"
-
-
-async def test_an_address_on_another_account_is_not_yours_to_touch(
-    client: AsyncClient, session: AsyncSession
-):
-    owner = await create_user(session, email="mine@example.com")
-    stranger = await create_user(session, email="stranger@example.com")
-    owner_address_id = (await _listing(client, owner))[0]["id"]
-
-    for response in (
-        await client.post(
-            f"/api/v1/me/emails/{owner_address_id}/remove",
-            json=CONFIRM,
-            headers=get_auth_headers(stranger),
-        ),
-        await client.put(
-            f"/api/v1/me/emails/{owner_address_id}/primary",
-            json=CONFIRM,
-            headers=get_auth_headers(stranger),
-        ),
-    ):
-        assert response.status_code == 404
-        assert response.json()["detail"] == "ADDRESS_NOT_FOUND"
-
-
-async def test_an_unproven_claim_does_not_take_the_address(
-    client: AsyncClient, session: AsyncSession
-):
-    """An address is taken by proving it, not by typing it. Until a claim is
-    proven it belongs to nobody, and the person who holds the mailbox can make
-    the same claim."""
-    await _enable_smtp(session)
-    other_claimant = await create_user(session, email="claimant@example.com")
-    holder = await create_user(session, email="holder@example.com")
-
-    claimed = await client.post(
-        "/api/v1/me/emails",
-        json={"email": "contested@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(other_claimant),
-    )
-    assert claimed.status_code == 202
-
-    # The real holder can still make the same claim.
-    theirs = await client.post(
-        "/api/v1/me/emails",
-        json={"email": "contested@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(holder),
-    )
-    assert theirs.status_code == 202
-    assert "contested@example.com" in {
-        i["email"] for i in await _listing(client, holder)
-    }
-
-
-async def test_an_unproven_address_signs_nobody_in(
-    client: AsyncClient, session: AsyncSession
-):
-    """Rule 2: only a proven address resolves, so a claim in progress is not a
-    way in and not a way to ask for a password reset."""
-    user = await create_user(session, email="real@example.com")
-    addresses.record_address(
-        session,
-        user_id=user.id,
-        email="pending@example.com",
-        source=addresses.SOURCE_ADDED,
-        verified=False,
-        is_primary=False,
-    )
-    await session.commit()
-
-    assert await addresses.find_user_by_address(session, "pending@example.com") is None
-    found = await addresses.find_user_by_address(session, "real@example.com")
-    assert found is not None
-
-
-async def test_asking_again_resends_rather_than_refusing(
-    client: AsyncClient, session: AsyncSession
-):
-    """A letter that did not arrive is sent again by asking again — the claim
-    this account already has comes back rather than being treated as taken."""
-    await _enable_smtp(session)
-    user = await create_user(session, email="retry@example.com")
-
-    for _ in range(2):
-        response = await client.post(
-            "/api/v1/me/emails",
-            json={"email": "again@example.com", "current_password": PASSWORD},
-            headers=get_auth_headers(user),
-        )
-        assert response.status_code == 202
-
-    held = [
-        i for i in await _listing(client, user) if i["email"] == "again@example.com"
-    ]
-    assert len(held) == 1
-
-
-async def test_a_full_account_answers_the_same_whoever_holds_the_address(
-    client: AsyncClient, session: AsyncSession
-):
-    """Rule 5 at the limit: how full the account is settles before the address
-    is looked at, so being full does not become a way to ask who holds what."""
-    await _enable_smtp(session)
-    holder = await create_user(session, email="holder3@example.com")
-    addresses.record_address(
-        session,
-        user_id=holder.id,
-        email="spoken-for@example.com",
-        source=addresses.SOURCE_ADDED,
-        verified=True,
-        is_primary=False,
-    )
-    full = await create_user(session, email="full@example.com")
-    for n in range(addresses.MAX_ADDRESSES_PER_ACCOUNT - 1):
-        addresses.record_address(
-            session,
-            user_id=full.id,
-            email=f"held-{n}@example.com",
-            source=addresses.SOURCE_ADDED,
-            verified=False,
-            is_primary=False,
-        )
-    await session.commit()
-
-    taken = await client.post(
-        "/api/v1/me/emails",
-        json={"email": "spoken-for@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(full),
-    )
-    free = await client.post(
-        "/api/v1/me/emails",
-        json={"email": "nobody-has-this@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(full),
-    )
-    assert taken.status_code == free.status_code == 400
-    assert taken.json() == free.json()
-    assert free.json()["detail"] == "TOO_MANY_ADDRESSES"
-
-
-async def test_proving_an_address_somebody_just_proved_is_refused(
-    client: AsyncClient, session: AsyncSession
-):
-    """Two claims can be proven at the same moment. The index settles which,
-    and the loser is told the address is taken rather than meeting an error."""
-    first = await create_user(session, email="first3@example.com")
-    second = await create_user(session, email="second3@example.com")
-    first_id, second_id = first.id, second.id
-    for user_id in (first_id, second_id):
-        addresses.record_address(
-            session,
-            user_id=user_id,
-            email="contested3@example.com",
-            source=addresses.SOURCE_ADDED,
-            verified=False,
-            is_primary=False,
-        )
-    await session.commit()
-
-    digest = hash_email("contested3@example.com")
-    theirs = await addresses._pending_for_user(session, user_id=first_id, digest=digest)
-    await addresses.verify_for_user(session, user_id=first_id, address_id=theirs.id)
-    await session.commit()
-
-    # The second claim was deleted by the first proving it, so there is nothing
-    # left to prove — and a claim that survived a concurrent commit is refused.
-    session.expire_all()
-    assert (
-        await addresses._pending_for_user(session, user_id=second_id, digest=digest)
-    ) is None
-    holder = await addresses.find_user_by_address(session, "contested3@example.com")
-    assert holder is not None and holder.id == first_id
-    # Proving it settled every other claim.
-    rows = (
-        await session.exec(select(UserEmail).where(UserEmail.email_hash == digest))
-    ).all()
-    assert [(r.user_id, r.verified_at is not None) for r in rows] == [(first_id, True)]
-
-
-# ---------------------------------------------------------------------------
-# Confirming a change, and who is told
-# ---------------------------------------------------------------------------
-
-
 def _record_letters(monkeypatch) -> tuple[list[str], list[list[str]]]:
     """The subjects queued to the account, and the addresses each named
     beside the account's own. What each letter could undo is kept in
@@ -448,26 +72,221 @@ def _subject(change: str) -> str:
     return email_t(f"address.{change}.subject", "en", escape=False)
 
 
-async def test_changing_the_addresses_asks_for_the_password(
+async def test_a_minted_address_is_not_shown_and_the_primary_moves_off_it(
     client: AsyncClient, session: AsyncSession
 ):
+    """``{subject}@oidc.local`` is not a mailbox and nothing can be done with
+    it, so it is not offered as one. An account a provider made with no
+    address has the one minted for it as primary; making a proved address
+    primary stands it down."""
+    user = await create_user(session, email="sso@example.com")
+    minted = addresses.record_address(
+        session,
+        user_id=user.id,
+        email=f"idp-{user.id}@oidc.local",
+        source=addresses.SOURCE_SYNTHETIC,
+        verified=False,
+        is_primary=False,
+    )
+    await session.commit()
+
+    # The address it was created with, primary and proven.
+    (proved,) = await _listing(client, user)
+    assert (proved["email"], proved["is_primary"], proved["verified"]) == (
+        "sso@example.com",
+        True,
+        True,
+    )
+
+    row = await session.get(UserEmail, proved["id"])
+    assert row is not None
+    row.is_primary = False
+    session.add(row)
+    await session.flush()
+    minted.is_primary = True
+    session.add(minted)
+    await session.commit()
+
+    moved = await client.put(
+        f"/api/v1/me/emails/{proved['id']}/primary",
+        json=CONFIRM,
+        headers=await signed_in_headers(session, user, amr=PASSKEY),
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["is_primary"] is True
+
+
+async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_settles_it(
+    client: AsyncClient, session: AsyncSession, monkeypatch
+):
+    """Rule 5: the answer to adding an address does not say whether it was
+    free, and a full account's limit settles before the address is looked at,
+    so it answers the same too. What changes is whether anything is written
+    down for this account. An address is taken by proving it, not by typing
+    it: an unproven claim signs nobody in (rule 2), asking again resends
+    rather than refusing, and another account can make the same claim.
+    Proving it settles every other claim and tells the account."""
     await _enable_smtp(session)
-    user = await create_user(session, email="confirm@example.com")
+    holder = await create_user(session, email="taken@example.com")
+    asker = await create_user(session, email="asker@example.com")
+    full = await create_user(session, email="full@example.com")
+    for n in range(addresses.MAX_ADDRESSES_PER_ACCOUNT - 1):
+        addresses.record_address(
+            session,
+            user_id=full.id,
+            email=f"held-{n}@example.com",
+            source=addresses.SOURCE_ADDED,
+            verified=False,
+            is_primary=False,
+        )
+    await session.commit()
+    holder_id, asker_id = holder.id, asker.id
+    tokens: dict[tuple[int, str], str] = {}
+
+    async def capture(session, user, *, address, token) -> None:
+        tokens[(user.id, address)] = token
+
+    monkeypatch.setattr(email_service, "send_address_verification_email", capture)
+    queued, _also = _record_letters(monkeypatch)
+
+    taken = await client.post(
+        "/api/v1/me/emails",
+        json={"email": "taken@example.com", "current_password": PASSWORD},
+        headers=get_auth_headers(full),
+    )
+    free = await client.post(
+        "/api/v1/me/emails",
+        json={"email": "nobody-has-this@example.com", "current_password": PASSWORD},
+        headers=get_auth_headers(full),
+    )
+    assert taken.status_code == free.status_code == 400
+    assert taken.json() == free.json()
+    assert free.json()["detail"] == "TOO_MANY_ADDRESSES"
+
+    taken = await client.post(
+        "/api/v1/me/emails",
+        json={"email": "taken@example.com", "current_password": PASSWORD},
+        headers=get_auth_headers(asker),
+    )
+    free = await client.post(
+        "/api/v1/me/emails",
+        json={"email": "untaken@example.com", "current_password": PASSWORD},
+        headers=get_auth_headers(asker),
+    )
+    assert taken.status_code == free.status_code
+    assert taken.json() == free.json()
+    assert taken.status_code == 202, taken.text
+
+    # The asker gained the free address, held unproven, and not the taken one.
+    listing = await _listing(client, asker)
+    asker_holds = {normalize_email(i["email"]) for i in listing}
+    assert asker_holds == {"asker@example.com", "untaken@example.com"}
+    [added] = [i for i in listing if i["email"] == "untaken@example.com"]
+    assert added["verified"] is False
+    assert added["is_primary"] is False
+    assert added["source"] == addresses.SOURCE_ADDED
+
+    # The verification token names the address it proves, not just the account.
+    session.expire_all()
+    record = (
+        await session.exec(
+            select(UserToken).where(
+                UserToken.user_id == asker_id,
+                UserToken.purpose == UserTokenPurpose.email_verification,
+            )
+        )
+    ).one()
+    assert record.user_email_id is not None
+
+    # The taken address is still where it was, and the claim signs nobody in.
+    session.expire_all()
+    still_theirs = await addresses.find_user_by_address(session, "taken@example.com")
+    assert still_theirs is not None and still_theirs.id == holder_id
+    assert await addresses.find_user_by_address(session, "untaken@example.com") is None
+    await session.refresh(asker)
+    await session.refresh(holder)
+
+    again = await client.post(
+        "/api/v1/me/emails",
+        json={"email": "untaken@example.com", "current_password": PASSWORD},
+        headers=get_auth_headers(asker),
+    )
+    assert again.status_code == 202
+    held = [
+        i for i in await _listing(client, asker) if i["email"] == "untaken@example.com"
+    ]
+    assert len(held) == 1
+
+    theirs = await client.post(
+        "/api/v1/me/emails",
+        json={"email": "untaken@example.com", "current_password": PASSWORD},
+        headers=get_auth_headers(holder),
+    )
+    assert theirs.status_code == 202
+    assert "untaken@example.com" in {i["email"] for i in await _listing(client, holder)}
+    assert queued == []
+
+    confirmed = await client.post(
+        "/api/v1/auth/verification/confirm",
+        json={"token": tokens[(asker_id, "untaken@example.com")]},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert queued == [_subject("proved")]
+
+    digest = hash_email("untaken@example.com")
+    session.expire_all()
+    assert (
+        await addresses._pending_for_user(session, user_id=holder_id, digest=digest)
+    ) is None
+    proven = await addresses.find_user_by_address(session, "untaken@example.com")
+    assert proven is not None and proven.id == asker_id
+    rows = (
+        await session.exec(select(UserEmail).where(UserEmail.email_hash == digest))
+    ).all()
+    assert [(r.user_id, r.verified_at is not None) for r in rows] == [(asker_id, True)]
+
+
+async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told(
+    client: AsyncClient, session: AsyncSession, monkeypatch
+):
+    """Changing the addresses asks for the password, and an address on
+    another account is not found. The primary moves only to a proven address,
+    exactly one at a time, and the account is told; asking for the primary it
+    already has tells nobody anything. A removed proved address is told as
+    well as the account, as a recipient of its own; an address nobody proved
+    hears nothing. The last proven address is not removed, even once it is no
+    longer the primary, so an account keeps a way back in."""
+    await _enable_smtp(session)
+    user = await create_user(session, email="first@example.com")
+    stranger = await create_user(session, email="stranger@example.com")
+    unproven = addresses.record_address(
+        session,
+        user_id=user.id,
+        email="unproven@example.com",
+        source=addresses.SOURCE_ADDED,
+        verified=False,
+        is_primary=False,
+    )
     spare = addresses.record_address(
         session,
         user_id=user.id,
-        email="confirm-spare@example.com",
+        email="spare@example.com",
         source=addresses.SOURCE_ADDED,
         verified=True,
         is_primary=False,
     )
     await session.commit()
-    spare_id = spare.id
+    unproven_id, spare_id = unproven.id, spare.id
+    first_id = next(
+        i["id"]
+        for i in await _listing(client, user)
+        if i["email"] == "first@example.com"
+    )
+    queued, also = _record_letters(monkeypatch)
     headers = get_auth_headers(user)
 
     listed = await client.get("/api/v1/me/emails", headers=headers)
     assert listed.json()["password_required"] is True
-
     for response in (
         await client.post(
             "/api/v1/me/emails",
@@ -484,56 +303,36 @@ async def test_changing_the_addresses_asks_for_the_password(
         assert response.status_code == 400, response.text
         assert response.json()["detail"] == "USER_CURRENT_PASSWORD_REQUIRED"
 
+    for response in (
+        await client.post(
+            f"/api/v1/me/emails/{first_id}/remove",
+            json=CONFIRM,
+            headers=get_auth_headers(stranger),
+        ),
+        await client.put(
+            f"/api/v1/me/emails/{first_id}/primary",
+            json=CONFIRM,
+            headers=get_auth_headers(stranger),
+        ),
+    ):
+        assert response.status_code == 404
+        assert response.json()["detail"] == "ADDRESS_NOT_FOUND"
+
     # Nothing changed.
     held = {i["email"]: i["is_primary"] for i in await _listing(client, user)}
-    assert held == {"confirm@example.com": True, "confirm-spare@example.com": False}
+    assert held == {
+        "first@example.com": True,
+        "unproven@example.com": False,
+        "spare@example.com": False,
+    }
 
-
-async def test_proving_an_added_address_tells_the_account(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
-    await _enable_smtp(session)
-    user = await create_user(session, email="told@example.com")
-    tokens: list[str] = []
-
-    async def capture(session, user, *, address, token) -> None:
-        tokens.append(token)
-
-    monkeypatch.setattr(email_service, "send_address_verification_email", capture)
-    queued, _also = _record_letters(monkeypatch)
-
-    added = await client.post(
-        "/api/v1/me/emails",
-        json={"email": "told-new@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(user),
+    refused = await client.put(
+        f"/api/v1/me/emails/{unproven_id}/primary",
+        json=CONFIRM,
+        headers=await signed_in_headers(session, user, amr=PASSKEY),
     )
-    assert added.status_code == 202, added.text
-    assert queued == []
-
-    confirmed = await client.post(
-        "/api/v1/auth/verification/confirm", json={"token": tokens[0]}
-    )
-    assert confirmed.status_code == 200, confirmed.text
-    assert queued == [_subject("proved")]
-
-
-async def test_moving_the_primary_tells_the_account(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
-    """The queued letter goes to every proved address, the old primary among
-    them. Asking for the primary it already has tells nobody anything."""
-    user = await create_user(session, email="old-primary@example.com")
-    spare = addresses.record_address(
-        session,
-        user_id=user.id,
-        email="new-primary@example.com",
-        source=addresses.SOURCE_ADDED,
-        verified=True,
-        is_primary=False,
-    )
-    await session.commit()
-    spare_id = spare.id
-    queued, _also = _record_letters(monkeypatch)
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == "ADDRESS_NOT_VERIFIED"
 
     for _ in range(2):
         moved = await client.put(
@@ -542,53 +341,31 @@ async def test_moving_the_primary_tells_the_account(
             headers=await signed_in_headers(session, user, amr=PASSKEY),
         )
         assert moved.status_code == 200, moved.text
+        assert moved.json()["is_primary"] is True
+    primaries = [i["email"] for i in await _listing(client, user) if i["is_primary"]]
+    assert primaries == ["spare@example.com"]
     assert queued == [_subject("primary")]
     assert undone == ["primary"]
 
-
-async def test_a_removed_address_is_told_as_well_as_the_account(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
-    """The account no longer holds the removed address, so the letter names it
-    as a recipient of its own. An address nobody proved hears nothing."""
-    user = await create_user(session, email="stays@example.com")
-    proved = addresses.record_address(
-        session,
-        user_id=user.id,
-        email="proved-goes@example.com",
-        source=addresses.SOURCE_ADDED,
-        verified=True,
-        is_primary=False,
-    )
-    unproved = addresses.record_address(
-        session,
-        user_id=user.id,
-        email="unproved-goes@example.com",
-        source=addresses.SOURCE_ADDED,
-        verified=False,
-        is_primary=False,
-    )
-    await session.commit()
-    proved_id, unproved_id = proved.id, unproved.id
-    await _enable_smtp(session)
-    queued, also = _record_letters(monkeypatch)
-
-    for address_id in (unproved_id, proved_id):
+    for address_id in (unproven_id, first_id):
         gone = await client.post(
             f"/api/v1/me/emails/{address_id}/remove",
             json=CONFIRM,
             headers=await signed_in_headers(session, user, amr=PASSKEY),
         )
         assert gone.status_code == 200, gone.text
+    assert queued == [_subject("primary"), _subject("removed")]
+    assert undone == ["primary", "removed"]
+    assert also == [[], ["first@example.com"]]
 
-    assert queued == [_subject("removed")]
-    assert undone == ["removed"]
-    assert also == [["proved-goes@example.com"]]
-
-
-# ---------------------------------------------------------------------------
-# A change from a new sign-in waits
-# ---------------------------------------------------------------------------
+    # The spare is now the only proven address, so it stays.
+    refused = await client.post(
+        f"/api/v1/me/emails/{spare_id}/remove",
+        json=CONFIRM,
+        headers=await signed_in_headers(session, user, amr=PASSKEY),
+    )
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == "PRIMARY_ADDRESS"
 
 
 async def test_a_primary_move_from_a_new_sign_in_waits_until_it_is_due(

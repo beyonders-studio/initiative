@@ -29,7 +29,11 @@ from app.models.platform.guild import CommunityRole
 from app.services.auth import sessions as auth_sessions
 from app.services.marketplace import plugin_oauth, plugin_sign_in
 from app.services.marketplace.plugin_refs import ensure_plugin_ref
-from app.testing import create_marketplace_listing, marketplace_uid
+from app.testing import (
+    create_marketplace_listing,
+    create_plugin_service_registration,
+    marketplace_uid,
+)
 from app.testing.factories import signed_in_headers
 from app.testing.plugin_clients import (
     CLIENT,
@@ -164,14 +168,32 @@ def _claims(id_token: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# The request
+# The request and its places
 # ---------------------------------------------------------------------------
 
 
-async def test_the_page_names_the_plugin_asking(
+async def test_the_page_names_the_plugin_asking_and_where_it_may_open(
     client: AsyncClient, session: AsyncSession, acting_user, role_session
 ):
-    await _offered(session, acting_user, role_session)
+    """The provider publishes where to find it. A request that cannot name
+    where to answer is checked before anything else and answered here, never
+    sent anywhere; one whose client and address check out is sent back to the
+    plug-in. The community admin opens the page at community level and in the
+    initiative it is placed in, not in the one it is not; a member the
+    placement does not admit has nowhere to open it."""
+    installed = await _offered(session, acting_user, role_session)
+
+    discovery = await client.get("/.well-known/openid-configuration")
+
+    assert discovery.status_code == 200
+    body = discovery.json()
+    assert body["issuer"] == plugin_sign_in.issuer()
+    assert (
+        body["authorization_endpoint"] == f"{plugin_sign_in.issuer()}/oauth/authorize"
+    )
+    assert body["token_endpoint"] == plugin_oauth.token_endpoint_url()
+    assert body["id_token_signing_alg_values_supported"] == ["EdDSA"]
+    assert body["code_challenge_methods_supported"] == ["S256"]
 
     response = await client.get(CLIENT_URL, params=_query(_request()))
 
@@ -187,10 +209,8 @@ async def test_the_page_names_the_plugin_asking(
         "iss": [plugin_sign_in.issuer()],
     }
 
-
-@pytest.mark.parametrize(
-    "overrides,code",
-    [
+    answered_here = []
+    for overrides, code in (
         ({"client_id": "tests.nobody"}, PluginSignInMessages.UNKNOWN_CLIENT),
         (
             {"redirect_uri": "https://elsewhere.example.test/signed-in"},
@@ -200,89 +220,56 @@ async def test_the_page_names_the_plugin_asking(
             {"redirect_uri": f"{REDIRECT}?next=x"},
             PluginSignInMessages.REDIRECT_MISMATCH,
         ),
-    ],
-)
-async def test_a_request_that_cannot_name_where_to_answer_is_answered_here(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    role_session,
-    overrides,
-    code,
-):
-    """Checked before anything else, and never sent anywhere."""
-    await _offered(session, acting_user, role_session)
+    ):
+        refused = await client.get(CLIENT_URL, params=_query(_request(**overrides)))
+        if refused.status_code != 400 or refused.json().get("detail") != code:
+            answered_here.append((overrides, refused.status_code, refused.text))
+    assert not answered_here, answered_here
 
-    response = await client.get(CLIENT_URL, params=_query(_request(**overrides)))
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == code
-
-
-@pytest.mark.parametrize(
-    "overrides",
-    [
+    sent_back = []
+    for overrides in (
         {"code_challenge_method": "plain"},
         {"code_challenge": ""},
         {"nonce": ""},
         {"scope": "profile"},
-    ],
-)
-async def test_a_malformed_request_is_sent_back_to_the_plugin(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, overrides
-):
-    """Its client and address check out, so the plug-in hears about it."""
-    await _offered(session, acting_user, role_session)
+    ):
+        malformed = await client.get(CLIENT_URL, params=_query(_request(**overrides)))
+        assert malformed.status_code == 200, (overrides, malformed.text)
+        refusal = parse_qs(urlsplit(malformed.json()["refusal_redirect"]).query)
+        if refusal["state"] != ["state-1"] or refusal["error"][0] not in {
+            "invalid_request",
+            "invalid_scope",
+        }:
+            sent_back.append((overrides, refusal))
+    assert not sent_back, sent_back
 
-    response = await client.get(CLIENT_URL, params=_query(_request(**overrides)))
-
-    assert response.status_code == 200, response.text
-    refusal = urlsplit(response.json()["refusal_redirect"])
-    assert parse_qs(refusal.query)["state"] == ["state-1"]
-    assert parse_qs(refusal.query)["error"][0] in {"invalid_request", "invalid_scope"}
-
-
-async def test_a_plugin_that_names_no_sign_in_is_not_offered_one(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    await install_plugin(
-        session, acting_user, role_session, granted=[], listing_uid=LISTING
+    # A plug-in that names no sign-in is not offered one.
+    quiet = marketplace_uid("quiet")
+    await create_plugin_service_registration(
+        session, public_id="tests.quiet", listing_uid=quiet
     )
     await create_marketplace_listing(
         session,
-        uid=LISTING,
-        public_id=CLIENT,
+        uid=quiet,
+        public_id="tests.quiet",
         kind="plugin",
         definition={
             "plugin_kind": "service",
-            "service": {"public_id": CLIENT, "protocol": 1},
-            "default_name": "Hoard",
+            "service": {"public_id": "tests.quiet", "protocol": 1},
+            "default_name": "Quiet",
         },
     )
+    not_offered = await client.get(
+        CLIENT_URL, params=_query(_request(client_id="tests.quiet"))
+    )
+    assert not_offered.json()["detail"] == PluginSignInMessages.NOT_OFFERED
 
-    response = await client.get(CLIENT_URL, params=_query(_request()))
-
-    assert response.json()["detail"] == PluginSignInMessages.NOT_OFFERED
-
-
-# ---------------------------------------------------------------------------
-# Places and the code
-# ---------------------------------------------------------------------------
-
-
-async def test_the_places_are_where_the_page_would_open_inside_initiative(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    """The community admin opens it at community level and in the initiative
-    it is placed in; not in the one it is not."""
-    installed = await _offered(session, acting_user, role_session)
-
-    response = await client.get(
+    places = await client.get(
         PLACES_URL, params=_query(_request()), headers=installed.seat.headers
     )
 
-    assert response.status_code == 200, response.text
-    body = response.json()
+    assert places.status_code == 200, places.text
+    body = places.json()
     assert body["installed_community_ids"] == [installed.guild.id]
     assert [(p["community_id"], p["initiative_id"]) for p in body["places"]] == [
         (installed.guild.id, None),
@@ -290,16 +277,11 @@ async def test_the_places_are_where_the_page_would_open_inside_initiative(
     ]
     assert body["places"][1]["initiative_name"] == installed.placed.name
 
-
-async def test_a_member_the_placement_does_not_admit_has_nowhere_to_open_it(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    installed = await _offered(session, acting_user, role_session)
     member = await acting_user(guild_role=CommunityRole.member, guild=installed.guild)
     headers = await signed_in_headers(session, member.user)
 
-    places = await client.get(PLACES_URL, params=_query(_request()), headers=headers)
-    assert places.json() == {
+    nowhere = await client.get(PLACES_URL, params=_query(_request()), headers=headers)
+    assert nowhere.json() == {
         "places": [],
         "installed_community_ids": [installed.guild.id],
     }
@@ -313,9 +295,23 @@ async def test_a_member_the_placement_does_not_admit_has_nowhere_to_open_it(
     assert refused.json()["detail"] == PluginSignInMessages.PLACE_UNAVAILABLE
 
 
-async def test_the_code_buys_an_id_token_carrying_the_handoffs_claims(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
+# ---------------------------------------------------------------------------
+# The code and its renewal
+# ---------------------------------------------------------------------------
+
+
+async def test_the_code_buys_an_id_token_that_each_renewal_asks_for_again(
+    client: AsyncClient,
+    session: AsyncSession,
+    acting_user,
+    role_session,
+    monkeypatch,
 ):
+    """The code is spent once, and only with its own request; it buys an ID
+    token carrying the handoff's claims. Sign-in grants are counted before the
+    code is spent, so a code refused while the plug-in has no room left is
+    spent once it has some. A renewal is spent only by its own plug-in, and
+    signing out of Initiative ends it."""
     installed = await _offered(session, acting_user, role_session)
     headers = await signed_in_headers(session, installed.seat.user)
     request = _request()
@@ -329,14 +325,22 @@ async def test_the_code_buys_an_id_token_carrying_the_handoffs_claims(
     )
     assert returned["state"] == "state-1"
     assert returned["iss"] == plugin_sign_in.issuer()
+    spend = {
+        "grant_type": "authorization_code",
+        "code": returned["code"],
+        "redirect_uri": REDIRECT,
+        "code_verifier": request["_verifier"],
+    }
 
-    response = await _spend(
-        client,
-        grant_type="authorization_code",
-        code=returned["code"],
-        redirect_uri=REDIRECT,
-        code_verifier=request["_verifier"],
-    )
+    for wrong in (
+        {"code_verifier": secrets.token_urlsafe(32)},
+        {"redirect_uri": f"{REDIRECT}/other"},
+    ):
+        refused = await _spend(client, **{**spend, **wrong})
+        assert refused.status_code == 400, wrong
+        assert refused.json()["error"] == "invalid_grant", wrong
+
+    response = await _spend(client, **spend)
 
     assert response.status_code == 200, response.text
     assert response.headers["cache-control"] == "no-store"
@@ -356,56 +360,30 @@ async def test_the_code_buys_an_id_token_carrying_the_handoffs_claims(
     assert "email" not in claims and "name" not in claims
 
     # Spent once.
-    again = await _spend(
-        client,
-        grant_type="authorization_code",
-        code=returned["code"],
-        redirect_uri=REDIRECT,
-        code_verifier=request["_verifier"],
-    )
+    again = await _spend(client, **spend)
     assert again.json()["error"] == "invalid_grant"
 
-
-@pytest.mark.parametrize("wrong", ["verifier", "redirect_uri"])
-async def test_a_code_spent_without_its_request_is_refused(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, wrong
-):
-    installed = await _offered(session, acting_user, role_session)
-    headers = await signed_in_headers(session, installed.seat.user)
-    request = _request()
-    returned = await _code(client, headers, request, community_id=installed.guild.id)
-
-    response = await _spend(
-        client,
-        grant_type="authorization_code",
-        code=returned["code"],
-        redirect_uri=f"{REDIRECT}/other" if wrong == "redirect_uri" else REDIRECT,
-        code_verifier=secrets.token_urlsafe(32)
-        if wrong == "verifier"
-        else request["_verifier"],
+    renewed = await _spend(
+        client, grant_type="refresh_token", refresh_token=body["refresh_token"]
     )
+    assert renewed.status_code == 200, renewed.text
+    renewed_claims = _claims(renewed.json()["id_token"])
+    assert "nonce" not in renewed_claims
+    assert renewed_claims["sub"] == claims["sub"]
+    # Spent only by its own plug-in.
+    unauthenticated = await client.post(
+        TOKEN_URL,
+        data={"grant_type": "refresh_token", "refresh_token": body["refresh_token"]},
+    )
+    assert unauthenticated.status_code == 401
+    assert unauthenticated.json()["error"] == "invalid_client"
 
-    assert response.status_code == 400
-    assert response.json()["error"] == "invalid_grant"
-
-
-async def test_a_code_refused_for_the_plugins_allowance_is_not_spent(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    role_session,
-    monkeypatch,
-):
-    """Sign-in grants are counted before the code is spent, so a code refused
-    while the plug-in has no room left is spent once it has some."""
-    installed = await _offered(session, acting_user, role_session)
-    headers = await signed_in_headers(session, installed.seat.user)
     request = _request()
     returned = await _code(client, headers, request, community_id=installed.guild.id)
     monkeypatch.setattr(rate_limit.limiter, "enabled", True)
     monkeypatch.setattr(rate_limit, "PLUGIN_SIGN_IN_GRANTS", parse("1/minute"))
     rate_limit.limiter.reset()
-    spend = {
+    held = {
         "grant_type": "authorization_code",
         "code": returned["code"],
         "redirect_uri": REDIRECT,
@@ -417,75 +395,24 @@ async def test_a_code_refused_for_the_plugins_allowance_is_not_spent(
             client, grant_type="refresh_token", refresh_token="irt_never-issued"
         )
         assert unknown.json()["error"] == "invalid_grant"
-        held_up = await _spend(client, **spend)
+        held_up = await _spend(client, **held)
         assert held_up.status_code == 429
         assert held_up.json()["error"] == "temporarily_unavailable"
 
         rate_limit.limiter.reset()
-        spent = await _spend(client, **spend)
+        spent = await _spend(client, **held)
     finally:
         rate_limit.limiter.reset()
+        monkeypatch.setattr(rate_limit.limiter, "enabled", False)
 
     assert spent.status_code == 200, spent.text
     assert "id_token" in spent.json()
-
-
-# ---------------------------------------------------------------------------
-# Renewal
-# ---------------------------------------------------------------------------
-
-
-async def test_a_renewal_asks_again_and_ends_with_the_initiative_sign_in(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session
-):
-    installed = await _offered(session, acting_user, role_session)
-    headers = await signed_in_headers(session, installed.seat.user)
-    request = _request()
-    returned = await _code(client, headers, request, community_id=installed.guild.id)
-    first = (
-        await _spend(
-            client,
-            grant_type="authorization_code",
-            code=returned["code"],
-            redirect_uri=REDIRECT,
-            code_verifier=request["_verifier"],
-        )
-    ).json()
-
-    renewed = await _spend(
-        client, grant_type="refresh_token", refresh_token=first["refresh_token"]
-    )
-    assert renewed.status_code == 200, renewed.text
-    claims = _claims(renewed.json()["id_token"])
-    assert "nonce" not in claims
-    assert claims["sub"] == _claims(first["id_token"])["sub"]
-    # Spent only by its own plug-in.
-    unauthenticated = await client.post(
-        TOKEN_URL,
-        data={"grant_type": "refresh_token", "refresh_token": first["refresh_token"]},
-    )
-    assert unauthenticated.status_code == 401
-    assert unauthenticated.json()["error"] == "invalid_client"
 
     # Signing out of Initiative ends the plug-in's session at its next renewal.
     await auth_sessions.revoke_all_for_user(session, user_id=installed.seat.user.id)
     await session.commit()
     ended = await _spend(
-        client, grant_type="refresh_token", refresh_token=first["refresh_token"]
+        client, grant_type="refresh_token", refresh_token=body["refresh_token"]
     )
     assert ended.status_code == 400
     assert ended.json()["error"] == "invalid_grant"
-
-
-async def test_the_provider_publishes_where_to_find_it(client: AsyncClient):
-    response = await client.get("/.well-known/openid-configuration")
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["issuer"] == plugin_sign_in.issuer()
-    assert (
-        body["authorization_endpoint"] == f"{plugin_sign_in.issuer()}/oauth/authorize"
-    )
-    assert body["token_endpoint"] == plugin_oauth.token_endpoint_url()
-    assert body["id_token_signing_alg_values_supported"] == ["EdDSA"]
-    assert body["code_challenge_methods_supported"] == ["S256"]

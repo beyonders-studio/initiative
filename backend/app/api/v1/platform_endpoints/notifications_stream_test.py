@@ -91,155 +91,15 @@ def _held(register: ContentSockets, user_id: int) -> int:
     return register.room_size(account_room(user_id))
 
 
-async def test_the_socket_is_registered_while_the_loop_runs(
+async def test_a_socket_that_signs_in_is_held_while_it_is_connected(
     session, register, monkeypatch
 ) -> None:
-    """The registry entry exists *during* the socket's life, and leaves with
-    the client's disconnect."""
-    user = await create_user(session)
-    await session.commit()
-    token = get_auth_token(user)
-    websocket = FakeWebSocket([_auth_frame(f'{{"token": "{token}"}}'.encode())])
-
-    counted: list[int] = []
-
-    handshake = websocket.receive
-
-    async def receive() -> dict:
-        if websocket.pending:
-            return await handshake()
-        counted.append(_held(register, user.id))
-        return {"type": "websocket.disconnect", "code": 1000}
-
-    monkeypatch.setattr(websocket, "receive", receive)
-    await websocket_notifications(websocket)
-
-    assert websocket.accepted
-    assert websocket.closed_with is None
-    assert counted == [1]
-    assert _held(register, user.id) == 0
-
-
-async def test_a_session_cookie_stands_in_for_a_null_token(
-    session, register, monkeypatch
-) -> None:
-    """Web sessions hold the JWT in an HttpOnly cookie the page cannot read, so
-    they send ``{"token": null}`` and the socket reads the cookie itself."""
-    user = await create_user(session)
-    await session.commit()
-    websocket = FakeWebSocket(
-        [_auth_frame(b'{"token": null}')],
-        cookies={SESSION_COOKIE_NAME: get_auth_token(user)},
-    )
-
-    counted: list[int] = []
-
-    handshake = websocket.receive
-
-    async def receive() -> dict:
-        if websocket.pending:
-            return await handshake()
-        counted.append(_held(register, user.id))
-        return {"type": "websocket.disconnect", "code": 1000}
-
-    monkeypatch.setattr(websocket, "receive", receive)
-    await websocket_notifications(websocket)
-
-    assert websocket.closed_with is None
-    assert counted == [1]
-
-
-async def test_an_active_frame_marks_its_person_present(
-    session, register, monkeypatch
-) -> None:
-    """The one frame the client sends back says its person is at the keyboard,
-    and names nobody — the socket already knows whose it is."""
-    user = await create_user(session)
-    await session.commit()
-    token = get_auth_token(user)
-    websocket = FakeWebSocket(
-        [_auth_frame(f'{{"token": "{token}"}}'.encode()), bytes([MSG_ACTIVE])]
-    )
-
-    seen: list[int] = []
-    monkeypatch.setattr(presence.online, "active", seen.append)
-
-    await websocket_notifications(websocket)
-
-    assert seen == [user.id]
-    assert websocket.closed_with is None
-
-
-async def test_a_revoked_token_is_refused(session, register) -> None:
-    """Logout / password change revoke by bumping ``token_version``; the socket
-    must honour that the same way the REST path does."""
-    user = await create_user(session)
-    await session.commit()
-    token = get_auth_token(user)
-    user.token_version += 1
-    session.add(user)
-    await session.commit()
-
-    websocket = FakeWebSocket([_auth_frame(f'{{"token": "{token}"}}'.encode())])
-    await websocket_notifications(websocket)
-
-    assert websocket.closed_with == WS_POLICY_VIOLATION
-    assert _held(register, user.id) == 0
-
-
-@pytest.mark.parametrize(
-    "first_frame",
-    [
-        _auth_frame(b'{"token": "not-a-token"}'),
-        bytes([0]) + b"{}",
-        _auth_frame(b"not json"),
-        _auth_frame(b'{"token": null}'),
-    ],
-    ids=["invalid-token", "not-msg-auth", "malformed", "no-token-no-cookie"],
-)
-async def test_a_first_frame_that_proves_nobody_is_refused(
-    register, first_frame: bytes
-) -> None:
-    websocket = FakeWebSocket([first_frame])
-
-    await websocket_notifications(websocket)
-
-    assert websocket.closed_with == WS_POLICY_VIOLATION
-
-
-async def test_a_socket_that_never_sends_its_first_frame_is_closed(
-    register, monkeypatch
-) -> None:
-    """An accepted socket is not held open waiting for a frame that may never
-    come."""
-    monkeypatch.setattr(content_socket, "AUTH_TIMEOUT_SECONDS", 0.01)
-    websocket = FakeWebSocket([])
-
-    async def receive() -> dict:
-        await asyncio.sleep(60)
-        raise AssertionError("should have timed out")
-
-    monkeypatch.setattr(websocket, "receive", receive)
-    await websocket_notifications(websocket)
-
-    assert websocket.closed_with == WS_POLICY_VIOLATION
-    assert websocket.sent == []
-
-
-async def test_hanging_up_before_authenticating_registers_nothing(register) -> None:
-    websocket = FakeWebSocket([])
-
-    await websocket_notifications(websocket)
-
-    assert websocket.accepted
-    assert websocket.closed_with is None
-
-
-async def test_the_socket_closes_when_its_sign_in_ends(
-    session, register, monkeypatch
-) -> None:
-    """The bell is its account's socket in the register: a re-check while the
-    sign-in stands leaves it open, and one after the sign-in ends closes it."""
+    """The registry entry exists *during* the socket's life and leaves with
+    the client's disconnect, whether the first frame carries the token or, as
+    a web session sends it, ``{"token": null}`` with the JWT in the session
+    cookie. An active frame marks its person present and names nobody: the
+    socket already knows whose it is. A re-check while the sign-in stands
+    leaves the socket open, and one after the sign-in ends closes it."""
     from sqlalchemy import update
 
     from app.models.platform.user import User
@@ -251,16 +111,51 @@ async def test_the_socket_closes_when_its_sign_in_ends(
         session, user_id=user.id, amr=["pwd"], satisfied_providers=[]
     )
     await session.commit()
-    token = get_auth_token(user, session_id=issued.session.id)
-    websocket = FakeWebSocket([_auth_frame(f'{{"token": "{token}"}}'.encode())])
-    seen: list[int | None] = []
-    handshake = websocket.receive
+    token = get_auth_token(user)
 
-    async def receive() -> dict:
-        if websocket.pending:
-            return await handshake()
+    for websocket in (
+        FakeWebSocket([_auth_frame(f'{{"token": "{token}"}}'.encode())]),
+        FakeWebSocket(
+            [_auth_frame(b'{"token": null}')], cookies={SESSION_COOKIE_NAME: token}
+        ),
+    ):
+        counted: list[int] = []
+
+        async def receive(
+            websocket=websocket, handshake=websocket.receive, counted=counted
+        ) -> dict:
+            if websocket.pending:
+                return await handshake()
+            counted.append(_held(register, user.id))
+            return {"type": "websocket.disconnect", "code": 1000}
+
+        monkeypatch.setattr(websocket, "receive", receive)
+        await websocket_notifications(websocket)
+
+        assert websocket.accepted
+        assert websocket.closed_with is None, websocket.cookies
+        assert counted == [1], websocket.cookies
+        assert _held(register, user.id) == 0
+
+    seen: list[int] = []
+    monkeypatch.setattr(presence.online, "active", seen.append)
+    active = FakeWebSocket(
+        [_auth_frame(f'{{"token": "{token}"}}'.encode()), bytes([MSG_ACTIVE])]
+    )
+    await websocket_notifications(active)
+    assert seen == [user.id]
+    assert active.closed_with is None
+
+    signed_in = get_auth_token(user, session_id=issued.session.id)
+    ending = FakeWebSocket([_auth_frame(f'{{"token": "{signed_in}"}}'.encode())])
+    closed: list[int | None] = []
+    ending_handshake = ending.receive
+
+    async def end_the_sign_in() -> dict:
+        if ending.pending:
+            return await ending_handshake()
         await register.revoke_user_everywhere(user.id)
-        seen.append(websocket.closed_with)
+        closed.append(ending.closed_with)
         await session.exec(
             update(User)
             .where(User.id == user.id)
@@ -268,11 +163,58 @@ async def test_the_socket_closes_when_its_sign_in_ends(
         )
         await session.commit()
         await register.revoke_user_everywhere(user.id)
-        seen.append(websocket.closed_with)
+        closed.append(ending.closed_with)
         return {"type": "websocket.disconnect", "code": 1000}
 
-    monkeypatch.setattr(websocket, "receive", receive)
-    await websocket_notifications(websocket)
+    monkeypatch.setattr(ending, "receive", end_the_sign_in)
+    await websocket_notifications(ending)
 
-    assert seen == [None, WS_CREDENTIAL_ENDED]
+    assert closed == [None, WS_CREDENTIAL_ENDED]
     assert _held(register, user.id) == 0
+
+
+async def test_a_socket_that_proves_nobody_is_closed_and_held_nowhere(
+    session, register, monkeypatch
+) -> None:
+    """A first frame that proves nobody closes the socket: a token revoked by
+    bumping ``token_version``, as logout and a password change do and the REST
+    path honours; one that is not a token; a frame that is not the auth frame;
+    one that is not JSON; and a null token with no cookie. A socket that never
+    sends its first frame is closed rather than held open, and one that hangs
+    up before authenticating is accepted and left to go."""
+    user = await create_user(session)
+    await session.commit()
+    revoked = get_auth_token(user)
+    user.token_version += 1
+    session.add(user)
+    await session.commit()
+
+    for first_frame in (
+        _auth_frame(f'{{"token": "{revoked}"}}'.encode()),
+        _auth_frame(b'{"token": "not-a-token"}'),
+        bytes([0]) + b"{}",
+        _auth_frame(b"not json"),
+        _auth_frame(b'{"token": null}'),
+    ):
+        websocket = FakeWebSocket([first_frame])
+        await websocket_notifications(websocket)
+        assert websocket.closed_with == WS_POLICY_VIOLATION, first_frame
+    assert _held(register, user.id) == 0
+
+    hung_up = FakeWebSocket([])
+    await websocket_notifications(hung_up)
+    assert hung_up.accepted
+    assert hung_up.closed_with is None
+
+    monkeypatch.setattr(content_socket, "AUTH_TIMEOUT_SECONDS", 0.01)
+    silent = FakeWebSocket([])
+
+    async def receive() -> dict:
+        await asyncio.sleep(60)
+        raise AssertionError("should have timed out")
+
+    monkeypatch.setattr(silent, "receive", receive)
+    await websocket_notifications(silent)
+
+    assert silent.closed_with == WS_POLICY_VIOLATION
+    assert silent.sent == []

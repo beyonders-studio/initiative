@@ -19,7 +19,8 @@ import httpx2
 import jwt
 import pytest
 from httpx2 import AsyncClient
-from sqlmodel import select
+from sqlalchemy import delete
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
@@ -42,6 +43,7 @@ from app.testing import (
     create_plugin_service_registration,
     create_plugin_user_connection,
     emitted,
+    route_as,
     route_session_to_guild,
 )
 from app.testing.fake_vendor import API_HOST, FakeVendor, declarative_plugin
@@ -176,21 +178,18 @@ async def _hub(
     acting_user,
     role_session,
     *,
-    granted: tuple[str, ...] = (PLUGINS_SCOPE,),
-    place_target: bool = True,
-    install_target: bool = True,
     declarative: bool = False,
     definition: dict[str, Any] | None = None,
-) -> tuple[InstalledPlugin, GuildPlugin | None]:
-    """A caller asking for ``plugins:tests.github``, and the target installed in
-    the same community, placed where the caller is unless told otherwise, where
-    its members' role uses it. A ``declarative`` target is called by Initiative
-    itself, on the community's stored token."""
+) -> tuple[InstalledPlugin, GuildPlugin]:
+    """A caller granted ``plugins:tests.github``, and the target installed in
+    the same community, placed where the caller is, where its members' role
+    uses it. A ``declarative`` target is called by Initiative itself, on the
+    community's stored token."""
     installed = await install_plugin(
         session,
         acting_user,
         role_session,
-        granted=list(granted),
+        granted=[PLUGINS_SCOPE],
         requested=[PLUGINS_SCOPE, "files:read"],
     )
     if declarative:
@@ -207,8 +206,6 @@ async def _hub(
         await create_plugin_service_registration(
             session, public_id=TARGET, listing_uid=TARGET_UID, base_url=TARGET_BASE
         )
-    if not install_target:
-        return installed, None
     config, secrets = seal_tokens(
         TokenSet(access_token="gho_community", expires_at=_LATER),
         config={"owner": "acme"},
@@ -231,12 +228,11 @@ async def _hub(
             }
         ),
     )
-    if place_target:
-        await route_session_to_guild(session, installed.guild.id)
-        session.add(
-            PluginPlacement(install_id=target.id, initiative_id=installed.placed.id)
-        )
-        await _hold(session, installed, target, "use")
+    await route_session_to_guild(session, installed.guild.id)
+    session.add(
+        PluginPlacement(install_id=target.id, initiative_id=installed.placed.id)
+    )
+    await _hold(session, installed, target, "use")
     return installed, target
 
 
@@ -345,123 +341,54 @@ async def _connect(session: AsyncSession, installed, target, member) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Checks
+# The call
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("hub", "endpoint", "params", "token", "status", "detail"),
-    [
-        pytest.param(
-            {},
-            ISSUES,
-            {},
-            {"scopes": ("files:read",)},
-            403,
-            PluginHubMessages.INSUFFICIENT_SCOPE,
-            id="token-without-the-scope",
-        ),
-        # The token still carries it; the grant no longer does.
-        pytest.param(
-            {"granted": ("files:read",)},
-            ISSUES,
-            {},
-            {},
-            403,
-            PluginHubMessages.INSUFFICIENT_SCOPE,
-            id="scope-the-seat-took-back",
-        ),
-        pytest.param(
-            {"install_target": False},
-            ISSUES,
-            {},
-            {},
-            404,
-            PluginHubMessages.TARGET_NOT_INSTALLED,
-            id="target-not-installed",
-        ),
-        pytest.param(
-            {},
-            PRIVATE,
-            {},
-            {},
-            403,
-            PluginHubMessages.ENDPOINT_NOT_PUBLIC,
-            id="endpoint-not-public",
-        ),
-        pytest.param(
-            {},
-            COMMENT,
-            {"body": "Done"},
-            {},
-            403,
-            PluginHubMessages.ACTOR_NOT_SUPPORTED,
-            id="member-only-endpoint",
-        ),
-        pytest.param(
-            {"place_target": False},
-            OPEN_ISSUE,
-            {},
-            {"narrowed": True},
-            403,
-            PluginHubMessages.TARGET_NOT_PLACED,
-            id="target-not-placed-in-the-narrowed-initiative",
-        ),
-        pytest.param(
-            {},
-            ISSUES,
-            {"nope": "x"},
-            {},
-            400,
-            PluginDataMessages.INVALID_PARAMS,
-            id="undeclared-parameter",
-        ),
-    ],
-)
-async def test_a_call_the_hub_will_not_make_is_refused(
+async def test_an_installation_call_is_checked_made_and_audited(
     client: AsyncClient,
     session: AsyncSession,
     acting_user,
     role_session,
     upstream,
-    hub,
-    endpoint,
-    params,
-    token,
-    status,
-    detail,
+    capfd,
 ):
-    installed, _target = await _hub(session, acting_user, role_session, **hub)
-    token = dict(token)
-    if token.pop("narrowed", False):
-        token["initiative_id"] = installed.placed.id
+    """A call the hub will not make never reaches the plug-in called: a token
+    without the scope, an endpoint that is not public or is for members alone,
+    an undeclared parameter; a target not placed in the initiative the token is
+    narrowed to, or not installed; and a scope the seat took back, though the
+    token still carries it. One it makes names the caller and passes the
+    answer back, and every call is written to the audit stream without its
+    params."""
+    installed, target = await _hub(session, acting_user, role_session)
+    headers = _installation_headers(installed)
+    narrowed = _installation_headers(installed, initiative_id=installed.placed.id)
 
-    response = await client.post(
-        _url(endpoint),
-        json={"params": params},
-        headers=_installation_headers(installed, **token),
+    async def refused(endpoint: str, params, headers, status: int, detail: str):
+        response = await client.post(
+            _url(endpoint), json={"params": params}, headers=headers
+        )
+        assert response.status_code == status, (endpoint, response.text)
+        assert response.json()["detail"] == detail
+
+    await refused(
+        ISSUES,
+        {},
+        _installation_headers(installed, ("files:read",)),
+        403,
+        PluginHubMessages.INSUFFICIENT_SCOPE,
     )
-
-    assert response.status_code == status
-    assert response.json()["detail"] == detail
+    await refused(PRIVATE, {}, headers, 403, PluginHubMessages.ENDPOINT_NOT_PUBLIC)
+    await refused(
+        COMMENT, {"body": "Done"}, headers, 403, PluginHubMessages.ACTOR_NOT_SUPPORTED
+    )
+    await refused(
+        ISSUES, {"nope": "x"}, headers, 400, PluginDataMessages.INVALID_PARAMS
+    )
     assert upstream.calls == []
 
-
-# ---------------------------------------------------------------------------
-# The call
-# ---------------------------------------------------------------------------
-
-
-async def test_an_installation_call_names_the_caller_and_passes_the_answer_back(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, upstream
-):
-    installed, target = await _hub(session, acting_user, role_session)
-    assert target is not None
-
     response = await client.post(
-        _url(ISSUES),
-        json={"params": {"repo": "acme/web"}},
-        headers=_installation_headers(installed),
+        _url(ISSUES), json={"params": {"repo": "acme/web"}}, headers=headers
     )
 
     assert response.status_code == 200, response.text
@@ -484,21 +411,86 @@ async def test_an_installation_call_names_the_caller_and_passes_the_answer_back(
     assert claims["connection_refs"] == {"workspace": "gcr_workspace"}
 
     # Narrowed to the initiative the target is placed in; a write is not cached.
-    narrowed = _installation_headers(installed, initiative_id=installed.placed.id)
     for _ in range(2):
         written = await client.post(_url(OPEN_ISSUE), json={}, headers=narrowed)
         assert written.status_code == 200, written.text
     assert len(upstream.calls) == 3
     assert upstream.claims()["initiative_id"] == installed.placed.id
 
+    capfd.readouterr()
+    await client.post(
+        _url(ISSUES), json={"params": {"repo": "secret-repo-name"}}, headers=headers
+    )
+    await client.post(_url(PRIVATE), json={}, headers=headers)
+    answered, refusal = emitted(capfd, AuditEventType.PLUGIN_HUB_CALL)
+    assert answered["guild_id"] == installed.guild.id
+    assert answered["detail"] == {
+        "caller": CLIENT,
+        "target": TARGET,
+        "endpoint": ISSUES,
+        "actor": "installation",
+        "outcome": "ok",
+        "direction": "read",
+    }
+    assert refusal["detail"]["outcome"] == PluginHubMessages.ENDPOINT_NOT_PUBLIC
+    assert "secret-repo-name" not in str(answered)
+    made = len(upstream.calls)
 
-async def test_a_member_call_carries_the_targets_reference_never_the_callers(
+    await route_session_to_guild(session, installed.guild.id)
+    await session.exec(
+        delete(PluginPlacement).where(col(PluginPlacement.install_id) == target.id)
+    )
+    await session.commit()
+    await refused(OPEN_ISSUE, {}, narrowed, 403, PluginHubMessages.TARGET_NOT_PLACED)
+
+    await session.delete(await session.get(GuildPlugin, target.id))
+    await session.commit()
+    await refused(ISSUES, {}, headers, 404, PluginHubMessages.TARGET_NOT_INSTALLED)
+
+    s = await role_session("app_user")
+    await route_as(s, user_id=installed.seat.user.id, guild_id=installed.guild.id)
+    row = (
+        await s.exec(select(GuildPlugin).where(GuildPlugin.id == installed.plugin.id))
+    ).one()
+    row.granted_scopes = ["files:read"]
+    s.add(row)
+    await s.commit()
+    await refused(ISSUES, {}, headers, 403, PluginHubMessages.INSUFFICIENT_SCOPE)
+    assert len(upstream.calls) == made
+
+
+async def test_a_member_call_acts_for_the_member_as_far_as_they_let_it(
     client: AsyncClient, session: AsyncSession, acting_user, role_session, upstream
 ):
+    """A member's call carries the target's reference for the member, never
+    the caller's, and hands on only the member's connections; a read is cached
+    per actor. A read-only consent does not write as the member. The install
+    seam still stands a member token up first: a withdrawn consent, or a
+    guest's time running out, leaves it nothing to act with. As opening the
+    target would be, a member's call is held to the permission the endpoint
+    names, or ``use``, in the member's role where the target is placed; a call
+    made as the community answers to what the community granted alone."""
     installed, target = await _hub(session, acting_user, role_session)
-    assert target is not None
     member = await _member(session, acting_user, installed)
     await _connect(session, installed, target, member)
+    reader = await _member(session, acting_user, installed, access="read")
+    guest = await _member(session, acting_user, installed)
+    body = {"params": {"repo": "acme/web"}}
+
+    for _ in range(2):
+        response = await client.post(
+            _url(ISSUES), json=body, headers=_installation_headers(installed)
+        )
+        assert response.status_code == 200, response.text
+    assert len(upstream.calls) == 1
+
+    response = await client.post(
+        _url(ISSUES), json=body, headers=_member_headers(installed, member)
+    )
+    assert response.status_code == 200, response.text
+    assert len(upstream.calls) == 2
+    # A member's call hands on only the member's connections.
+    assert upstream.claims()["connection_refs"] == {"account": "cr_member_account"}
 
     response = await client.post(
         _url(COMMENT),
@@ -521,27 +513,55 @@ async def test_a_member_call_carries_the_targets_reference_never_the_callers(
     assert claims["actor"] == "member"
     assert claims["member"] == target_ref
     assert target_ref != caller_ref
-    assert caller_ref not in upstream.calls[0].headers["Authorization"]
-    assert caller_ref.encode() not in upstream.calls[0].content
+    assert caller_ref not in upstream.calls[-1].headers["Authorization"]
+    assert caller_ref.encode() not in upstream.calls[-1].content
 
+    read_only = await client.post(
+        _url(COMMENT),
+        json={"params": {"body": "Done"}},
+        headers=_member_headers(installed, reader),
+    )
+    assert read_only.status_code == 403
+    assert read_only.json()["detail"] == PluginHubMessages.INSUFFICIENT_SCOPE
+    assert len(upstream.calls) == 3
 
-async def test_a_member_call_is_held_to_the_members_permission_in_the_target(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, upstream
-):
-    """As opening the target would be: the member's role where the target is
-    placed holds the permission the endpoint names, or ``use``. A call made as
-    the community answers to what the community granted alone."""
+    now = datetime.now(UTC)
+    await route_session_to_guild(session, installed.guild.id)
+    consent = (
+        await session.exec(
+            select(PluginMemberConsent).where(
+                PluginMemberConsent.user_id == reader.user.id
+            )
+        )
+    ).one()
+    consent.revoked_at = now
+    session.add(consent)
+    membership = (
+        await session.exec(
+            select(GuildMembership).where(
+                GuildMembership.guild_id == installed.guild.id,
+                GuildMembership.user_id == guest.user.id,
+            )
+        )
+    ).one()
+    membership.guest_until = now - timedelta(minutes=1)
+    session.add(membership)
+    await session.commit()
+    for left in (reader, guest):
+        response = await client.post(
+            _url(ISSUES), json={}, headers=_member_headers(installed, left)
+        )
+        assert response.status_code == 401
+    assert len(upstream.calls) == 3
+
     definition = _target_definition()
     definition["permissions"] = [
         {"id": "triage", "level": "initiative", "name": {"en": "Triage"}}
     ]
     definition["endpoints"][0]["permission"] = "triage"
-    installed, target = await _hub(
-        session, acting_user, role_session, definition=definition
-    )
-    assert target is not None
-    member = await _member(session, acting_user, installed)
-    await _connect(session, installed, target, member)
+    target.definition = definition
+    session.add(target)
+    await session.commit()
 
     async def call(endpoint_id: str, headers) -> int:
         response = await client.post(
@@ -559,203 +579,9 @@ async def test_a_member_call_is_held_to_the_members_permission_in_the_target(
     assert await call(COMMENT, _member_headers(installed, member)) == 403
 
 
-async def test_a_read_only_consent_does_not_write_as_the_member(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, upstream
-):
-    installed, _target = await _hub(session, acting_user, role_session)
-    member = await _member(session, acting_user, installed, access="read")
-
-    response = await client.post(
-        _url(COMMENT),
-        json={"params": {"body": "Done"}},
-        headers=_member_headers(installed, member),
-    )
-
-    assert response.status_code == 403
-    assert response.json()["detail"] == PluginHubMessages.INSUFFICIENT_SCOPE
-    assert upstream.calls == []
-
-
-# ---------------------------------------------------------------------------
-# Caching
-# ---------------------------------------------------------------------------
-
-
-async def test_a_read_is_cached_per_actor(
-    client: AsyncClient, session: AsyncSession, acting_user, role_session, upstream
-):
-    installed, target = await _hub(session, acting_user, role_session)
-    assert target is not None
-    member = await _member(session, acting_user, installed)
-    await _connect(session, installed, target, member)
-    body = {"params": {"repo": "acme/web"}}
-
-    for _ in range(2):
-        response = await client.post(
-            _url(ISSUES), json=body, headers=_installation_headers(installed)
-        )
-        assert response.status_code == 200, response.text
-    assert len(upstream.calls) == 1
-
-    response = await client.post(
-        _url(ISSUES), json=body, headers=_member_headers(installed, member)
-    )
-    assert response.status_code == 200, response.text
-    assert len(upstream.calls) == 2
-    # A member's call hands on only the member's connections.
-    assert upstream.claims()["connection_refs"] == {"account": "cr_member_account"}
-
-
-# ---------------------------------------------------------------------------
-# Audit
-# ---------------------------------------------------------------------------
-
-
-async def test_every_call_is_written_to_the_audit_stream_without_its_params(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    role_session,
-    upstream,
-    capfd,
-):
-    installed, _target = await _hub(session, acting_user, role_session)
-    capfd.readouterr()
-
-    await client.post(
-        _url(ISSUES),
-        json={"params": {"repo": "secret-repo-name"}},
-        headers=_installation_headers(installed),
-    )
-    await client.post(_url(PRIVATE), json={}, headers=_installation_headers(installed))
-
-    answered, refused = emitted(capfd, AuditEventType.PLUGIN_HUB_CALL)
-    assert answered["guild_id"] == installed.guild.id
-    assert answered["detail"] == {
-        "caller": CLIENT,
-        "target": TARGET,
-        "endpoint": ISSUES,
-        "actor": "installation",
-        "outcome": "ok",
-        "direction": "read",
-    }
-    assert refused["detail"]["outcome"] == PluginHubMessages.ENDPOINT_NOT_PUBLIC
-    assert "secret-repo-name" not in str(answered)
-
-
-@pytest.mark.parametrize("ended", ["consent", "guest_time"])
-async def test_a_member_token_for_a_member_who_left_is_refused(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    role_session,
-    upstream,
-    ended,
-):
-    """The install seam still stands the token up first: a withdrawn consent,
-    or a guest's time running out, leaves the member token nothing to act
-    with."""
-    installed, _target = await _hub(session, acting_user, role_session)
-    member = await _member(session, acting_user, installed)
-    now = datetime.now(UTC)
-    if ended == "consent":
-        await route_session_to_guild(session, installed.guild.id)
-        consent = (
-            await session.exec(
-                select(PluginMemberConsent).where(
-                    PluginMemberConsent.user_id == member.user.id
-                )
-            )
-        ).one()
-        consent.revoked_at = now
-        session.add(consent)
-    else:
-        membership = (
-            await session.exec(
-                select(GuildMembership).where(
-                    GuildMembership.guild_id == installed.guild.id,
-                    GuildMembership.user_id == member.user.id,
-                )
-            )
-        ).one()
-        membership.guest_until = now - timedelta(minutes=1)
-        session.add(membership)
-    await session.commit()
-
-    response = await client.post(
-        _url(ISSUES), json={}, headers=_member_headers(installed, member)
-    )
-
-    assert response.status_code == 401
-    assert upstream.calls == []
-
-
 # ---------------------------------------------------------------------------
 # A declarative target
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "endpoint,answer,status,body",
-    [
-        (
-            "issues",
-            {"body": [{"title": "Broken build"}]},
-            200,
-            {
-                "endpoint": f"plugin.{TARGET}.issues",
-                "actor": "installation",
-                "result": {"titles": ["Broken build"], "total": 1},
-            },
-        ),
-        ("issues", {"status": 404}, 200, None),
-        ("label", {"status": 422, "body": {"message": "locked"}}, 422, "locked"),
-        ("label", {"status": 403}, 403, "not-authorized"),
-        ("label", {"status": 429}, 502, PluginDataMessages.SERVICE_UNAVAILABLE),
-    ],
-    ids=["read", "read-refused", "write-rule", "write-default", "throttled"],
-)
-async def test_a_declarative_target_is_called_by_initiative(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    role_session,
-    monkeypatch,
-    endpoint,
-    answer,
-    status,
-    body,
-):
-    """The hub's checks are the same; the call is Initiative's own, on the
-    community's credential. A read answers its unavailable code; a write is
-    refused with it; a throttle is the plug-in being unavailable, which a caller
-    retries."""
-    vendor = FakeVendor()
-    vendor.install(monkeypatch)
-    vendor.api_answers = [answer]
-    installed, _target = await _hub(
-        session, acting_user, role_session, declarative=True
-    )
-
-    response = await client.post(
-        _url(f"plugin.{TARGET}.{endpoint}"),
-        json={
-            "params": {
-                "repo": "acme/web",
-                **({"number": 7} if endpoint == "label" else {}),
-            }
-        },
-        headers=_installation_headers(installed),
-    )
-
-    assert response.status_code == status, response.text
-    if status != 200:
-        assert response.json()["detail"] == body
-    elif body is None:
-        assert response.json()["result"] == {"unavailable": "not-found"}
-    else:
-        assert response.json() == body
-    assert vendor.api_requests[0]["headers"]["authorization"] == "Bearer gho_community"
 
 
 def _with_member_account(requires: dict[str, Any] | None) -> dict[str, Any]:
@@ -792,79 +618,109 @@ def _with_member_account(requires: dict[str, Any] | None) -> dict[str, Any]:
     return definition
 
 
-@pytest.mark.parametrize(
-    "requires,status",
-    [({"all_of": ["workspace"]}, 200), ({"any_of": ["workspace"]}, 200), (None, 409)],
-    ids=["all-of", "any-of", "not-named"],
-)
-async def test_a_member_call_reads_on_the_community_connection_its_requires_names(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    role_session,
-    monkeypatch,
-    requires,
-    status,
-):
-    vendor = FakeVendor()
-    vendor.install(monkeypatch)
-    vendor.api_answers = [{"body": [{"title": "Broken build"}]}]
-    installed, _target = await _hub(
-        session,
-        acting_user,
-        role_session,
-        declarative=True,
-        definition=_with_member_account(requires),
-    )
-    member = await _member(session, acting_user, installed)
-
-    response = await client.post(
-        _url(ISSUES),
-        json={"params": {"repo": "acme/web"}},
-        headers=_member_headers(installed, member),
-    )
-
-    assert response.status_code == status, response.text
-    if status == 200:
-        assert response.json()["result"] == {"titles": ["Broken build"], "total": 1}
-        assert vendor.api_requests[0]["headers"]["authorization"] == (
-            "Bearer gho_community"
-        )
-    else:
-        assert response.json()["detail"] == PluginDataMessages.NEEDS_CONFIGURATION
-        assert vendor.api_requests == []
-
-
-async def test_a_member_write_reads_the_community_connection_without_its_secrets(
+async def test_a_declarative_target_is_called_by_initiative_on_the_callers_connection(
     client: AsyncClient,
     session: AsyncSession,
     acting_user,
     role_session,
     monkeypatch,
 ):
+    """The hub's checks are the same; the call is Initiative's own, on the
+    community's credential. A read answers its unavailable code; a write is
+    refused with it; a throttle is the plug-in being unavailable, which a caller
+    retries. A write naming a connection per actor runs on the caller's: the
+    community's for the installation, and a member's own, which ``requires``
+    need not name; a member who has not connected it is told to, and the vendor
+    is not called. A member's write reads the community connection without its
+    secrets."""
+    definition = _with_member_account(None)
+    label = definition["endpoints"][1]
+    label.update(actors=["member", "installation"], requires={"all_of": ["workspace"]})
+    label["request"]["connection"] = {"member": "account", "installation": "workspace"}
     vendor = FakeVendor()
     vendor.install(monkeypatch)
-    vendor.api_answers = [{"body": {"number": 7}}]
     installed, target = await _hub(
-        session,
-        acting_user,
-        role_session,
-        declarative=True,
-        definition=_with_member_account(None),
+        session, acting_user, role_session, declarative=True, definition=definition
     )
-    assert target is not None
     member = await _member(session, acting_user, installed)
+    community = _installation_headers(installed)
+
+    for endpoint, answer, status, body in (
+        (
+            "issues",
+            {"body": [{"title": "Broken build"}]},
+            200,
+            {
+                "endpoint": f"plugin.{TARGET}.issues",
+                "actor": "installation",
+                "result": {"titles": ["Broken build"], "total": 1},
+            },
+        ),
+        ("issues", {"status": 404}, 200, None),
+        ("label", {"status": 422, "body": {"message": "locked"}}, 422, "locked"),
+        ("label", {"status": 403}, 403, "not-authorized"),
+        ("label", {"status": 429}, 502, PluginDataMessages.SERVICE_UNAVAILABLE),
+    ):
+        plugin_data_service.clear_plugin_data_cache()
+        vendor.api_answers = [answer]
+        response = await client.post(
+            _url(f"plugin.{TARGET}.{endpoint}"),
+            json={
+                "params": {
+                    "repo": "acme/web",
+                    **({"number": 7} if endpoint == "label" else {}),
+                }
+            },
+            headers=community,
+        )
+        assert response.status_code == status, (answer, response.text)
+        if status != 200:
+            assert response.json()["detail"] == body
+        elif body is None:
+            assert response.json()["result"] == {"unavailable": "not-found"}
+        else:
+            assert response.json() == body
+        auth = vendor.api_requests[-1]["headers"]["authorization"]
+        assert auth == "Bearer gho_community"
+
+    labelled = {"params": {"repo": "web", "number": 7}}
+    vendor.api_answers = [{"body": {"number": 7}}]
+    response = await client.post(
+        _url(f"plugin.{TARGET}.label"), json=labelled, headers=community
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["actor"] == "installation"
+    auth = vendor.api_requests[-1]["headers"]["authorization"]
+    assert auth == "Bearer gho_community"
+    asked = len(vendor.api_requests)
+
+    unconnected = await client.post(
+        _url(f"plugin.{TARGET}.label"),
+        json=labelled,
+        headers=_member_headers(installed, member),
+    )
+    assert unconnected.status_code == 409, unconnected.text
+    assert unconnected.json()["detail"] == PluginDataMessages.CONNECTION_REQUIRED
+    assert len(vendor.api_requests) == asked
+
     await _connect(session, installed, target, member)
+    vendor.api_answers = [{"body": {"number": 7}}, {"body": {"number": 7}}]
+    response = await client.post(
+        _url(f"plugin.{TARGET}.label"),
+        json=labelled,
+        headers=_member_headers(installed, member),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["actor"] == "member"
+    assert vendor.api_requests[-1]["headers"]["authorization"] == "Bearer gho_member"
 
     response = await client.post(
-        _url(COMMENT),
-        json={"params": {"repo": "web", "number": 7}},
-        headers=_member_headers(installed, member),
+        _url(COMMENT), json=labelled, headers=_member_headers(installed, member)
     )
 
     assert response.status_code == 200, response.text
     assert response.json()["actor"] == "member"
-    sent = vendor.api_requests[0]
+    sent = vendor.api_requests[-1]
     assert sent["url"] == f"https://{API_HOST}/repos/acme/web/issues/7/comments"
     assert sent["headers"]["authorization"] == "Bearer gho_member"
     assert sent["body"] == {
@@ -872,100 +728,77 @@ async def test_a_member_write_reads_the_community_connection_without_its_secrets
     }
 
 
-@pytest.mark.parametrize(
-    "caller,status,token",
-    [
-        ("installation", 200, "gho_community"),
-        ("member", 200, "gho_member"),
-        ("unconnected", 409, None),
-    ],
-    ids=["installation", "member", "member-not-connected"],
-)
-async def test_a_write_naming_a_connection_per_actor_runs_on_the_callers(
+async def test_a_member_read_runs_on_the_connections_its_requires_names(
     client: AsyncClient,
     session: AsyncSession,
     acting_user,
     role_session,
     monkeypatch,
-    caller,
-    status,
-    token,
 ):
-    """A write made as the installation carries the community's credential
-    and one made as a member the member's own, which ``requires`` need not
-    name: a member who has not connected it is told to, and the vendor is
-    not called."""
-    definition = _with_member_account(None)
-    label = definition["endpoints"][1]
-    label.update(actors=["member", "installation"], requires={"all_of": ["workspace"]})
-    label["request"]["connection"] = {"member": "account", "installation": "workspace"}
+    """A member's read runs on the community's connection once its
+    ``requires`` names it, in either form, and is refused until then. A cached
+    read follows the member's connection fields: the same parameters on the
+    same connection are answered from the cache until the connection's fields
+    change."""
     vendor = FakeVendor()
     vendor.install(monkeypatch)
-    vendor.api_answers = [{"body": {"number": 7}}]
     installed, target = await _hub(
-        session, acting_user, role_session, declarative=True, definition=definition
+        session,
+        acting_user,
+        role_session,
+        declarative=True,
+        definition=_with_member_account(None),
     )
-    assert target is not None
-    headers = _installation_headers(installed)
-    if caller != "installation":
-        member = await _member(session, acting_user, installed)
-        if caller == "member":
-            await _connect(session, installed, target, member)
-        headers = _member_headers(installed, member)
+    member = await _member(session, acting_user, installed)
+    headers = _member_headers(installed, member)
 
-    response = await client.post(
-        _url(f"plugin.{TARGET}.label"),
-        json={"params": {"repo": "web", "number": 7}},
-        headers=headers,
+    async def pin(definition: dict[str, Any]) -> None:
+        await route_session_to_guild(session, installed.guild.id)
+        target.definition = definition
+        session.add(target)
+        await session.commit()
+
+    unnamed = await client.post(
+        _url(ISSUES), json={"params": {"repo": "acme/web"}}, headers=headers
     )
+    assert unnamed.status_code == 409, unnamed.text
+    assert unnamed.json()["detail"] == PluginDataMessages.NEEDS_CONFIGURATION
+    assert vendor.api_requests == []
 
-    assert response.status_code == status, response.text
-    if token is None:
-        assert response.json()["detail"] == PluginDataMessages.CONNECTION_REQUIRED
-        assert vendor.api_requests == []
-    else:
-        assert response.json()["actor"] == caller
-        assert vendor.api_requests[0]["headers"]["authorization"] == f"Bearer {token}"
+    for requires in ({"all_of": ["workspace"]}, {"any_of": ["workspace"]}):
+        await pin(_with_member_account(requires))
+        plugin_data_service.clear_plugin_data_cache()
+        vendor.api_answers = [{"body": [{"title": "Broken build"}]}]
+        response = await client.post(
+            _url(ISSUES), json={"params": {"repo": "acme/web"}}, headers=headers
+        )
+        assert response.status_code == 200, (requires, response.text)
+        assert response.json()["result"] == {"titles": ["Broken build"], "total": 1}
+        auth = vendor.api_requests[-1]["headers"]["authorization"]
+        assert auth == "Bearer gho_community"
 
-
-async def test_a_cached_read_follows_the_members_connection_fields(
-    client: AsyncClient,
-    session: AsyncSession,
-    acting_user,
-    role_session,
-    monkeypatch,
-):
-    """The same parameters on the same connection are answered from the
-    cache until the connection's fields change."""
     definition = _with_member_account({"all_of": ["workspace", "account"]})
     definition["endpoints"][0]["request"]["url"] = (
         f'"https://{API_HOST}/repos/" & connections.account.login & "/issues"'
     )
-    vendor = FakeVendor()
-    vendor.install(monkeypatch)
+    await pin(definition)
+    await _connect(session, installed, target, member)
     vendor.api_answers = [
         {"body": [{"title": "Alice's"}]},
         {"body": [{"title": "Bob's"}]},
     ]
-    installed, target = await _hub(
-        session, acting_user, role_session, declarative=True, definition=definition
-    )
-    assert target is not None
-    member = await _member(session, acting_user, installed)
-    await _connect(session, installed, target, member)
+    asked = len(vendor.api_requests)
 
     async def titles() -> list[str]:
         response = await client.post(
-            _url(ISSUES),
-            json={"params": {"repo": "web"}},
-            headers=_member_headers(installed, member),
+            _url(ISSUES), json={"params": {"repo": "web"}}, headers=headers
         )
         assert response.status_code == 200, response.text
         return response.json()["result"]["titles"]
 
     assert await titles() == ["Alice's"]
     assert await titles() == ["Alice's"]
-    assert len(vendor.api_requests) == 1
+    assert len(vendor.api_requests) == asked + 1
 
     await route_session_to_guild(session, installed.guild.id)
     row = (
@@ -980,7 +813,7 @@ async def test_a_cached_read_follows_the_members_connection_fields(
     await session.commit()
 
     assert await titles() == ["Bob's"]
-    assert [request["url"] for request in vendor.api_requests] == [
+    assert [request["url"] for request in vendor.api_requests[asked:]] == [
         f"https://{API_HOST}/repos/alice/issues",
         f"https://{API_HOST}/repos/bob/issues",
     ]
