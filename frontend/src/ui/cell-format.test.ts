@@ -160,6 +160,7 @@ describe("styleFromCss", () => {
       border: { bottom: { style: "thin", color: "#000000" } },
     });
     expect(styleFromCss(inline(""))).toBeUndefined();
+    expect(styleFromCss(inline("color: rgb(0, 0, 0); background-color: #fff"))).toBeUndefined();
   });
 });
 
