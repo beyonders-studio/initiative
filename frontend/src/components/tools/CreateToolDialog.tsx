@@ -9,6 +9,7 @@ import { BrowseMarketplaceButton } from "@/components/tools/BrowseMarketplaceBut
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useToolCreateAccess } from "@/hooks/useInitiativeAccess";
 import { useInitiatives } from "@/hooks/useInitiatives";
+import { listingInstallsToCommunity } from "@/lib/tools";
 import type { DialogProps } from "@/types/dialog";
 import type { TranslateFn } from "@/types/i18n";
 import type { MutationOpts } from "@/types/mutation";
@@ -267,8 +268,11 @@ export const CreateToolDialog = ({
           disabled={!canSubmit}
           onSubmit={handleSubmit}
         >
-          {/* A ready-made one, for a tool the marketplace has a shelf for. */}
-          <BrowseMarketplaceButton tool={tool} className="sm:mr-auto" />
+          {/* A ready-made one, for a tool the marketplace has a shelf for,
+              where its listings can go. */}
+          {communityScope && !listingInstallsToCommunity(tool) ? null : (
+            <BrowseMarketplaceButton tool={tool} className="sm:mr-auto" />
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

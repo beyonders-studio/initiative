@@ -147,6 +147,7 @@ export const BULK_EXPORT_TOOLS = TOOLS.filter((t) => !NON_EXPORTABLE_TOOLS.has(t
  * that link), and `auto` names a vocabulary entry nothing installs yet.
  */
 export const TOOL_LISTING_KINDS: Partial<Record<Tool, ListingKind>> = {
+  [Tool.calendar]: ListingKind.calendar,
   [Tool.dashboard]: ListingKind.dashboard,
   [Tool.project]: ListingKind.project,
 };
@@ -158,6 +159,12 @@ export const toolListingKind = (tool: Tool): ListingKind | null => TOOL_LISTING_
  *  tool's listing (a plug-in, an automation, a profile pack). */
 export const listingKindTool = (kind: ListingKind): Tool | null =>
   TOOLS.find((tool) => TOOL_LISTING_KINDS[tool] === kind) ?? null;
+
+/** Whether a listing of this tool can go to the community itself rather than
+ *  to one initiative. Only a dashboard's can: it installs through the
+ *  dashboard's own create, which takes no initiative, and every other tool's
+ *  installs through the marketplace's import into an initiative. */
+export const listingInstallsToCommunity = (tool: Tool): boolean => tool === Tool.dashboard;
 
 /** The slices a tool's list can show, in the order a page offers them. */
 export const TOOL_VIEWS = ["active", "templates", "archived"] as const;
