@@ -34,6 +34,7 @@ import { activityLastVisitKey } from "@/lib/activityLastVisit";
 import { renderableBanner } from "@/lib/banner";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { readableTextShadow } from "@/lib/contrastColor";
+import { brandFamily } from "@/ui/host";
 import { cn } from "@/ui/lib/utils";
 
 import { CommunityBannerBadges } from "./CommunityBannerBadges";
@@ -127,16 +128,27 @@ export function HomePage() {
   // instead — so this is the community's header rather than a decoration it might
   // be without. A community with no artwork gets a short band, not a hero.
   const banner = renderableBanner(activeCommunity?.banner);
+  const description = activeCommunity?.description ?? t("subtitle");
 
   // A faded banner is extended past where it would have ended, and the page's
   // own content is pulled back over the tail — so everything below the banner
   // needs to be positioned to paint over it, which a plain block would not.
   return (
     <div className="space-y-6">
+      {/* The community's own type, where it set one; the banner is shared
+          with the directory, so the words are dressed here. */}
       <PageBanner
         banner={banner}
-        title={activeCommunity?.name ?? t("title")}
-        subtitle={activeCommunity?.description ?? t("subtitle")}
+        title={
+          <span style={{ fontFamily: brandFamily("heading") }}>
+            {activeCommunity?.name ?? t("title")}
+          </span>
+        }
+        subtitle={
+          description ? (
+            <span style={{ fontFamily: brandFamily("heading") }}>{description}</span>
+          ) : null
+        }
         meta={
           activeCommunity?.location ? (
             <CommunityLocationLine
@@ -145,6 +157,7 @@ export function HomePage() {
               style={{
                 color: banner.text_color,
                 textShadow: readableTextShadow(banner.text_color),
+                fontFamily: brandFamily("body"),
               }}
             />
           ) : null

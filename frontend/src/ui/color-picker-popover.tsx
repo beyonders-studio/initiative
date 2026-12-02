@@ -2,6 +2,7 @@ import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useFieldControl } from "@/ui/field";
+import { useBrand } from "@/ui/host";
 import { fieldClass } from "@/ui/input";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -70,6 +71,7 @@ export const ColorPickerPopover = ({
   opaque,
 }: ColorPickerPopoverProps) => {
   const { t } = useTranslation("ui");
+  const brand = useBrand();
   const field = useFieldControl({ id });
   const [open, setOpen] = useState(false);
   const [draftColor, setDraftColor] = useState(value);
@@ -78,16 +80,23 @@ export const ColorPickerPopover = ({
   // own value with every change by then.
   const opened = useRef(value);
 
-  const handleOpenChange = (nextOpen: boolean) => {
+  const handleOpenChange = (nextOpen: boolean, committed = draftColor) => {
     if (nextOpen) {
       opened.current = value;
       setDraftColor(value);
-    } else if (draftColor !== opened.current) {
-      opened.current = draftColor;
-      onChangeComplete?.(draftColor);
+    } else if (committed !== opened.current) {
+      opened.current = committed;
+      onChangeComplete?.(committed);
     }
     setOpen(nextOpen);
     onOpenChange?.(nextOpen);
+  };
+
+  // A brand colour is a finished pick: previewed, committed and closed at once.
+  const pickBrandColor = (color: string) => {
+    setDraftColor(color);
+    onChange?.(color);
+    handleOpenChange(false, color);
   };
 
   const handleColorChange = (rgba: number[]) => {
@@ -119,6 +128,24 @@ export const ColorPickerPopover = ({
         )}
       </PopoverTrigger>
       <PopoverContent className="w-80 space-y-3" align="start">
+        {brand?.colors.length ? (
+          <div className="flex flex-wrap gap-2">
+            {brand.colors.map(({ role, value: color }) => {
+              const name = t("colorPicker.brandColor", { role: t(`brandRole.${role}`), color });
+              return (
+                <button
+                  key={role}
+                  type="button"
+                  aria-label={name}
+                  title={name}
+                  className="size-8 rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  style={{ backgroundColor: color }}
+                  onClick={() => pickBrandColor(color)}
+                />
+              );
+            })}
+          </div>
+        ) : null}
         <Suspense fallback={<div className="h-[280px] w-full" />}>
           <ColorPickerPanel value={draftColor} opaque={opaque} onChange={handleColorChange} />
         </Suspense>

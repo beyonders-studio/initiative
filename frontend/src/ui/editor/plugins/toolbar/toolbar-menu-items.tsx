@@ -36,6 +36,7 @@ import {
   useToggleLink,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { FONTS } from "@/ui/fonts";
+import { brandFamily, useBrand } from "@/ui/host";
 import { OverflowMenuItem, OverflowSubmenu } from "@/ui/overflow-toolbar";
 
 /**
@@ -132,10 +133,20 @@ export const CodeLanguageMenuItems = () => {
 
 export const FontFamilyMenuItems = () => {
   const applyStyle = useApplyStyle();
-  const { t } = useTranslation("editor");
+  const brand = useBrand();
+  const { t } = useTranslation(["editor", "ui"]);
 
   return (
     <OverflowSubmenu icon={<CaseSensitiveIcon className="size-4" />} id="font" label={t("font")}>
+      {brand?.fonts.map((font) => (
+        <OverflowMenuItem
+          key={font.role}
+          onSelect={() => applyStyle("font-family", brandFamily(font.role))}
+        >
+          <span style={{ fontFamily: brandFamily(font.role) }}>{font.name}</span>
+          <span className="text-muted-foreground text-xs">{t(`ui:brandRole.${font.role}`)}</span>
+        </OverflowMenuItem>
+      ))}
       <OverflowMenuItem onSelect={() => applyStyle("font-family", "")}>
         <span>{t("fontDefault")}</span>
       </OverflowMenuItem>

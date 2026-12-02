@@ -46,6 +46,13 @@ describe("tier-1 style fields (underline/strike/valign/fontSize)", () => {
     });
     expect(styleToCss({ fontFamily: "Calibri" })).toEqual({ fontFamily: '"Calibri", sans-serif' });
   });
+
+  it("draws a brand role in the community's font for it", () => {
+    expect(styleToCss({ fontFamily: "brand:body" })).toEqual({ fontFamily: "var(--brand-body)" });
+    expect(styleToCss({ fontFamily: "brand:title" })).toEqual({
+      fontFamily: '"brand:title", sans-serif',
+    });
+  });
 });
 
 describe("number format depth (grouping / negatives)", () => {

@@ -32,14 +32,15 @@ import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { HISTORY_SHORTCUT } from "@/hooks/useYjsHistory";
-import type {
-  BorderLineStyle,
-  CellAlign,
-  CellBorder,
-  CellStyle,
-  CellVAlign,
-  NegativeStyle,
-  NumberFormat,
+import {
+  type BorderLineStyle,
+  type CellAlign,
+  type CellBorder,
+  type CellStyle,
+  type CellVAlign,
+  cellBrandRole,
+  type NegativeStyle,
+  type NumberFormat,
 } from "@/lib/spreadsheet/styles";
 import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
@@ -52,6 +53,7 @@ import {
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { FONTS, fontOf } from "@/ui/fonts";
+import { brandFamily, useBrand } from "@/ui/host";
 import { cn } from "@/ui/lib/utils";
 import {
   OverflowMenuItem,
@@ -153,7 +155,8 @@ export const SpreadsheetToolbar = ({
   canUndo,
   canRedo,
 }: SpreadsheetToolbarProps) => {
-  const { t } = useTranslation(["files", "common"]);
+  const { t } = useTranslation(["files", "common", "ui"]);
+  const brand = useBrand();
   const { mode, r1, r2, c1, c2, focusRow, focusCol } = selection;
   const isRows = mode === "rows";
   // Border style/color are toolbar-local choices (not stored formatting)
@@ -366,17 +369,35 @@ export const SpreadsheetToolbar = ({
     }
   };
 
+  const cellFont = scopeStyle.fontFamily;
+  const cellRole = cellFont ? cellBrandRole(cellFont) : undefined;
+
   const fontControls = (
     <div className="flex flex-wrap items-center gap-1.5">
       <Select
-        value={scopeStyle.fontFamily ?? "default"}
+        value={cellFont ?? "default"}
         onValueChange={(v) => applyStyle({ fontFamily: v === "default" ? undefined : v })}
         disabled={readOnly}
       >
         <SelectTrigger className="h-8 w-36" aria-label={t("files:spreadsheet.format.font")}>
-          <SelectValue />
+          {/* A brand font goes by the community's name for it, or by its role
+              where it set none. */}
+          <span>
+            {cellRole
+              ? (brand?.fonts.find((font) => font.role === cellRole)?.name ??
+                t(`ui:brandRole.${cellRole}`))
+              : (cellFont ?? t("files:spreadsheet.format.fontDefault"))}
+          </span>
         </SelectTrigger>
         <SelectContent>
+          {brand?.fonts.map((font) => (
+            <SelectItem key={font.role} value={`brand:${font.role}`}>
+              <span style={{ fontFamily: brandFamily(font.role) }}>{font.name}</span>{" "}
+              <span className="ml-1 text-muted-foreground text-xs">
+                {t(`ui:brandRole.${font.role}`)}
+              </span>
+            </SelectItem>
+          ))}
           <SelectItem value="default">{t("files:spreadsheet.format.fontDefault")}</SelectItem>
           {FONTS.map((font) => (
             <SelectItem key={font.name} value={font.name} style={{ fontFamily: font.family }}>
@@ -384,8 +405,8 @@ export const SpreadsheetToolbar = ({
             </SelectItem>
           ))}
           {/* A font a workbook brought in that the menu does not offer. */}
-          {scopeStyle.fontFamily && !fontOf(scopeStyle.fontFamily) ? (
-            <SelectItem value={scopeStyle.fontFamily}>{scopeStyle.fontFamily}</SelectItem>
+          {cellFont && !cellRole && !fontOf(cellFont) ? (
+            <SelectItem value={cellFont}>{cellFont}</SelectItem>
           ) : null}
         </SelectContent>
       </Select>

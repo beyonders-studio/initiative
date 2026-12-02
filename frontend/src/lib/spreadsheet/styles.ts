@@ -17,6 +17,7 @@
 import type { CSSProperties } from "react";
 
 import { fontOf } from "@/ui/fonts";
+import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
 import { numberFormat } from "@/ui/lib/intl";
 
 import type { CellValue } from "./coords";
@@ -58,8 +59,9 @@ export interface CellStyle {
   /** Font size in px (the model's unit, like width/height); converted
    *  to/from points on xlsx round-trip. */
   fontSize?: number;
-  /** A font by name: one the app offers (``FONTS``), or any other a
-   *  workbook brought in, drawn where the device has it. */
+  /** A font by name: one the app offers (``FONTS``), the community's
+   *  font for a role (``brand:<role>``), or any other a workbook brought
+   *  in, drawn where the device has it. */
   fontFamily?: string;
   border?: CellBorder;
 }
@@ -356,6 +358,10 @@ export const resolveCellFormat = (
 ): NumberFormat | undefined =>
   fmt.cellStyles[`${row}:${col}`]?.format ?? fmt.columns[String(col)]?.format;
 
+/** The brand role a cell's font names as ``brand:<role>``. */
+export const cellBrandRole = (fontFamily: string): BrandFontRole | undefined =>
+  BRAND_FONT_ROLES.find((role) => fontFamily === `brand:${role}`);
+
 /** Translate a resolved {@link CellStyle} to inline CSS for the grid.
  *  Returned object only carries keys that are actually set so it can be
  *  spread onto the cell's positioning style without clobbering it. */
@@ -378,8 +384,12 @@ export const styleToCss = (style: CellStyle): CSSProperties => {
     css.alignItems =
       style.valign === "top" ? "flex-start" : style.valign === "bottom" ? "flex-end" : "center";
   if (style.fontSize) css.fontSize = `${style.fontSize}px`;
-  if (style.fontFamily)
-    css.fontFamily = fontOf(style.fontFamily)?.family ?? `"${style.fontFamily}", sans-serif`;
+  if (style.fontFamily) {
+    const role = cellBrandRole(style.fontFamily);
+    css.fontFamily = role
+      ? brandFamily(role)
+      : (fontOf(style.fontFamily)?.family ?? `"${style.fontFamily}", sans-serif`);
+  }
   if (style.border) {
     const b = style.border;
     if (b.top) css.borderTop = borderCss(b.top);

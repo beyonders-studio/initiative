@@ -138,9 +138,19 @@
     "previous": "Vorherige Folie",
     "next": "Nächste Folie"
   },
+  "brandRole": {
+    "primary": "Primär",
+    "secondary": "Sekundär",
+    "accent": "Akzent",
+    "text": "Text",
+    "background": "Hintergrund",
+    "heading": "Überschrift",
+    "body": "Fließtext"
+  },
   "colorPicker": {
     "pick": "Farbe auswählen",
-    "mode": "Modus"
+    "mode": "Modus",
+    "brandColor": "{{role}}, {{color}}"
   },
   "iconPicker": {
     "search": "Nach einem Symbol suchen…",

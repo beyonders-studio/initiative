@@ -1230,6 +1230,11 @@ export interface BodySetCommunityBanner {
   card: Blob | File;
 }
 
+export interface BodySetCommunityBrandFont {
+  file: Blob | File;
+  name: string;
+}
+
 export interface BodySetCommunityIcon {
   icon: Blob | File;
 }
@@ -1312,6 +1317,25 @@ export interface BodyUploadPastedImage {
 
 export interface BodyUploadRegistryBundle {
   file: Blob | File;
+}
+
+/**
+ * One brand font: its name, and the uploaded file it is drawn from where
+ * it is one. Without a file, the name is a font the reader's device or the
+ * app draws, as the font menu offers it.
+ */
+export interface BrandFont {
+  name: string;
+  url?: string | null;
+}
+
+/**
+ * The colors and fonts the community set, by role; a role it left
+ * unset is absent. Replaced whole.
+ */
+export interface Brand {
+  colors?: Partial<Record<"primary" | "secondary" | "accent" | "text" | "background", string>>;
+  fonts?: Partial<Record<"heading" | "body", BrandFont>>;
 }
 
 export type BreakGlassCreatePasskey = { [key: string]: unknown } | null;
@@ -3825,7 +3849,7 @@ export interface CommunityDmToggleUpdate {
  */
 export interface CommunityEntitlementsRead {
   community_id: number;
-  banner_image_enabled: boolean;
+  branding_enabled: boolean;
 }
 
 export type DataJobDirection = (typeof DataJobDirection)[keyof typeof DataJobDirection];
@@ -10255,7 +10279,7 @@ export interface PlatformCommunityStorageRead {
   purge_at: string | null;
   has_seat: boolean;
   auth_options: CommunityAuthOption[];
-  banner_image_enabled: boolean;
+  branding_enabled: boolean;
   support_enabled: boolean;
   ai_connections_open: boolean;
   plugins_open: boolean;
@@ -10295,7 +10319,7 @@ export interface PlatformCommunityStorageUpdate {
   history_days?: number | null;
   status?: CommunityStatus | null;
   auth_options?: CommunityAuthOption[] | null;
-  banner_image_enabled?: boolean | null;
+  branding_enabled?: boolean | null;
   support_enabled?: boolean | null;
   ai_connections_open?: boolean | null;
   plugins_open?: boolean | null;

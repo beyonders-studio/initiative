@@ -63,6 +63,7 @@ import { resolveHeaderlessApiUrl } from "@/lib/uploadUrl";
 import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { Field } from "@/ui/field";
+import { brandFamily } from "@/ui/host";
 import { ImagePicker } from "@/ui/image-picker";
 import { Label } from "@/ui/label";
 
@@ -112,7 +113,7 @@ export const CommunityArtworkPanel = ({ community }: { community: CommunityRead 
   // answer lands, assume artwork is on offer: it is the ordinary case, and the
   // server is what actually decides.
   const entitlements = useReadCommunityEntitlements(community.id);
-  const mayUploadBanner = entitlements.data?.banner_image_enabled ?? true;
+  const mayUploadBanner = entitlements.data?.branding_enabled ?? true;
 
   const [prevBanner, setPrevBanner] = useState(community.banner);
   if (prevBanner !== community.banner) {
@@ -237,7 +238,11 @@ export const CommunityArtworkPanel = ({ community }: { community: CommunityRead 
           </div>
           <span
             className="relative truncate px-4 font-black text-lg sm:text-2xl"
-            style={{ color: draft.text_color, textShadow: readableTextShadow(draft.text_color) }}
+            style={{
+              color: draft.text_color,
+              textShadow: readableTextShadow(draft.text_color),
+              fontFamily: brandFamily("heading"),
+            }}
           >
             {community.name}
           </span>

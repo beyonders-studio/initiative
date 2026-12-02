@@ -63,6 +63,7 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
+import { brandFamily } from "@/ui/host";
 import { cn } from "@/ui/lib/utils";
 
 export const DIRECTORY_SECTION_ID = "initiative-directory";
@@ -350,7 +351,11 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
       <section id={DIRECTORY_SECTION_ID} className="space-y-4" aria-labelledby="directory-heading">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <h2 id="directory-heading" className="font-semibold text-xl tracking-tight">
+            <h2
+              id="directory-heading"
+              className="font-semibold text-xl tracking-tight"
+              style={{ fontFamily: brandFamily("heading") }}
+            >
               <CollapsibleTrigger className="flex items-center gap-2 text-left">
                 <ChevronRight
                   className={cn("h-5 w-5 shrink-0 transition-transform", open && "rotate-90")}

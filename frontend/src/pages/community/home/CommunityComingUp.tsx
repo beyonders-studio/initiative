@@ -22,6 +22,7 @@ import { useInitiatives } from "@/hooks/useInitiatives";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { entityRefRoute, taskRoute, toolDetailRoute } from "@/lib/tools";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
+import { brandFamily } from "@/ui/host";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { formatCompactTime } from "@/ui/lib/timeFormat";
 import { browserTimezone } from "@/ui/lib/timezones";
@@ -178,7 +179,7 @@ export const CommunityComingUp = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("comingUp.title")}</CardTitle>
+        <CardTitle style={{ fontFamily: brandFamily("heading") }}>{t("comingUp.title")}</CardTitle>
         <CardDescription>{t("comingUp.description")}</CardDescription>
       </CardHeader>
       <CardContent>

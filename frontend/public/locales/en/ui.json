@@ -138,9 +138,19 @@
     "previous": "Previous slide",
     "next": "Next slide"
   },
+  "brandRole": {
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "accent": "Accent",
+    "text": "Text",
+    "background": "Background",
+    "heading": "Heading",
+    "body": "Body"
+  },
   "colorPicker": {
     "pick": "Pick a color",
-    "mode": "Mode"
+    "mode": "Mode",
+    "brandColor": "{{role}}, {{color}}"
   },
   "iconPicker": {
     "search": "Search for an icon…",

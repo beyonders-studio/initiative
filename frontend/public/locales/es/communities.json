@@ -162,6 +162,20 @@
       "resetColor": "Restablecer",
       "textLight": "Claro",
       "textDark": "Oscuro"
+    },
+    "brand": {
+      "title": "Marca",
+      "description": "Tus colores y fuentes aparecen primero en cada selector de color y menú de fuentes de esta comunidad, y la página de inicio de la comunidad muestra su nombre con la fuente de títulos.",
+      "colors": "Colores",
+      "fonts": "Fuentes",
+      "remove": "Quitar {{role}}",
+      "fontNone": "Elige una fuente",
+      "upload": "Subir una fuente",
+      "uploadHint": "Un archivo .woff2, .woff, .ttf u .otf de hasta 2 MB. Sube una fuente variable para tener todos los grosores en un solo archivo.",
+      "fontName": "Nombre de la fuente de {{role}}",
+      "notIncluded": "La marca no está incluida en el plan de esta comunidad. Puedes quitar los colores y fuentes que ya tiene.",
+      "saved": "Marca guardada",
+      "failed": "No se pudo guardar la marca."
     }
   },
   "users": {

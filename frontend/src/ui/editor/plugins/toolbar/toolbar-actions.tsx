@@ -79,6 +79,7 @@ import { MERMAID_LANGUAGE } from "@/ui/editor/plugins/mermaid-preview-plugin";
 import { InsertTableDialog } from "@/ui/editor/plugins/table-plugin";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
+import { useBrand } from "@/ui/host";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
 
 /**
@@ -425,13 +426,20 @@ export const useBlockInsertActions = ({
   return actions;
 };
 
-/** The swatches the menu offers for text colour and for highlight. */
+/** The swatches the menu offers for text colour and for highlight: the
+ *  community's own colours first, then the editor's. */
 export const useColorSwatches = (): { text: EditorSwatch[]; background: EditorSwatch[] } => {
-  const { t } = useTranslation("editor");
+  const { t } = useTranslation(["editor", "ui"]);
+  const brand = useBrand();
 
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const brandSwatches = (brand?.colors ?? []).map(({ role, value }) => ({
+      label: t(`ui:brandRole.${role}`),
+      value,
+    }));
+    return {
       text: [
+        ...brandSwatches,
         { label: t("colorDefault"), value: "" },
         { label: t("colorBlack"), value: "#000000" },
         { label: t("colorGray"), value: "#6b7280" },
@@ -444,6 +452,7 @@ export const useColorSwatches = (): { text: EditorSwatch[]; background: EditorSw
         { label: t("colorPink"), value: "#ec4899" },
       ],
       background: [
+        ...brandSwatches,
         { label: t("colorNone"), value: "" },
         { label: t("colorGray"), value: "#f3f4f6" },
         { label: t("colorRed"), value: "#fee2e2" },
@@ -454,9 +463,8 @@ export const useColorSwatches = (): { text: EditorSwatch[]; background: EditorSw
         { label: t("colorPurple"), value: "#f3e8ff" },
         { label: t("colorPink"), value: "#fce7f3" },
       ],
-    }),
-    [t]
-  );
+    };
+  }, [t, brand]);
 };
 
 /** Paint a style property across the selection, or clear it on an empty value. */

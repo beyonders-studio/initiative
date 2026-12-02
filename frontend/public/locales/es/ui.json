@@ -138,9 +138,19 @@
     "previous": "Diapositiva anterior",
     "next": "Diapositiva siguiente"
   },
+  "brandRole": {
+    "primary": "Principal",
+    "secondary": "Secundario",
+    "accent": "Acento",
+    "text": "Texto",
+    "background": "Fondo",
+    "heading": "Título",
+    "body": "Cuerpo"
+  },
   "colorPicker": {
     "pick": "Elegir un color",
-    "mode": "Modo"
+    "mode": "Modo",
+    "brandColor": "{{role}}, {{color}}"
   },
   "iconPicker": {
     "search": "Buscar un icono…",
