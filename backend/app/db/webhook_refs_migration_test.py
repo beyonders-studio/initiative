@@ -55,8 +55,8 @@ async def test_the_names_move_into_the_community_unchanged(session) -> None:
         " AND sector_guild_id = :g ORDER BY 1, 2, 3"
     )
     migration = load_revision("20261031_0574_a_subscriptions_names_are_the_communitys")
-    # The column 0574 reads went in 0636: undone first, redone last.
-    later = load_revision("20261202_0636_a_reference_lives_until_it_is_dropped")
+    # The column 0574 reads went in 0637: undone first, redone last.
+    later = load_revision("20261202_0637_a_reference_lives_until_it_is_dropped")
 
     try:
         names = await _rows(session, held)
