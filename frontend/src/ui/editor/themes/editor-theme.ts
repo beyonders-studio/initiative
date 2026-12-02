@@ -93,15 +93,16 @@ export const editorTheme: EditorThemeClasses = {
   },
   characterLimit: "!bg-destructive/50",
   table: "EditorTheme__table w-full overflow-scroll border-collapse",
+  // A cell's text keeps its spacing at whatever size the cell sets.
   tableCell:
-    'EditorTheme__tableCell min-w-24 relative border px-4 py-2 text-left [&[align=center]]:text-center [&[align=right]]:text-right"',
+    "EditorTheme__tableCell min-w-24 relative border px-4 py-2 text-left [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
   tableCellActionButton:
     "EditorTheme__tableCellActionButton bg-background block border-0 rounded-2xl w-5 h-5 text-foreground cursor-pointer",
   tableCellActionButtonContainer:
     "EditorTheme__tableCellActionButtonContainer block right-1 top-1.5 absolute z-10 w-5 h-5",
   tableCellEditing: "EditorTheme__tableCellEditing rounded-sm shadow-sm",
   tableCellHeader:
-    "EditorTheme__tableCellHeader bg-muted border px-4 py-2 text-left font-bold [&[align=center]]:text-center [&[align=right]]:text-right",
+    "EditorTheme__tableCellHeader bg-muted border px-4 py-2 text-left font-bold [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
   tableCellPrimarySelected:
     "EditorTheme__tableCellPrimarySelected border border-primary border-solid block h-[calc(100%-2px)] w-[calc(100%-2px)] absolute -left-[1px] -top-[1px] z-10 ",
   tableCellResizer:
@@ -111,6 +112,7 @@ export const editorTheme: EditorThemeClasses = {
     "EditorTheme__tableCellSortedIndicator block opacity-50 bsolute bottom-0 left-0 w-full h-1 bg-muted",
   tableResizeRuler:
     "EditorTheme__tableCellResizeRuler block absolute w-[1px] h-full bg-primary top-0",
+  tableScrollableWrapper: "overflow-x-auto",
   tableRowStriping: "EditorTheme__tableRowStriping m-0 border-t p-0 even:bg-muted",
   tableSelected: "EditorTheme__tableSelected ring-2 ring-primary ring-offset-2",
   tableSelection: "EditorTheme__tableSelection bg-transparent",

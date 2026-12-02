@@ -7,46 +7,7 @@ import {
   resolveCellStyle,
   sanitizeFormat,
   sanitizeFormatting,
-  sanitizeStyle,
-  styleToCss,
 } from "./styles";
-
-describe("tier-1 style fields (underline/strike/valign/fontSize)", () => {
-  it("sanitizes the new fields and clamps font size", () => {
-    expect(
-      sanitizeStyle({
-        underline: true,
-        strike: false,
-        valign: "top",
-        fontSize: 999,
-      })
-    ).toEqual({ underline: true, strike: false, valign: "top", fontSize: 96 });
-    // Bad valign dropped; below-min font size clamps up (like width/height).
-    expect(sanitizeStyle({ valign: "sideways", fontSize: 3 })).toEqual({
-      fontSize: 6,
-    });
-    // A font is a name the grid can quote, as the server keeps it.
-    expect(sanitizeStyle({ fontFamily: "Georgia" })).toEqual({ fontFamily: "Georgia" });
-    for (const fontFamily of ['Arial", red', "Back\\slash", "Line\nbreak", "  ", "x".repeat(65)]) {
-      expect(sanitizeStyle({ fontFamily })).toBeUndefined();
-    }
-  });
-
-  it("renders decoration, vertical alignment and font size", () => {
-    expect(styleToCss({ underline: true, strike: true, valign: "bottom", fontSize: 18 })).toEqual({
-      textDecorationLine: "underline line-through",
-      alignItems: "flex-end",
-      fontSize: "18px",
-    });
-  });
-
-  it("draws an offered font by its family, and any other by its name", () => {
-    expect(styleToCss({ fontFamily: "Georgia" })).toEqual({
-      fontFamily: 'Georgia, "Gelasio Variable", serif',
-    });
-    expect(styleToCss({ fontFamily: "Calibri" })).toEqual({ fontFamily: '"Calibri", sans-serif' });
-  });
-});
 
 describe("number format depth (grouping / negatives)", () => {
   it("keeps grouping + negatives for fixed/currency, ignores for percent", () => {
@@ -84,30 +45,6 @@ describe("number format depth (grouping / negatives)", () => {
     expect(negativeRendersRed(5, { type: "fixed", decimals: 2, negatives: "red" })).toBe(false);
     expect(negativeRendersRed(-5, { type: "fixed", decimals: 2, negatives: "parens" })).toBe(false);
     expect(negativeRendersRed(-5, { type: "percent", decimals: 1 })).toBe(false);
-  });
-});
-
-describe("sanitizeStyle", () => {
-  it("keeps valid props, lowercases hex, drops the rest", () => {
-    expect(
-      sanitizeStyle({
-        bold: true,
-        italic: false,
-        color: "#AABBCC",
-        fill: "not-a-color",
-        align: "diagonal",
-        squiggly: true,
-      })
-    ).toEqual({ bold: true, italic: false, color: "#aabbcc" });
-  });
-
-  it("returns undefined when nothing valid remains", () => {
-    expect(sanitizeStyle({ align: "weird", color: "red" })).toBeUndefined();
-    expect(sanitizeStyle("nope")).toBeUndefined();
-  });
-
-  it("preserves an explicit align", () => {
-    expect(sanitizeStyle({ align: "center" })).toEqual({ align: "center" });
   });
 });
 
@@ -242,56 +179,7 @@ describe("formatCellValue", () => {
   });
 });
 
-describe("styleToCss", () => {
-  it("maps only the set properties", () => {
-    expect(styleToCss({ bold: true, align: "right", fill: "#fff000" })).toEqual({
-      fontWeight: 600,
-      textAlign: "right",
-      backgroundColor: "#fff000",
-    });
-    expect(styleToCss({})).toEqual({});
-  });
-
-  it("renders per-edge borders, widths by line style", () => {
-    expect(
-      styleToCss({
-        border: {
-          top: { style: "thin", color: "#475569" },
-          right: { style: "double", color: "#0000ff" },
-          bottom: { style: "thick", color: "#ff0000" },
-          left: { style: "dashed", color: "#00ff00" },
-        },
-      })
-    ).toEqual({
-      borderTop: "1px solid #475569",
-      borderRight: "3px double #0000ff",
-      borderBottom: "3px solid #ff0000",
-      borderLeft: "1px dashed #00ff00",
-    });
-  });
-});
-
-describe("border sanitize / resolve", () => {
-  it("keeps valid edges, drops bad ones, lowercases color", () => {
-    const style = sanitizeStyle({
-      border: {
-        top: { style: "MEDIUM", color: "#ABCDEF" }, // bad style enum
-        right: { style: "medium", color: "#ABCDEF" },
-        bottom: { style: "thin", color: "red" }, // bad color
-        left: { style: "dotted", color: "#123456" },
-        diagonal: { style: "thin", color: "#000000" }, // unknown edge
-      },
-    });
-    expect(style?.border).toEqual({
-      right: { style: "medium", color: "#abcdef" },
-      left: { style: "dotted", color: "#123456" },
-    });
-  });
-
-  it("drops the border entirely when no edge is valid", () => {
-    expect(sanitizeStyle({ border: { top: { style: "nope", color: "x" } } })).toBeUndefined();
-  });
-
+describe("border resolve", () => {
   it("per-cell border replaces a column-level border wholesale", () => {
     const fmt = sanitizeFormatting({
       columns: {

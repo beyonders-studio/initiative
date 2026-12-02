@@ -7,7 +7,6 @@ import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId } from "@/lib/spreadsheet/sheets";
 import {
   type CellFmt,
-  type CellStyle,
   type ColumnFmt,
   type NumberFormat,
   type RowFmt,
@@ -23,6 +22,7 @@ import {
   writeFrozen,
   writeMerge,
 } from "@/lib/spreadsheet/workbookDoc";
+import type { CellStyle } from "@/ui/cell-format";
 
 /**
  * One sheet's formatting, by position: per-column, per-row and per-cell

@@ -1,5 +1,6 @@
 /**
- * Pure formatting model for spreadsheet files (schema v2).
+ * Pure formatting model for spreadsheet files (schema v2). A cell's look,
+ * ``CellStyle``, is the kit's (``ui/cell-format``), shared with document tables.
  *
  * Mirrors the backend normalizer in
  * ``backend/app/services/tenant/files_spreadsheet.py`` — caps, enums, and
@@ -14,55 +15,13 @@
  * the inline editor all operate on the untouched value.
  */
 
-import type { CSSProperties } from "react";
-
-import { fontOf } from "@/ui/fonts";
+import { type CellStyle, sanitizeStyle } from "@/ui/cell-format";
 import { numberFormat } from "@/ui/lib/intl";
 
 import type { CellValue } from "./coords";
 
-export type CellAlign = "left" | "center" | "right";
-export type CellVAlign = "top" | "middle" | "bottom";
 /** How negative numbers render. ``minus`` is the default (omitted). */
 export type NegativeStyle = "minus" | "red" | "parens" | "redParens";
-
-export type BorderLineStyle = "thin" | "medium" | "thick" | "dashed" | "dotted" | "double";
-
-export interface BorderEdge {
-  style: BorderLineStyle;
-  /** ``#rrggbb`` (lowercase, validated). */
-  color: string;
-}
-
-/** Per-edge borders; an absent edge means "no custom border" (the
- *  default grid line shows through). */
-export interface CellBorder {
-  top?: BorderEdge;
-  right?: BorderEdge;
-  bottom?: BorderEdge;
-  left?: BorderEdge;
-}
-
-export interface CellStyle {
-  bold?: boolean;
-  italic?: boolean;
-  underline?: boolean;
-  strike?: boolean;
-  /** ``#rrggbb`` (lowercase, validated). */
-  color?: string;
-  /** ``#rrggbb`` (lowercase, validated). */
-  fill?: string;
-  align?: CellAlign;
-  /** Vertical alignment; absent = bottom-ish default (centered here). */
-  valign?: CellVAlign;
-  /** Font size in px (the model's unit, like width/height); converted
-   *  to/from points on xlsx round-trip. */
-  fontSize?: number;
-  /** A font by name: one the app offers (``FONTS``), or any other a
-   *  workbook brought in, drawn where the device has it. */
-  fontFamily?: string;
-  border?: CellBorder;
-}
 
 export type NumberFormat =
   | { type: "plain" }
@@ -120,27 +79,12 @@ export const MIN_ROW_HEIGHT = 16;
 export const MAX_ROW_HEIGHT = 1_000;
 export const MAX_DECIMALS = 10;
 export const MAX_FROZEN = 8;
-export const MIN_FONT_SIZE = 6;
-export const MAX_FONT_SIZE = 96;
-export const MAX_FONT_NAME = 64;
 
-const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const CURRENCY_RE = /^[A-Za-z]{3}$/;
 const INDEX_KEY_RE = /^\d+$/;
 const CELL_KEY_RE = /^(\d+):(\d+)$/;
-const ALIGN_VALUES: ReadonlySet<string> = new Set(["left", "center", "right"]);
-const VALIGN_VALUES: ReadonlySet<string> = new Set(["top", "middle", "bottom"]);
 const NEGATIVE_STYLES: ReadonlySet<string> = new Set(["red", "parens", "redParens"]);
 const DATE_PATTERNS: ReadonlySet<string> = new Set(["iso", "us", "eu"]);
-const BORDER_STYLES: ReadonlySet<string> = new Set([
-  "thin",
-  "medium",
-  "thick",
-  "dashed",
-  "dotted",
-  "double",
-]);
-const BORDER_EDGES = ["top", "right", "bottom", "left"] as const;
 const FORMAT_TYPES: ReadonlySet<string> = new Set([
   "currency",
   "percent",
@@ -161,60 +105,6 @@ const clampDecimals = (value: unknown, fallback: number): number => {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** Sanitize a {@link CellStyle}. Unknown keys stripped; bad values drop
- *  their key. Explicit ``bold``/``italic`` booleans (including ``false``)
- *  are preserved so a per-cell override can toggle a column/row style
- *  back off through the spread-merge in {@link resolveCellStyle}. */
-export const sanitizeStyle = (value: unknown): CellStyle | undefined => {
-  if (!isRecord(value)) return undefined;
-  const out: CellStyle = {};
-  if (typeof value.bold === "boolean") out.bold = value.bold;
-  if (typeof value.italic === "boolean") out.italic = value.italic;
-  if (typeof value.underline === "boolean") out.underline = value.underline;
-  if (typeof value.strike === "boolean") out.strike = value.strike;
-  if (typeof value.color === "string" && HEX_COLOR_RE.test(value.color))
-    out.color = value.color.toLowerCase();
-  if (typeof value.fill === "string" && HEX_COLOR_RE.test(value.fill))
-    out.fill = value.fill.toLowerCase();
-  if (typeof value.align === "string" && ALIGN_VALUES.has(value.align))
-    out.align = value.align as CellAlign;
-  if (typeof value.valign === "string" && VALIGN_VALUES.has(value.valign))
-    out.valign = value.valign as CellVAlign;
-  const fontSize = clampInt(value.fontSize, MIN_FONT_SIZE, MAX_FONT_SIZE);
-  if (fontSize !== undefined) out.fontSize = fontSize;
-  const font = value.fontFamily;
-  if (
-    typeof font === "string" &&
-    font.trim() &&
-    font.length <= MAX_FONT_NAME &&
-    // Nothing that would end the name where the grid quotes it.
-    ![...font].some((ch) => ch < " " || ch === '"' || ch === "\\" || ch === "\u007f")
-  )
-    out.fontFamily = font;
-  const border = sanitizeBorder(value.border);
-  if (border) out.border = border;
-  return Object.keys(out).length > 0 ? out : undefined;
-};
-
-const sanitizeBorderEdge = (value: unknown): BorderEdge | undefined => {
-  if (!isRecord(value)) return undefined;
-  if (typeof value.style !== "string" || !BORDER_STYLES.has(value.style)) return undefined;
-  if (typeof value.color !== "string" || !HEX_COLOR_RE.test(value.color)) return undefined;
-  return { style: value.style as BorderLineStyle, color: value.color.toLowerCase() };
-};
-
-/** Sanitize a {@link CellBorder}. Each edge is independent — a bad edge
- *  is dropped, not the whole border; no valid edge → ``undefined``. */
-export const sanitizeBorder = (value: unknown): CellBorder | undefined => {
-  if (!isRecord(value)) return undefined;
-  const out: CellBorder = {};
-  for (const edge of BORDER_EDGES) {
-    const e = sanitizeBorderEdge(value[edge]);
-    if (e) out[edge] = e;
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-};
 
 /** Sanitize a {@link NumberFormat} preset. Unknown ``type`` → dropped. */
 export const sanitizeFormat = (value: unknown): NumberFormat | undefined => {
@@ -355,53 +245,6 @@ export const resolveCellFormat = (
   fmt: SpreadsheetFormatting
 ): NumberFormat | undefined =>
   fmt.cellStyles[`${row}:${col}`]?.format ?? fmt.columns[String(col)]?.format;
-
-/** Translate a resolved {@link CellStyle} to inline CSS for the grid.
- *  Returned object only carries keys that are actually set so it can be
- *  spread onto the cell's positioning style without clobbering it. */
-export const styleToCss = (style: CellStyle): CSSProperties => {
-  const css: CSSProperties = {};
-  if (style.bold) css.fontWeight = 600;
-  if (style.italic) css.fontStyle = "italic";
-  if (style.underline || style.strike) {
-    css.textDecorationLine = [
-      style.underline ? "underline" : null,
-      style.strike ? "line-through" : null,
-    ]
-      .filter(Boolean)
-      .join(" ");
-  }
-  if (style.color) css.color = style.color;
-  if (style.fill) css.backgroundColor = style.fill;
-  if (style.align) css.textAlign = style.align;
-  if (style.valign)
-    css.alignItems =
-      style.valign === "top" ? "flex-start" : style.valign === "bottom" ? "flex-end" : "center";
-  if (style.fontSize) css.fontSize = `${style.fontSize}px`;
-  if (style.fontFamily)
-    css.fontFamily = fontOf(style.fontFamily)?.family ?? `"${style.fontFamily}", sans-serif`;
-  if (style.border) {
-    const b = style.border;
-    if (b.top) css.borderTop = borderCss(b.top);
-    if (b.right) css.borderRight = borderCss(b.right);
-    if (b.bottom) css.borderBottom = borderCss(b.bottom);
-    if (b.left) css.borderLeft = borderCss(b.left);
-  }
-  return css;
-};
-
-// Custom edges set an inline border, which overrides the cell's default
-// 1px grid line on that side; absent edges fall through to the grid.
-const BORDER_CSS: Record<BorderLineStyle, string> = {
-  thin: "1px solid",
-  medium: "2px solid",
-  thick: "3px solid",
-  dashed: "1px dashed",
-  dotted: "1px dotted",
-  // ``double`` needs >=3px to actually render two lines.
-  double: "3px double",
-};
-const borderCss = (edge: BorderEdge): string => `${BORDER_CSS[edge.style]} ${edge.color}`;
 
 const pad = (n: number, width = 2): string => String(n).padStart(width, "0");
 
