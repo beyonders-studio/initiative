@@ -984,9 +984,10 @@ _SHEET_CONTENT = {
             "id": "s1",
             "name": "Q3",
             "dimensions": {"rows": 2, "cols": 2},
-            # "=SUM(...)" is the author's own formula and first-class content;
-            # "+not-a-formula" is a plain string that happens to open with a
-            # trigger character, and the app exports it as the text it is.
+            # "=SUM(...)" is the author's own formula: a live formula in xlsx,
+            # the value it shows in CSV. "+not-a-formula" is a plain string
+            # that happens to open with a trigger character, and the app
+            # exports it as the text it is.
             "cells": {
                 "0:0": "Item",
                 "0:1": "=SUM(B2:B9)",
@@ -1143,7 +1144,7 @@ def _envelope_round_trips_the_snapshot(resp: Response, subject: Any) -> None:
 _SHEET_RENDERS: dict[str, dict[str, Any]] = {
     "csv": {
         "present": (
-            "Item,=SUM(B2:B9)",  # own formulas survive
+            "Item,42",  # a formula as the value it shows
             "'+not-a-formula",  # a plain string stays a string
         )
     },
