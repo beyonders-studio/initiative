@@ -322,9 +322,10 @@
     "hints": {
       "editing": "Edit the document directly",
       "suggesting": "Your edits become suggestions",
-      "viewing": "Read it as it stands, without suggestions"
+      "viewing": "Read it with typing off"
     },
     "needsLive": "Turn live editing on to suggest",
+    "show": "Show suggestions",
     "acceptAll": "Accept all",
     "rejectAll": "Reject all",
     "accept": "Accept",

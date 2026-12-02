@@ -164,9 +164,16 @@ export function Editor({
             : null
         }
         aside={
-          suggestable && initiativeId !== null ? (
-            <DocumentSuggestions {...suggestable} initiativeId={initiativeId} />
-          ) : undefined
+          suggestable && initiativeId !== null
+            ? (row) => (
+                <DocumentSuggestions
+                  {...suggestable}
+                  initiativeId={initiativeId}
+                  row={row}
+                  readOnly={readOnly}
+                />
+              )
+            : undefined
         }
         plugins={(anchorElem) => (
           <HostPlugins>
