@@ -1491,19 +1491,28 @@ async def test_the_insights_button_says_what_the_deployment_is_missing(
 
 
 @pytest.mark.parametrize("signing", [True, False])
-async def test_the_app_config_says_whether_insights_can_open(
-    client: AsyncClient, monkeypatch, handoff_signing_key, signing
+@pytest.mark.parametrize(
+    ("tier", "holds_billing"), [("operator", True), ("member", False)]
+)
+async def test_the_account_is_told_whether_the_billing_pages_can_open(
+    client: AsyncClient,
+    acting_user,
+    monkeypatch,
+    handoff_signing_key,
+    signing,
+    tier,
+    holds_billing,
 ) -> None:
+    """Told on the account's own record, to an account holding a billing
+    capability on a deployment that can sign the handoff into billing."""
     from app.core.config import settings as app_settings
 
+    reader = await acting_user(tier)
     monkeypatch.setattr(app_settings, "BILLING_URL", "https://billing.example.com")
     if not signing:
         monkeypatch.setattr(app_settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
 
-    resp = await client.get("/api/v1/config")
+    resp = await client.get("/api/v1/me", headers=reader.headers)
 
-    assert resp.status_code == 200
-    assert resp.json()["billing"]["insights"] is signing
-    assert resp.json()["billing"]["contracts"] is signing
-    assert resp.json()["billing"]["directory"] is signing
-    assert resp.json()["billing"]["control"] is signing
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["can_open_billing"] is (signing and holds_billing)

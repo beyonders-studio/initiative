@@ -165,7 +165,7 @@ class UploadTokenResponse(SanitizedBaseModel):
 
 
 class UsernameSuggestionsResponse(SanitizedBaseModel):
-    """Name parts nobody holds yet, best first."""
+    """Name parts that can still be handed out, best first."""
 
     suggestions: list[str]
 

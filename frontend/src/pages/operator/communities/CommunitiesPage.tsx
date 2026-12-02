@@ -10,7 +10,6 @@ import {
   type PlatformCommunityStorageRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsSection } from "@/components/settings/SettingsSection";
-import { useAppConfig } from "@/hooks/useAppConfig";
 import { useAuth } from "@/hooks/useAuth";
 import { useServerTableState } from "@/hooks/useServerTableState";
 import {
@@ -342,7 +341,7 @@ export const CommunitiesPage = () => {
   });
   const rows = communitiesQuery.data?.items ?? [];
   const totalCount = communitiesQuery.data?.total_count ?? 0;
-  const { billing } = useAppConfig();
+  const billingManagesPlans = communitiesQuery.data?.billing_manages_plans ?? false;
   // Which community's operator settings are open. The sheet reads the row from
   // the query, so a save re-renders it with the saved values.
   const [managingId, setManagingId] = useState<number | null>(null);
@@ -415,7 +414,7 @@ export const CommunitiesPage = () => {
     },
     // Only when this deployment links a billing portal AND the operator route
     // into it is wired — otherwise the button could only ever fail.
-    ...(billing?.operator_handoff
+    ...(user?.can_open_billing
       ? [
           {
             id: "billing",
@@ -462,7 +461,7 @@ export const CommunitiesPage = () => {
         {...table.tableProps(totalCount)}
       />
       <p className="text-muted-foreground text-xs">
-        {billing?.manages_plans ? t("communities.helpTextBilling") : t("communities.helpText")}
+        {billingManagesPlans ? t("communities.helpTextBilling") : t("communities.helpText")}
       </p>
       <CommunityOperatorSettingsSheet
         community={managing}
@@ -471,6 +470,7 @@ export const CommunitiesPage = () => {
           if (!next) setManagingId(null);
         }}
         supportBound={communitiesQuery.data?.support_bound ?? false}
+        billingManagesPlans={billingManagesPlans}
       />
     </SettingsSection>
   );

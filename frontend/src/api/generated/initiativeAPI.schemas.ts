@@ -845,12 +845,6 @@ export interface CaptchaConfig {
  */
 export interface BillingConfig {
   url: string;
-  operator_handoff?: boolean;
-  manages_plans?: boolean;
-  insights?: boolean;
-  contracts?: boolean;
-  directory?: boolean;
-  control?: boolean;
 }
 
 /**
@@ -9633,6 +9627,7 @@ export interface OperatorUserRead {
   demo_expires_at: string | null;
   demo_community_id: number | null;
   can_create_communities: boolean;
+  can_open_billing: boolean;
   initiative_roles: UserInitiativeRole[];
   purge_at: string | null;
   sign_in_locked_until: string | null;
@@ -10193,6 +10188,7 @@ export interface PlatformCommunityStorageListResponse {
   has_prev: boolean;
   items: PlatformCommunityStorageRead[];
   support_bound: boolean;
+  billing_manages_plans: boolean;
 }
 
 /**
@@ -13253,6 +13249,7 @@ export interface UserRead {
   demo_expires_at: string | null;
   demo_community_id: number | null;
   can_create_communities: boolean;
+  can_open_billing: boolean;
   initiative_roles: UserInitiativeRole[];
   /**
    * Platform capabilities granted by this user's standing role — none
@@ -13393,7 +13390,7 @@ export interface UsernameClaim {
 }
 
 /**
- * Name parts nobody holds yet, best first.
+ * Name parts that can still be handed out, best first.
  */
 export interface UsernameSuggestionsResponse {
   suggestions: string[];
@@ -14040,7 +14037,13 @@ export type GetLatestReleaseVersion200 = { [key: string]: string | null };
 
 export type GetChangelogParams = {
   version?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
   limit?: number;
+  /** @minimum 0 */
+  offset?: number;
 };
 
 export type GetBundleManifest200 = { [key: string]: unknown };

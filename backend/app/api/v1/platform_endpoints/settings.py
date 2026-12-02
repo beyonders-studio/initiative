@@ -858,7 +858,7 @@ async def get_fcm_config(
     public fields needed by the mobile app to initialize Firebase.
     Service account credentials are NOT exposed.
 
-    Rate limited to 20 requests per minute to prevent abuse.
+    It has no rate limit of its own: the server-wide default applies.
 
     With no service account configured, pushes go through BeyondersStudio's push
     relay, and the Firebase settings served are the relay's (fetched with this
@@ -1176,6 +1176,7 @@ async def list_platform_community_storage(
     return PlatformCommunityStorageListResponse(
         **build_paginated_response(items, total_count, actual_page, page_size),
         support_bound=await stream_is_bound(IntakeStream.support),
+        billing_manages_plans=billing_service.billing_managed(),
     )
 
 

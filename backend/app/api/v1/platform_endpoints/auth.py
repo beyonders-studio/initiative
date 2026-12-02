@@ -971,7 +971,7 @@ async def suggest_usernames(
     session: SystemSessionDep,
     seed: str | None = Query(default=None, max_length=64),
 ) -> UsernameSuggestionsResponse:
-    """Name parts nobody holds yet, offered while somebody picks one.
+    """Name parts that can still be handed out, offered while somebody picks one.
 
     Unauthenticated for the reason the availability check is. ``seed`` is what
     they have typed so far; the suggestions start from it where it is usable.

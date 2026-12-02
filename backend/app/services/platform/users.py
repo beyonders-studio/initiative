@@ -24,7 +24,7 @@ from app.core.encryption import (
 )
 from app.core.errors import CodedError
 from app.core.messages import AuthMessages, GuildMessages, UserMessages
-from app.core.security import has_usable_password
+from app.core.security import billing_support_handoff_enabled, has_usable_password
 from app.db import cohorts, post_commit
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole, GuildMembership
@@ -1217,6 +1217,9 @@ async def to_self_read(session: AsyncSession, user: User) -> UserRead:
             or Capability.COMMUNITIES_MANAGE
             in standing_capabilities(user.role, user.status)
         )
+    )
+    payload.can_open_billing = billing_support_handoff_enabled() and any(
+        capability.value.startswith("billing.") for capability in payload.capabilities
     )
     return payload
 

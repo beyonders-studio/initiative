@@ -63,6 +63,8 @@ export const BillingPage = () => {
   const canContracts = hasCapability(user, Capability.billingContracts);
   const canDirectory = hasCapability(user, Capability.billingDirectory);
   const canControl = hasCapability(user, Capability.billingControl);
+  // Whether this server can sign the way into the billing service's pages.
+  const canOpen = user?.can_open_billing ?? false;
   if (!canInsights && !canContracts && !canDirectory && !canControl) {
     return <p className="text-muted-foreground text-sm">{t("billingInsights.platformOnly")}</p>;
   }
@@ -105,7 +107,7 @@ export const BillingPage = () => {
             <li>{t("billingInsights.fromBilling")}</li>
             <li>{t("billingInsights.noCommunity")}</li>
           </ul>
-          {billing?.insights ? (
+          {canOpen ? (
             <Button onClick={() => void open("insights")} disabled={opening !== null}>
               <ExternalLink className="h-4 w-4" aria-hidden />
               {opening === "insights" ? t("billingInsights.opening") : t("billingInsights.open")}
@@ -130,7 +132,7 @@ export const BillingPage = () => {
             <li>{t("billingContracts.keys")}</li>
             <li>{t("billingContracts.noCommunity")}</li>
           </ul>
-          {billing?.contracts ? (
+          {canOpen ? (
             <Button onClick={() => void open("contracts")} disabled={opening !== null}>
               <ExternalLink className="h-4 w-4" aria-hidden />
               {opening === "contracts" ? t("billingInsights.opening") : t("billingContracts.open")}
@@ -155,7 +157,7 @@ export const BillingPage = () => {
             <li>{t("billingDirectory.readOnly")}</li>
             <li>{t("billingDirectory.ownersOnly")}</li>
           </ul>
-          {billing?.directory ? (
+          {canOpen ? (
             <Button onClick={() => void open("directory")} disabled={opening !== null}>
               <ExternalLink className="h-4 w-4" aria-hidden />
               {opening === "directory" ? t("billingInsights.opening") : t("billingDirectory.open")}
@@ -180,7 +182,7 @@ export const BillingPage = () => {
             <li>{t("billingControl.ownersOnly")}</li>
             <li>{t("billingControl.noCommunity")}</li>
           </ul>
-          {billing?.control ? (
+          {canOpen ? (
             <Button onClick={() => void open("control")} disabled={opening !== null}>
               <ExternalLink className="h-4 w-4" aria-hidden />
               {opening === "control" ? t("billingInsights.opening") : t("billingControl.open")}
