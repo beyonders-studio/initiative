@@ -6,7 +6,7 @@
  * the app would hold a sign-in of its own. They open again when the app
  * starts, where they were, and close with it.
  */
-import { Pin, PinOff, X } from "lucide-react";
+import { Pin, PinOff, Settings2, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -53,7 +53,7 @@ function PopOutWindow({ entry, canPin }: { entry: HomePopOut; canPin: boolean })
   const [configuring, setConfiguring] = useState(false);
   const { view, id } = entry;
   const name = popOutName(entry);
-  const { layout, isLoaded, save } = useHomeViewLayout(view);
+  const { layout, isRead, save } = useHomeViewLayout(view);
   const widget = layout?.widgets.find((each) => each.id === id) ?? null;
 
   // Opened once, where it was; its bounds are kept as the app goes.
@@ -121,10 +121,11 @@ function PopOutWindow({ entry, canPin }: { entry: HomePopOut; canPin: boolean })
     };
   }, [name]);
 
-  // A widget taken off Home, or its view deleted, takes its window with it.
+  // A widget taken off Home, or its view deleted, takes its window with it;
+  // a read that failed closes nothing.
   useEffect(() => {
-    if (isLoaded && widget === null) closePopOut(view, id);
-  }, [isLoaded, widget, view, id]);
+    if (isRead && widget === null) closePopOut(view, id);
+  }, [isRead, widget, view, id]);
 
   useEffect(() => {
     if (canPin && root) {
@@ -133,7 +134,7 @@ function PopOutWindow({ entry, canPin }: { entry: HomePopOut; canPin: boolean })
   }, [canPin, root, name, entry.pinned]);
 
   if (!root || !widget) return null;
-  const { Component } = HOME_WIDGETS[widget.type];
+  const { Component, Settings } = HOME_WIDGETS[widget.type];
   const title = t(`widgets.${widget.type}.title`);
   root.ownerDocument.title = title;
   const setOptions = (options: HomeWidgetOptions) =>
@@ -146,6 +147,16 @@ function PopOutWindow({ entry, canPin }: { entry: HomePopOut; canPin: boolean })
         <div className="flex shrink-0 items-center gap-2 py-1 pr-1 pl-3 [app-region:drag]">
           <span className="min-w-0 flex-1 truncate text-muted-foreground text-xs">{title}</span>
           <div className="flex items-center [app-region:no-drag]">
+            {Settings ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("tile.settings", { title })}
+                onClick={() => setConfiguring(true)}
+              >
+                <Settings2 className="size-4" />
+              </Button>
+            ) : null}
             {canPin ? (
               <Button
                 variant="ghost"
