@@ -105,11 +105,8 @@
     "unchanged": "Nada cambió desde la versión anterior.",
     "unkept": "Lo que tenía entonces se guardó antes de que empezara su historial, así que no se conservó.",
     "loadError": "No se pudo cargar esta versión.",
-    "marks": {
-      "added": "Añadido",
-      "removed": "Quitado",
-      "changed": "Cambiado"
-    }
+    "since": "Desde",
+    "lastOpen": "La última vez que lo abriste, {{time}}"
   },
   "copy": {
     "action": "Hacer una copia",
@@ -171,6 +168,27 @@
     "config": "Ajustes",
     "view_mode": "Vista",
     "cover_file_id": "Portada",
-    "deleted_at": "En la papelera"
+    "deleted_at": "En la papelera",
+    "assignees": "Asignados",
+    "attendees": "Asistentes",
+    "properties": "Propiedades",
+    "tags": "Etiquetas",
+    "attachments": "Adjuntos",
+    "dependencies": "Dependencias",
+    "parts": "Partes",
+    "references": "Menciones",
+    "relationships": "Enlaces",
+    "files": "Archivos",
+    "added_to_collection": "Colecciones",
+    "members": "Miembros",
+    "pins": "Fijados",
+    "roles": "Roles",
+    "types": "Tipos",
+    "versions": "Versiones"
+  },
+  "new": "Nuevo",
+  "news": {
+    "changed": "<who></who> lo cambió desde que lo abriste por última vez el {{time}}.",
+    "see": "Ver cambios"
   }
 }

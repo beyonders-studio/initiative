@@ -82,6 +82,33 @@ export const groupVersions = (revisions: readonly RevisionRead[]): Version[] => 
   return versions;
 };
 
+/** One step of a comparison between two points of a body's history: a
+ *  version's saves of the body between them, the body after them, and who
+ *  made them. */
+export interface Step {
+  /** The newest of its saves, whose body is the body after it. */
+  revision: number;
+  who: Pick<Version, "editors" | "installs" | "swept">;
+}
+
+/**
+ * The steps from revision `from` (left out) up to revision `to`, oldest
+ * first: one for each version (`versions`, newest first) with saves of the
+ * body between them. A version several people saved is one step, theirs
+ * together.
+ */
+export const stepsBetween = (versions: readonly Version[], from: number, to: number): Step[] =>
+  versions
+    .flatMap((version) => {
+      const saves = version.revisions.filter(
+        (revision) => isBodySave(revision) && revision.id > from && revision.id <= to
+      );
+      if (!saves.length) return [];
+      const { editors, installs, swept } = versionOf(saves);
+      return [{ revision: saves[0].id, who: { editors, installs, swept } }];
+    })
+    .reverse();
+
 /** The versions someone named. */
 export const namedVersions = (versions: readonly Version[]): Version[] =>
   versions.filter((version) => version.name !== null);

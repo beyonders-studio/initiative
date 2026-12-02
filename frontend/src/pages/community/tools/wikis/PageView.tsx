@@ -566,8 +566,10 @@ export const PageView = () => {
               {page && page.id === pageId ? (
                 <>
                   <Suspense fallback={<PageBodySkeleton />}>
-                    {/* A version chosen in its history, while it is. The page
-                        stays, hidden, so nothing being written is lost. */}
+                    {/* What others changed since the reader last opened it,
+                        and a version chosen in its history, while it is. The
+                        page stays, hidden, so nothing being written is lost. */}
+                    {history.notice}
                     {history.view}
                     <div hidden={Boolean(history.view)} className="contents">
                       <Editor

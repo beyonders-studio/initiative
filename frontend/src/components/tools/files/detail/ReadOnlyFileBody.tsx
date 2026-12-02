@@ -2,7 +2,7 @@ import { Loader2 } from "lucide-react";
 import { Suspense, useMemo } from "react";
 
 import type { FileRead } from "@/api/generated/initiativeAPI.schemas";
-import type { CellMarks } from "@/components/tools/history/bodies";
+import type { CellTints } from "@/components/tools/history/bodies";
 import { useCollaboration } from "@/hooks/useCollaboration";
 
 import { fileBody } from "./fileBodies";
@@ -28,9 +28,9 @@ export const ReadOnlyFileBody = ({
 }: {
   file: FileRead;
   className?: string;
-  /** A spreadsheet's cells marked by what changed in them: a version of it,
-   *  as its history shows it. */
-  marks?: CellMarks | null;
+  /** A spreadsheet's cells tinted where they changed, in the colour of
+   *  whoever changed them: a version of it, as its history shows it. */
+  marks?: CellTints | null;
 }) => {
   // What the file page holds for a body that joins no room.
   const collaboration = useCollaboration({ socketPath: null, enabled: false });

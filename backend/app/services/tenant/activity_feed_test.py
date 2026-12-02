@@ -192,6 +192,36 @@ async def test_only_the_latest_completion_reads_as_completed(
     assert entry.verbs == ["completed"]
 
 
+async def test_an_edit_names_what_it_changed(session, acting_user, reading_as):
+    """An entry names what people edited, its text as ``body``, and not where
+    a row sits in a list. Whether the reader can edit it is asked of the item."""
+    a, b = await _start(session, acting_user)
+    task = await create_task(session, a.project, title="Book the hall")
+    await _log(session, a.guild.id, "DELETE FROM event_outbox")
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE tasks SET title = 'Book the big hall', position = position + 1"
+        " WHERE id = :task",
+        task=task.id,
+    )
+    await _by(session, a.guild.id, a.user.id)
+
+    (entry,) = await _feed(reading_as, b)
+    assert (entry.verbs, entry.fields) == (["edited"], ["title"])
+
+    await _log(
+        session, a.guild.id, "UPDATE event_outbox SET changed = '{yjs_state,title}'"
+    )
+    (entry,) = await _feed(reading_as, b)
+    assert entry.fields == ["body", "title"]
+
+    s = await reading_as(b.user.id, b.guild.id)
+    assert await activity_feed.editable(s, [entry]) == set()
+    s = await reading_as(a.user.id, a.guild.id)
+    assert await activity_feed.editable(s, [entry]) == {("task", task.id)}
+
+
 async def test_the_endpoint_narrows_to_a_tool_only_with_its_id(client, acting_user):
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
 

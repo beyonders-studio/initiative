@@ -105,11 +105,8 @@
     "unchanged": "Seit der Version davor hat sich darin nichts geändert.",
     "unkept": "Was es damals enthielt, wurde vor Beginn seines Verlaufs gespeichert und deshalb nicht aufbewahrt.",
     "loadError": "Diese Version konnte nicht geladen werden.",
-    "marks": {
-      "added": "Hinzugefügt",
-      "removed": "Entfernt",
-      "changed": "Geändert"
-    }
+    "since": "Seit",
+    "lastOpen": "Als du es zuletzt geöffnet hast, {{time}}"
   },
   "copy": {
     "action": "Kopie erstellen",
@@ -171,6 +168,27 @@
     "config": "Einstellungen",
     "view_mode": "Ansicht",
     "cover_file_id": "Titelbild",
-    "deleted_at": "Im Papierkorb"
+    "deleted_at": "Im Papierkorb",
+    "assignees": "Zuständige",
+    "attendees": "Teilnehmende",
+    "properties": "Eigenschaften",
+    "tags": "Tags",
+    "attachments": "Anhänge",
+    "dependencies": "Abhängigkeiten",
+    "parts": "Teile",
+    "references": "Erwähnungen",
+    "relationships": "Verknüpfungen",
+    "files": "Dateien",
+    "added_to_collection": "Sammlungen",
+    "members": "Mitglieder",
+    "pins": "Angeheftet",
+    "roles": "Rollen",
+    "types": "Typen",
+    "versions": "Versionen"
+  },
+  "new": "Neu",
+  "news": {
+    "changed": "<who></who> hat es geändert, seit du es am {{time}} zuletzt geöffnet hast.",
+    "see": "Änderungen ansehen"
   }
 }
