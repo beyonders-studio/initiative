@@ -216,19 +216,18 @@ async def test_a_space_becomes_a_wiki_in_the_chosen_initiative(monkeypatch):
     assert [p["handle"] for p in manifest["people"]] == ["Robin Ade", "Sam Bee"]
     assert (report.spaces, report.pages, report.labels) == (1, 2, 1)
 
-
-async def test_the_bundle_is_one_the_backup_importer_reads(monkeypatch):
+    # The bundle is one the backup importer reads.
     from app.services.import_engine import backup
 
-    _site(monkeypatch, pages=[_page(1, "Home")])
-    bundle, _report = await _bundle()
     plan = backup.plan_backup(
         bundle, existing_initiative_names=set(), member_ids_by_handle={}
     )
     assert plan.initiatives[0].target_initiative_id == 42
 
 
-async def test_every_page_of_the_listing_is_read(monkeypatch):
+async def test_every_page_of_the_listing_is_read_and_filed_under_its_folder(
+    monkeypatch,
+):
     calls = _site(
         monkeypatch,
         batches=[[_page(1, "One")], [_page(2, "Two")], [_page(3, "Three")]],
@@ -241,8 +240,17 @@ async def test_every_page_of_the_listing_is_read(monkeypatch):
     # Current pages, with their bodies, in the one format the walker reads.
     assert "body-format=storage" in listing[0] and "status=current" in listing[0]
 
+    # A next link that is not the listing is not followed.
+    assert confluence_fetch._next_path({"_links": {"next": "/api/v2/x?cursor=2"}}) == (
+        "/wiki/api/v2/x?cursor=2"
+    )
+    assert (
+        confluence_fetch._next_path({"_links": {"next": "https://evil.example/"}})
+        is None
+    )
+    assert confluence_fetch._next_path({"_links": {"next": "/wiki/rest/api/x"}}) is None
+    assert confluence_fetch._next_path({}) is None
 
-async def test_a_page_in_a_folder_is_filed_under_it(monkeypatch):
     _site(
         monkeypatch,
         pages=[
@@ -276,39 +284,27 @@ async def test_a_page_in_a_folder_is_filed_under_it(monkeypatch):
     }
     assert report.containers == 2
 
+    # A space whose listing was stopped by the row budget, and every space
+    # after it, are named in the plan rather than quietly shortened.
+    _site(
+        monkeypatch,
+        batches=[[_page(1, "One"), _page(2, "Two")], [_page(3, "Three")]],
+    )
+    _bundle_bytes, report = await _bundle(space_keys=["DOCS", "MORE"], max_rows=3)
+    assert report.pages == 2
+    assert report.spaces_over_limit == ["DOCS", "MORE"]
 
-async def test_a_space_the_token_cannot_read_is_named_not_fatal(monkeypatch):
+
+async def test_a_space_the_token_cannot_read_is_named_and_the_rest_refuse(
+    monkeypatch,
+):
     _site(monkeypatch, pages=[_page(1, "Home")], locked=("SECRET",))
     bundle, report = await _bundle(space_keys=["SECRET", "DOCS"])
     manifest, _envelopes = _open(bundle)
     assert report.unreadable_spaces == ["SECRET"]
     assert report.spaces == 1 and len(manifest["entries"]) == 1
 
-
-async def test_nothing_readable_fails_the_fetch(monkeypatch):
-    _site(monkeypatch, locked=("SECRET",))
-    with pytest.raises(ImportEngineError) as caught:
-        await _bundle(space_keys=["SECRET"])
-    assert caught.value.code == ImportEngineMessages.IMPORT_SOURCE_UNREACHABLE
-
-
-async def test_nothing_ticked_is_refused_before_a_call(monkeypatch):
-    calls = _site(monkeypatch)
-    with pytest.raises(ImportEngineError) as caught:
-        await _bundle(space_keys=[])
-    assert caught.value.code == ImportEngineMessages.IMPORT_SOURCE_NOTHING_SELECTED
-    assert calls == []
-
-
-async def test_being_throttled_stops_the_fetch(monkeypatch):
-    _site(monkeypatch, throttled=True)
-    with pytest.raises(ImportEngineError) as caught:
-        await _bundle()
-    assert caught.value.code == ImportEngineMessages.IMPORT_SOURCE_RATE_LIMITED
-
-
-async def test_progress_hears_each_space_and_can_stop_the_walk(monkeypatch):
-    _site(monkeypatch, pages=[_page(1, "Home")])
+    # Progress hears each space and can stop the walk.
     heard: list[int] = []
 
     class Stop(Exception):
@@ -322,8 +318,26 @@ async def test_progress_hears_each_space_and_can_stop_the_walk(monkeypatch):
         await _bundle(space_keys=["DOCS", "MORE"], progress=progress)
     assert heard == [1]
 
+    # Nothing readable fails the fetch.
+    _site(monkeypatch, locked=("SECRET",))
+    with pytest.raises(ImportEngineError) as caught:
+        await _bundle(space_keys=["SECRET"])
+    assert caught.value.code == ImportEngineMessages.IMPORT_SOURCE_UNREACHABLE
 
-async def test_a_pages_attachments_come_as_uploads_and_files_in_its_wiki(
+    # Nothing ticked is refused before a call.
+    calls = _site(monkeypatch)
+    with pytest.raises(ImportEngineError) as caught:
+        await _bundle(space_keys=[])
+    assert caught.value.code == ImportEngineMessages.IMPORT_SOURCE_NOTHING_SELECTED
+    assert calls == []
+
+    _site(monkeypatch, throttled=True)
+    with pytest.raises(ImportEngineError) as caught:
+        await _bundle()
+    assert caught.value.code == ImportEngineMessages.IMPORT_SOURCE_RATE_LIMITED
+
+
+async def test_a_pages_attachments_come_as_uploads_and_files_only_with_a_budget(
     monkeypatch,
 ):
     calls = _site(
@@ -394,8 +408,8 @@ async def test_a_pages_attachments_come_as_uploads_and_files_in_its_wiki(
     hop = next(c for c in calls if c["url"].startswith("https://media.example.com/"))
     assert "Authorization" not in (hop["headers"] or {})
 
-
-async def test_without_a_budget_no_attachment_is_asked_for(monkeypatch):
+    # Without a budget no attachment is asked for, and the file the page
+    # links to is named as staying behind.
     calls = _site(
         monkeypatch,
         pages=[
@@ -408,7 +422,6 @@ async def test_without_a_budget_no_attachment_is_asked_for(monkeypatch):
     )
     _bundle_bytes, report = await _bundle()
     assert not [c for c in calls if "attachment" in c["url"]]
-    # The file the page links to is named as staying behind.
     assert report.attachments == 1
 
 
@@ -421,6 +434,11 @@ def _comment(comment_id, body, author="acc-1"):
 
 
 async def test_a_pages_comments_come_with_it_replies_and_all(monkeypatch):
+    # Comments are not asked for unless wanted.
+    calls = _site(monkeypatch, pages=[_page(1, "Home")])
+    await _bundle()
+    assert not [c for c in calls if "-comments" in c["url"]]
+
     calls = _site(
         monkeypatch,
         pages=[_page(1, "Home")],
@@ -453,33 +471,3 @@ async def test_a_pages_comments_come_with_it_replies_and_all(monkeypatch):
     asked = [c["url"] for c in calls if "-comments" in c["url"]]
     assert any("/pages/1/footer-comments?body-format=storage" in u for u in asked)
     assert any("/pages/1/inline-comments?body-format=storage" in u for u in asked)
-
-
-async def test_comments_are_not_asked_for_unless_wanted(monkeypatch):
-    calls = _site(monkeypatch, pages=[_page(1, "Home")])
-    await _bundle()
-    assert not [c for c in calls if "-comments" in c["url"]]
-
-
-def test_a_next_link_that_is_not_the_listing_is_not_followed():
-    assert confluence_fetch._next_path({"_links": {"next": "/api/v2/x?cursor=2"}}) == (
-        "/wiki/api/v2/x?cursor=2"
-    )
-    assert (
-        confluence_fetch._next_path({"_links": {"next": "https://evil.example/"}})
-        is None
-    )
-    assert confluence_fetch._next_path({"_links": {"next": "/wiki/rest/api/x"}}) is None
-    assert confluence_fetch._next_path({}) is None
-
-
-async def test_spaces_the_row_budget_cut_are_named(monkeypatch):
-    """A space whose listing was stopped by the budget, and every space after
-    it, are named in the plan rather than quietly shortened."""
-    _site(
-        monkeypatch,
-        batches=[[_page(1, "One"), _page(2, "Two")], [_page(3, "Three")]],
-    )
-    _bundle_bytes, report = await _bundle(space_keys=["DOCS", "MORE"], max_rows=3)
-    assert report.pages == 2
-    assert report.spaces_over_limit == ["DOCS", "MORE"]

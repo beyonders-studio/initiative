@@ -161,23 +161,35 @@ def _plugin_entries(job: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
-async def test_a_community_backup_holds_every_install_and_what_it_keeps(
+async def test_a_backup_holds_every_install_and_a_restore_installs_what_is_ticked(
     client, session, acting_user, monkeypatch, role_session
 ):
     """Every install has its folder, a third-party one too, with its record
     and no credential, and nothing is skipped for being somebody else's. An
-    initiative backup holds the values on its items and no install record."""
-    seat, task, installs = await _community(client, session, acting_user)
+    initiative backup holds the values on its items and no install record.
+
+    Restored into a fresh community with its plug-ins ticked, Counters and
+    the calendar are installed and placed in the initiative the restore makes,
+    and its counter group, its calendar and its value come back; the
+    third-party plug-in, which this marketplace does not offer, is listed as
+    such and skipped with the reason. With nothing ticked, nothing is
+    installed: each plug-in is skipped with the reason, and its counter group
+    and community calendar with theirs. A tool plug-in the community
+    uninstalled is offered while its install waits out the deletion window,
+    and ticking it installs it again, which calls the deletion off, so what it
+    held comes back into it."""
+    seat, task, seat_installs = await _community(client, session, acting_user)
 
     resp = await _export(client, seat, "community")
-    archive = await _rendered_zip(client, seat, monkeypatch, role_session, resp)
+    community = await _rendered_zip(client, seat, monkeypatch, role_session, resp)
+    archive = community
     manifest = json.loads(archive.read("manifest.json"))
     assert manifest["schema_version"] == 2
     assert not [s for s in manifest["skipped"] if s["tool"] == "plugin"]
     assert "guild/plugins.json" not in archive.namelist()
     listed = {plugin["listing_uid"]: plugin for plugin in manifest["plugins"]}
     assert set(listed) == {COUNTERS_UID, CALENDAR_UID, THEIRS_UID}
-    for uid, install in installs.items():
+    for uid, install in seat_installs.items():
         record = json.loads(archive.read(f"plugins/{uid}/install.json"))
         assert record["plugin_kind"] == install.plugin_kind
         assert record["placed_initiative_ids"] == [seat.initiative.id]
@@ -204,24 +216,13 @@ async def test_a_community_backup_holds_every_install_and_what_it_keeps(
         ["values"],
     )
 
-
-async def test_a_restore_installs_what_is_ticked_and_brings_back_what_it_held(
-    client, session, acting_user, monkeypatch, role_session
-):
-    """Restored into a fresh community with its plug-ins ticked, Counters and
-    the calendar are installed and placed in the initiative the restore makes,
-    and its counter group, its calendar and its value come back. The
-    third-party plug-in, which this marketplace does not offer, is listed as
-    such and skipped with the reason."""
-    seat, _, _ = await _community(client, session, acting_user)
-    resp = await _export(client, seat, "community")
-    archive = await _rendered_zip(client, seat, monkeypatch, role_session, resp)
+    # Restored elsewhere with its plug-ins ticked.
     other = await acting_user(guild_role=CommunityRole.superadmin)
 
     plan, job = await _restore(
         client,
         other,
-        _rezipped(archive),
+        _rezipped(community),
         monkeypatch,
         role_session,
         install_plugins=[COUNTERS_UID, CALENDAR_UID, THEIRS_UID],
@@ -294,19 +295,11 @@ async def test_a_restore_installs_what_is_ticked_and_brings_back_what_it_held(
     ).one()
     assert (key, value.value_json) == ("score", _KEPT)
 
-
-async def test_a_plugin_left_unticked_is_skipped_with_what_it_held(
-    client, session, acting_user, monkeypatch, role_session
-):
-    """With nothing ticked, nothing is installed: each plug-in is skipped with
-    the reason, and its counter group and community calendar with theirs."""
-    seat, _, _ = await _community(client, session, acting_user)
-    resp = await _export(client, seat, "community")
-    archive = await _rendered_zip(client, seat, monkeypatch, role_session, resp)
+    # Restored elsewhere with nothing ticked.
     other = await acting_user(guild_role=CommunityRole.superadmin)
 
     _, job = await _restore(
-        client, other, _rezipped(archive), monkeypatch, role_session
+        client, other, _rezipped(community), monkeypatch, role_session
     )
     entries = _plugin_entries(job)
     assert {(entry["status"], entry["error"]) for entry in entries.values()} == {
@@ -333,6 +326,39 @@ async def test_a_plugin_left_unticked_is_skipped_with_what_it_held(
     )
     await route_session_to_guild(session, other.guild.id)
     assert not (await session.exec(select(GuildPlugin))).all()
+
+    # Restored at home, Counters uninstalled since the backup.
+    counters = seat_installs[COUNTERS_UID].id
+    removed = await client.delete(
+        seat.g(f"/plugins/{counters}"),
+        headers=seat.headers,
+        params={"delete_content": "true"},
+    )
+    assert removed.status_code == 204, removed.text
+
+    plan, job = await _restore(
+        client,
+        seat,
+        _rezipped(community),
+        monkeypatch,
+        role_session,
+        install_plugins=[COUNTERS_UID],
+    )
+    offered = {plugin["listing_uid"]: plugin for plugin in plan["plugins"]}
+    assert (
+        offered[COUNTERS_UID]["installed"],
+        offered[COUNTERS_UID]["unavailable"],
+    ) == (
+        False,
+        None,
+    )
+    assert offered[CALENDAR_UID]["installed"] is True
+    entry = _plugin_entries(job)[f"plugins/{COUNTERS_UID}/"]
+    assert (entry["status"], entry["detail"]["created"]["installs"]) == ("created", 1)
+    listed = await client.get(seat.g("/plugins/"), headers=seat.headers)
+    assert counters in {plugin["id"] for plugin in listed.json()["items"]}
+    (group,) = (e for e in job["result"]["entries"] if e["title"] == "Scores")
+    assert group["status"] == "created", group
 
 
 async def test_a_version_one_backup_restores_as_it_did(
@@ -447,48 +473,6 @@ async def test_values_in_parts_restore_whole_and_a_part_unread_is_said(
         )
     ).all()
     assert kept == [task.title]
-
-
-async def test_a_plugin_in_its_deletion_window_is_offered_and_installed_again(
-    client, session, acting_user, monkeypatch, role_session
-):
-    """A tool plug-in the community uninstalled is offered while its install
-    waits out the deletion window, and ticking it installs it again, which
-    calls the deletion off, so what it held comes back into it."""
-    seat, _, installs = await _community(client, session, acting_user)
-    resp = await _export(client, seat, "community")
-    archive = await _rendered_zip(client, seat, monkeypatch, role_session, resp)
-    counters = installs[COUNTERS_UID].id
-    removed = await client.delete(
-        seat.g(f"/plugins/{counters}"),
-        headers=seat.headers,
-        params={"delete_content": "true"},
-    )
-    assert removed.status_code == 204, removed.text
-
-    plan, job = await _restore(
-        client,
-        seat,
-        _rezipped(archive),
-        monkeypatch,
-        role_session,
-        install_plugins=[COUNTERS_UID],
-    )
-    offered = {plugin["listing_uid"]: plugin for plugin in plan["plugins"]}
-    assert (
-        offered[COUNTERS_UID]["installed"],
-        offered[COUNTERS_UID]["unavailable"],
-    ) == (
-        False,
-        None,
-    )
-    assert offered[CALENDAR_UID]["installed"] is True
-    entry = _plugin_entries(job)[f"plugins/{COUNTERS_UID}/"]
-    assert (entry["status"], entry["detail"]["created"]["installs"]) == ("created", 1)
-    listed = await client.get(seat.g("/plugins/"), headers=seat.headers)
-    assert counters in {plugin["id"] for plugin in listed.json()["items"]}
-    (group,) = (e for e in job["result"]["entries"] if e["title"] == "Scores")
-    assert group["status"] == "created", group
 
 
 async def test_a_person_named_only_in_a_plugin_value_is_asked_about_and_placed(
