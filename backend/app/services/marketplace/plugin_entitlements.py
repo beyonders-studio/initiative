@@ -18,7 +18,10 @@ plug-in spends is recorded in the community's credits
 issuer's reference (``community_ref``), which this deployment finds it by,
 and by the plug-in's own (``sub``), the ``community_ref`` that plug-in's
 tokens carry there (:func:`statement_plugin`). The issuer asks for the second
-before it signs, and a statement whose ``sub`` is not it is refused.
+before it signs, and a statement whose ``sub`` is not it, or that has none, is
+refused. A statement held from before statements named the plug-in's
+community still counts for this deployment's own gate, but is never handed to
+a plug-in (:func:`read_statement_for_plugin`): the issuer re-signs each one.
 
 Only a listing with terms takes part (:func:`listing_terms`): its
 ``access`` comes from the package serving it, under the root shipped in the
@@ -55,6 +58,7 @@ from app.models.platform.marketplace import ACCESS_ENTITLED, MarketplaceListing
 from app.models.platform.plugin_entitlement import PluginEntitlement
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.plugin_hook_delivery import PluginHookDelivery
+from app.schemas.platform.billing import statement_subject
 from app.services.marketplace import plugin_refs, registration_lookup
 from app.services.marketplace.catalog import REGISTRY_SOURCE
 from app.services.marketplace.package_terms import ListingTerms, rates
@@ -74,6 +78,7 @@ __all__ = [
     "gated_listings",
     "listing_terms",
     "read_statement",
+    "read_statement_for_plugin",
     "statement_active",
     "statement_plugin",
     "statement_reason",
@@ -96,10 +101,18 @@ class Statement:
     jws: str
     version: int
     values: dict[str, Any]
+    #: The plug-in's name for the community (``sub``), or ``None`` when the
+    #: statement names none.
+    subject: str | None = None
 
     @classmethod
     def of(cls, row: PluginEntitlement) -> Statement:
-        return cls(jws=row.statement, version=row.version, values=dict(row.values))
+        return cls(
+            jws=row.statement,
+            version=row.version,
+            values=dict(row.values),
+            subject=statement_subject(row.statement),
+        )
 
 
 @dataclass(frozen=True)
@@ -216,6 +229,15 @@ async def read_statement(guild_id: int, listing_uid: str) -> Statement | None:
     async with db_session.SystemSessionLocal() as session:
         row = await session.get(PluginEntitlement, (guild_id, listing_uid))
     return Statement.of(row) if row else None
+
+
+async def read_statement_for_plugin(
+    guild_id: int, listing_uid: str
+) -> Statement | None:
+    """The statement to hand the listing's plug-in for one community: the one
+    held, when it names the plug-in's community; ``None`` otherwise."""
+    statement = await read_statement(guild_id, listing_uid)
+    return statement if statement is not None and statement.subject else None
 
 
 async def statements_for(
@@ -417,7 +439,7 @@ async def deliver_entitlement(guild_id: int, listing_uid: str) -> bool:
     from app.services.marketplace import community_hooks
 
     try:
-        statement = await read_statement(guild_id, listing_uid)
+        statement = await read_statement_for_plugin(guild_id, listing_uid)
         if statement is None:
             return False
         owed = await _install_owed(guild_id, listing_uid, statement.version)

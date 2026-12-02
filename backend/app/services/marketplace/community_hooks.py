@@ -540,7 +540,7 @@ async def _current_body(
         registration = (await registration_lookup.load_registrations()).get(public_id)
         if registration is None or not registration.listing_uid:
             return None
-        statement = await plugin_entitlements.read_statement(
+        statement = await plugin_entitlements.read_statement_for_plugin(
             guild_id, registration.listing_uid
         )
         if statement is None:
