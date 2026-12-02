@@ -4,7 +4,6 @@ and the cases it has."""
 
 from __future__ import annotations
 
-import pytest
 from httpx2 import AsyncClient
 from sqlmodel import select
 
@@ -32,11 +31,23 @@ async def _row(client: AsyncClient, actor: User, target: User) -> dict:
     return row
 
 
-async def test_a_moderator_is_offered_moderation_alone(client, session):
+async def test_staff_are_offered_what_their_rung_allows_and_never_their_own_account(
+    client, session
+):
+    """A moderator is offered moderation alone, support moderation and
+    recovery. Nothing is offered on a higher rung or on oneself; at or below
+    their own rung a moderator still acts. A suspended account offers lifting
+    the suspension, not suspending. Staff act on their own account from their
+    settings, so every operator action on it is refused."""
     moderator = await create_user(session, role=UserRole.moderator)
+    support = await create_user(session, role=UserRole.support)
+    operator = await create_user(session, role=UserRole.operator)
+    other_moderator = await create_user(session, role=UserRole.moderator)
     member = await create_user(
         session, custom_status={"text": "hello"}, profile_decorations={"banner": "x"}
     )
+    held = await create_user(session, status=UserStatus.suspended)
+
     actions = (await _row(client, moderator, member))["allowed_actions"]
     assert set(actions) == {
         "rename",
@@ -45,12 +56,6 @@ async def test_a_moderator_is_offered_moderation_alone(client, session):
         "suspend",
     }
 
-
-async def test_support_is_offered_moderation_and_recovery(client, session):
-    support = await create_user(session, role=UserRole.support)
-    member = await create_user(
-        session, custom_status={"text": "hello"}, profile_decorations={"banner": "x"}
-    )
     actions = (await _row(client, support, member))["allowed_actions"]
     assert {
         "rename",
@@ -59,36 +64,20 @@ async def test_support_is_offered_moderation_and_recovery(client, session):
         "suspend",
         "sign_out_everywhere",
     } <= set(actions)
-    # A rung they do not hold.
     assert "change_role" not in actions
     assert "delete" not in actions
 
-
-async def test_nothing_is_offered_on_a_higher_rung_or_on_oneself(client, session):
-    moderator = await create_user(session, role=UserRole.moderator)
-    operator = await create_user(session, role=UserRole.operator)
     assert (await _row(client, moderator, operator))["allowed_actions"] == []
     assert (await _row(client, moderator, moderator))["allowed_actions"] == []
+    assert (
+        "suspend" in (await _row(client, moderator, other_moderator))["allowed_actions"]
+    )
 
-
-async def test_a_moderator_still_acts_on_another_moderator(client, session):
-    """At or below their own rung, as a suspension has always been."""
-    moderator = await create_user(session, role=UserRole.moderator)
-    other = await create_user(session, role=UserRole.moderator)
-    assert "suspend" in (await _row(client, moderator, other))["allowed_actions"]
-
-
-async def test_a_suspended_account_offers_lifting_not_suspending(client, session):
-    moderator = await create_user(session, role=UserRole.moderator)
-    held = await create_user(session, status=UserStatus.suspended)
     actions = (await _row(client, moderator, held))["allowed_actions"]
     assert "unsuspend" in actions
     assert "suspend" not in actions
 
-
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
+    for method, path in (
         ("PATCH", "/username"),
         ("DELETE", "/avatar"),
         ("DELETE", "/sessions"),
@@ -96,28 +85,33 @@ async def test_a_suspended_account_offers_lifting_not_suspending(client, session
         ("DELETE", "/sign-in-lock"),
         ("DELETE", "/api-keys"),
         ("DELETE", "/age-block"),
-    ],
-)
-async def test_staff_act_on_their_own_account_from_their_settings(
-    client, session, method, path
-):
-    operator = await create_user(session, role=UserRole.operator)
-    response = await client.request(
-        method,
-        f"{USERS}/{operator.id}{path}",
-        headers=get_auth_headers(operator),
-        json={"username": "renamed"} if method == "PATCH" else None,
-    )
-    assert response.status_code == 403, response.text
-    assert response.json()["detail"] == "OPERATOR_CANNOT_ACT_ON_SELF"
+    ):
+        response = await client.request(
+            method,
+            f"{USERS}/{operator.id}{path}",
+            headers=get_auth_headers(operator),
+            json={"username": "renamed"} if method == "PATCH" else None,
+        )
+        assert response.status_code == 403, (path, response.text)
+        assert response.json()["detail"] == "OPERATOR_CANNOT_ACT_ON_SELF", path
 
 
-async def test_signing_an_account_out_everywhere(client, session, capfd):
+async def test_support_signs_an_account_out_everywhere(client, session, capfd):
+    """A moderator cannot sign anybody out. Support can, the change is
+    recorded, and an access token handed out before it stops working."""
     from app.core.audit_events import AuditEventType
     from app.testing.audit import emitted
 
     support = await create_user(session, role=UserRole.support)
+    moderator = await create_user(session, role=UserRole.moderator)
     member = await create_user(session)
+    before = get_auth_headers(member)
+    assert (await client.get("/api/v1/me", headers=before)).status_code == 200
+
+    refused = await client.delete(
+        f"{USERS}/{member.id}/sessions", headers=get_auth_headers(moderator)
+    )
+    assert refused.status_code == 403, refused.text
 
     response = await client.delete(
         f"{USERS}/{member.id}/sessions", headers=get_auth_headers(support)
@@ -126,62 +120,18 @@ async def test_signing_an_account_out_everywhere(client, session, capfd):
     (line,) = emitted(capfd, AuditEventType.USER_SESSIONS_REVOKED)
     assert line["target_user_id"] == member.id
     assert line["actor_user_id"] == support.id
-
-
-async def test_an_access_token_handed_out_before_signing_out_stops_working(
-    client, session
-):
-    support = await create_user(session, role=UserRole.support)
-    member = await create_user(session)
-    before = get_auth_headers(member)
-    assert (await client.get("/api/v1/me", headers=before)).status_code == 200
-
-    response = await client.delete(
-        f"{USERS}/{member.id}/sessions", headers=get_auth_headers(support)
-    )
-    assert response.status_code == 200, response.text
     assert (await client.get("/api/v1/me", headers=before)).status_code == 401
 
 
-async def test_a_moderator_cannot_sign_anybody_out(client, session):
-    moderator = await create_user(session, role=UserRole.moderator)
-    member = await create_user(session)
-    response = await client.delete(
-        f"{USERS}/{member.id}/sessions", headers=get_auth_headers(moderator)
-    )
-    assert response.status_code == 403, response.text
-
-
-async def test_clearing_the_status_line_and_decorations(client, session):
+async def test_a_moderator_clears_how_an_account_appears(client, session):
+    """The status line, the decorations and the names an account goes by in
+    its communities are cleared; a field that is not one of them is refused."""
     moderator = await create_user(session, role=UserRole.moderator)
     member = await create_user(
         session, custom_status={"text": "rude"}, profile_decorations={"banner": "x"}
     )
     member_id = member.id
     headers = get_auth_headers(moderator)
-
-    cleared = await client.delete(
-        f"{USERS}/{member_id}/profile/custom_status", headers=headers
-    )
-    assert cleared.status_code == 200, cleared.text
-    assert "clear_custom_status" not in cleared.json()["allowed_actions"]
-    cleared = await client.delete(
-        f"{USERS}/{member_id}/profile/decorations", headers=headers
-    )
-    assert cleared.status_code == 200, cleared.text
-
-    session.expire_all()
-    refreshed = (await session.exec(select(User).where(User.id == member_id))).one()
-    assert refreshed.custom_status == {}
-    assert refreshed.profile_decorations == {}
-
-
-async def test_clearing_the_names_an_account_goes_by_in_its_communities(
-    client, session
-):
-    moderator = await create_user(session, role=UserRole.moderator)
-    member = await create_user(session)
-    member_id = member.id
     for _ in range(2):
         guild = await create_guild(session)
         membership = await create_guild_membership(
@@ -191,17 +141,30 @@ async def test_clearing_the_names_an_account_goes_by_in_its_communities(
         session.add(membership)
         await session.commit()
 
+    unknown = await client.delete(
+        f"{USERS}/{member_id}/profile/avatar_url", headers=headers
+    )
+    assert unknown.status_code == 422, unknown.text
+
     assert (
         "clear_display_names"
         in (await _row(client, moderator, member))["allowed_actions"]
     )
     cleared = await client.delete(
-        f"{USERS}/{member_id}/profile/display_names",
-        headers=get_auth_headers(moderator),
+        f"{USERS}/{member_id}/profile/custom_status", headers=headers
     )
     assert cleared.status_code == 200, cleared.text
+    assert "clear_custom_status" not in cleared.json()["allowed_actions"]
+    for field in ("decorations", "display_names"):
+        cleared = await client.delete(
+            f"{USERS}/{member_id}/profile/{field}", headers=headers
+        )
+        assert cleared.status_code == 200, (field, cleared.text)
 
     session.expire_all()
+    refreshed = (await session.exec(select(User).where(User.id == member_id))).one()
+    assert refreshed.custom_status == {}
+    assert refreshed.profile_decorations == {}
     names = (
         await session.exec(
             select(GuildMembership.display_name).where(
@@ -210,15 +173,6 @@ async def test_clearing_the_names_an_account_goes_by_in_its_communities(
         )
     ).all()
     assert names and all(name is None for name in names)
-
-
-async def test_an_unknown_profile_field_is_refused(client, session):
-    moderator = await create_user(session, role=UserRole.moderator)
-    member = await create_user(session)
-    response = await client.delete(
-        f"{USERS}/{member.id}/profile/avatar_url", headers=get_auth_headers(moderator)
-    )
-    assert response.status_code == 422, response.text
 
 
 async def test_cases_an_account_has_are_counted_and_listed(

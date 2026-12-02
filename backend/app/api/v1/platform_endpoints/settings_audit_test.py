@@ -35,12 +35,6 @@ _EMAIL = {
 }
 
 
-async def _owner(session: AsyncSession) -> tuple[int | None, dict[str, str]]:
-    """The operator, as an id and its headers."""
-    owner = await create_user(session, role=UserRole.owner)
-    return owner.id, get_auth_headers(owner)
-
-
 def _areas(rows) -> list[str]:
     return [row["detail"]["area"] for row in rows]
 
@@ -49,14 +43,23 @@ def _of_type(written: list[dict], event_type: AuditEventType) -> list[dict]:
     return [row for row in written if row["event_type"] == event_type.value]
 
 
-# --- the settings singleton --------------------------------------------------
-
-
-async def test_each_area_of_the_settings_page_records_its_own_change(
+async def test_each_settings_change_is_recorded_once_and_never_copies_a_secret(
     client: AsyncClient, session: AsyncSession, capfd
 ):
-    owner_id, headers = await _owner(session)
+    """Each area of the settings page records its own change, against no guild
+    and no account; a write that changes nothing, or is refused, records
+    nothing. An email or storage change says whether the password or key
+    moved, naming it without copying it. What an operator sets for one
+    community is recorded against that community: a cap as a settings change,
+    a status as a status change."""
+    owner = await create_user(session, role=UserRole.owner)
+    owner_id, headers = owner.id, get_auth_headers(owner)
+    member = await create_user(session, role=UserRole.member)
+    guild = await create_guild(session)
+    guild_id = guild.id
     capfd.readouterr()
+
+    # --- the settings singleton ---------------------------------------------
 
     interface = await client.put(
         "/api/v1/settings/interface",
@@ -104,12 +107,13 @@ async def test_each_area_of_the_settings_page_records_its_own_change(
     assert unchanged.status_code == 200, unchanged.text
     assert emitted(capfd, AuditEventType.PLATFORM_SETTINGS_CHANGED) == []
 
-
-async def test_an_email_change_says_whether_the_password_moved(
-    client: AsyncClient, session: AsyncSession, capfd
-):
-    owner_id, headers = await _owner(session)
-    capfd.readouterr()
+    refused = await client.put(
+        "/api/v1/settings/interface",
+        headers=get_auth_headers(member),
+        json={"light_accent_color": "#000000", "dark_accent_color": "#ffffff"},
+    )
+    assert refused.status_code == 403
+    assert emitted(capfd, AuditEventType.PLATFORM_SETTINGS_CHANGED) == []
 
     first = await client.put(
         "/api/v1/settings/email",
@@ -133,13 +137,6 @@ async def test_an_email_change_says_whether_the_password_moved(
     assert "smtp_host" not in detail["values"]
     assert SMTP_PASSWORD not in json.dumps(rows[0])
 
-
-async def test_a_storage_change_says_whether_the_key_moved(
-    client: AsyncClient, session: AsyncSession, capfd
-):
-    _, headers = await _owner(session)
-    capfd.readouterr()
-
     stored = await client.put(
         "/api/v1/settings/storage",
         headers=headers,
@@ -159,37 +156,11 @@ async def test_a_storage_change_says_whether_the_key_moved(
     assert {"s3_bucket", "s3_access_key_id", "s3_secret_access_key_encrypted"} <= set(
         detail["changed"]
     )
-    written = json.dumps(rows[0])
-    assert S3_SECRET not in written
-    assert "AKIAEXAMPLE" not in written
+    as_text = json.dumps(rows[0])
+    assert S3_SECRET not in as_text
+    assert "AKIAEXAMPLE" not in as_text
 
-
-async def test_a_refused_settings_write_records_nothing(
-    client: AsyncClient, session: AsyncSession, capfd
-):
-    member = await create_user(session, role=UserRole.member)
-    capfd.readouterr()
-
-    refused = await client.put(
-        "/api/v1/settings/interface",
-        headers=get_auth_headers(member),
-        json={"light_accent_color": "#000000", "dark_accent_color": "#ffffff"},
-    )
-    assert refused.status_code == 403
-
-    assert emitted(capfd, AuditEventType.PLATFORM_SETTINGS_CHANGED) == []
-
-
-# --- what an operator sets for one community ---------------------------------
-
-
-async def test_caps_and_status_are_recorded_against_the_community(
-    client: AsyncClient, session: AsyncSession, capfd
-):
-    owner_id, headers = await _owner(session)
-    guild = await create_guild(session)
-    guild_id = guild.id
-    capfd.readouterr()
+    # --- what an operator sets for one community ----------------------------
 
     capped = await client.patch(
         f"/api/v1/settings/communities/{guild_id}",

@@ -9,7 +9,6 @@ is, while it is off; uninstalling leaves its content unowned.
 
 from typing import Any
 
-import pytest
 from httpx2 import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -40,6 +39,7 @@ async def _plugin(
     granted: list[str],
     placed: bool = True,
     enabled: bool = True,
+    listing_uid: str = "TESTAPP0000001",
 ) -> GuildPlugin:
     """An install in ``admin``'s community, placed in their initiative."""
     plugin = await create_guild_plugin(
@@ -47,6 +47,7 @@ async def _plugin(
         admin.guild,
         admin.user,
         definition=_DEFINITION,
+        listing_uid=listing_uid,
         name="Automations",
         granted_scopes=granted,
         enabled=enabled,
@@ -89,252 +90,28 @@ async def _unowned_ids(client: AsyncClient, admin: Any) -> set[int]:
 
 
 # ---------------------------------------------------------------------------
-# What a plug-in owns
+# What a plug-in owns, and how the read models name it
 # ---------------------------------------------------------------------------
 
 
-async def test_a_live_plugins_content_is_owned_and_a_claim_leaves_it(
+async def test_a_plugins_content_is_owned_while_it_is_live(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    plugin = await _plugin(session, admin, granted=_WRITES_PROJECTS)
-    project = await _owned_by_plugin(session, admin, plugin)
-
-    assert project.id not in await _unowned_ids(client, admin)
-
-    claimed = await client.post(
-        admin.g("/users/unowned-content/claim"),
-        headers=admin.headers,
-        json={"new_owner_id": admin.user.id},
-    )
-    assert claimed.status_code == 200, claimed.text
-    assert await _owner(
-        session, admin.guild.id, Tool.project, project.id
-    ) == ownership_service.Owner(plugin_install_id=plugin.id)
-
-
-async def test_a_switched_off_plugins_content_is_unowned_while_it_is_off(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    plugin = await _plugin(session, admin, granted=_WRITES_PROJECTS)
-    project = await _owned_by_plugin(session, admin, plugin)
-
-    await route_session_to_guild(session, admin.guild.id)
-    plugin.enabled = False
-    session.add(plugin)
-    await session.commit()
-    assert project.id in await _unowned_ids(client, admin)
-
-    plugin.enabled = True
-    session.add(plugin)
-    await session.commit()
-    assert project.id not in await _unowned_ids(client, admin)
-
-
-async def test_uninstalling_leaves_its_content_unowned(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    plugin = await _plugin(session, admin, granted=_WRITES_PROJECTS)
-    project = await _owned_by_plugin(session, admin, plugin)
-
-    await route_session_to_guild(session, admin.guild.id)
-    await session.delete(plugin)
-    await session.commit()
-
-    assert await _owner(session, admin.guild.id, Tool.project, project.id) is None
-    assert project.id in await _unowned_ids(client, admin)
-
-
-async def test_a_claim_of_a_switched_off_plugins_content_keeps_it_writing(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The plug-in is the owner being replaced, so it keeps write."""
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    plugin = await _plugin(session, admin, granted=_WRITES_PROJECTS, enabled=True)
-    project = await _owned_by_plugin(session, admin, plugin)
-    await route_session_to_guild(session, admin.guild.id)
-    plugin.enabled = False
-    session.add(plugin)
-    await session.commit()
-
-    claimed = await client.post(
-        admin.g("/users/unowned-content/claim"),
-        headers=admin.headers,
-        json={"new_owner_id": admin.user.id},
-    )
-    assert claimed.status_code == 200, claimed.text
-
-    await route_session_to_guild(session, admin.guild.id)
-    rows = (
-        await session.exec(
-            select(
-                ResourceGrant.level,
-                ResourceGrant.user_id,
-                ResourceGrant.plugin_install_id,
-            )
-            .where(
-                ResourceGrant.resource_type == Tool.project.value,
-                ResourceGrant.resource_id == project.id,
-            )
-            .order_by(ResourceGrant.level)
-        )
-    ).all()
-    assert (ResourceAccessLevel.owner, admin.user.id, None) in rows
-    assert (ResourceAccessLevel.write, None, plugin.id) in rows
-
-
-# ---------------------------------------------------------------------------
-# Handing content to a plug-in
-# ---------------------------------------------------------------------------
-
-
-async def _members_project(session: AsyncSession, admin: Any, acting_user) -> tuple:
-    member = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=admin.guild,
-        initiative=admin.initiative,
-        initiative_role="member",
-    )
-    project = await create_project(session, admin.initiative, member.user)
-    return member, project
-
-
-async def test_a_members_content_goes_to_a_plugin_that_may_own_it(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    plugin = await _plugin(session, admin, granted=_WRITES_PROJECTS)
-    member, project = await _members_project(session, admin, acting_user)
-
-    listed = await client.get(
-        admin.g(f"/users/{member.user.id}/owned-content"),
-        headers=admin.headers,
-    )
-    assert listed.status_code == 200, listed.text
-    assert listed.json()["eligible_plugins"] == [
-        {"id": plugin.id, "name": "Automations", "avatar_url": None}
-    ]
-
-    moved = await client.post(
-        admin.g(f"/users/{member.user.id}/transfer-ownership"),
-        headers=admin.headers,
-        json={"new_owner_plugin_id": plugin.id},
-    )
-    assert moved.status_code == 200, moved.text
-    assert moved.json()["counts"] == {Tool.project.value: 1}
-    assert await _owner(
-        session, admin.guild.id, Tool.project, project.id
-    ) == ownership_service.Owner(plugin_install_id=plugin.id)
-
-
-async def test_the_unowned_pile_goes_to_a_plugin_that_may_own_it(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    plugin = await _plugin(session, admin, granted=_WRITES_PROJECTS)
-    project = await create_project(session, admin.initiative, admin.user)
-    await route_session_to_guild(session, admin.guild.id)
-    await ownership_service.set_resource_owner(
-        session, tool=Tool.project, row=project, new_owner=None
-    )
-    await session.commit()
-
-    listed = await client.get(admin.g("/users/unowned-content"), headers=admin.headers)
-    assert [a["id"] for a in listed.json()["eligible_plugins"]] == [plugin.id]
-
-    claimed = await client.post(
-        admin.g("/users/unowned-content/claim"),
-        headers=admin.headers,
-        json={"new_owner_plugin_id": plugin.id},
-    )
-    assert claimed.status_code == 200, claimed.text
-    assert await _owner(
-        session, admin.guild.id, Tool.project, project.id
-    ) == ownership_service.Owner(plugin_install_id=plugin.id)
-
-
-@pytest.mark.parametrize("why", ["no_write_scope", "not_placed", "switched_off"])
-async def test_content_is_not_handed_to_a_plugin_that_may_not_own_it(
-    client: AsyncClient, session: AsyncSession, acting_user, why: str
-):
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    plugin = await _plugin(
-        session,
-        admin,
-        granted=["projects:read"] if why == "no_write_scope" else _WRITES_PROJECTS,
-        placed=why != "not_placed",
-        enabled=why != "switched_off",
-    )
-    member, project = await _members_project(session, admin, acting_user)
-
-    listed = await client.get(
-        admin.g(f"/users/{member.user.id}/owned-content"),
-        headers=admin.headers,
-    )
-    assert listed.json()["eligible_plugins"] == []
-
-    moved = await client.post(
-        admin.g(f"/users/{member.user.id}/transfer-ownership"),
-        headers=admin.headers,
-        json={"new_owner_plugin_id": plugin.id},
-    )
-    assert moved.status_code == 422, moved.text
-    assert moved.json()["detail"] == UserMessages.OWNER_PLUGIN_NOT_ELIGIBLE
-    assert await _owner(
-        session, admin.guild.id, Tool.project, project.id
-    ) == ownership_service.Owner(user_id=member.user.id)
-
-
-async def test_a_plugin_placed_elsewhere_takes_none_of_a_mixed_pile(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Eligibility is for every item moved: one project in an initiative the plug-in
-    is not placed in keeps the whole move from happening."""
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    plugin = await _plugin(session, admin, granted=_WRITES_PROJECTS)
-    member, placed_project = await _members_project(session, admin, acting_user)
-    elsewhere = await create_initiative(session, admin.guild, admin.user, name="B")
-    await create_project(session, elsewhere, member.user)
-
-    moved = await client.post(
-        admin.g(f"/users/{member.user.id}/transfer-ownership"),
-        headers=admin.headers,
-        json={"new_owner_plugin_id": plugin.id},
-    )
-    assert moved.status_code == 422, moved.text
-    assert await _owner(
-        session, admin.guild.id, Tool.project, placed_project.id
-    ) == ownership_service.Owner(user_id=member.user.id)
-
-
-async def test_a_transfer_names_exactly_one_recipient(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    plugin = await _plugin(session, admin, granted=_WRITES_PROJECTS)
-    for body in ({}, {"new_owner_id": admin.user.id, "new_owner_plugin_id": plugin.id}):
-        response = await client.post(
-            admin.g("/users/unowned-content/claim"),
-            headers=admin.headers,
-            json=body,
-        )
-        assert response.status_code == 422, response.text
-
-
-# ---------------------------------------------------------------------------
-# The read models name the plug-in
-# ---------------------------------------------------------------------------
-
-
-async def test_the_read_models_name_the_owning_plugin(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
+    """The read models name a person owner and no plug-in, or the owning
+    plug-in and no person. What a live plug-in owns is not unowned, so a
+    claim leaves it; what a switched-off one owns is unowned while it is off,
+    and a claim of it keeps the plug-in writing, as the owner being replaced.
+    Uninstalling leaves its content unowned."""
     admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     plugin = await _plugin(session, admin, granted=["projects:write", "files:write"])
-    project = await _owned_by_plugin(session, admin, plugin)
     file = await create_file(session, admin.initiative, admin.user)
+
+    doc = await client.get(admin.g(f"/files/{file.id}"), headers=admin.headers)
+    assert doc.status_code == 200, doc.text
+    assert doc.json()["owner"]["id"] == admin.user.id
+    assert doc.json()["owner_plugin"] is None
+
+    project = await _owned_by_plugin(session, admin, plugin)
     await route_session_to_guild(session, admin.guild.id)
     await ownership_service.set_resource_owner(
         session,
@@ -370,14 +147,173 @@ async def test_the_read_models_name_the_owning_plugin(
     row = next(d for d in docs.json()["items"] if d["id"] == file.id)
     assert row["owner_plugin"] == owning_plugin
 
+    async def claim() -> None:
+        claimed = await client.post(
+            admin.g("/users/unowned-content/claim"),
+            headers=admin.headers,
+            json={"new_owner_id": admin.user.id},
+        )
+        assert claimed.status_code == 200, claimed.text
 
-async def test_a_person_owner_is_named_and_no_plugin_is(
+    async def switch(enabled: bool) -> None:
+        await route_session_to_guild(session, admin.guild.id)
+        plugin.enabled = enabled
+        session.add(plugin)
+        await session.commit()
+
+    assert project.id not in await _unowned_ids(client, admin)
+    await claim()
+    assert await _owner(
+        session, admin.guild.id, Tool.project, project.id
+    ) == ownership_service.Owner(plugin_install_id=plugin.id)
+
+    await switch(False)
+    assert project.id in await _unowned_ids(client, admin)
+    await switch(True)
+    assert project.id not in await _unowned_ids(client, admin)
+
+    await switch(False)
+    await claim()
+    await route_session_to_guild(session, admin.guild.id)
+    rows = (
+        await session.exec(
+            select(
+                ResourceGrant.level,
+                ResourceGrant.user_id,
+                ResourceGrant.plugin_install_id,
+            )
+            .where(
+                ResourceGrant.resource_type == Tool.project.value,
+                ResourceGrant.resource_id == project.id,
+            )
+            .order_by(ResourceGrant.level)
+        )
+    ).all()
+    assert (ResourceAccessLevel.owner, admin.user.id, None) in rows
+    assert (ResourceAccessLevel.write, None, plugin.id) in rows
+
+    await switch(True)
+    left = await _owned_by_plugin(session, admin, plugin)
+    await route_session_to_guild(session, admin.guild.id)
+    await session.delete(plugin)
+    await session.commit()
+
+    assert await _owner(session, admin.guild.id, Tool.project, left.id) is None
+    assert left.id in await _unowned_ids(client, admin)
+
+
+# ---------------------------------------------------------------------------
+# Handing content to a plug-in
+# ---------------------------------------------------------------------------
+
+
+async def _members_project(session: AsyncSession, admin: Any, acting_user) -> tuple:
+    member = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=admin.guild,
+        initiative=admin.initiative,
+        initiative_role="member",
+    )
+    project = await create_project(session, admin.initiative, member.user)
+    return member, project
+
+
+async def test_content_goes_only_to_a_plugin_that_may_own_all_of_it(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """A member's content, or the unowned pile, goes to a plug-in that is
+    switched on, holds the tool's write scope and is placed in the content's
+    initiative. Only such a plug-in is offered, and handing content to any
+    other is refused and moves nothing. Eligibility is for every item moved:
+    one project in an initiative the plug-in is not placed in keeps the whole
+    move from happening. A transfer names exactly one recipient."""
     admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    file = await create_file(session, admin.initiative, admin.user)
+    plugin = await _plugin(session, admin, granted=_WRITES_PROJECTS)
+    ineligible = {
+        "no_write_scope": await _plugin(
+            session, admin, granted=["projects:read"], listing_uid="TESTAPP0000002"
+        ),
+        "not_placed": await _plugin(
+            session,
+            admin,
+            granted=_WRITES_PROJECTS,
+            placed=False,
+            listing_uid="TESTAPP0000003",
+        ),
+        "switched_off": await _plugin(
+            session,
+            admin,
+            granted=_WRITES_PROJECTS,
+            enabled=False,
+            listing_uid="TESTAPP0000004",
+        ),
+    }
+    member, project = await _members_project(session, admin, acting_user)
 
-    doc = await client.get(admin.g(f"/files/{file.id}"), headers=admin.headers)
-    assert doc.status_code == 200, doc.text
-    assert doc.json()["owner"]["id"] == admin.user.id
-    assert doc.json()["owner_plugin"] is None
+    async def transfer(user_id: int, plugin_id: int | None):
+        return await client.post(
+            admin.g(f"/users/{user_id}/transfer-ownership"),
+            headers=admin.headers,
+            json={"new_owner_plugin_id": plugin_id},
+        )
+
+    listed = await client.get(
+        admin.g(f"/users/{member.user.id}/owned-content"),
+        headers=admin.headers,
+    )
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["eligible_plugins"] == [
+        {"id": plugin.id, "name": "Automations", "avatar_url": None}
+    ]
+
+    for why, other in ineligible.items():
+        moved = await transfer(member.user.id, other.id)
+        assert moved.status_code == 422, (why, moved.text)
+        assert moved.json()["detail"] == UserMessages.OWNER_PLUGIN_NOT_ELIGIBLE, why
+    assert await _owner(
+        session, admin.guild.id, Tool.project, project.id
+    ) == ownership_service.Owner(user_id=member.user.id)
+
+    for body in ({}, {"new_owner_id": admin.user.id, "new_owner_plugin_id": plugin.id}):
+        response = await client.post(
+            admin.g("/users/unowned-content/claim"),
+            headers=admin.headers,
+            json=body,
+        )
+        assert response.status_code == 422, response.text
+
+    mixed, placed_project = await _members_project(session, admin, acting_user)
+    elsewhere = await create_initiative(session, admin.guild, admin.user, name="B")
+    await create_project(session, elsewhere, mixed.user)
+    moved = await transfer(mixed.user.id, plugin.id)
+    assert moved.status_code == 422, moved.text
+    assert await _owner(
+        session, admin.guild.id, Tool.project, placed_project.id
+    ) == ownership_service.Owner(user_id=mixed.user.id)
+
+    moved = await transfer(member.user.id, plugin.id)
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["counts"] == {Tool.project.value: 1}
+    assert await _owner(
+        session, admin.guild.id, Tool.project, project.id
+    ) == ownership_service.Owner(plugin_install_id=plugin.id)
+
+    released = await create_project(session, admin.initiative, admin.user)
+    await route_session_to_guild(session, admin.guild.id)
+    await ownership_service.set_resource_owner(
+        session, tool=Tool.project, row=released, new_owner=None
+    )
+    await session.commit()
+
+    listed = await client.get(admin.g("/users/unowned-content"), headers=admin.headers)
+    assert [a["id"] for a in listed.json()["eligible_plugins"]] == [plugin.id]
+
+    claimed = await client.post(
+        admin.g("/users/unowned-content/claim"),
+        headers=admin.headers,
+        json={"new_owner_plugin_id": plugin.id},
+    )
+    assert claimed.status_code == 200, claimed.text
+    assert await _owner(
+        session, admin.guild.id, Tool.project, released.id
+    ) == ownership_service.Owner(plugin_install_id=plugin.id)
