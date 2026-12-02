@@ -36,9 +36,26 @@ export const onPhone = (): boolean => ["android", "ios"].includes(Capacitor.getP
 /** Whose key the phone holds, so the app makes one once. */
 export const PHONE_WIDGETS_KEYED = "phone-widgets:keyed";
 
+let turn: Promise<void> = Promise.resolve();
+let signIn = 0;
+
+/**
+ * Run phone-widget work one job at a time, in the order asked, so a later job
+ * never meets an earlier one's key. `current()` says whether the sign-in the
+ * job began under still holds; a job writes nothing once it does not.
+ */
+export const phoneWidgetsInTurn = (
+  job: (current: () => boolean) => Promise<void>
+): Promise<void> => {
+  const began = signIn;
+  turn = turn.then(() => job(() => began === signIn)).catch(() => undefined);
+  return turn;
+};
+
 /** Forget the phone's widgets and their key, as sign-out does. */
 export const forgetPhoneWidgets = (): void => {
+  signIn += 1;
   if (!onPhone()) return;
   removeItem(PHONE_WIDGETS_KEYED);
-  void PhoneWidgets.clear().catch(() => undefined);
+  void phoneWidgetsInTurn(() => PhoneWidgets.clear());
 };

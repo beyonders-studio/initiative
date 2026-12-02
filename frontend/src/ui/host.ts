@@ -80,9 +80,9 @@ export interface Host {
   camera: { capture: (source: PhotoSource) => Promise<File | null> } | null;
   /** A link to one of the app's own pages. */
   Link: ComponentType<HostLinkProps>;
-  /** The page of the app an item a scene names opens on; a card that names
-   *  one opens nothing when unset. */
-  itemPath?: (ref: ItemRef) => string;
+  /** The page of the app an item a scene names opens on, or `null` for a kind
+   *  with no page; a card that names one opens nothing when unset. */
+  itemPath?: (ref: ItemRef) => string | null;
   /** Holds a move to another of the app's pages while `when` says, and asks
    *  the browser's own question before the tab closes then. A hook. */
   useBlocker: (when: () => boolean) => Blocker;

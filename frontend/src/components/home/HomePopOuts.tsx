@@ -11,6 +11,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
+import { WidgetBoundary } from "@/components/home/WidgetBoundary";
 import { HOME_WIDGETS } from "@/components/home/widgets";
 import { useHomeViewLayout } from "@/hooks/useHomeViews";
 import { setWidgetOptions } from "@/lib/home/layout";
@@ -50,7 +51,7 @@ function PopOutWindow({ entry, canPin }: { entry: HomePopOut; canPin: boolean })
   const { view, id } = entry;
   const name = popOutName(entry);
   const { layout, isLoaded, save } = useHomeViewLayout(view);
-  const widget = layout.widgets.find((each) => each.id === id) ?? null;
+  const widget = layout?.widgets.find((each) => each.id === id) ?? null;
 
   // Opened once, where it was; its bounds are kept as the app goes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the window opens once per pop-out
@@ -117,7 +118,7 @@ function PopOutWindow({ entry, canPin }: { entry: HomePopOut; canPin: boolean })
     };
   }, [name]);
 
-  // A widget taken off Home takes its window with it.
+  // A widget taken off Home, or its view deleted, takes its window with it.
   useEffect(() => {
     if (isLoaded && widget === null) closePopOut(view, id);
   }, [isLoaded, widget, view, id]);
@@ -160,14 +161,16 @@ function PopOutWindow({ entry, canPin }: { entry: HomePopOut; canPin: boolean })
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
-        <Component
-          widget={widget}
-          options={widget.options ?? {}}
-          onOptionsChange={(options) => save(setWidgetOptions(layout, id, options))}
-          stacked={false}
-          onConfigure={() => void Desktop.showMain().catch(() => undefined)}
-          onRemove={() => closePopOut(view, id)}
-        />
+        <WidgetBoundary title={title}>
+          <Component
+            widget={widget}
+            options={widget.options ?? {}}
+            onOptionsChange={(options) => layout && save(setWidgetOptions(layout, id, options))}
+            stacked={false}
+            onConfigure={() => void Desktop.showMain().catch(() => undefined)}
+            onRemove={() => closePopOut(view, id)}
+          />
+        </WidgetBoundary>
       </div>
     </div>,
     root
