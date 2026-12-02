@@ -32,6 +32,7 @@
     "smartLinkUrlPlaceholder": "Collez un lien",
     "smartLinkSupportedProviders": "Pris en charge :",
     "smartLinkProviderDetected": "Détecté : {{provider}}",
+    "smartLinkProviderOpensInTab": "Détecté : {{provider}}. Il s'ouvre dans un nouvel onglet à l'affichage.",
     "smartLinkNeedsEmbedUrl": "Ce lien {{provider}} ne peut pas être intégré directement.",
     "smartLinkGenericNote": "Fournisseur inconnu : le lien s'ouvrira dans un nouvel onglet lors de la consultation.",
     "smartLinkDisclaimer": "Seule l'URL est enregistrée ; Initiative ne récupère rien du lien.",
@@ -133,6 +134,7 @@
     "missingUrl": "Ce lien intelligent n'a pas d'URL.",
     "openInNewTab": "Ouvrir dans un nouvel onglet",
     "unsupportedProvider": "Le fournisseur de ce lien n'est pas intégrable ; utilisez le bouton ci-dessous pour l'ouvrir dans un nouvel onglet.",
+    "providerOpensInTab": "{{provider}} s'ouvre dans un nouvel onglet : utilisez le bouton ci-dessous.",
     "oneDriveEmbedHint": "Ceci est un lien de partage OneDrive. Ouvrez le fichier dans OneDrive → Fichier → Partager → Intégrer ce document. Copiez l'URL générée et collez-la ici — elle se termine par ?em=2.",
     "sharePointEmbedHint": "Ceci est un lien de partage SharePoint. Ouvrez le fichier dans SharePoint → Intégrer (via la barre d'outils). Copiez l'URL générée et collez-la ici — elle contient action=embedview.",
     "airtableEmbedHint": "Ceci est une URL de vue Airtable. Dans Airtable, ouvrez 'Partager la vue' → activez 'Intégrer sur votre site'. Copiez l'URL airtable.com/embed/... et collez-la ici."

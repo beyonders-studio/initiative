@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Jane links.** A smart link to a clinic's Jane site (`yourclinic.janeapp.com`, or `.janeapp.co.uk` in the UK) shows Jane's mark on its card, in file lists and pinned in the sidebar, where it opens the clinic's Jane in a new tab.
 - **Forms.** A new tool for asking people for something and keeping their answers. A form asks questions of any field type, in sections that can show only on a certain answer, and you publish it as a numbered version that never changes; when you publish a new one you can ask people who answered before to answer again. People save a draft and submit once every required question is answered, and whoever can edit the form sees every response, with a summary, and can send one back to be corrected. **People can edit after submitting** lets people change their own answers freely. A form can be required in more places:
   - **On a page.** Put a form on a task, file or notice page, required or not, and it shows each item's own responses.
   - **Before work moves on.** Make a task depend on a form, and **Answers** decides what unblocks it: an answer about that task, or each person answering once.
