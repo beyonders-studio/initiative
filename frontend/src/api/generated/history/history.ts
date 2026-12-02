@@ -21,7 +21,9 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AIStreamEvent,
   CellChange,
+  ChangeSummaryRequest,
   HTTPValidationError,
   ReadCellHistoryParams,
   ReadHistoryParams,
@@ -533,6 +535,104 @@ export function useReadVersionBody<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+/**
+ * A summary of what changed in a document's body from its revision
+ * ``since`` to ``until``, or to now, streamed as it is written. For whoever
+ * can edit it, and only for a body the editor writes.
+ * @summary Summarize Changes
+ */
+export const summarizeChanges = (
+  communityId: number,
+  kind: string,
+  itemId: number,
+  changeSummaryRequest: BodyType<ChangeSummaryRequest>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<AIStreamEvent>(
+    {
+      url: `/api/v1/c/${communityId}/history/${kind}/${itemId}/ai/summary`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: changeSummaryRequest,
+      signal,
+    },
+    options
+  );
+};
+
+export const getSummarizeChangesMutationKey = () => ["summarizeChanges"] as const;
+
+export const getSummarizeChangesMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof summarizeChanges>>,
+    TError,
+    SummarizeChangesMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof summarizeChanges>>,
+  TError,
+  SummarizeChangesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSummarizeChangesMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof summarizeChanges>>,
+    SummarizeChangesMutationVariables
+  > = (props) => {
+    const { communityId, kind, itemId, data } = props ?? {};
+
+    return summarizeChanges(communityId, kind, itemId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SummarizeChangesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof summarizeChanges>>
+>;
+export type SummarizeChangesMutationBody = BodyType<ChangeSummaryRequest>;
+export type SummarizeChangesMutationError = ErrorType<HTTPValidationError>;
+export type SummarizeChangesMutationVariables = {
+  communityId: number;
+  kind: string;
+  itemId: number;
+  data: BodyType<ChangeSummaryRequest>;
+};
+
+/**
+ * @summary Summarize Changes
+ */
+export const useSummarizeChanges = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof summarizeChanges>>,
+      TError,
+      SummarizeChangesMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof summarizeChanges>>,
+  TError,
+  SummarizeChangesMutationVariables,
+  TContext
+> => {
+  return useMutation(getSummarizeChangesMutationOptions(options), queryClient);
+};
 /**
  * Name the version ending at ``revision_id``, or clear its name.
  * @summary Name Version

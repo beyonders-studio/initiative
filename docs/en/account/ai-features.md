@@ -4,7 +4,7 @@ icon: lucide/sparkles
 
 # AI features
 
-Initiative has optional AI help for the dull parts: drafting a task description, breaking a task into steps, summarizing a long document, catching you up on what happened while you were away, writing a dashboard's query, and tidying the sentence you've rewritten four times.
+Initiative has optional AI help for the dull parts: drafting a task description, breaking a task into steps, summarizing a long document or what changed in it, catching you up on what happened while you were away, writing a dashboard's query, and tidying the sentence you've rewritten four times.
 
 It's off unless somebody deliberately switches it on, and it only runs when you press a button. Nothing writes itself while you're making coffee. If you don't see the sparkle buttons below, AI isn't on in your community, and everything else in Initiative works exactly the same without it.
 
@@ -33,9 +33,21 @@ Nothing is added until you select it. AI reads the task the same way as for a de
 2. Select **Summary**, the sparkle button at the top.
 3. Select **Generate Summary**.
 
-The summary writes itself in as you watch, from the page as it reads right now, including whatever a colleague typed ten seconds ago. **Copy summary** copies it, and **Regenerate summary** writes a fresh one. A very long page may not all fit; the summary then says how much of it was read. The bylaws' appendices will survive being left out.
+The summary writes itself in as you watch, from the page as it reads right now, including whatever a colleague typed ten seconds ago. **Copy summary** copies it, and **Regenerate summary** writes a fresh one. Ask again before anything on the page changes and you may get the same summary back straight away, without asking AI again. A very long page may not all fit; the summary then says how much of it was read. The bylaws' appendices will survive being left out.
 
 Summaries work on documents written in Initiative. An uploaded file such as a PDF can't be summarized.
+
+## Summarize what changed between two versions
+
+Somebody spent the weekend on the grant application and you'd like to know what they did before Monday's call. If you can edit a document or wiki page, AI can sum up the changes between any two of its versions.
+
+1. Open the document or wiki page.
+2. Select **More actions**, then **Version history**, and pick a version.
+3. Turn on **Show changes**, and pick the version to compare with under **Since**.
+4. Select **Summarize changes**.
+5. Select **Summarize changes** again in the panel that opens.
+
+When somebody else changed a page since you last opened it, **See changes** above it opens the same comparison, so the button is right there. Only the parts that changed are sent, with a couple of lines around each, along with the names of whoever saved the versions in between. The summary can say who worked on it, and the colors in the comparison show which change is whose.
 
 ## Catch up on what changed
 
@@ -44,7 +56,7 @@ Summaries work on documents written in Initiative. An uploaded file such as a PD
 1. Select **Catch me up**.
 2. Select **Catch me up** again in the panel that opens.
 
-You get a short summary of what changed since you were last there, reading only things you're allowed to open. It goes back a week at most, and says where it started. If nothing happened, it says so and sends nothing anywhere, which is the cheapest answer AI will ever give you.
+You get a short summary of what changed since you were last there, reading only things you're allowed to open. It names the fields people edited, and on things you can edit it also says what each one went from and to, so you hear that the field trip moved from Friday to the following Wednesday rather than just that it moved. It goes back a week at most, and says where it started. If nothing happened, it says so and sends nothing anywhere, which is the cheapest answer AI will ever give you.
 
 ## Get writing help in a document
 
@@ -68,7 +80,7 @@ AI is sent the names of your community's tables and their columns, what you type
 
 ## What gets sent to the AI provider { #the-privacy-bit-which-is-genuinely-worth-reading }
 
-AI features work by sending text to whichever provider your community uses: a task with its comments and linked tasks, a document, the changes for Catch me up, your question about a dashboard. Only things you can open yourself are ever sent. That text leaves your server and goes to that company, under its terms.
+AI features work by sending text to whichever provider your community uses: a task with its comments and linked tasks, a document, the parts of a document that changed between two versions, the changes for Catch me up, your question about a dashboard. Only things you can open yourself are ever sent. That text leaves your server and goes to that company, under its terms.
 
 This is the one place in Initiative where your work deliberately goes somewhere else, so here it is plainly:
 

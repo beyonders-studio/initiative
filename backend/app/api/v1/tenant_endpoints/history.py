@@ -13,20 +13,27 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api import resource_access
 from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
-from app.core.messages import HistoryMessages
+from app.core.messages import FileMessages, HistoryMessages
 from app.core.search import SearchEntityType
 from app.models.platform.user import User
+from app.schemas.ai_generation import AIStreamEvent
 from app.schemas.kinds import require_kind
 from app.schemas.tenant.revision import (
     CellChange,
+    ChangeSummaryRequest,
     RevisionBody,
     RevisionNameUpdate,
     RevisionPage,
     RevisionRead,
 )
-from app.services.tenant import body_history
+from app.services import ai_generation
+from app.services.tenant import body_history, body_states
 from app.services.tenant import revisions as revisions_service
-from app.services.tenant.collaborative_resources import registered_types
+from app.services.tenant.collaboration import current_content
+from app.services.tenant.collaborative_resources import (
+    registered_types,
+    resource_for,
+)
 
 router = APIRouter()
 
@@ -115,6 +122,67 @@ async def read_version_body(
     if content is None:
         raise HTTPException(status_code=404, detail=HistoryMessages.REVISION_NOT_FOUND)
     return RevisionBody(content=content)
+
+
+@router.post(
+    "/{kind}/{item_id}/ai/summary",
+    response_class=ai_generation.AIStreamResponse,
+    responses={200: {"model": AIStreamEvent}},
+)
+async def summarize_changes(
+    kind: str,
+    item_id: int,
+    payload: ChangeSummaryRequest,
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+    fresh: ai_generation.FreshDep,
+) -> ai_generation.AIStreamResponse:
+    """A summary of what changed in a document's body from its revision
+    ``since`` to ``until``, or to now, streamed as it is written. For whoever
+    can edit it, and only for a body the editor writes."""
+    tools = guild_context.tools
+    require_kind(tools, kind, tools.content_kinds)
+    await resource_access.load_kind(
+        session, kind, item_id, current_user, guild_context, access="write"
+    )
+    if kind not in registered_types():
+        raise HTTPException(status_code=404, detail=HistoryMessages.REVISION_NOT_FOUND)
+    spec = resource_for(kind)
+    found = await spec.load(session, item_id, guild_context.guild_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail=HistoryMessages.REVISION_NOT_FOUND)
+    if body_states.for_row(found.body) is not body_states.LEXICAL:
+        raise HTTPException(status_code=400, detail=FileMessages.AI_NATIVE_ONLY)
+    before = await body_history.body_at(session, kind, item_id, payload.since)
+    if payload.until is None:
+        await session.refresh(found.body, [spec.content_column])
+        after = await current_content(
+            guild_context.guild_id,
+            kind,
+            item_id,
+            getattr(found.body, spec.content_column),
+        )
+    else:
+        after = await body_history.body_at(session, kind, item_id, payload.until)
+    if before is None or after is None:
+        raise HTTPException(status_code=404, detail=HistoryMessages.REVISION_NOT_FOUND)
+    return ai_generation.AIStreamResponse(
+        await ai_generation.summarize_changes(
+            session,
+            current_user,
+            guild_context.guild_id,
+            before=before,
+            after=after,
+            editors=await body_history.editors_between(
+                session, kind, item_id, payload.since, payload.until
+            ),
+            target_type=kind,
+            target_id=item_id,
+            initiative_id=found.initiative_id,
+            fresh=fresh,
+        )
+    )
 
 
 @router.patch("/{kind}/{item_id}/{revision_id}", response_model=RevisionRead)

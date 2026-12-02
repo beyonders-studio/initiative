@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 
 from app.schemas.base import SanitizedBaseModel, TitleStr
 
@@ -60,6 +60,21 @@ class RevisionPage(SanitizedBaseModel):
     #: every change names a column the item no longer has is passed over,
     #: and a page can hold nothing else.
     next_before: int | None = None
+
+
+class ChangeSummaryRequest(SanitizedBaseModel):
+    """The two versions of a body a summary of its changes compares: from
+    ``since``, one of its body's revisions, to ``until``, a later one, or to
+    the body as it is now."""
+
+    since: int = Field(ge=1)
+    until: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _in_order(self) -> ChangeSummaryRequest:
+        if self.until is not None and self.until <= self.since:
+            raise ValueError("until must come after since")
+        return self
 
 
 class RevisionBody(SanitizedBaseModel):

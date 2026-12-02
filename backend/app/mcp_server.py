@@ -86,6 +86,9 @@ READ_TAGS = (
     "tools",
     # Every tool plug-in's tool and items, by kind.
     "plugin-tools",
+    # An item's history: who changed what, from what to what, and its body at
+    # any save. Its routes answer only the item's editors, as in the app.
+    "history",
 )
 
 # Curated writes: author and edit, across every tool.

@@ -2681,6 +2681,17 @@ export interface CellChange {
 }
 
 /**
+ * The two versions of a body a summary of its changes compares: from
+ * ``since``, one of its body's revisions, to ``until``, a later one, or to
+ * the body as it is now.
+ */
+export interface ChangeSummaryRequest {
+  /** @minimum 1 */
+  since: number;
+  until?: number | null;
+}
+
+/**
  * One parsed ``## [version] - date`` section of CHANGELOG.md.
  */
 export interface ChangelogEntry {

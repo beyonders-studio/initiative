@@ -370,6 +370,7 @@
   "AI_PROVIDER_UNAVAILABLE": "Der KI-Anbieter ist nicht erreichbar. Versuche es gleich noch einmal.",
   "AI_PROVIDER_ERROR": "Der KI-Anbieter hat einen Fehler gemeldet. Versuche es erneut oder überprüfe die Einstellungen der Verbindung.",
   "AI_DOCUMENT_EMPTY": "Dieses Dokument hat keinen Inhalt, der sich zusammenfassen lässt.",
+  "AI_NOTHING_CHANGED": "Diese beiden Versionen sind gleich, es gibt also keine Änderungen zum Zusammenfassen.",
   "AI_MODEL_NOT_FOUND": "Der Anbieter bietet das Modell dieser Verbindung nicht an. Wähle eines aus seiner Liste.",
   "AI_MODEL_REQUIRED": "Diese Verbindung hat noch kein Modell. Wähle eines aus der Liste des Anbieters.",
   "AI_BUSY": "Die KI bearbeitet gerade andere Anfragen in dieser Community. Versuche es gleich noch einmal.",

@@ -360,6 +360,24 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "question. The current version unless `version_id` names another. "
         "Needs edit access to the form."
     ),
+    # --- History ------------------------------------------------------------
+    "read_history": (
+        "One item's history, newest first: each change with who made it and "
+        "when, a field's value before and after (`changes`), a person, tag, "
+        "link or property filed on it (`source`, `source_row`), and each save "
+        "of its body (`action` `edited`). Name the item by `kind` (`task`, "
+        "`file`, `wiki_page`, …) and `item_id`; only its editors can read it. "
+        "Follow `next_before` for older changes."
+    ),
+    "read_version_body": (
+        "A document's, spreadsheet's, whiteboard's or wiki page's body as it "
+        "was at one of its saves: a change `read_history` lists with `action` "
+        "`edited`."
+    ),
+    "read_cell_history": (
+        "Each change to one spreadsheet cell, named by `sheet` and `cell` "
+        "(such as `B4`), newest first, with what the cell held after it."
+    ),
     # --- Relationships ------------------------------------------------------
     "list_relationships": (
         "What one thing is linked to — what it depends on, is part of, is "

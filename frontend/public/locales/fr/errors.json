@@ -370,6 +370,7 @@
   "AI_PROVIDER_UNAVAILABLE": "Impossible de joindre le fournisseur d'IA. Réessayez dans un instant.",
   "AI_PROVIDER_ERROR": "Le fournisseur d'IA a renvoyé une erreur. Réessayez ou vérifiez les paramètres de la connexion.",
   "AI_DOCUMENT_EMPTY": "Ce document n'a aucun contenu à résumer.",
+  "AI_NOTHING_CHANGED": "Ces deux versions sont identiques : il n'y a aucun changement à résumer.",
   "AI_MODEL_NOT_FOUND": "Le fournisseur ne propose pas le modèle de cette connexion. Choisissez-en un dans sa liste.",
   "AI_MODEL_REQUIRED": "Cette connexion n'a pas encore de modèle. Choisissez-en un dans la liste du fournisseur.",
   "AI_BUSY": "L'IA traite d'autres demandes de cette communauté. Réessayez dans un instant.",
