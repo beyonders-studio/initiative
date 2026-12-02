@@ -74,7 +74,8 @@ async def test_an_item_has_a_level_once_three_people_engaged(
     session: AsyncSession, acting_user
 ):
     """Two opens and changes nobody made are not enough. A comment counts for
-    the task it is on, and only the level is kept."""
+    the task it is on, and only the level is kept. Search and the feed order by
+    the level, so an open they led to weighs half."""
     (a, b, c), task = await _three_people(session, acting_user)
     await _all_opened(session, (a, b), task)
 
@@ -105,43 +106,16 @@ async def test_an_item_has_a_level_once_three_people_engaged(
     # Two opens at 1 and a change at 2: log2(1 + 4), floored.
     assert await _levels(session) == {("task", task.id): 2}
 
-
-async def test_somebody_who_asked_not_to_be_counted_is_left_out(
-    client, session: AsyncSession, acting_user
-):
-    """Turned off from their own settings, a person's opens count for nothing,
-    so three opens become two people and no level."""
-    people, task = await _three_people(session, acting_user)
-    await _all_opened(session, people, task)
-    await _pass(people[0].guild.id)
-    assert await _levels(session) == {("task", task.id): 1}
-
-    response = await client.patch(
-        "/api/v1/me",
-        json={"count_toward_engagement_ranking": False},
-        headers=people[2].headers,
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["count_toward_engagement_ranking"] is False
-    await _pass(people[0].guild.id)
-    assert await _levels(session) == {}
-
-
-async def test_an_open_from_search_or_the_feed_counts_for_less(
-    session: AsyncSession, acting_user
-):
-    """Search and the feed order by the level, so an open they led to weighs
-    half."""
-    (a, b, c), task = await _three_people(session, acting_user)
-    await _all_opened(session, (a,), task, source=ViewSource.search)
-    await _all_opened(session, (b,), task, source=ViewSource.feed)
+    found = await create_task(session, a.project)
+    await _all_opened(session, (a,), found, source=ViewSource.search)
+    await _all_opened(session, (b,), found, source=ViewSource.feed)
     session.add(
         EventOutbox(
             txn_id=1,
             actor_user_id=c.user.id,
             initiative_id=a.initiative.id,
             resource_type="tasks",
-            resource_id=task.id,
+            resource_id=found.id,
             action="updated",
         )
     )
@@ -149,7 +123,7 @@ async def test_an_open_from_search_or_the_feed_counts_for_less(
     await _pass(a.guild.id)
     # 0.5 + 0.5 + 2 a moment old, where two direct opens make 4: log2(1 + just
     # under 3), floored.
-    assert await _levels(session) == {("task", task.id): 1}
+    assert await _levels(session) == {("task", task.id): 2, ("task", found.id): 1}
 
 
 async def test_each_person_counts_once_and_old_engagement_fades(
@@ -195,41 +169,64 @@ async def test_each_person_counts_once_and_old_engagement_fades(
     assert await _levels(session) == {}
 
 
-async def test_a_purge_holds_the_pass_off_until_it_commits(
-    session: AsyncSession, acting_user, role_session
+async def test_a_level_is_gated_held_off_by_a_purge_and_cleared_when_ranking_is_off(
+    client, session: AsyncSession, acting_user, role_session
 ):
-    """The purge drops the levels in a transaction of its own, so the pass
-    waits for the purge's to end rather than levelling what it is removing."""
+    """The project's owner reads the task's level; a member it isn't shared
+    with, and a member of the community outside the initiative, read none, and
+    not even the owner writes one. A purge holds the pass off until it commits.
+    Somebody who asked not to be counted is left out. Turning ranking off clears
+    the levels: a community's answer applies while it holds ``restrictions``,
+    the deployment's to every community."""
     people, task = await _three_people(session, acting_user)
-    owner = people[0]
-    await _all_opened(session, people, task)
-    await _pass(owner.guild.id)
-    assert await _levels(session) == {("task", task.id): 1}
-
-    purging = await role_session("app_user")
-    await route_as(purging, user_id=owner.user.id, guild_id=owner.guild.id)
-    await engagement_levels.purge_for_entities(purging, "task", [task.id])
-    assert await _levels(session) == {}
-    await _pass(owner.guild.id)
-    assert await _levels(session) == {}
-
-    # This purge never removed the task, so once it ends the level comes back.
-    await purging.rollback()
-    await _pass(owner.guild.id)
-    assert await _levels(session) == {("task", task.id): 1}
-
-
-async def test_turning_ranking_off_clears_the_levels(
-    session: AsyncSession, acting_user
-):
-    """A community's answer applies while it holds ``restrictions``; the
-    deployment's applies to every community."""
-    people, task = await _three_people(session, acting_user)
-    guild = people[0].guild
+    owner, unshared = people[0], people[1]
+    guild = owner.guild
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=guild)
     await _all_opened(session, people, task)
     await _pass(guild.id)
     # Three opens a moment old come to just under 3: log2(1 + 3), floored.
     assert await _levels(session) == {("task", task.id): 1}
+
+    for who, reads in ((owner, True), (unshared, False), (outsider, False)):
+        s = await role_session("app_user")
+        await route_as(s, user_id=who.user.id, guild_id=guild.id)
+        assert bool((await s.exec(select(EngagementLevel))).all()) is reads
+
+    s = await role_session("app_user")
+    await route_as(s, user_id=owner.user.id, guild_id=guild.id)
+    await s.exec(update(EngagementLevel).values(level=7))  # type: ignore[arg-type]
+    await s.exec(delete(EngagementLevel))  # type: ignore[arg-type]
+    assert await _levels(s) == {("task", task.id): 1}
+    with pytest.raises(DBAPIError):
+        s.add(EngagementLevel(entity_type="task", entity_id=task.id + 1, level=7))
+        await s.flush()
+    await s.rollback()
+
+    # The purge drops the levels in a transaction of its own, so the pass waits
+    # for the purge's to end rather than levelling what it is removing.
+    purging = await role_session("app_user")
+    await route_as(purging, user_id=owner.user.id, guild_id=guild.id)
+    await engagement_levels.purge_for_entities(purging, "task", [task.id])
+    assert await _levels(session) == {}
+    await _pass(guild.id)
+    assert await _levels(session) == {}
+    # This purge never removed the task, so once it ends the level comes back.
+    await purging.rollback()
+    await _pass(guild.id)
+    assert await _levels(session) == {("task", task.id): 1}
+
+    # Turned off from their own settings, a person's opens count for nothing,
+    # so three opens become two people and no level.
+    for counted, levels in ((False, {}), (True, {("task", task.id): 1})):
+        response = await client.patch(
+            "/api/v1/me",
+            json={"count_toward_engagement_ranking": counted},
+            headers=people[2].headers,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["count_toward_engagement_ranking"] is counted
+        await _pass(guild.id)
+        assert await _levels(session) == levels
 
     await rules.put(session, "allow_engagement_ranking", False, guild_id=guild.id)
     await session.commit()
@@ -253,30 +250,3 @@ async def test_turning_ranking_off_clears_the_levels(
     await session.commit()
     await _pass(guild.id)
     assert await _levels(session) == {}
-
-
-async def test_a_level_is_read_like_its_item_and_written_by_nobody(
-    session: AsyncSession, acting_user, role_session
-):
-    """The project's owner reads the task's level; a member it isn't shared
-    with, and a member of the community outside the initiative, read none. Not
-    even the owner writes one."""
-    people, task = await _three_people(session, acting_user)
-    owner, unshared = people[0], people[1]
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=owner.guild)
-    await _all_opened(session, people, task)
-    await _pass(owner.guild.id)
-
-    for who, reads in ((owner, True), (unshared, False), (outsider, False)):
-        s = await role_session("app_user")
-        await route_as(s, user_id=who.user.id, guild_id=owner.guild.id)
-        assert bool((await s.exec(select(EngagementLevel))).all()) is reads
-
-    s = await role_session("app_user")
-    await route_as(s, user_id=owner.user.id, guild_id=owner.guild.id)
-    await s.exec(update(EngagementLevel).values(level=7))  # type: ignore[arg-type]
-    await s.exec(delete(EngagementLevel))  # type: ignore[arg-type]
-    assert await _levels(s) == {("task", task.id): 1}
-    with pytest.raises(DBAPIError):
-        s.add(EngagementLevel(entity_type="task", entity_id=task.id + 1, level=7))
-        await s.flush()

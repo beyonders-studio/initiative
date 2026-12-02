@@ -52,7 +52,8 @@ async def test_the_sweep_purges_what_is_due_in_every_active_guild(
     Each pass that took something records it once, with its counts and no
     actor; a guild with nothing due records nothing. A suspended guild is
     frozen: its trash stays until it is active again, then goes with its
-    original ``purge_at``."""
+    original ``purge_at``. Purging an initiative directly takes everything
+    under it."""
     user = await create_user(session)
     swept, content, frozen, idle = [
         await create_guild(session, creator=user) for _ in range(4)
@@ -107,37 +108,32 @@ async def test_the_sweep_purges_what_is_due_in_every_active_guild(
     await each_guild([(Scope.ACTIVE, purge_guild)], name="trash-purge")
     assert await count(frozen, "initiatives", held) == 0
 
-
-async def test_purging_an_initiative_takes_everything_under_it(session: AsyncSession):
-    """One purge clears the whole subtree: tools, their children, every thread
-    and reply, and the rows that hang off them without being in the trash
-    themselves (members, a project's columns, a task's assignees — the foreign
-    key takes those, as ``Task.assignees`` is read-only to the ORM)."""
+    # One purge clears the whole subtree: tools, their children, every thread
+    # and reply, and the rows that hang off them without being in the trash
+    # themselves (members, a project's columns, a task's assignees — the
+    # foreign key takes those, as ``Task.assignees`` is read-only to the ORM).
     from app.models.tenant.comment import Comment
 
-    user = await create_user(session)
-    guild = await create_guild(session, creator=user)
-    initiative = await create_initiative(session, guild, user)
-    project = await create_project(session, initiative, user)
-    task = await create_task(session, project, assignees=[user])
-    on_project = await create_comment(session, user, project=project)
+    whole = await create_initiative(session, idle, user)
+    tool = await create_project(session, whole, user)
+    task = await create_task(session, tool, assignees=[user])
+    on_project = await create_comment(session, user, project=tool)
     on_task = await create_comment(session, user, task=task)
     await create_comment(session, user, task=task, parent_comment_id=on_task.id)
 
     await soft_delete_entity(
-        session, initiative, deleted_by_user_id=user.id, retention_days=1
+        session, whole, deleted_by_user_id=user.id, retention_days=1
     )
     await session.commit()
     trashed = (
         await session.exec(
-            select_including_deleted(Initiative).where(Initiative.id == initiative.id)
+            select_including_deleted(Initiative).where(Initiative.id == whole.id)
         )
     ).one()
-
     await hard_purge_entity(session, trashed)
     await session.commit()
 
-    async def count(table: str, column: str, value: int) -> int:
+    async def left(table: str, column: str, value: int) -> int:
         result = await session.exec(
             text(f"SELECT count(*) FROM {table} WHERE {column} = :v").bindparams(
                 v=value
@@ -145,14 +141,14 @@ async def test_purging_an_initiative_takes_everything_under_it(session: AsyncSes
         )
         return result.one()[0]
 
-    assert await count("initiatives", "id", initiative.id) == 0
-    assert await count("initiative_members", "initiative_id", initiative.id) == 0
-    assert await count("projects", "id", project.id) == 0
-    assert await count("task_statuses", "project_id", project.id) == 0
-    assert await count("tasks", "id", task.id) == 0
-    assert await count("task_assignees", "task_id", task.id) == 0
-    assert await count("comments", "subject_id", project.id) == 0
-    assert await count("comments", "subject_id", task.id) == 0
+    assert await left("initiatives", "id", whole.id) == 0
+    assert await left("initiative_members", "initiative_id", whole.id) == 0
+    assert await left("projects", "id", tool.id) == 0
+    assert await left("task_statuses", "project_id", tool.id) == 0
+    assert await left("tasks", "id", task.id) == 0
+    assert await left("task_assignees", "task_id", task.id) == 0
+    assert await left("comments", "subject_id", tool.id) == 0
+    assert await left("comments", "subject_id", task.id) == 0
     assert (
         await session.exec(
             select_including_deleted(Comment).where(Comment.id == on_project.id)

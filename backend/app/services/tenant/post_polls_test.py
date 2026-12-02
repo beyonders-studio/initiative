@@ -42,38 +42,18 @@ async def _poll(session: AsyncSession) -> tuple[int | None, PostPoll]:
     return guild.id, poll
 
 
-async def test_the_lock_is_really_taken(session: AsyncSession, engine):
-    """A second transaction cannot have the row while the first holds it.
-
-    Asserted by waiting for it with a timeout rather than by reading the SQL:
-    what matters is that the database queues the two, not that a particular
-    clause was written.
-    """
+async def test_the_poll_row_is_locked_and_its_deadline_read_by_the_wall_clock(
+    session: AsyncSession, engine
+):
+    """A free row is not a wait, and a second transaction cannot have the row
+    while the first holds it: asserted by waiting for it with a timeout, since
+    what matters is that the database queues the two. A ballot is measured by
+    the deadline in force as it is about to be written, not by when its
+    transaction began, which Postgres fixes ``now()`` to."""
     guild_id, poll = await _poll(session)
     await session.commit()
-
-    await post_polls_service.lock_poll(session, poll, guild_id=guild_id)
-
     maker = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
-    async with maker() as other:
-        await route_session_to_guild(other, guild_id)
-        await other.exec(text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
-        with pytest.raises(Exception) as blocked:
-            await post_polls_service.lock_poll(other, poll, guild_id=guild_id)
-        assert "lock" in str(blocked.value).lower()
-        await other.rollback()
 
-    await session.rollback()
-
-
-async def test_a_free_row_is_not_a_wait(session: AsyncSession, engine):
-    """The other half of the case above: with nobody holding it, the same call
-    on the same row returns at once. Without this, a lock that was never taken
-    and a lock that is always taken would look the same."""
-    guild_id, poll = await _poll(session)
-    await session.commit()
-
-    maker = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
     async with maker() as other:
         await route_session_to_guild(other, guild_id)
         await other.exec(text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
@@ -82,23 +62,17 @@ async def test_a_free_row_is_not_a_wait(session: AsyncSession, engine):
         )
         await other.rollback()
 
+    await post_polls_service.lock_poll(session, poll, guild_id=guild_id)
+    async with maker() as other:
+        await route_session_to_guild(other, guild_id)
+        await other.exec(text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
+        with pytest.raises(Exception) as blocked:
+            await post_polls_service.lock_poll(other, poll, guild_id=guild_id)
+        assert "lock" in str(blocked.value).lower()
+        await other.rollback()
 
-async def test_the_deadline_is_the_wall_clock_not_the_transactions_start(
-    session: AsyncSession,
-):
-    """A ballot is measured by the deadline in force as it is about to be
-    written, not by when its request arrived.
-
-    Postgres fixes ``now()`` at the start of a transaction, and a ballot's
-    transaction starts before it has loaded the post, authorized it, and waited
-    its turn for the poll's row. This sets a deadline that passes *during* one
-    transaction and asks the gate afterwards: read against the transaction's own
-    beginning the poll is still open, and against the wall clock it is not.
-    """
-    guild_id, poll = await _poll(session)
-    await session.commit()
-
-    # Inside one transaction: a deadline a moment away, then wait past it.
+    # Still inside the transaction holding the row: a deadline a moment away,
+    # then wait past it.
     await session.exec(
         text(
             "UPDATE post_polls SET closes_at = clock_timestamp() + interval '150 milliseconds' "
