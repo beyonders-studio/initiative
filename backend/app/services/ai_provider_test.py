@@ -24,11 +24,11 @@ from sqlalchemy import text
 from app.core.messages import AIMessages
 from app.schemas.ai_settings import AIProvider
 from app.services import ai_provider, safe_http
-from app.services.ai_provider import AIRequestError, Job, Target
+from app.services.ai_provider import AIRequestError, Job, Prompt, Target
 from app.testing import billing_boundary, create_guild
 
 JOB = Job(purpose="test", max_tokens=1000, timeout=5.0)
-PROMPT = ("Be brief.", "<task>Ship it</task>")
+PROMPT = Prompt("Be brief.", ask="<task>Ship it</task>")
 PUBLIC_IP = "93.184.216.34"
 
 
@@ -121,7 +121,7 @@ def _sse(*events: dict, done: bool = False) -> str:
     return "".join(lines) + ("data: [DONE]\n\n" if done else "")
 
 
-def _anthropic_stream(*pieces: str) -> str:
+def _anthropic_stream(*pieces: str, cut: bool = False) -> str:
     message = {**_anthropic_reply(""), "content": [], "stop_reason": None}
     message["usage"] = {**_usage(output_tokens=1), "cache_read_input_tokens": 2}
     return _sse(
@@ -149,14 +149,17 @@ def _anthropic_stream(*pieces: str) -> str:
         {"type": "content_block_stop", "index": 1},
         {
             "type": "message_delta",
-            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "delta": {
+                "stop_reason": "max_tokens" if cut else "end_turn",
+                "stop_sequence": None,
+            },
             "usage": {"output_tokens": 5},
         },
         {"type": "message_stop"},
     )
 
 
-def _responses_stream(*pieces: str) -> str:
+def _responses_stream(*pieces: str, cut: bool = False) -> str:
     return _sse(
         *(
             {
@@ -171,14 +174,17 @@ def _responses_stream(*pieces: str) -> str:
             for number, piece in enumerate(pieces)
         ),
         {
-            "type": "response.completed",
+            "type": "response.incomplete" if cut else "response.completed",
             "sequence_number": len(pieces),
-            "response": _responses_reply("".join(pieces)),
+            "response": {
+                **_responses_reply("".join(pieces)),
+                "status": "incomplete" if cut else "completed",
+            },
         },
     )
 
 
-def _chat_stream(*pieces: str) -> str:
+def _chat_stream(*pieces: str, cut: bool = False) -> str:
     chunk = {"id": "c1", "object": "chat.completion.chunk", "created": 0, "model": "m"}
     return _sse(
         *(
@@ -190,6 +196,12 @@ def _chat_stream(*pieces: str) -> str:
             }
             for piece in pieces
         ),
+        {
+            **chunk,
+            "choices": [
+                {"index": 0, "delta": {}, "finish_reason": "length" if cut else "stop"}
+            ],
+        },
         # The counts come on a last chunk of their own.
         {**chunk, "choices": [], "usage": _chat_reply("")["usage"]},
         done=True,
@@ -308,17 +320,20 @@ async def test_each_shape_through_its_sdk(
     monkeypatch, caplog, provider, base_url, sent_to, auth, reply
 ):
     """A request goes where its preset (or the connection) says, with the key,
-    the model and no sampling settings; the text is read from where that shape
-    puts it, past any thinking; the usage is logged once, its input apart
-    from what the cache answered; and a refused key reads as a bad key."""
+    the model and no sampling settings; the shared part of its prompt comes
+    first, marked for Anthropic's cache and keyed for OpenAI's; the text is
+    read from where that shape puts it, past any thinking; the usage is
+    logged once, its input apart from what the cache answered; and a refused
+    key reads as a bad key."""
     fake = _Provider(monkeypatch, reply=lambda body: reply(" generated text "))
     target = _target(provider, base_url=base_url)
+    shared = Prompt(PROMPT.system, shared="<project>Launch</project>", ask=PROMPT.ask)
 
     with (
         _resolves_to(PUBLIC_IP),
         caplog.at_level(logging.INFO, logger="app.services.ai_provider"),
     ):
-        text = await ai_provider.complete_text(target, JOB, PROMPT, guild_id=7)
+        text = await ai_provider.complete_text(target, JOB, shared, guild_id=7)
 
     assert text == "generated text"
     request, body = fake.sent[0]
@@ -327,6 +342,29 @@ async def test_each_shape_through_its_sdk(
     assert request.headers[auth[0]] == auth[1]
     assert body["model"] == "m"
     assert "temperature" not in body
+    if provider is AIProvider.anthropic:
+        assert body["system"] == PROMPT.system
+        assert body["messages"][0]["content"] == [
+            {
+                "type": "text",
+                "text": "<project>Launch</project>",
+                "cache_control": {"type": "ephemeral"},
+            },
+            {"type": "text", "text": PROMPT.ask},
+        ]
+    else:
+        said = (
+            body["input"]
+            if provider is AIProvider.openai
+            else body["messages"][1]["content"]
+        )
+        assert said == "<project>Launch</project>\n<task>Ship it</task>"
+        # The key names the shared beginning, whatever is asked after it.
+        assert body.get("prompt_cache_key") == (
+            Prompt(PROMPT.system, shared=shared.shared, ask="else").cache_key()
+            if provider is AIProvider.openai
+            else None
+        )
     [line] = [r.getMessage() for r in caplog.records if "AI usage" in r.getMessage()]
     assert "community=7" in line and "purpose=test" in line
     assert LOGGED[provider] in line
@@ -347,7 +385,9 @@ async def test_each_shape_through_its_sdk(
 )
 async def test_each_shape_streams_its_answer(monkeypatch, caplog, provider, stream):
     """The text comes as it is written, past any thinking; the usage is logged
-    once it ends; and the community's request is let go."""
+    once it ends; and the community's request is let go. An answer the
+    provider stopped short, out of room, ends in a code after its text, so
+    nothing takes it for a whole one."""
     fake = _Provider(monkeypatch, reply=lambda body: stream("Hello", " there"))
 
     with (
@@ -365,6 +405,16 @@ async def test_each_shape_streams_its_answer(monkeypatch, caplog, provider, stre
     assert fake.sent[0][1]["stream"] is True
     [line] = [r.getMessage() for r in caplog.records if "AI usage" in r.getMessage()]
     assert LOGGED[provider] in line
+    assert ai_provider._in_flight == {}
+
+    fake.reply = lambda body: stream("Hel", cut=True)
+    told: list[str] = []
+    with _resolves_to(PUBLIC_IP), pytest.raises(AIRequestError) as cut:
+        async for piece in ai_provider.stream_text(
+            _target(provider), JOB, PROMPT, guild_id=7
+        ):
+            told.append(piece)
+    assert (told, cut.value.code) == (["Hel"], AIMessages.ANSWER_CUT_SHORT)
     assert ai_provider._in_flight == {}
 
 
@@ -844,9 +894,9 @@ def _replying(usage: dict):
 async def test_dense_text_is_covered_by_its_reservation(session, monkeypatch):
     """Text whose tokens are far more than a quarter of its characters is
     still within the reservation, which counts each byte sent as a token."""
-    dense = ("簡潔に。", "漢字" * 50)
+    dense = Prompt("簡潔に。", ask="漢字" * 50)
     brief = Job(purpose="test", max_tokens=10, timeout=5.0)
-    sent = sum(len(part.encode()) for part in dense)
+    sent = sum(len(part.encode()) for part in (dense.system, dense.ask))
     guild_id = await _community(session, monkeypatch, allowance=sent + 2 * 10)
     _Provider(monkeypatch, reply=_replying({"input_tokens": 104, "output_tokens": 5}))
 
@@ -854,7 +904,7 @@ async def test_dense_text_is_covered_by_its_reservation(session, monkeypatch):
         _target(AIProvider.anthropic, spends=True), brief, dense, guild_id=guild_id
     )
 
-    assert 104 + 2 * 5 > sum(len(part) for part in dense) / 4 + 2 * 10
+    assert 104 + 2 * 5 > (len(dense.system) + len(dense.ask)) / 4 + 2 * 10
     assert await _spends(session, guild_id) == [
         ("platform", {"input": 104, "cached_input": 0, "output": 5}, 114, 114, 0, True)
     ]

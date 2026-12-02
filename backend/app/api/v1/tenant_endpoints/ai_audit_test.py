@@ -26,6 +26,7 @@ from app.testing import (
     create_wiki,
     create_wiki_page,
     emitted,
+    lexical_body,
 )
 
 CONNECTION_ID = 41
@@ -112,35 +113,45 @@ async def test_a_description_request_records_its_own_purpose(
 async def test_a_summary_records_the_document_it_sent(
     client: AsyncClient, session: AsyncSession, acting_user, monkeypatch, capfd, kind
 ):
+    """Asked again, the kept summary is told with nothing sent, so nothing
+    more is recorded; asked for a fresh one, it is written again."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    content = lexical_body("The rota is sorted for March.")
     if kind == "file":
-        document = await create_file(session, a.initiative, a.user)
+        document = await create_file(session, a.initiative, a.user, content=content)
         path = f"/files/{document.id}/ai/summary"
     else:
         wiki = await create_wiki(session, a.initiative, a.user)
-        document = await create_wiki_page(session, wiki, a.user)
+        document = await create_wiki_page(session, wiki, a.user, content=content)
         path = f"/wiki-pages/{document.id}/ai/summary"
     _wire_ai(monkeypatch)
+    sent: list = []
 
-    async def _summarize(*args, **kwargs):
-        async def lines():
-            yield '{"text":"A summary"}\n'
+    async def stream_text(target, job, prompt, *, guild_id):
+        sent.append(prompt)
+        yield "A summary"
 
-        return lines()
-
-    monkeypatch.setattr(ai_generation, "summarize", _summarize)
+    monkeypatch.setattr(ai_provider, "stream_text", stream_text)
     capfd.readouterr()
 
-    response = await client.post(a.g(path), headers=a.headers)
-    assert response.status_code == 200, response.text
-    assert response.headers["content-type"].startswith("application/jsonl")
-    assert response.text == '{"text":"A summary"}\n'
-
+    for _ in range(2):
+        response = await client.post(a.g(path), headers=a.headers)
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"].startswith("application/jsonl")
+        assert response.text == '{"text":"A summary"}\n'
+    assert len(sent) == 1
     (row,) = emitted(capfd, AuditEventType.AI_REQUEST_SENT)
     assert row["actor_user_id"] == a.user.id
     assert row["target"] == {"type": kind, "id": document.id}
     assert row["detail"]["purpose"] == "summary"
     assert row["detail"]["initiative_id"] == a.initiative.id
+
+    fresh = await client.post(
+        a.g(path), headers={**a.headers, "Cache-Control": "no-cache"}
+    )
+    assert fresh.status_code == 200, fresh.text
+    assert len(sent) == 2
+    assert len(emitted(capfd, AuditEventType.AI_REQUEST_SENT)) == 1
 
 
 async def test_writing_help_records_its_purpose_and_no_target(
@@ -186,7 +197,7 @@ async def test_a_query_is_written_from_shapes_and_asked_again_when_refused(
     refusal, and the one written next comes back."""
     a = await acting_user(guild_role=CommunityRole.member)
     _wire_ai(monkeypatch)
-    prompts: list[tuple[str, str]] = []
+    prompts: list = []
     answers = iter(
         ["SELECT nonsense FROM tasks", "SELECT count(*) AS total FROM tasks"]
     )
@@ -206,10 +217,13 @@ async def test_a_query_is_written_from_shapes_and_asked_again_when_refused(
     assert response.status_code == 200, response.text
     assert response.json() == {"sql": "SELECT count(*) AS total FROM tasks"}
     first, second = prompts
-    assert "draws these columns, in this order: value, number;" in first[0]
-    assert "tasks: priority enum (low|medium|high|urgent)" in first[1]
-    assert "<refused>" not in first[1]
-    assert "<refused>QUERY_UNKNOWN_FIELD: nonsense</refused>" in second[1]
+    # The rules and the community's datasets come first and stay the same
+    # across attempts; the widget's shape and the request follow them.
+    assert (second.system, second.shared) == (first.system, first.shared)
+    assert "tasks: priority enum (low|medium|high|urgent)" in first.shared
+    assert "draws these columns, in this order: value, number;" in first.ask
+    assert "<refused>" not in first.ask
+    assert "<refused>QUERY_UNKNOWN_FIELD: nonsense</refused>" in second.ask
     (row,) = emitted(capfd, AuditEventType.AI_REQUEST_SENT)
     assert row["detail"]["purpose"] == "query"
     assert row["target"] is None

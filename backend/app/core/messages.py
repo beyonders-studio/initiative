@@ -2002,6 +2002,8 @@ class AIMessages:
     RATE_LIMITED = "AI_RATE_LIMITED"
     #: A selection too long for writing help to take at once.
     SELECTION_TOO_LONG = "AI_SELECTION_TOO_LONG"
+    #: The provider stopped the answer before it was done, out of room.
+    ANSWER_CUT_SHORT = "AI_ANSWER_CUT_SHORT"
 
 
 class NativeMessages:
