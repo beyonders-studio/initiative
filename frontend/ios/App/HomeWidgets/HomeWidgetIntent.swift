@@ -15,8 +15,11 @@ struct WidgetEntry: Decodable {
     var entityID: String { "\(view)/\(id)" }
 
     /// The Home widgets the app last handed over.
-    static var stored: [WidgetEntry] {
-        guard let data = WidgetStore.entries else { return [] }
+    static var stored: [WidgetEntry] { decode(WidgetStore.entries) }
+
+    /// The Home widgets in a list the app handed over.
+    static func decode(_ data: Data?) -> [WidgetEntry] {
+        guard let data else { return [] }
         return (try? JSONDecoder().decode([WidgetEntry].self, from: data)) ?? []
     }
 }
