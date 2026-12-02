@@ -113,6 +113,7 @@ def test_an_xlsx_round_trip_keeps_values_looks_formats_panes_and_tabs() -> None:
         "color": "#223344",
         "align": "center",
         "valign": "middle",
+        "fontFamily": "Georgia",
     }
     content = workbook(cells={"0:0": "Item"}, cellStyles={"0:0": {"style": look}})
     back = parse_spreadsheet_file("b.xlsx", render_xlsx(content, title="Budget"))

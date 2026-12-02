@@ -751,6 +751,7 @@ async def test_what_was_archived_since_an_invite_was_made_is_not_given(
         f"/api/v1/communities/{guild_id}/invites/{withdrawable_id}", headers=a.headers
     )
     assert withdrawn.status_code == 204, withdrawn.text
+    joiner_id = joiner.user.id
     session.expire_all()
     assert await session.get(GuildInvite, withdrawable_id) is None
 
@@ -758,13 +759,13 @@ async def test_what_was_archived_since_an_invite_was_made_is_not_given(
     assert (
         await session.exec(
             select(InitiativeMember.initiative_id).where(
-                InitiativeMember.user_id == joiner.user.id
+                InitiativeMember.user_id == joiner_id
             )
         )
     ).all() == [initiative_id]
     assert (
         await session.exec(
-            select(ResourceGrant.id).where(ResourceGrant.user_id == joiner.user.id)
+            select(ResourceGrant.id).where(ResourceGrant.user_id == joiner_id)
         )
     ).all() == []
 

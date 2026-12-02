@@ -25,6 +25,11 @@ describe("tier-1 style fields (underline/strike/valign/fontSize)", () => {
     expect(sanitizeStyle({ valign: "sideways", fontSize: 3 })).toEqual({
       fontSize: 6,
     });
+    // A font is a name the grid can quote, as the server keeps it.
+    expect(sanitizeStyle({ fontFamily: "Georgia" })).toEqual({ fontFamily: "Georgia" });
+    for (const fontFamily of ['Arial", red', "Back\\slash", "Line\nbreak", "  ", "x".repeat(65)]) {
+      expect(sanitizeStyle({ fontFamily })).toBeUndefined();
+    }
   });
 
   it("renders decoration, vertical alignment and font size", () => {
@@ -33,6 +38,13 @@ describe("tier-1 style fields (underline/strike/valign/fontSize)", () => {
       alignItems: "flex-end",
       fontSize: "18px",
     });
+  });
+
+  it("draws an offered font by its family, and any other by its name", () => {
+    expect(styleToCss({ fontFamily: "Georgia" })).toEqual({
+      fontFamily: 'Georgia, "Gelasio Variable", serif',
+    });
+    expect(styleToCss({ fontFamily: "Calibri" })).toEqual({ fontFamily: '"Calibri", sans-serif' });
   });
 });
 

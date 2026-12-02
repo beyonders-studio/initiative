@@ -17,6 +17,7 @@ from app.core.messages import ImportEngineMessages
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool
 from app.core.user_display import handle_of
+from app.db.session import clear_rls_context
 from app.models.platform.guild import CommunityRole, Guild
 from app.models.platform.guild_image import GuildImage, GuildImageVariant
 from app.models.platform.user import User
@@ -623,10 +624,15 @@ async def _grants(session, kind: str, resource_id: int) -> set[tuple]:
 
 
 async def _readers(session, guild_id: int, kind: Tool, row, user_ids) -> set[int]:
-    """Who of ``user_ids`` can open ``row``, as the database answers it."""
+    """Who of ``user_ids`` can open ``row``, as the database answers it. The
+    session is left unrouted, so a later read of a shared table is not made as
+    the community."""
     governing = named_people.Governing(kind, row.id, row.initiative_id)
     await route_system(session, guild_id=guild_id)
-    return await named_people.readers(session, governing, set(user_ids))
+    readers = await named_people.readers(session, governing, set(user_ids))
+    await session.commit()
+    clear_rls_context(session)
+    return readers
 
 
 async def test_a_restore_at_home_brings_back_authors_threads_edges_and_sharing(

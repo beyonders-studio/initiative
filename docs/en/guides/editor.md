@@ -184,7 +184,7 @@ Anyone who can edit a text document or wiki page can suggest in it. In a documen
 
 What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the rest of the toolbar wait until you switch back to **Editing**.
 
-People who can only read the document don't see suggestions: their page shows it as it stands. Pick **Viewing** under the same switch to read it that way yourself, with typing off.
+Pick **Viewing** under the same switch to read the document with typing off. It starts with the suggestions hidden, so you read it as it stands, and **Show suggestions** in the toolbar brings them back. People who can only read the document are always in Viewing, and get **Show suggestions** above it whenever it holds any. They see the cards, but not **Accept**, **Reject** or the conversations.
 
 ### Accept or reject a suggestion
 
@@ -209,6 +209,8 @@ A wiki page lists its headings in the page tree instead. See [Wikis](wikis.md).
 ## See a page as Markdown
 
 The Markdown button along the bottom of the editor (hover it and it says **Convert From Markdown**) turns the whole page into its Markdown text. Press it again to turn the text back into a page. To bring in Markdown from somewhere else, turn the page into Markdown, paste it in, and press the button again.
+
+The button isn't there while the page holds suggestions, because Markdown has no way to write one down. Accept or reject them first.
 
 ??? techspec "How the editor writes things in Markdown"
     Everything round-trips: callouts are written as Obsidian and GitHub write them (`> [!warning]`, `> [!warning]-` when folded), merged table cells as MultiMarkdown does (`||` and `^^`), columns as Pandoc fenced divs (`:::: {.columns}`), a drawing as its scene in an `excalidraw` code block, a `#` link as `[[task:12|Roll call]]`, a smart chip as `[[task:12:status|Roll call]]`, an embed as `![[task:12|Roll call]]` and a mention as `@[](4)`. An export to Markdown keeps each drawing's scene; Word and PDF exports leave drawings out.

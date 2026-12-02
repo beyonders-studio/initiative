@@ -75,13 +75,13 @@ async def test_fetches_and_parses_the_well_known_metadata():
         seen.append(str(request.url))
         return _json(_doc())
 
-    discovery = OidcDiscovery(
-        client_factory=lambda: httpx2.AsyncClient(
-            transport=httpx2.MockTransport(handler)
-        )
-    )
-    await discovery.fetch(f"{ISSUER}/")
-    await discovery.fetch(f"{ISSUER}/.well-known/openid-configuration")
+    # A fresh discovery each time: one would serve the second from its cache.
+    for issuer in (f"{ISSUER}/", f"{ISSUER}/.well-known/openid-configuration"):
+        await OidcDiscovery(
+            client_factory=lambda: httpx2.AsyncClient(
+                transport=httpx2.MockTransport(handler)
+            )
+        ).fetch(issuer)
     assert seen == [f"{ISSUER}/.well-known/openid-configuration"] * 2
 
     endpoint = _Endpoint(_json(_doc(id_token_signing_alg_values_supported=None)))

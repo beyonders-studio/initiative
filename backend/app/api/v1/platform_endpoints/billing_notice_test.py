@@ -149,6 +149,7 @@ async def test_the_owner_billing_names_is_told_or_else_the_seats(
     assert response.status_code == 200, response.text
     assert response.json() == {"delivered": True}
     (line,) = await _told(session, owner_id)
+    line_id = line.id
     assert line.type == NotificationType.community_trial_ending
     assert line.data == {
         "community": "Acme",
@@ -159,7 +160,7 @@ async def test_the_owner_billing_names_is_told_or_else_the_seats(
     assert await _told(session, other_seat_id) == []
     assert await _told(session, admin_id) == []
     (letter,) = await _letters(session)
-    assert (letter.user_id, letter.notification_id) == (owner_id, line.id)
+    assert (letter.user_id, letter.notification_id) == (owner_id, line_id)
     # An account letter, filed under no community.
     assert letter.category == NotificationCategory.account.value
     assert letter.guild_id is None
