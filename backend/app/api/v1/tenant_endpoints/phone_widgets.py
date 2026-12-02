@@ -26,6 +26,7 @@ from enum import Enum
 from typing import Any
 
 from fastapi import APIRouter, Query
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import SystemSessionDep, WidgetSessionDep, WidgetUser
@@ -35,6 +36,7 @@ from app.core.email_i18n import translate
 from app.core.tools import Tool
 from app.core.user_display import display_name
 from app.core.user_input_validators import resolve_zone
+from app.models.platform.guild import GuildMembership
 from app.models.platform.user import User
 from app.schemas.tenant.personal_item import ListedMark
 from app.services.cross_guild import gather_across_guilds, member_guild_ids
@@ -322,28 +324,34 @@ async def _focus(
         community, _, task = pin.partition(":")
         if community.isdigit() and task.isdigit():
             pinned_keys.add((int(community), int(task)))
-    pinned: list[Any] = []
-    if pinned_keys:
+    rules = _focus_conditions(reach if isinstance(reach, dict) else {}, _midnight(tz))
+
+    async def pins_matching(conditions: list[Any]) -> list[Any]:
+        # Task ids repeat across communities: read each pinned id in each
+        # pinned community, every one there can be, and keep the pinned pairs.
+        ids = sorted({task for _, task in pinned_keys})
+        communities = sorted({community for community, _ in pinned_keys})
         found, _ = await _tasks(
             session,
             user,
             [
-                _STILL_OPEN,
-                {
-                    "field": "id",
-                    "op": "in_",
-                    "value": sorted({task for _, task in pinned_keys}),
-                },
+                {"field": "community_ids", "op": "in_", "value": communities},
+                {"field": "id", "op": "in_", "value": ids},
+                *conditions,
             ],
             None,
             tz,
-            limit,
+            len(ids) * len(communities),
         )
-        pinned = [task for task in found if (task.community_id, task.id) in pinned_keys]
+        return [task for task in found if (task.community_id, task.id) in pinned_keys]
+
+    pinned = await pins_matching([_STILL_OPEN]) if pinned_keys else []
+    # The pins the rules reach are in their count already.
+    counted = len(await pins_matching(rules)) if pinned else 0
     due, total = await _tasks(
         session,
         user,
-        _focus_conditions(reach if isinstance(reach, dict) else {}, _midnight(tz)),
+        rules,
         json.dumps([{"field": "due_date", "dir": "asc"}]),
         tz,
         limit,
@@ -356,7 +364,7 @@ async def _focus(
         [_task_card(task, now) for task in shown],
         limit,
         words("focus.empty"),
-        total + len(pinned),
+        total + len(pinned) - counted,
     )
 
 
@@ -445,8 +453,23 @@ async def _activity(
     )
     if not readable:
         return _empty(words("activity.closed"))
-    # A widget that names no community reads the reader's first, as on Home.
-    chosen = readable[0]
+    # A widget that names no community reads the reader's first, in the order
+    # Home lists them.
+    chosen = (
+        await session.exec(
+            select(GuildMembership.guild_id)
+            .where(
+                GuildMembership.user_id == user.id,
+                col(GuildMembership.guild_id).in_(readable),
+            )
+            .order_by(
+                col(GuildMembership.position).asc(),
+                col(GuildMembership.joined_at).asc(),
+                col(GuildMembership.guild_id).asc(),
+            )
+            .limit(1)
+        )
+    ).one()
 
     async def _fetch(guild_session: AsyncSession, guild_id: int) -> list[Scene]:
         entries, _ = await activity_feed.feed(
