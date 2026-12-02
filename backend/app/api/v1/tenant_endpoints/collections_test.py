@@ -741,6 +741,38 @@ async def test_a_file_maker_fills_a_collections_fields_without_editing_the_file(
     )
     assert hidden.status_code == 422
     assert hidden.json()["detail"] == CollectionMessages.FILE_NOT_IN_COLLECTION
+
+    # Many files at once: every one, or none when one is refused; with
+    # ``merge``, each keeps what the request does not name.
+    bulk = maker.g(f"/collections/{collection.id}/files/metadata")
+    refused = await client.put(
+        bulk,
+        headers=maker.headers,
+        json={
+            "file_ids": [shared.id, private.id],
+            "values": [{"property_id": rating.id, "value": 75}],
+            "merge": True,
+        },
+    )
+    assert refused.status_code == 422
+    one = await client.get(maker.g(path), headers=maker.headers)
+    assert {v["name"]: v["value"] for v in one.json()}["Rating"] == 0
+    merged = await client.put(
+        bulk,
+        headers=maker.headers,
+        json={
+            "file_ids": [shared.id],
+            "values": [{"property_id": rating.id, "value": 75}],
+            "merge": True,
+        },
+    )
+    assert merged.json() == {"updated_count": 1}
+    one = await client.get(maker.g(path), headers=maker.headers)
+    assert {v["name"]: v["value"] for v in one.json()} == {
+        "Price": 19.99,
+        "Rating": 75,
+    }
+
     unseen = await client.get(
         maker.g(f"/collections/{collection.id}/files/{private.id}/metadata"),
         headers=maker.headers,

@@ -3077,6 +3077,49 @@ export interface CollectionListResponse {
   items: CollectionRead[];
 }
 
+/**
+ * Options put on and taken off one multi-select value, against the value
+ * as it stands when the change is written rather than a list that replaces
+ * it, so two people changing different options of it both stand.
+ */
+export interface PropertyOptionsChange {
+  property_id: number;
+  /** @maxItems 100 */
+  add?: string[];
+  /** @maxItems 100 */
+  remove?: string[];
+}
+
+/**
+ * One step of a counter, up or down, from the value it holds when the
+ * step is written, so two people stepping it at once both count.
+ */
+export interface PropertyStep {
+  property_id: number;
+  up: boolean;
+}
+
+/**
+ * Payload for ``PUT /collections/{collection_id}/files/metadata``: what
+ * one file's metadata write takes, written to every one of many files in
+ * the collection, or to none of them.
+ */
+export interface CollectionMetadataBulkSetRequest {
+  values?: PropertyValueInput[];
+  merge?: boolean;
+  /** @maxItems 100 */
+  removed?: number[];
+  /** @maxItems 100 */
+  options?: PropertyOptionsChange[];
+  /** @maxItems 100 */
+  steps?: PropertyStep[];
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  file_ids: number[];
+}
+
 export type CollectionShapeEntryListsItem =
   (typeof CollectionShapeEntryListsItem)[keyof typeof CollectionShapeEntryListsItem];
 
@@ -11363,28 +11406,6 @@ export interface PropertyDefinitionUpdateResponse {
  */
 export interface PropertyDeletePreview {
   saved_views: number;
-}
-
-/**
- * Options put on and taken off one multi-select value, against the value
- * as it stands when the change is written rather than a list that replaces
- * it, so two people changing different options of it both stand.
- */
-export interface PropertyOptionsChange {
-  property_id: number;
-  /** @maxItems 100 */
-  add?: string[];
-  /** @maxItems 100 */
-  remove?: string[];
-}
-
-/**
- * One step of a counter, up or down, from the value it holds when the
- * step is written, so two people stepping it at once both count.
- */
-export interface PropertyStep {
-  property_id: number;
-  up: boolean;
 }
 
 /**

@@ -27,10 +27,12 @@ import type {
   BodyPutVideoThumbnail,
   BodyUploadFile,
   BodyUploadFileVersion,
+  BulkResponse,
   CollectionCreate,
   CollectionFileListResponse,
   CollectionFilesAdd,
   CollectionListResponse,
+  CollectionMetadataBulkSetRequest,
   CollectionRead,
   CollectionShapeGroup,
   CollectionUpdate,
@@ -2963,6 +2965,107 @@ export const useSetCollectionFileMetadata = <
   TContext
 > => {
   return useMutation(getSetCollectionFileMetadataMutationOptions(options), queryClient);
+};
+/**
+ * What ``PUT /collections/{collection_id}/files/{file_id}/metadata`` does,
+ * to each of many files in the collection: every one of them, or none when
+ * any one is refused. With ``merge``, each keeps the values the request
+ * does not name.
+ * @summary Set Collection Metadata In Bulk
+ */
+export const setCollectionMetadataInBulk = (
+  communityId: number,
+  collectionId: number,
+  collectionMetadataBulkSetRequest: BodyType<CollectionMetadataBulkSetRequest>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<BulkResponse>(
+    {
+      url: `/api/v1/c/${communityId}/collections/${collectionId}/files/metadata`,
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      data: collectionMetadataBulkSetRequest,
+      signal,
+    },
+    options
+  );
+};
+
+export const getSetCollectionMetadataInBulkMutationKey = () =>
+  ["setCollectionMetadataInBulk"] as const;
+
+export const getSetCollectionMetadataInBulkMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
+    TError,
+    SetCollectionMetadataInBulkMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
+  TError,
+  SetCollectionMetadataInBulkMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetCollectionMetadataInBulkMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
+    SetCollectionMetadataInBulkMutationVariables
+  > = (props) => {
+    const { communityId, collectionId, data } = props ?? {};
+
+    return setCollectionMetadataInBulk(communityId, collectionId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetCollectionMetadataInBulkMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setCollectionMetadataInBulk>>
+>;
+export type SetCollectionMetadataInBulkMutationBody = BodyType<CollectionMetadataBulkSetRequest>;
+export type SetCollectionMetadataInBulkMutationError = ErrorType<HTTPValidationError>;
+export type SetCollectionMetadataInBulkMutationVariables = {
+  communityId: number;
+  collectionId: number;
+  data: BodyType<CollectionMetadataBulkSetRequest>;
+};
+
+/**
+ * @summary Set Collection Metadata In Bulk
+ */
+export const useSetCollectionMetadataInBulk = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
+      TError,
+      SetCollectionMetadataInBulkMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
+  TError,
+  SetCollectionMetadataInBulkMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetCollectionMetadataInBulkMutationOptions(options), queryClient);
 };
 /**
  * Replace the file's entire sharing state in one call — the body is the
