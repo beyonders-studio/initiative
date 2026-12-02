@@ -7,24 +7,23 @@ import { createMyApiKey } from "@/api/generated/users/users";
 import { HOME_WIDGETS } from "@/components/home/widgets";
 import { useAuth } from "@/hooks/useAuth";
 import { useViewPreferenceMap } from "@/hooks/useViewPreference";
+import { getErrorCode } from "@/lib/errorMessage";
 import { readHomeLayout } from "@/lib/home/layout";
 import { DEFAULT_HOME_PRESET, presetLayout } from "@/lib/home/presets";
 import { HOME_VIEWS_KEY, homeViewKey, initialHomeViews, readHomeViews } from "@/lib/home/views";
 import {
   onPhone,
-  PHONE_WIDGETS_KEYED,
   type PhoneWidgetEntry,
   PhoneWidgets,
   phoneWidgetsInTurn,
 } from "@/lib/phoneWidgets";
-import { getItem, setItem } from "@/lib/storage";
 
 /**
  * Hand the phone's home-screen widgets the reader's Home widgets they can show,
  * each with what it asks the server for, whenever the app comes to the front
  * or the reader's Home changes. The device's key is made once a widget is
- * placed; where the server has phone widgets off, none is made and the widgets
- * say so.
+ * placed and whenever the phone holds none it can use; where the server has
+ * phone widgets off, none is made and the widgets say so.
  */
 export function usePhoneWidgets(): void {
   const { user } = useAuth();
@@ -75,18 +74,19 @@ export function usePhoneWidgets(): void {
     if (widgets === null || userId == null) return;
     void phoneWidgetsInTurn(async (current) => {
       let key: string | null = null;
-      const { count } = await PhoneWidgets.placed();
-      if (count > 0 && getItem(PHONE_WIDGETS_KEYED) !== String(userId)) {
+      let off = false;
+      // A phone without a usable key (never made, restored from a backup, or
+      // refused) is made one.
+      const { count, keyed } = await PhoneWidgets.placed();
+      if (count > 0 && !keyed) {
         try {
           key = (await createMyApiKey({ name: "Phone widgets", device: true })).secret;
-        } catch {
-          // Off on this server: the widgets ask, and are told so.
+        } catch (error) {
+          off = getErrorCode(error) === "USER_PHONE_WIDGETS_OFF";
         }
       }
       if (!current()) return;
-      await PhoneWidgets.sync({ server: API_BASE_URL, key, widgets: JSON.parse(widgets) });
-      // Noted once the phone holds it, so a key it never took is made again.
-      if (key !== null && current()) setItem(PHONE_WIDGETS_KEYED, String(userId));
+      await PhoneWidgets.sync({ server: API_BASE_URL, key, off, widgets: JSON.parse(widgets) });
     });
     // `resumed` asks again each time the app comes to the front.
   }, [widgets, userId, resumed]);

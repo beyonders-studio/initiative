@@ -132,13 +132,16 @@
     <key>NSPrivacyAccessedAPITypes</key>
     <array>
       <!-- Required-reason API: UserDefaults, used by @capgo/capacitor-updater and
-           @capacitor/splash-screen. CA92.1 = access info only for the app itself. -->
+           @capacitor/splash-screen. CA92.1 = access info only for the app itself. The app also
+           writes the home-screen widgets' server and Home widgets to its App Group (PhoneWidgets
+           plugin). 1C8F.1 = access info shared within the same App Group. -->
       <dict>
         <key>NSPrivacyAccessedAPIType</key>
         <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
         <key>NSPrivacyAccessedAPITypeReasons</key>
         <array>
           <string>CA92.1</string>
+          <string>1C8F.1</string>
         </array>
       </dict>
     </array>

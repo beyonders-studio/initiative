@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Initiative</string>
-    <string name="title_activity_main">Initiative</string>
-    <string name="package_name">studio.beyonders.initiative</string>
-    <string name="custom_url_scheme">studio.beyonders.initiative</string>
+    <string name="app_name" translatable="false">Initiative</string>
+    <string name="title_activity_main" translatable="false">Initiative</string>
+    <string name="package_name" translatable="false">studio.beyonders.initiative</string>
+    <string name="custom_url_scheme" translatable="false">studio.beyonders.initiative</string>
 </resources>
