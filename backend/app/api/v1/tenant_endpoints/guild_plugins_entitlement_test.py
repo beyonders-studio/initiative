@@ -66,6 +66,7 @@ async def _hold(guild_id: int, values: dict, *, version: int = 1) -> str:
         listing_uid=SERVICE_UID,
         version=version,
         values=values,
+        sub="gplg_named",
     )
     await plugin_entitlements.store_statement(
         guild_id, SERVICE_UID, statement=statement, version=version, values=values

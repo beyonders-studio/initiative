@@ -63,6 +63,7 @@ async def test_the_statement_held_is_answered(
         listing_uid=LISTING,
         version=7,
         values=values,
+        sub="gplg_named",
     )
     await plugin_entitlements.store_statement(
         installed.guild.id, LISTING, statement=statement, version=7, values=values
@@ -72,6 +73,29 @@ async def test_the_statement_held_is_answered(
 
     assert response.status_code == 200, response.text
     assert response.json() == {"statement": statement}
+
+
+async def test_a_statement_naming_no_community_is_not_handed_on(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session, shipped_root
+):
+    installed = await _installed(session, acting_user, role_session)
+    await create_listing_with_terms(
+        session, uid=LISTING, public_id=CLIENT, access="entitled"
+    )
+    values = {"active": True}
+    statement = entitlement_statement(
+        community_ref=await billing_guild_ref(installed.guild.id),
+        listing_uid=LISTING,
+        version=7,
+        values=values,
+    )
+    await plugin_entitlements.store_statement(
+        installed.guild.id, LISTING, statement=statement, version=7, values=values
+    )
+
+    response = await client.get(f"{BASE}/entitlement", headers=_headers(installed))
+
+    assert response.status_code == 404, response.text
 
 
 async def test_no_statement_is_404(
