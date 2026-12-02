@@ -342,6 +342,24 @@ const CYCLE_ERROR = "#CYCLE!";
 const GENERIC_ERROR = "#ERROR!";
 /** A reference naming a sheet that doesn't exist (renamed away, deleted). */
 const REF_ERROR = "#REF!";
+/** The errors a spreadsheet app saves as a formula's last result. */
+const SAVED_ERRORS: ReadonlySet<string> = new Set([
+  "#NULL!",
+  "#DIV/0!",
+  "#VALUE!",
+  "#REF!",
+  "#NAME?",
+  "#NUM!",
+  "#N/A",
+  "#GETTING_DATA",
+  "#SPILL!",
+  "#CALC!",
+  "#FIELD!",
+  "#BLOCKED!",
+  "#UNKNOWN!",
+  "#CONNECT!",
+  "#BUSY!",
+]);
 /** Sheet name used when the caller hands us a bare cell map (a single
  *  anonymous sheet — the shape most unit tests want). */
 const LONE_SHEET_NAME = "Sheet1";
@@ -595,10 +613,14 @@ export const createEvaluator = (
       }
       state.started.delete(key);
       // A function we can't evaluate takes the value the cell shows, so a
-      // formula reading the cell sees it too.
+      // formula reading the cell sees it too; an error the app saved is one.
       const cached = state.sheet.cached?.get(key);
-      if (result.error === "#NAME?" && cached !== undefined)
-        result = { value: cached, error: null };
+      if (result.error === "#NAME?" && cached !== undefined) {
+        result =
+          typeof cached === "string" && SAVED_ERRORS.has(cached)
+            ? { value: null, error: cached }
+            : { value: cached, error: null };
+      }
       state.results.set(key, result);
       stack.pop();
     }
