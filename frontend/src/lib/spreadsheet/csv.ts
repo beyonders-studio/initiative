@@ -137,12 +137,17 @@ const place = (parsed: ParsedCells, row: number, col: number, raw: string): void
   const { value, format } = parseCellInput(raw);
   parsed.cells[keyOf(row, col)] = value;
   if (format) parsed.formats[keyOf(row, col)] = format;
-  if (row + 1 > parsed.rows) parsed.rows = row + 1;
 };
+
+/** The rows of copied text: a copy usually ends with a line break, which
+ *  closes its last row rather than starting an empty one. */
+const withoutClosingBreak = <T>(rows: T[], empty: (row: T) => boolean): T[] =>
+  rows.length > 0 && empty(rows[rows.length - 1]) ? rows.slice(0, -1) : rows;
 
 /**
  * Parse CSV / TSV text into a sparse cell map, each cell read by
- * {@link parseCellInput}. Empty cells are not written to the map.
+ * {@link parseCellInput}. Empty cells are not written to the map, but
+ * ``rows`` and ``cols`` cover them: they are part of the block.
  */
 export const csvToCells = (text: string, options: { delimiter?: string } = {}): ParsedCells => {
   const result = Papa.parse<string[]>(text, {
@@ -151,17 +156,17 @@ export const csvToCells = (text: string, options: { delimiter?: string } = {}): 
     dynamicTyping: false,
   });
 
-  const parsed: ParsedCells = { cells: {}, formats: {}, rows: 0, cols: 0 };
-  for (let r = 0; r < result.data.length; r++) {
-    const row = result.data[r];
-    if (!Array.isArray(row)) continue;
-    for (let c = 0; c < row.length; c++) {
-      const raw = row[c];
-      if (raw === undefined || raw === "") continue;
-      place(parsed, r, c, raw);
-      if (c + 1 > parsed.cols) parsed.cols = c + 1;
-    }
-  }
+  const rows = withoutClosingBreak(
+    result.data.filter(Array.isArray),
+    (row) => row.length === 1 && row[0] === ""
+  );
+  const parsed: ParsedCells = { cells: {}, formats: {}, rows: rows.length, cols: 0 };
+  rows.forEach((row, r) => {
+    parsed.cols = Math.max(parsed.cols, row.length);
+    row.forEach((raw, c) => {
+      if (raw !== undefined && raw !== "") place(parsed, r, c, raw);
+    });
+  });
   return parsed;
 };
 
@@ -181,12 +186,16 @@ export const clipboardToCells = (text: string): ParsedCells => {
 
   // No tabs: split rows ourselves rather than handing the text to
   // papaparse, so quote characters in prose stay literal.
-  const parsed: ParsedCells = { cells: {}, formats: {}, rows: 0, cols: 0 };
-  const lines = text.split(/\r\n|\n|\r/);
-  for (let r = 0; r < lines.length; r++) {
-    if (lines[r] !== "") place(parsed, r, 0, lines[r]);
-  }
-  parsed.cols = parsed.rows === 0 ? 0 : 1;
+  const lines = withoutClosingBreak(text.split(/\r\n|\n|\r/), (line) => line === "");
+  const parsed: ParsedCells = {
+    cells: {},
+    formats: {},
+    rows: lines.length,
+    cols: lines.length === 0 ? 0 : 1,
+  };
+  lines.forEach((line, r) => {
+    if (line !== "") place(parsed, r, 0, line);
+  });
   return parsed;
 };
 

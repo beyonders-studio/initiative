@@ -265,14 +265,21 @@ const SERIAL_EPOCH = Date.UTC(1899, 11, 30);
 
 /** The number a date is stored as: days since 1899-12-30, the fraction the
  *  time of day. */
-export const dateToSerial = ({ year, month, day, hours, minutes, seconds }: DateParts): number =>
-  (Date.UTC(year, month - 1, day, hours, minutes, seconds) - SERIAL_EPOCH) /
-  (SECONDS_PER_DAY * 1000);
+export const dateToSerial = ({ year, month, day, hours, minutes, seconds }: DateParts): number => {
+  const serial =
+    (Date.UTC(year, month - 1, day, hours, minutes, seconds) - SERIAL_EPOCH) /
+    (SECONDS_PER_DAY * 1000);
+  // Excel counts a 29 February 1900 that never was, so its days before March
+  // 1900 are one lower than the count from the epoch.
+  return serial < 61 ? serial - 1 : serial;
+};
 
 /** The date and time of day, to the second, a stored number names; `null`
  *  for one past the dates a `Date` holds. */
 export const serialToDate = (serial: number): DateParts | null => {
-  const date = new Date(SERIAL_EPOCH + Math.round(serial * SECONDS_PER_DAY) * 1000);
+  // See dateToSerial: Excel's days before 29 February 1900 are one lower.
+  const days = serial > 0 && serial < 60 ? serial + 1 : serial;
+  const date = new Date(SERIAL_EPOCH + Math.round(days * SECONDS_PER_DAY) * 1000);
   if (Number.isNaN(date.getTime())) return null;
   return {
     year: date.getUTCFullYear(),

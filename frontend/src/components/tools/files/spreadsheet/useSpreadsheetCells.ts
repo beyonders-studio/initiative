@@ -32,7 +32,6 @@ export interface SpreadsheetCellsStore {
   setCell: (row: number, col: number, value: CellValue) => void;
   setDimensions: (next: { rows: number; cols: number }) => void;
   bulkUpdate: (mutator: (draft: Map<string, CellValue>) => void) => void;
-  bulkUpdateOn: (sheetId: SheetId, mutator: (draft: Map<string, CellValue>) => void) => void;
   /** Write what was typed or pasted, by ``"r:c"``: each value, and the number
    *  format it was written in (a date, an amount) unless the cell already
    *  shows that kind of value, so a date typed into a day-first column keeps
@@ -89,10 +88,10 @@ export const useSpreadsheetCells = ({
     [yDoc, sheetId]
   );
 
-  const bulkUpdateOn = useCallback(
-    (targetSheet: SheetId, mutator: (draft: Map<string, CellValue>) => void) => {
-      const prev = views.get(targetSheet)?.cells;
-      if (!prev) return;
+  const bulkUpdate = useCallback(
+    (mutator: (draft: Map<string, CellValue>) => void) => {
+      const prev = sheetId ? views.get(sheetId)?.cells : undefined;
+      if (!sheetId || !prev) return;
       // The mutator works on a plain copy; only the cells it actually
       // changed are written, so peers don't receive N writes for a block
       // that was mostly unchanged.
@@ -101,16 +100,9 @@ export const useSpreadsheetCells = ({
       const writes: [string, CellValue][] = [];
       for (const [key, value] of next) if (prev.get(key) !== value) writes.push([key, value]);
       for (const key of prev.keys()) if (!next.has(key)) writes.push([key, null]);
-      writeCells(yDoc, targetSheet, writes, SPREADSHEET_ORIGINS.BULK);
+      writeCells(yDoc, sheetId, writes, SPREADSHEET_ORIGINS.BULK);
     },
-    [yDoc, views]
-  );
-
-  const bulkUpdate = useCallback(
-    (mutator: (draft: Map<string, CellValue>) => void) => {
-      if (sheetId) bulkUpdateOn(sheetId, mutator);
-    },
-    [sheetId, bulkUpdateOn]
+    [yDoc, sheetId, views]
   );
 
   const setInputsOn = useCallback(
@@ -148,5 +140,5 @@ export const useSpreadsheetCells = ({
     [yDoc, views]
   );
 
-  return { dimensions, setCell, setDimensions, bulkUpdate, bulkUpdateOn, setInputsOn };
+  return { dimensions, setCell, setDimensions, bulkUpdate, setInputsOn };
 };

@@ -163,6 +163,7 @@
     "deleteColumns_other": "{{count}} Spalten löschen",
     "deleteRows_one": "Zeile löschen",
     "deleteRows_other": "{{count}} Zeilen löschen",
+    "editLineRemoved": "Die Zeile oder Spalte, die du bearbeitet hast, wurde gelöscht, deshalb wurde deine Eingabe nicht gespeichert.",
     "maxRowsReached": "Hier einzufügen würde Zellen über die letzte mögliche Zeile hinausschieben.",
     "maxColumnsReached": "Hier einzufügen würde Zellen über die letzte mögliche Spalte hinausschieben.",
     "formula": {

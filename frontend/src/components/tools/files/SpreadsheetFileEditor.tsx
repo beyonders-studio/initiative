@@ -49,8 +49,8 @@ import type { CellRef } from "@/components/tools/history/CellHistory";
 import { matchHistoryShortcut } from "@/hooks/useYjsHistory";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
-import { followLine } from "@/lib/spreadsheet/axis";
-import { type CellPos, MAX_COLS, MAX_ROWS, sheetGrid } from "@/lib/spreadsheet/bounds";
+import { followLine, type LineMover } from "@/lib/spreadsheet/axis";
+import { MAX_COLS, MAX_ROWS, sheetGrid } from "@/lib/spreadsheet/bounds";
 import {
   parseSpreadsheetContent,
   type SpreadsheetContent,
@@ -228,8 +228,11 @@ export const SpreadsheetFileEditor = ({
   const activeView = activeSheetId ? views.get(activeSheetId) : undefined;
   const cells = activeView?.cells ?? EMPTY_CELLS;
 
-  const { dimensions, setCell, setDimensions, bulkUpdate, bulkUpdateOn, setInputsOn } =
-    useSpreadsheetCells({ yDoc: docForData, sheetId: activeSheetId, views });
+  const { dimensions, setCell, setDimensions, bulkUpdate, setInputsOn } = useSpreadsheetCells({
+    yDoc: docForData,
+    sheetId: activeSheetId,
+    views,
+  });
   // The number format a cell shows its value in, on any sheet: an edit can
   // be on a sheet other than the one on screen.
   const formatAt = useCallback(
@@ -303,12 +306,13 @@ export const SpreadsheetFileEditor = ({
       id: sheet.id,
       name: sheet.name,
       cells: cellsBySheet.get(sheet.id) ?? EMPTY_CELLS,
+      cached: views.get(sheet.id)?.cached,
     }));
     return createEvaluator({
       sheets: evaluatorSheets,
       activeSheetId: activeSheetId ?? "",
     });
-  }, [sheets, cellsBySheet, activeSheetId]);
+  }, [sheets, cellsBySheet, views, activeSheetId]);
 
   // Emit the JSON snapshot to the parent on every change to a local doc so
   // the existing autosave hook can PATCH ``file.content``. Captured in
@@ -557,7 +561,6 @@ export const SpreadsheetFileEditor = ({
     setSel,
     grid,
     setInputsOn,
-    bulkUpdateOn,
   });
   const { clip, dropClip, dropCut } = clipboard;
 
@@ -790,22 +793,29 @@ export const SpreadsheetFileEditor = ({
   useLayoutEffect(() => {
     const before = followedViewsRef.current;
     followedViewsRef.current = views;
-    const moverFor = (sheetId: SheetId) => {
+    const moverFor = (sheetId: SheetId): LineMover | null => {
       const was = before.get(sheetId);
       const now = views.get(sheetId);
       if (!was || !now || (was.rowAxis === now.rowAxis && was.colAxis === now.colAxis)) {
         return null;
       }
-      return (pos: CellPos): CellPos => ({
-        row: followLine(was.rowAxis, now.rowAxis, pos.row),
-        col: followLine(was.colAxis, now.colAxis, pos.col),
-      });
+      return {
+        to: (pos) => ({
+          row: followLine(was.rowAxis, now.rowAxis, pos.row),
+          col: followLine(was.colAxis, now.colAxis, pos.col),
+        }),
+        exactly: (pos) => {
+          const row = now.rowAxis.positionOf(was.rowAxis.idAt(pos.row));
+          const col = now.colAxis.positionOf(was.colAxis.idAt(pos.col));
+          return row === null || col === null ? null : { row, col };
+        },
+      };
     };
     const here = activeSheetId ? moverFor(activeSheetId) : null;
     if (here) {
       setSel((p) => {
-        const anchor = here(p.anchor);
-        const focus = here(p.focus);
+        const anchor = here.to(p.anchor);
+        const focus = here.to(p.focus);
         const same =
           anchor.row === p.anchor.row &&
           anchor.col === p.anchor.col &&
@@ -813,7 +823,7 @@ export const SpreadsheetFileEditor = ({
           focus.col === p.focus.col;
         return same ? p : { ...p, anchor, focus };
       });
-      followFill(here);
+      followFill(here.to);
     }
     followEdit(moverFor);
     followClip(moverFor);
@@ -906,13 +916,7 @@ export const SpreadsheetFileEditor = ({
       // raw "=..." text is what ``beginEdit`` puts back in the input. The
       // computed result also drives number formatting and the red-negative
       // rule, exactly as a literal value would.
-      let evaluated = isFormula(value) ? evaluator.evaluate(r, c) : null;
-      // A function we can't evaluate shows what the app that wrote the
-      // formula last computed, where it left one.
-      const cachedValue = activeView?.cached.get(keyOf(r, c));
-      if (evaluated?.error === "#NAME?" && cachedValue !== undefined) {
-        evaluated = { value: cachedValue, error: null };
-      }
+      const evaluated = isFormula(value) ? evaluator.evaluate(r, c) : null;
       const error = evaluated?.error ?? null;
       const resolved = evaluated ? evaluated.value : (value ?? null);
       const display = isEditing

@@ -163,6 +163,7 @@
     "deleteColumns_other": "Delete {{count}} columns",
     "deleteRows_one": "Delete row",
     "deleteRows_other": "Delete {{count}} rows",
+    "editLineRemoved": "The row or column you were editing was deleted, so your edit wasn't saved.",
     "maxRowsReached": "Inserting here would push cells past the last row a spreadsheet can have.",
     "maxColumnsReached": "Inserting here would push cells past the last column a spreadsheet can have.",
     "formula": {
