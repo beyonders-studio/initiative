@@ -13,11 +13,13 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
-import { formatDateTime } from "@/ui/lib/formatDate";
+import { Card } from "@/ui/card";
 import { listFormat } from "@/ui/lib/intl";
 import { atLeast, useRegionWidthClass } from "@/ui/lib/useWidthClass";
 import { cn } from "@/ui/lib/utils";
+import { RelativeTime } from "@/ui/relative-time";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
 import type { SuggestionSummary } from "./suggestion";
 import { useSuggestions } from "./use-suggestions";
@@ -25,7 +27,7 @@ import { useSuggestions } from "./use-suggestions";
 /** Room between two cards. */
 const GAP = 8;
 
-export interface SuggestionMarginProps {
+interface CardProps {
   /** Who made a suggestion, drawn as the host draws a person. */
   person: (userId: number) => ReactNode;
   /** What goes under a card: the suggestion's conversation. `open` while it
@@ -57,6 +59,28 @@ function useDescribe() {
   };
 }
 
+/** Accepting or rejecting one suggestion. */
+function SettleButton({
+  label,
+  icon,
+  onClick,
+}: {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button type="button" size="icon-sm" variant="ghost" aria-label={label} onClick={onClick}>
+          {icon}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** One suggestion's card. */
 function SuggestionCard({
   suggestion,
@@ -66,7 +90,7 @@ function SuggestionCard({
   className,
   style,
   cardRef,
-}: SuggestionMarginProps & {
+}: CardProps & {
   suggestion: SuggestionSummary;
   chosen: boolean;
   className?: string;
@@ -77,66 +101,58 @@ function SuggestionCard({
   const describe = useDescribe();
   const { choose, accept, reject, canSettle } = useSuggestions();
   return (
-    <div
+    <Card
       ref={cardRef}
       data-suggestion-card={suggestion.id}
       className={cn(
-        "flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm shadow-sm transition-shadow",
+        "flex flex-col gap-2 p-3 text-sm transition-shadow",
         chosen && "shadow-md ring-2 ring-ring/40",
         className
       )}
       style={style}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col">
+        <div className="flex min-w-0 flex-col gap-0.5">
           {person(suggestion.by)}
-          <span className="text-muted-foreground text-xs">{formatDateTime(suggestion.at)}</span>
+          <RelativeTime date={suggestion.at} className="text-muted-foreground text-xs" />
         </div>
         {canSettle ? (
-          <div className="flex shrink-0 gap-1">
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-7"
-              aria-label={t("suggestions.accept")}
-              title={t("suggestions.accept")}
+          <div className="flex shrink-0">
+            <SettleButton
+              label={t("suggestions.accept")}
+              icon={<CheckIcon />}
               onClick={() => accept(suggestion.id)}
-            >
-              <CheckIcon className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-7"
-              aria-label={t("suggestions.reject")}
-              title={t("suggestions.reject")}
+            />
+            <SettleButton
+              label={t("suggestions.reject")}
+              icon={<XIcon />}
               onClick={() => reject(suggestion.id)}
-            >
-              <XIcon className="size-4" />
-            </Button>
+            />
           </div>
         ) : null}
       </div>
-      {/* Choosing it selects its words in the text. */}
-      <button
+      {/* Choosing it selects its words in the text. The words wrap, as a
+          button's one line would not let them. */}
+      <Button
         type="button"
-        className="flex flex-col gap-0.5 break-words text-start"
+        variant="ghost"
+        className="-mx-2 h-auto flex-col items-start gap-0.5 whitespace-normal px-2 py-1 text-start font-normal"
         onClick={() => choose(suggestion.id)}
       >
         {describe(suggestion).map((line) => (
-          <span key={line}>{line}</span>
+          <span key={line} className="break-words">
+            {line}
+          </span>
         ))}
-      </button>
+      </Button>
       {conversation?.(suggestion, chosen)}
-    </div>
+    </Card>
   );
 }
 
 /** The column of cards, each as level with its words as the ones above it
  *  allow. */
-function MarginColumn(props: SuggestionMarginProps) {
+function MarginColumn(props: CardProps) {
   const [editor] = useLexicalComposerContext();
   const { list, chosen } = useSuggestions();
   const columnRef = useRef<HTMLDivElement>(null);
@@ -190,7 +206,7 @@ function MarginColumn(props: SuggestionMarginProps) {
 }
 
 /** A tapped suggestion's card, in a sheet, where there is no margin. */
-function MarginSheet(props: SuggestionMarginProps) {
+function MarginSheet(props: CardProps) {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
   const { list } = useSuggestions();
@@ -222,24 +238,12 @@ function MarginSheet(props: SuggestionMarginProps) {
 
 /**
  * The suggestions beside the text, while the document shows them: a column
- * of cards where the page is wide enough, else a sheet a tapped suggestion
- * opens.
+ * of cards where the row the text and the margin share is wide enough, else
+ * a sheet a tapped suggestion opens.
  */
-export function SuggestionMargin(props: SuggestionMarginProps) {
-  const { list, mode } = useSuggestions();
-  const sentinel = useRef<HTMLSpanElement>(null);
-  const [row, setRow] = useState<HTMLElement | null>(null);
-  // The row it sits in, the text and the margin together, is what it measures.
-  useEffect(() => setRow(sentinel.current?.parentElement ?? null), []);
+export function SuggestionMargin({ row, ...props }: CardProps & { row: HTMLElement | null }) {
+  const { list, hidden } = useSuggestions();
   const wide = atLeast(useRegionWidthClass(row), "md");
-  return (
-    <>
-      <span aria-hidden className="hidden" ref={sentinel} />
-      {mode === "viewing" || list.length === 0 ? null : wide ? (
-        <MarginColumn {...props} />
-      ) : (
-        <MarginSheet {...props} />
-      )}
-    </>
-  );
+  if (hidden || list.length === 0) return null;
+  return wide ? <MarginColumn {...props} /> : <MarginSheet {...props} />;
 }

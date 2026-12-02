@@ -464,7 +464,7 @@ export const useApplyStyle = () => {
   const { activeEditor } = useToolbarContext();
 
   return useCallback(
-    (property: "color" | "background-color", value: string) => {
+    (property: "color" | "background-color" | "font-family", value: string) => {
       activeEditor.update(() => {
         const selection = $getSelection();
         if (selection !== null) $patchStyleText(selection, { [property]: value || null });

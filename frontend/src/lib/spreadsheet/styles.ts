@@ -16,6 +16,7 @@
 
 import type { CSSProperties } from "react";
 
+import { fontOf } from "@/ui/fonts";
 import { numberFormat } from "@/ui/lib/intl";
 
 import type { CellValue } from "./coords";
@@ -57,6 +58,9 @@ export interface CellStyle {
   /** Font size in px (the model's unit, like width/height); converted
    *  to/from points on xlsx round-trip. */
   fontSize?: number;
+  /** A font by name: one the app offers (``FONTS``), or any other a
+   *  workbook brought in, drawn where the device has it. */
+  fontFamily?: string;
   border?: CellBorder;
 }
 
@@ -118,6 +122,7 @@ export const MAX_DECIMALS = 10;
 export const MAX_FROZEN = 8;
 export const MIN_FONT_SIZE = 6;
 export const MAX_FONT_SIZE = 96;
+export const MAX_FONT_NAME = 64;
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const CURRENCY_RE = /^[A-Za-z]{3}$/;
@@ -178,6 +183,15 @@ export const sanitizeStyle = (value: unknown): CellStyle | undefined => {
     out.valign = value.valign as CellVAlign;
   const fontSize = clampInt(value.fontSize, MIN_FONT_SIZE, MAX_FONT_SIZE);
   if (fontSize !== undefined) out.fontSize = fontSize;
+  const font = value.fontFamily;
+  if (
+    typeof font === "string" &&
+    font.trim() &&
+    font.length <= MAX_FONT_NAME &&
+    // Nothing that would end the name where the grid quotes it.
+    ![...font].some((ch) => ch < " " || ch === '"' || ch === "\\" || ch === "\u007f")
+  )
+    out.fontFamily = font;
   const border = sanitizeBorder(value.border);
   if (border) out.border = border;
   return Object.keys(out).length > 0 ? out : undefined;
@@ -364,6 +378,8 @@ export const styleToCss = (style: CellStyle): CSSProperties => {
     css.alignItems =
       style.valign === "top" ? "flex-start" : style.valign === "bottom" ? "flex-end" : "center";
   if (style.fontSize) css.fontSize = `${style.fontSize}px`;
+  if (style.fontFamily)
+    css.fontFamily = fontOf(style.fontFamily)?.family ?? `"${style.fontFamily}", sans-serif`;
   if (style.border) {
     const b = style.border;
     if (b.top) css.borderTop = borderCss(b.top);

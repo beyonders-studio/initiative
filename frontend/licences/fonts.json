@@ -14,6 +14,38 @@
       "packageLicence": { "package": "@fontsource-variable/outfit", "file": "LICENSE" }
     },
     {
+      "name": "Arimo",
+      "shippedBy": "@fontsource-variable/arimo (Arial where a device lacks it)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/arimo",
+      "files": ["(^|/)arimo-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/arimo", "file": "LICENSE" }
+    },
+    {
+      "name": "Cousine",
+      "shippedBy": "@fontsource/cousine (Courier New where a device lacks it)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/cousine",
+      "files": ["(^|/)cousine-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/cousine", "file": "LICENSE" }
+    },
+    {
+      "name": "Gelasio",
+      "shippedBy": "@fontsource-variable/gelasio (Georgia where a device lacks it)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/SorkinType/Gelasio",
+      "files": ["(^|/)gelasio-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/gelasio", "file": "LICENSE" }
+    },
+    {
+      "name": "Tinos",
+      "shippedBy": "@fontsource/tinos (Times New Roman where a device lacks it)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/tinos",
+      "files": ["(^|/)tinos-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/tinos", "file": "LICENSE" }
+    },
+    {
       "name": "Assistant",
       "shippedBy": "@excalidraw/excalidraw (the whiteboard's UI font)",
       "licence": "OFL-1.1",

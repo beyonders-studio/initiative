@@ -111,7 +111,7 @@ async def test_an_account_is_made_with_a_key_instead_of_a_password(
 
 
 async def test_the_door_answers_only_the_ceremony_it_began(
-    client: AsyncClient, session: AsyncSession, acting_user, ceremony
+    client: AsyncClient, session: AsyncSession, ceremony
 ):
     """A challenge nobody issued makes no account. The app begins with its
     S256 challenge, so only the verifier behind it finishes the registration,
@@ -119,8 +119,7 @@ async def test_the_door_answers_only_the_ceremony_it_began(
     account stays signed in across a restart. An address already held is
     refused before the browser is sent anywhere, since a refusal that arrives
     after the ceremony has already cost an authenticator a resident
-    credential. A deployment that does not permit passkeys has no such
-    door."""
+    credential."""
     unknown = await client.post(
         FINISH, json={**DETAILS, "credential": registration_for("never-issued")}
     )
@@ -153,13 +152,17 @@ async def test_the_door_answers_only_the_ceremony_it_began(
     assert taken.status_code == 400, taken.text
     assert taken.json()["detail"] == "EMAIL_ALREADY_REGISTERED"
 
+
+async def test_a_deployment_that_does_not_permit_passkeys_has_no_such_door(
+    client: AsyncClient, session: AsyncSession, acting_user, ceremony
+):
+    """Kept apart: a passkey-only account, which the test above makes, would
+    make switching passkeys off strand it."""
     owner = await acting_user("owner")
     await auth_posture.change(
         auth_posture.RuleContext.platform(session, owner.user),
         {"login_methods": frozenset([LoginMethod.password])},
     )
 
-    closed = await client.post(
-        BEGIN, json={"email": "elsewhere@example.com", "username": "elsewhere"}
-    )
+    closed = await client.post(BEGIN, json=DETAILS)
     assert closed.status_code == 403, closed.text
