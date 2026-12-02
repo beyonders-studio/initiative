@@ -535,6 +535,32 @@ export const SpreadsheetFileEditor = ({
     formatting,
   });
 
+  // Merging keeps the top-left cell's value, as other spreadsheets do: the
+  // cells a block covers aren't drawn, so whatever they held would only hide.
+  const mergeSelection = useCallback(
+    (merge: boolean) => {
+      if (readOnly) return;
+      const block = selBox;
+      formatting.batch(() => {
+        formatting.setMerged(block, merge);
+        if (!merge) return;
+        bulkUpdate((draft) => {
+          for (let r = block.r1; r <= block.r2; r++) {
+            for (let c = block.c1; c <= block.c2; c++) {
+              if (r !== block.r1 || c !== block.c1) draft.delete(keyOf(r, c));
+            }
+          }
+        });
+      });
+      setSel({
+        anchor: { row: block.r1, col: block.c1 },
+        focus: { row: block.r1, col: block.c1 },
+        mode: "range",
+      });
+    },
+    [readOnly, selBox, formatting, bulkUpdate, setSel]
+  );
+
   const { peerSelectionsByCell } = useSpreadsheetAwareness({
     awareness,
     clientId: yDoc?.clientID ?? null,
@@ -556,6 +582,8 @@ export const SpreadsheetFileEditor = ({
     selBox,
     setSel,
     grid,
+    colWidth,
+    rowHeight,
     setInputsOn,
     bulkUpdateOn,
   });
@@ -1198,6 +1226,7 @@ export const SpreadsheetFileEditor = ({
           onRedo={history.redo}
           canUndo={history.canUndo}
           canRedo={history.canRedo}
+          onMerge={mergeSelection}
         />
       </div>
 

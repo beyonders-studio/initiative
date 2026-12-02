@@ -1,4 +1,4 @@
-import { type ClipboardEvent, useCallback, useMemo, useState } from "react";
+import { type ClipboardEvent, type CSSProperties, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type * as Y from "yjs";
 
@@ -10,7 +10,10 @@ import {
   type ClipReader,
   clipFromSelection,
   clipMatchesClipboard,
+  type HtmlReader,
   placeClip,
+  rangeToHtml,
+  readHtmlTable,
 } from "@/lib/spreadsheet/clipboard";
 import {
   type CellRange,
@@ -23,8 +26,14 @@ import { type CellInput, clipboardToCells, parseCellInput } from "@/lib/spreadsh
 import { type Evaluator, isFormula } from "@/lib/spreadsheet/formula";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId, SheetMeta } from "@/lib/spreadsheet/sheets";
-import { type CellFmt, formatCellValue, resolveCellFormat } from "@/lib/spreadsheet/styles";
+import {
+  type CellFmt,
+  formatCellValue,
+  resolveCellFormat,
+  resolveCellStyle,
+} from "@/lib/spreadsheet/styles";
 import { followMovedCells, writeFormats } from "@/lib/spreadsheet/workbookDoc";
+import { styleFromCss, styleToCss } from "@/ui/cell-format";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
@@ -41,14 +50,39 @@ interface UseSpreadsheetClipboardArgs {
   selBox: CellRange;
   setSel: (sel: SpreadsheetSelection) => void;
   grid: SheetGrid;
+  colWidth: (col: number) => number;
+  rowHeight: (row: number) => number;
   setInputsOn: SpreadsheetCellsStore["setInputsOn"];
   bulkUpdateOn: SpreadsheetCellsStore["bulkUpdateOn"];
 }
 
+/** Inline CSS, as an element's ``style`` attribute spells it. */
+const cssText = (props: CSSProperties): string => {
+  const element = document.createElement("td");
+  Object.assign(element.style, props);
+  return element.style.cssText;
+};
+
+/** A cell format read back from inline CSS. */
+const cssStyle = (css: string) => {
+  const element = document.createElement("td");
+  element.style.cssText = css;
+  return styleFromCss(element.style);
+};
+
+/** A block to write: by ``"r:c"``, what each cell holds, and the formatting
+ *  it brings across ``range``, replacing what the target wore. */
+interface Block {
+  inputs: Record<string, CellInput>;
+  styles?: { range: CellRange; values: Record<string, CellFmt>; merges: CellRange[] };
+}
+
 /**
  * Copy, cut and paste. The block most recently copied or cut is kept here
- * with its formulas and formatting; the OS clipboard gets the same block as
- * TSV of displayed values so it can be pasted into anything else.
+ * with its formulas, formatting and merged blocks. The OS clipboard gets the
+ * same block twice: as TSV of what the cells show, and as an HTML table with
+ * their look, which other spreadsheets and documents read. A paste takes our
+ * own block first, then an HTML table, then text.
  */
 export const useSpreadsheetClipboard = ({
   readOnly,
@@ -61,6 +95,8 @@ export const useSpreadsheetClipboard = ({
   selBox,
   setSel,
   grid,
+  colWidth,
+  rowHeight,
   setInputsOn,
   bulkUpdateOn,
 }: UseSpreadsheetClipboardArgs) => {
@@ -77,7 +113,7 @@ export const useSpreadsheetClipboard = ({
   // What leaves the editor is what the cells show: a formula's result (or
   // error token) in the cell's number format, never raw ``=...`` text whose
   // relative refs wouldn't survive the trip.
-  const clipReader = useMemo<ClipReader>(
+  const clipReader = useMemo<ClipReader & HtmlReader>(
     () => ({
       raw: (row, col) => cells.get(keyOf(row, col)) ?? null,
       style: (row, col) => formatting.cellStyles[keyOf(row, col)],
@@ -91,23 +127,38 @@ export const useSpreadsheetClipboard = ({
           ? null
           : formatCellValue(value, resolveCellFormat(row, col, formatting));
       },
+      css: (row, col) => cssText(styleToCss(resolveCellStyle(row, col, formatting))),
+      span: (row, col) => {
+        const block = grid.blockAt(row, col);
+        if (!block) return { rows: 1, cols: 1 };
+        if (block.r1 !== row || block.c1 !== col) return null;
+        return { rows: block.r2 - block.r1 + 1, cols: block.c2 - block.c1 + 1 };
+      },
+      width: colWidth,
+      height: rowHeight,
     }),
-    [cells, formatting, evaluator]
+    [cells, formatting, evaluator, grid, colWidth, rowHeight]
   );
 
+  // A whole-column or whole-row selection has no bounded rectangle, so it
+  // takes the focus cell.
+  const takenRange = sel.mode === "range" ? selBox : cellRange(sel.focus.row, sel.focus.col);
+
   const takeClip = useCallback(
-    (mode: ClipMode): Clip | null => {
-      if (!activeSheet) return null;
-      // A whole-column or whole-row selection has no bounded rectangle, so
-      // it takes the focus cell.
-      const range = sel.mode === "range" ? selBox : cellRange(sel.focus.row, sel.focus.col);
-      return clipFromSelection(
-        mode,
-        { sheetId: activeSheet.id, sheetName: activeSheet.name, range },
-        clipReader
-      );
-    },
-    [activeSheet, sel.mode, sel.focus, selBox, clipReader]
+    (mode: ClipMode): Clip | null =>
+      activeSheet
+        ? clipFromSelection(
+            mode,
+            {
+              sheetId: activeSheet.id,
+              sheetName: activeSheet.name,
+              range: takenRange,
+              merges: grid.blocks,
+            },
+            clipReader
+          )
+        : null,
+    [activeSheet, takenRange, grid, clipReader]
   );
 
   // Cut is driven from the keyboard because a non-editable grid gets no
@@ -133,9 +184,10 @@ export const useSpreadsheetClipboard = ({
       if (!taken || taken.text === "") return;
       e.preventDefault();
       e.clipboardData.setData("text/plain", taken.text);
+      e.clipboardData.setData("text/html", rangeToHtml(takenRange, clipReader));
       setClip({ ...taken, textOnClipboard: true }); // supersedes any pending cut
     },
-    [takeClip]
+    [takeClip, takenRange, clipReader]
   );
 
   // Write a block into the sheet, clipped to the ceiling: cells past it can
@@ -144,15 +196,7 @@ export const useSpreadsheetClipboard = ({
   // rides in the same transaction, so the move is one undo step and peers
   // never see the block in two places.
   const writeBlock = useCallback(
-    (
-      block: {
-        inputs: Record<string, CellInput>;
-        /** Formatting to *replace* across ``range`` — a pasted block brings
-         *  its own look, so whatever the target wore is cleared first. */
-        styles?: { range: CellRange; values: Record<string, CellFmt> };
-      },
-      move?: { sheetId: SheetId; keys: string[]; from: CellRange; to: CellPos }
-    ) => {
+    (block: Block, move?: { sheetId: SheetId; keys: string[]; from: CellRange; to: CellPos }) => {
       if (!activeSheet) return;
       const fits = (key: string) => {
         const at = parseKey(key);
@@ -186,14 +230,17 @@ export const useSpreadsheetClipboard = ({
           );
         }
         if (styles) {
-          grid.forEachCell(grid.clampRange(styles.range), (r, c) =>
-            formatting.updateCell(r, c, null)
-          );
+          const target = grid.clampRange(styles.range);
+          formatting.setMerged(target, false);
+          for (let r = target.r1; r <= target.r2; r++) {
+            for (let c = target.c1; c <= target.c2; c++) formatting.updateCell(r, c, null);
+          }
           for (const [key, fmt] of Object.entries(styles.values)) {
             const at = parseKey(key);
-            if (!at || at[0] >= CEILING.rows || at[1] >= CEILING.cols) continue;
+            if (!at || !fits(key)) continue;
             formatting.updateCell(at[0], at[1], { style: fmt.style, format: fmt.format ?? null });
           }
+          for (const merge of styles.merges) formatting.setMerged(merge, true);
         }
       }, SPREADSHEET_ORIGINS.PASTE);
       if (dropped > 0) toast.info(t("spreadsheet.pasteClipped", { count: dropped }));
@@ -206,10 +253,18 @@ export const useSpreadsheetClipboard = ({
       if (readOnly || !activeSheet) return;
       const { row, col } = sel.focus;
       const text = e.clipboardData.getData("text/plain");
+      const selectBlock = (range: CellRange) => {
+        const target = grid.clampRange(range);
+        setSel({
+          anchor: { row: target.r1, col: target.c1 },
+          focus: { row: target.r2, col: target.c2 },
+          mode: "range",
+        });
+      };
 
       // Our own block, still on the clipboard: paste what was actually
-      // copied — formulas and formatting — rather than the flattened text
-      // the OS clipboard had to reduce it to.
+      // copied — formulas, formatting, merged blocks — rather than what the
+      // OS clipboard had to reduce it to.
       if (clipMatchesClipboard(clip, text)) {
         e.preventDefault();
         const placed = placeClip(clip, { sheetId: activeSheet.id, row, col });
@@ -218,18 +273,13 @@ export const useSpreadsheetClipboard = ({
             inputs: Object.fromEntries(
               Object.entries(placed.cells).map(([key, value]) => [key, { value }])
             ),
-            styles: { range: placed.target, values: placed.styles },
+            styles: { range: placed.target, values: placed.styles, merges: placed.merges },
           },
           placed.clear.length > 0
             ? { sheetId: clip.sheetId, keys: placed.clear, from: clip.origin, to: { row, col } }
             : undefined
         );
-        const target = grid.clampRange(placed.target);
-        setSel({
-          anchor: { row: target.r1, col: target.c1 },
-          focus: { row: target.r2, col: target.c2 },
-          mode: "range",
-        });
+        selectBlock(placed.target);
         if (clip.mode === "cut") setClip(null);
         return;
       }
@@ -237,6 +287,42 @@ export const useSpreadsheetClipboard = ({
       // Pasting something copied elsewhere: a marquee still pointing at our
       // own block is now stale and would only mislead.
       if (clip) setClip(null);
+
+      // A table from another spreadsheet or a document brings its look and
+      // its merged cells; each value is read as if typed, so ``$1,234.50``
+      // arrives as an amount. A blank in it clears what it lands on.
+      const html = e.clipboardData.getData("text/html");
+      const table = html ? readHtmlTable(html) : null;
+      if (table && table.cells.length > 0) {
+        e.preventDefault();
+        const inputs: Record<string, CellInput> = {};
+        const values: Record<string, CellFmt> = {};
+        const merges: CellRange[] = [];
+        for (let r = 0; r < table.rows; r++) {
+          for (let c = 0; c < table.cols; c++) inputs[keyOf(row + r, col + c)] = { value: null };
+        }
+        for (const cell of table.cells) {
+          const key = keyOf(row + cell.row, col + cell.col);
+          const { value, format } = parseCellInput(cell.text.trim());
+          inputs[key] = { value };
+          const style = cssStyle(cell.css);
+          if (style || format)
+            values[key] = { ...(style ? { style } : {}), ...(format ? { format } : {}) };
+          if (cell.rows > 1 || cell.cols > 1) {
+            merges.push({
+              r1: row + cell.row,
+              c1: col + cell.col,
+              r2: row + cell.row + cell.rows - 1,
+              c2: col + cell.col + cell.cols - 1,
+            });
+          }
+        }
+        const range = { r1: row, c1: col, r2: row + table.rows - 1, c2: col + table.cols - 1 };
+        writeBlock({ inputs, styles: { range, values, merges } });
+        selectBlock(range);
+        return;
+      }
+
       if (!text) return;
       e.preventDefault();
       if (!text.includes("\n") && !text.includes("\r") && !text.includes("\t")) {
@@ -247,8 +333,6 @@ export const useSpreadsheetClipboard = ({
         );
         return;
       }
-      // Each value is read as if typed, so a date or an amount keeps its
-      // format, and a blank in the block clears the cell it lands on.
       const parsed = clipboardToCells(text);
       const inputs: Record<string, CellInput> = {};
       for (let r = 0; r < parsed.rows; r++) {
@@ -261,17 +345,7 @@ export const useSpreadsheetClipboard = ({
         }
       }
       writeBlock({ inputs });
-      const target = grid.clampRange({
-        r1: row,
-        c1: col,
-        r2: row + parsed.rows - 1,
-        c2: col + parsed.cols - 1,
-      });
-      setSel({
-        anchor: { row: target.r1, col: target.c1 },
-        focus: { row: target.r2, col: target.c2 },
-        mode: "range",
-      });
+      selectBlock({ r1: row, c1: col, r2: row + parsed.rows - 1, c2: col + parsed.cols - 1 });
     },
     [readOnly, activeSheet, clip, sel.focus, grid, setSel, setInputsOn, writeBlock]
   );

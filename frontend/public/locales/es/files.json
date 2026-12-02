@@ -216,7 +216,9 @@
       "negRed": "Rojo",
       "negParens": "(1.234,00)",
       "negRedParens": "Rojo (1.234,00)",
-      "clear": "Borrar formato"
+      "clear": "Borrar formato",
+      "merge": "Combinar celdas",
+      "unmerge": "Separar celdas"
     },
     "sheets": {
       "tablist": "Hojas",

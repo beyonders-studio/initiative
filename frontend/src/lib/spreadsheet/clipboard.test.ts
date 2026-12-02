@@ -6,7 +6,9 @@ import {
   clipFromSelection,
   clipMatchesClipboard,
   placeClip,
+  rangeToHtml,
   rangeToTsv,
+  readHtmlTable,
 } from "./clipboard";
 import type { CellRange, CellValue } from "./coords";
 import type { CellFmt } from "./styles";
@@ -47,6 +49,56 @@ describe("rangeToTsv", () => {
   });
 });
 
+describe("rangeToTsv quoting", () => {
+  it("quotes a value that would otherwise split into more cells", () => {
+    const read = readerOf({ "0:0": "two\nlines", "0:1": 'say "hi"', "0:2": "a\tb" });
+    expect(rangeToTsv(range(0, 0, 0, 2), read.display)).toBe('"two\nlines"\t"say ""hi"""\t"a\tb"');
+  });
+});
+
+describe("readHtmlTable", () => {
+  it("lays a table out as a grid, spans and Excel's class styles included", () => {
+    const html = `<style>.xl65{background:#ffff00;font-weight:700}</style>
+      <table><tr><td rowspan="2" colspan="2" class="xl65">Merged</td><td style="color:#ff0000">C1</td></tr>
+      <tr><td>C2</td></tr><tr><td></td><td>B3</td></tr></table>`;
+    const table = readHtmlTable(html);
+    expect(table).toMatchObject({ rows: 3, cols: 3 });
+    expect(table?.cells).toEqual([
+      {
+        row: 0,
+        col: 0,
+        text: "Merged",
+        css: "background:#ffff00;font-weight:700;",
+        rows: 2,
+        cols: 2,
+      },
+      { row: 0, col: 2, text: "C1", css: "color:#ff0000", rows: 1, cols: 1 },
+      { row: 1, col: 2, text: "C2", css: "", rows: 1, cols: 1 },
+      { row: 2, col: 0, text: "", css: "", rows: 1, cols: 1 },
+      { row: 2, col: 1, text: "B3", css: "", rows: 1, cols: 1 },
+    ]);
+    expect(readHtmlTable("<p>no table</p>")).toBeNull();
+  });
+});
+
+describe("rangeToHtml", () => {
+  it("writes a table that reads back as the same grid", () => {
+    const html = rangeToHtml(range(0, 0, 1, 2), {
+      display: (r, c) => (r === 0 && c === 0 ? "A & <B>" : r === 1 && c === 2 ? 5 : null),
+      css: (r, c) => (r === 0 && c === 0 ? "font-weight:700" : ""),
+      span: (r, c) =>
+        r === 0 && c === 0 ? { rows: 2, cols: 2 } : r < 2 && c < 2 ? null : { rows: 1, cols: 1 },
+      width: () => 80,
+      height: () => 20,
+    });
+    expect(readHtmlTable(html)?.cells).toEqual([
+      { row: 0, col: 0, text: "A & <B>", css: "font-weight:700", rows: 2, cols: 2 },
+      { row: 0, col: 2, text: "", css: "", rows: 1, cols: 1 },
+      { row: 1, col: 2, text: "5", css: "", rows: 1, cols: 1 },
+    ]);
+  });
+});
+
 describe("clipFromSelection", () => {
   it("keys cells by offset from the block's top-left", () => {
     const clip = take("copy", { "5:5": "a", "6:6": "b" }, range(5, 5, 6, 6));
@@ -72,8 +124,21 @@ describe("clipFromSelection", () => {
     expect(clip.styles).toEqual({});
   });
 
-  it("starts with no merges", () => {
-    expect(take("copy", { "0:0": 1 }, range(0, 0, 0, 0)).merges).toEqual([]);
+  it("takes the merged blocks inside it, and lands them where it is pasted", () => {
+    const clip = clipFromSelection(
+      "copy",
+      {
+        sheetId: "s1",
+        sheetName: "Sheet1",
+        range: range(2, 2, 5, 5),
+        merges: [range(3, 3, 4, 5), range(0, 0, 1, 1)],
+      },
+      readerOf({})
+    );
+    expect(clip.merges).toEqual([range(1, 1, 2, 3)]);
+    expect(placeClip(clip, { sheetId: "s1", row: 10, col: 0 }).merges).toEqual([
+      range(11, 1, 12, 3),
+    ]);
   });
 });
 
