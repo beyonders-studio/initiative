@@ -15,6 +15,8 @@ on:
       # Where the platform's version and the app's config live, and the
       # setup the build shares with the rest of CI.
       - "frontend/package.json"
+      # A plugin's locked version is the Swift it brings.
+      - "frontend/pnpm-lock.yaml"
       - "frontend/capacitor.config.ts"
       - ".github/actions/setup-frontend/**"
       - ".github/workflows/ios-app.yml"
@@ -41,7 +43,7 @@ jobs:
       # packages in CapApp-SPM.
       - name: Sync the iOS project
         working-directory: frontend
-        run: npx cap sync ios
+        run: pnpm exec cap sync ios
 
       - name: Build for the simulator
         working-directory: frontend/ios/App
