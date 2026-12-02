@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A new color picker.** Every color picker opens on a grid of swatches: No color first, then the community's brand colors, then named colors that look right in every theme, light or dark, with a row of your recent colors. **Custom** holds the full picker, where a color can be typed or pasted as HEX, RGB or HSL, and see-through colors only where they make sense: text highlights, spreadsheet fills and the banner fill. Tags, statuses, task types and calendars can now have no color.
+
 - **Cut and paste moves cells.** Formulas that pointed at the cut cells follow them, and so does the cells' formatting.
 - **Activity says what an edit changed.** An activity card names the fields edited, such as **Due date** or **Text**, and on an item you can edit, **See changes** opens it with its version history beside it.
 - **Catch me up says what changed.** It names the fields people edited, and on items you can edit, what each went from and to, such as a task's status or due date.
