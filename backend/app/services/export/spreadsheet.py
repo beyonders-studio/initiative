@@ -87,6 +87,10 @@ _FUNCTION_CALLS = re.compile(
     r"|'[^']*+(?:''[^']*+)*+'?"
     r"|(?<![A-Za-z0-9_.$])(?P<name>[A-Za-z][A-Za-z0-9_.]*+)(?=\()"
 )
+#: The errors xlsx can hold as a result; the grid's own others are text.
+_EXCEL_ERRORS = frozenset(
+    ("#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A")
+)
 #: A formula cell as openpyxl writes one, with no result.
 _FORMULA_CELL = re.compile(
     r'<c r="(?P<col>[A-Z]+)(?P<row>[0-9]+)"(?P<attrs>[^>]*)>'
@@ -285,9 +289,11 @@ def _with_result(cell: re.Match[str], results: dict) -> str:
     result = results.get(key)
     if not isinstance(result, dict):
         return cell.group()
-    value = result.get("value")
-    if "error" in result:
-        kind, text = "e", str(result["error"])
+    error, value = result.get("error"), result.get("value")
+    if error in _EXCEL_ERRORS:
+        kind, text = "e", error
+    elif error is not None:
+        kind, text = "str", str(error)
     elif isinstance(value, bool):
         kind, text = "b", "1" if value else "0"
     elif isinstance(value, (int, float)):

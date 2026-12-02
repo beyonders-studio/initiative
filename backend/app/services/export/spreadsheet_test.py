@@ -287,6 +287,7 @@ def test_xlsx_keeps_each_formula_with_the_value_the_grid_shows_for_it() -> None:
                 "0:4": "=A1>1",
                 "0:5": "'=A1",
                 "0:6": "'quoted",
+                "0:7": "=H1",
             },
             merges={"2:0": {"rows": 2, "cols": 3}},
         )
@@ -294,12 +295,15 @@ def test_xlsx_keeps_each_formula_with_the_value_the_grid_shows_for_it() -> None:
     rendered = render_xlsx(content, title="B")
     formulas = load_workbook(io.BytesIO(rendered)).active
     values = load_workbook(io.BytesIO(rendered), data_only=True).active
-    assert [values.cell(row=1, column=c).value for c in range(2, 6)] == [
+    # An error xlsx has no name for is kept as the text the grid shows.
+    assert [values.cell(row=1, column=c).value for c in (2, 3, 4, 5, 8)] == [
         4,
         "#DIV/0!",
         "CONCAT(2",
         True,
+        "#CYCLE!",
     ]
+    assert values["H1"].data_type == "s"
     # A function newer than the file format carries Excel's prefix; the same
     # word inside text does not.
     assert formulas["D1"].value == '=_xlfn.CONCAT("CONCAT(", A1)'
