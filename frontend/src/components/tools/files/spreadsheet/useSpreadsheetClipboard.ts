@@ -24,7 +24,12 @@ import {
   parseKey,
   rangeContains,
 } from "@/lib/spreadsheet/coords";
-import { type CellInput, clipboardToCells, parseCellInput } from "@/lib/spreadsheet/csv";
+import {
+  type CellInput,
+  clipboardToCells,
+  offsetCells,
+  parseCellInput,
+} from "@/lib/spreadsheet/csv";
 import { type Evaluator, isFormula } from "@/lib/spreadsheet/formula";
 import { showFormula, storeFormula } from "@/lib/spreadsheet/formula-refs";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
@@ -87,11 +92,13 @@ const cssStyle = (css: string) => {
   return styleFromCss(element.style);
 };
 
-/** A block to write: by ``"r:c"``, what each cell holds, and the formatting
- *  it brings across ``range``, replacing what the target wore. */
+/** A block to write: the rectangle it covers, by ``"r:c"`` what its cells
+ *  hold (one it leaves out is blank), and the formatting it brings, replacing
+ *  what the rectangle wore. */
 interface Block {
+  range: CellRange;
   inputs: Record<string, CellInput>;
-  styles?: { range: CellRange; values: Record<string, CellFmt>; merges: CellRange[] };
+  styles?: { values: Record<string, CellFmt>; merges: CellRange[] };
 }
 
 /**
@@ -248,6 +255,21 @@ export const useSpreadsheetClipboard = ({
           writeMerge(doc, move.sheetId, move.from, false, SPREADSHEET_ORIGINS.PASTE);
         }
         setInputsOn(activeSheet.id, inputs, SPREADSHEET_ORIGINS.PASTE);
+        // What the block lands on gives way to it: a value where it is blank
+        // and, when it brings its look, every look and merge. Only the cells
+        // holding one are visited, however much the block covers.
+        const under = (key: string) => {
+          const at = parseKey(key);
+          return at !== null && rangeContains(block.range, at[0], at[1]);
+        };
+        writeCells(
+          doc,
+          activeSheet.id,
+          [...cells.keys()]
+            .filter((key) => under(key) && !(key in block.inputs))
+            .map((key) => [key, null]),
+          SPREADSHEET_ORIGINS.PASTE
+        );
         if (move) {
           followMovedCells(
             doc,
@@ -256,21 +278,6 @@ export const useSpreadsheetClipboard = ({
           );
         }
         if (styles) {
-          // What the block lands on gives way to it: a value it leaves blank,
-          // every look and every merge. Only the cells holding one are
-          // visited, however much the block covers.
-          const under = (key: string) => {
-            const at = parseKey(key);
-            return at !== null && rangeContains(styles.range, at[0], at[1]);
-          };
-          writeCells(
-            doc,
-            activeSheet.id,
-            [...cells.keys()]
-              .filter((key) => under(key) && !(key in block.inputs))
-              .map((key) => [key, null]),
-            SPREADSHEET_ORIGINS.PASTE
-          );
           writeFormats(
             doc,
             activeSheet.id,
@@ -279,7 +286,7 @@ export const useSpreadsheetClipboard = ({
             () => undefined,
             SPREADSHEET_ORIGINS.PASTE
           );
-          formatting.setMerged(styles.range, false);
+          formatting.setMerged(block.range, false);
           for (const [key, fmt] of Object.entries(styles.values)) {
             const at = parseKey(key);
             if (!at || !fits(key)) continue;
@@ -324,10 +331,13 @@ export const useSpreadsheetClipboard = ({
         );
         writeBlock(
           {
+            range: placed.target,
             inputs: Object.fromEntries(
-              Object.entries(placed.cells).map(([key, value]) => [key, { value }])
+              Object.entries(placed.cells)
+                .filter(([, value]) => value !== null)
+                .map(([key, value]) => [key, { value }])
             ),
-            styles: { range: placed.target, values: placed.styles, merges: placed.merges },
+            styles: { values: placed.styles, merges: placed.merges },
           },
           placed.clear.length > 0
             ? { sheetId: clip.sheetId, keys: placed.clear, from: clip.origin, to: { row, col } }
@@ -369,7 +379,7 @@ export const useSpreadsheetClipboard = ({
           }
         }
         const range = { r1: row, c1: col, r2: row + table.rows - 1, c2: col + table.cols - 1 };
-        writeBlock({ inputs, styles: { range, values, merges } });
+        writeBlock({ range, inputs, styles: { values, merges } });
         selectBlock(range);
         return;
       }
@@ -385,18 +395,16 @@ export const useSpreadsheetClipboard = ({
         return;
       }
       const parsed = clipboardToCells(text);
-      const inputs: Record<string, CellInput> = {};
-      for (let r = 0; r < parsed.rows; r++) {
-        for (let c = 0; c < parsed.cols; c++) {
-          const key = keyOf(r, c);
-          inputs[keyOf(row + r, col + c)] = {
-            value: parsed.cells[key] ?? null,
-            format: parsed.formats[key],
-          };
-        }
-      }
-      writeBlock({ inputs });
-      selectBlock({ r1: row, c1: col, r2: row + parsed.rows - 1, c2: col + parsed.cols - 1 });
+      const formats = offsetCells(parsed.formats, row, col);
+      const inputs = Object.fromEntries(
+        Object.entries(offsetCells(parsed.cells, row, col)).map(([key, value]) => [
+          key,
+          { value, format: formats[key] },
+        ])
+      );
+      const range = { r1: row, c1: col, r2: row + parsed.rows - 1, c2: col + parsed.cols - 1 };
+      writeBlock({ range, inputs });
+      selectBlock(range);
     },
     [readOnly, activeSheet, clip, doc, sel.focus, grid, setSel, setInputsOn, writeBlock]
   );

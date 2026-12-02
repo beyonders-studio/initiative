@@ -94,7 +94,8 @@ describe("readHtmlTable", () => {
 describe("rangeToHtml", () => {
   it("writes a table that reads back as the same grid", () => {
     const html = rangeToHtml(range(0, 0, 1, 2), {
-      display: (r, c) => (r === 0 && c === 0 ? "A & <B>" : r === 1 && c === 2 ? 5 : null),
+      display: (r, c) =>
+        r === 0 && c === 0 ? "A & <B>" : r === 1 && c === 2 ? 5 : r === 0 ? " a  b\nc " : null,
       css: (r, c) => (r === 0 && c === 0 ? "font-weight:700" : ""),
       span: (r, c) =>
         r === 0 && c === 0 ? { rows: 2, cols: 2 } : r < 2 && c < 2 ? null : { rows: 1, cols: 1 },
@@ -103,7 +104,7 @@ describe("rangeToHtml", () => {
     });
     expect(readHtmlTable(html)?.cells).toEqual([
       { row: 0, col: 0, text: "A & <B>", css: "font-weight:700", rows: 2, cols: 2 },
-      { row: 0, col: 2, text: "", css: "", rows: 1, cols: 1 },
+      { row: 0, col: 2, text: " a  b\nc ", css: "", rows: 1, cols: 1 },
       { row: 1, col: 2, text: "5", css: "", rows: 1, cols: 1 },
     ]);
   });

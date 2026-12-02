@@ -116,6 +116,14 @@ export interface HtmlReader {
 const escapeHtml = (text: string): string =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** A cell's text as HTML shows it: a line break as ``<br>``, and a space
+ *  HTML would fold into the one before it, or drop from a line's end, as a
+ *  non-breaking one. */
+const htmlText = (text: string): string =>
+  escapeHtml(text)
+    .replace(/^ | $| (?= )/gm, "&nbsp;")
+    .replace(/\r\n|\r|\n/g, "<br>");
+
 /** A block as an HTML table, the way spreadsheets and documents put a range
  *  on the clipboard for each other: each cell's look inline, merged blocks as
  *  spans, and the columns' widths and rows' heights. */
@@ -134,7 +142,7 @@ export const rangeToHtml = (range: CellRange, read: HtmlReader): string => {
         (span.cols > 1 ? ` colspan="${span.cols}"` : "");
       const css = read.css(r, c);
       tds.push(
-        `<td${spans}${css ? ` style="${escapeHtml(css)}"` : ""}>${escapeHtml(value == null ? "" : String(value))}</td>`
+        `<td${spans}${css ? ` style="${escapeHtml(css)}"` : ""}>${htmlText(value == null ? "" : String(value))}</td>`
       );
     }
     rows.push(`<tr style="height:${read.height(r)}px">${tds.join("")}</tr>`);
@@ -169,12 +177,13 @@ const TAG_CSS: Record<string, string> = {
 const BLOCKS = new Set(["P", "DIV", "LI", "H1", "H2", "H3", "H4", "H5", "H6"]);
 
 /** A cell's text as it reads: a ``<br>`` or a new paragraph starts a new
- *  line, and runs of whitespace in the markup are one space. */
+ *  line, and runs of whitespace in the markup are one space. A
+ *  non-breaking space is kept, for the caller to read as a space. */
 const cellText = (node: Node): string => {
   let out = "";
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === Node.TEXT_NODE) {
-      out += (child.textContent ?? "").replace(/[\s\u00a0]+/g, " ");
+      out += (child.textContent ?? "").replace(/[ \t\n\r\f]+/g, " ");
     } else if (child.nodeName === "BR") {
       out += "\n";
     } else if (child.nodeType === Node.ELEMENT_NODE) {
@@ -244,7 +253,10 @@ export const readHtmlTable = (
       cells.push({
         row,
         col,
-        text: cellText(td).trim(),
+        text: cellText(td)
+          .replace(/ *\n */g, "\n")
+          .replace(/^[ \n]+|[ \n]+$/g, "")
+          .replaceAll("\u00a0", " "),
         css: [...fromClasses, td.getAttribute("style") ?? "", ...wrapperCss(td)]
           .filter(Boolean)
           .join(";"),
