@@ -127,7 +127,8 @@ async def _render(session: AsyncSession, kind: str, item_id: int, state: bytes) 
         await session.exec(select(spec.body_kind()).where(spec.model.id == item_id))
     ).one_or_none()
     body = body_states.for_kind(body_kind)
-    return None if body is None else await body.render(state)
+    # Only editors read history, and a version shows the suggestions it held.
+    return None if body is None else await body.render(state, suggestions=True)
 
 
 async def body_at(

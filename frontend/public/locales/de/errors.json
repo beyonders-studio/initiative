@@ -205,6 +205,7 @@
   "COMMENTS_DISABLED": "Kommentare sind für dieses Element deaktiviert",
   "COMMENT_NOT_SAID_TO_A_FILER": "Nur ein von jemandem eingereichtes Ticket kann eine Antwort an diese Person aufnehmen",
   "COMMENT_AUDIENCE_MISMATCH": "Eine Antwort geht an dieselben Personen wie der Kommentar, auf den sie antwortet",
+  "COMMENT_NOT_ON_A_SUGGESTION": "Ein Kommentar an die Bearbeitenden eines Dokuments gehört zu einem seiner Vorschläge",
   "SETTINGS_PROVIDE_TEST_EMAIL": "Gib eine Test-E-Mail-Adresse an",
   "SETTINGS_SMTP_INCOMPLETE": "SMTP-Einstellungen sind unvollständig",
   "SETTINGS_INVALID_COMMUNITY_ROLE": "Die Community-Rolle muss 'admin' oder 'member' sein",

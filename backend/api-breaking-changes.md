@@ -320,6 +320,17 @@ place of `limit`, and the entries in `items`, beside `has_next`.
 
 - GET /api/v1/changelog removed the required property `entries` from the response with the `200` status
 
+### What editors say about a suggestion
+
+A comment can be said to a document's editors about one of its suggestions,
+a new audience, `editors`. Only those editors read one, and the thread never
+carries it.
+
+- GET /api/v1/c/{community_id}/comments/ added the new `editors` enum value to the `comments/items/audience` response property for the response status `200`
+- POST /api/v1/c/{community_id}/comments/ added the new `editors` enum value to the `audience` response property for the response status `201`
+- GET /api/v1/c/{community_id}/comments/{comment_id} added the new `editors` enum value to the `audience` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/comments/{comment_id} added the new `editors` enum value to the `audience` response property for the response status `200`
+
 ## After 0.79.2
 
 ### A universal route takes any kind its community has

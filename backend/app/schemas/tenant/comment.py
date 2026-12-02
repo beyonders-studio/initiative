@@ -14,7 +14,7 @@ from app.core.identity_boundary import PersonId
 from app.core.moderation import RemovalReason
 from app.core.tools import COMMENT_TARGETS
 from app.models.platform.user import Presence
-from app.models.tenant.comment import CommentAudience
+from app.models.tenant.comment import SUGGESTION_ID_LENGTH, CommentAudience
 from app.schemas.base import RichMentionStr, RichTextStr, SanitizedBaseModel
 from app.schemas.platform.user import PersonShape, ProfileDecorations
 from app.schemas.tenant.created_by import CreatedByRead
@@ -84,8 +84,14 @@ class CommentCreate(CommentBase):
     subject_id: int = Field(gt=0)
     parent_comment_id: int | None = Field(default=None, gt=0)
     #: Who it is said to. ``filer`` only on an operations case somebody filed,
-    #: where it is the reply they are shown; ``members`` everywhere else.
+    #: where it is the reply they are shown; ``editors`` on a suggestion in a
+    #: document, with ``suggestion_id``; ``members`` everywhere else.
     audience: CommentAudience = CommentAudience.members
+    #: The suggestion a comment said to the editors is about, by the id the
+    #: document's text marks it with.
+    suggestion_id: str | None = Field(
+        default=None, min_length=1, max_length=SUGGESTION_ID_LENGTH
+    )
 
 
 class ToolCommentSettings(SanitizedBaseModel):
@@ -154,8 +160,11 @@ class CommentRead(CommentBase, CreatedByRead):
     # author.
     removed: CommentRemoval | None = None
     # Who it is said to. ``filer`` on the part of an operations case that is
-    # said to the person who filed it; ``members`` on everything else.
+    # said to the person who filed it; ``editors`` on a suggestion's
+    # conversation; ``members`` on everything else.
     audience: CommentAudience = CommentAudience.members
+    # The suggestion an ``editors`` comment is about.
+    suggestion_id: str | None = None
     # What the platform posted it as, on a note the platform wrote on an
     # operations case. Null on everything a person or a plug-in wrote — which
     # is how a client tells the platform's notes from a plug-in's.

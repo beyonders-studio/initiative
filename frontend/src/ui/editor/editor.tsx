@@ -37,7 +37,13 @@ export interface EditorCollaboration {
 export interface EditorProps
   extends Pick<
     ComponentProps<typeof Plugins>,
-    "plugins" | "pickerOptions" | "insertActions" | "selectionActions" | "readImport"
+    | "plugins"
+    | "pickerOptions"
+    | "insertActions"
+    | "selectionActions"
+    | "readImport"
+    | "suggestions"
+    | "aside"
   > {
   editorState?: EditorState;
   editorSerializedState?: SerializedEditorState;
@@ -78,6 +84,8 @@ export function Editor({
   insertActions,
   selectionActions,
   readImport,
+  suggestions,
+  aside,
 }: EditorProps) {
   const { t } = useTranslation("editor");
   const cursorsContainerRef = useRef<HTMLDivElement>(null!);
@@ -151,6 +159,8 @@ export function Editor({
               insertActions={insertActions}
               selectionActions={selectionActions}
               readImport={readImport}
+              suggestions={suggestions}
+              aside={aside}
             />
 
             {/* Publishes the headings to a `DocumentOutlineScope`, where the

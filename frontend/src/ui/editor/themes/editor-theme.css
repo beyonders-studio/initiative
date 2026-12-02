@@ -244,3 +244,92 @@
 :has(> .EditorContextMenu) {
   z-index: 50;
 }
+
+/* Suggestions: each in the colour of whoever made it (`--suggestion-hue`,
+ * set from their id), as history colours their changes. Words added are
+ * underlined, words taken away struck through, a format changed underlined
+ * with dots, and a paragraph break added or taken away marked ¶ at the end
+ * of the paragraph before it. */
+.suggestion {
+  --suggestion-ink: hsl(var(--suggestion-hue) 75% 36%);
+  --suggestion-tint: hsl(var(--suggestion-hue) 90% 50% / 0.14);
+}
+.dark .suggestion {
+  --suggestion-ink: hsl(var(--suggestion-hue) 80% 70%);
+}
+.suggestion-insert {
+  color: var(--suggestion-ink);
+  background-color: var(--suggestion-tint);
+  text-decoration: underline 2px var(--suggestion-ink);
+}
+.suggestion-delete {
+  color: var(--suggestion-ink);
+  text-decoration: line-through 2px var(--suggestion-ink);
+}
+.suggestion-format {
+  background-color: var(--suggestion-tint);
+  border-bottom: 2px dotted var(--suggestion-ink);
+}
+.suggestion-chosen {
+  --suggestion-tint: hsl(var(--suggestion-hue) 90% 50% / 0.3);
+  background-color: var(--suggestion-tint);
+}
+[data-suggestion-break]::after {
+  content: "\00b6";
+  margin-inline-start: 0.15em;
+  color: hsl(var(--suggestion-break-hue) 75% 40%);
+  pointer-events: none;
+  user-select: none;
+}
+[data-suggestion-break="join"]::after {
+  text-decoration: line-through 2px;
+}
+
+/* Viewing: the document as it stands, every suggestion left out. */
+.suggestions-hidden .suggestion-insert {
+  display: none;
+}
+.suggestions-hidden .suggestion {
+  color: inherit;
+  background-color: transparent;
+  border-bottom: 0;
+}
+.suggestions-hidden .suggestion-delete {
+  text-decoration: none;
+}
+.suggestions-hidden [data-suggestion-break]::after {
+  content: none;
+}
+.suggestions-hidden [data-was_bold="on"] {
+  font-weight: 700;
+}
+.suggestions-hidden [data-was_bold="off"] {
+  font-weight: inherit;
+}
+.suggestions-hidden [data-was_italic="on"] {
+  font-style: italic;
+}
+.suggestions-hidden [data-was_italic="off"] {
+  font-style: normal;
+}
+.suggestions-hidden [data-was_underline="off"][data-was_strikethrough="off"],
+.suggestions-hidden [data-was_underline="off"][data-was_strikethrough="off"] * {
+  text-decoration: none;
+}
+.suggestions-hidden [data-was_underline="on"][data-was_strikethrough="off"],
+.suggestions-hidden [data-was_underline="on"][data-was_strikethrough="off"] * {
+  text-decoration: underline;
+}
+.suggestions-hidden [data-was_underline="off"][data-was_strikethrough="on"],
+.suggestions-hidden [data-was_underline="off"][data-was_strikethrough="on"] * {
+  text-decoration: line-through;
+}
+.suggestions-hidden [data-was_underline="on"][data-was_strikethrough="on"],
+.suggestions-hidden [data-was_underline="on"][data-was_strikethrough="on"] * {
+  text-decoration: underline line-through;
+}
+/* A suggested new paragraph, not yet made: the two run on as one. */
+.suggestions-hidden :is(p, h1, h2, h3, h4, h5, h6):has(+ .suggestion-split),
+.suggestions-hidden :is(p, h1, h2, h3, h4, h5, h6).suggestion-split {
+  display: inline;
+}

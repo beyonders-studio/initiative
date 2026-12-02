@@ -663,6 +663,9 @@ class CommentMessages:
     NOT_SAID_TO_A_FILER = "COMMENT_NOT_SAID_TO_A_FILER"
     #: A reply is said to whoever its parent was said to.
     AUDIENCE_MISMATCH = "COMMENT_AUDIENCE_MISMATCH"
+    #: A comment said to a document's editors is about one of its suggestions,
+    #: and only such a comment names one.
+    NOT_ON_A_SUGGESTION = "COMMENT_NOT_ON_A_SUGGESTION"
 
 
 class SharingMessages:

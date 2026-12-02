@@ -173,9 +173,10 @@ export const useCommentsCache = (params: CommentThreadParams) => {
 };
 
 const inThread = (comment: CommentRead, params: CommentThreadParams) =>
-  // What is said with whoever filed a case is the case's conversation, read
-  // on the case, never a comment in the task's thread.
-  comment.audience !== CommentAudience.filer &&
+  // A list holds what is said to its own audience: what is said with whoever
+  // filed a case is the case's conversation, and what is said about a
+  // document's suggestions its margin's, never a comment in the thread.
+  comment.audience === (params.audience ?? CommentAudience.members) &&
   comment.subject_type === params.subject_type &&
   comment.subject_id === params.subject_id;
 

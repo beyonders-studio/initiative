@@ -946,3 +946,123 @@ class TestRemovingAComment:
         else:
             assert deleted.status_code == 403, deleted.text
             assert deleted.json()["detail"] == CommentMessages.AUTHOR_ONLY_DELETE
+
+
+class TestSuggestionConversations:
+    """What a document's editors say about a suggestion in its text: said to
+    its editors, kept out of its thread, and closed to its readers."""
+
+    @staticmethod
+    def _said(file, content: str = "Why this word?", **extra) -> dict:
+        return {
+            "subject_type": Tool.file.value,
+            "subject_id": file.id,
+            "content": content,
+            "audience": "editors",
+            "suggestion_id": "c0ffee",
+            **extra,
+        }
+
+    @staticmethod
+    def _conversations(file) -> str:
+        return f"{thread_path(Tool.file.value, file.id)}&audience=editors"
+
+    async def test_editors_talk_about_a_suggestion_apart_from_the_thread(
+        self, client, session, acting_user
+    ):
+        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+        file = await _tool_entity(session, Tool.file, a.initiative, a.user)
+        b = await acting_user(
+            guild_role=CommunityRole.member,
+            guild=a.guild,
+            initiative=a.initiative,
+            initiative_role="member",
+        )
+        await create_resource_grant(
+            session, file, user=b.user, level=ResourceAccessLevel.write
+        )
+
+        posted = await client.post(
+            a.g("/comments/"), headers=b.headers, json=self._said(file)
+        )
+        assert posted.status_code == 201, posted.text
+        assert posted.json()["suggestion_id"] == "c0ffee"
+
+        said = await client.get(a.g(self._conversations(file)), headers=a.headers)
+        assert said.status_code == 200, said.text
+        assert [c["id"] for c in said.json()["comments"]] == [posted.json()["id"]]
+        thread = await client.get(
+            a.g(thread_path(Tool.file.value, file.id)), headers=a.headers
+        )
+        assert thread.json()["comments"] == []
+
+    async def test_a_reader_neither_reads_nor_says_one(
+        self, client, session, acting_user
+    ):
+        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+        file = await _tool_entity(session, Tool.file, a.initiative, a.user)
+        posted = await client.post(
+            a.g("/comments/"), headers=a.headers, json=self._said(file)
+        )
+        assert posted.status_code == 201, posted.text
+        reader = await acting_user(
+            guild_role=CommunityRole.member,
+            guild=a.guild,
+            initiative=a.initiative,
+            initiative_role="member",
+        )
+        await create_resource_grant(
+            session, file, user=reader.user, level=ResourceAccessLevel.read
+        )
+
+        said = await client.get(a.g(self._conversations(file)), headers=reader.headers)
+        assert said.status_code == 403
+        assert said.json()["detail"] == CommentMessages.PERMISSION_DENIED
+        # Its row policy hides it however it is asked for: by id, the reader is
+        # told only that something in their initiative refused them.
+        one = await client.get(
+            a.g(f"/comments/{posted.json()['id']}"), headers=reader.headers
+        )
+        assert one.status_code == 403
+        assert one.json() == {"detail": CommentMessages.PERMISSION_DENIED}
+        refused = await client.post(
+            a.g("/comments/"), headers=reader.headers, json=self._said(file)
+        )
+        assert refused.status_code == 403
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"suggestion_id": None},
+            {"audience": "members"},
+            {"subject_type": "task"},
+        ],
+    )
+    async def test_only_a_word_to_editors_names_a_suggestion(
+        self, client, session, acting_user, change
+    ):
+        a = await acting_user(
+            guild_role=CommunityRole.member, initiative=True, project=True
+        )
+        file = await _tool_entity(session, Tool.file, a.initiative, a.user)
+        payload = self._said(file, **change)
+        if change.get("subject_type") == "task":
+            payload["subject_id"] = (await create_task(session, a.project)).id
+
+        refused = await client.post(a.g("/comments/"), headers=a.headers, json=payload)
+
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["detail"] == CommentMessages.NOT_ON_A_SUGGESTION
+        if change.get("subject_type") == "task":
+            # Nor is there a conversation on a suggestion of a task to read.
+            listed = await client.get(
+                a.g("/comments/"),
+                headers=a.headers,
+                params={
+                    "subject_type": "task",
+                    "subject_id": payload["subject_id"],
+                    "audience": "editors",
+                },
+            )
+            assert listed.status_code == 400, listed.text
+            assert listed.json()["detail"] == CommentMessages.NOT_ON_A_SUGGESTION

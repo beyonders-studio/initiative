@@ -169,6 +169,7 @@ const NativeBody = ({
       subject={referenceRef(SearchEntityType.file, file.id)}
       supportsEntityMentions={supportsEntityMentions(file.file_type)}
       onWikilinkNavigate={handleWikilinkNavigate}
+      suggestable={{ subjectType: SearchEntityType.file, subjectId: file.id }}
       compact={compact}
     />
   );

@@ -44,13 +44,18 @@ class BodyState(Protocol):
         writing anything into it does not, and the content is the body."""
         ...
 
-    async def render(self, state: bytes) -> dict | None:
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
         """The content ``state`` reads as, or ``None`` when it holds no body
-        to read."""
+        to read. A document reads as it stands, without the suggestions its
+        editors are making, unless ``suggestions`` asks for them."""
         ...
 
-    async def apply(self, state: bytes, content: dict) -> bytes:
-        """The Yjs update that makes ``state`` read as ``content``."""
+    async def apply(
+        self, state: bytes, content: dict, *, replaces_suggestions: bool = False
+    ) -> bytes:
+        """The Yjs update that makes ``state`` read as ``content``. A document
+        keeps the suggestions in the blocks ``content`` leaves alone, unless it
+        ``replaces_suggestions``: a version put back from history."""
         ...
 
 
@@ -91,6 +96,26 @@ def _read(state: bytes) -> Doc:
     return doc
 
 
+def holds_suggestions(value: Any) -> bool:
+    """Whether a document's JSON marks any suggestion, which its saved content
+    never holds (``frontend/src/ui/editor/suggestions/settled.ts``)."""
+    if isinstance(value, dict):
+        state = value.get("$")
+        if isinstance(state, dict) and "suggestion" in state:
+            return True
+        return any(holds_suggestions(child) for child in value.get("children") or ())
+    return False
+
+
+async def saved_content(body: BodyState, state: bytes | None, content: dict) -> dict:
+    """The content to save beside ``state`` for a write of ``content``: a
+    document as it stands, its suggestions left out, where ``content`` holds
+    any; else ``content`` as written."""
+    if state is None or not holds_suggestions(content.get("root")):
+        return content
+    return await body.render(state) or content
+
+
 def _editor_state(content: Any) -> dict | None:
     """``content`` as the editor can start from it, or ``None`` for an empty
     file. A body nobody has written is stored as ``{}``, or as a root with
@@ -108,11 +133,15 @@ class _Lexical:
         # The editor reads any state as a document, an empty one included.
         return True
 
-    async def render(self, state: bytes) -> dict | None:
-        return await editor_engine.render(state)
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
+        return await editor_engine.render(state, suggestions=suggestions)
 
-    async def apply(self, state: bytes, content: dict) -> bytes:
-        return await editor_engine.apply(state, content)
+    async def apply(
+        self, state: bytes, content: dict, *, replaces_suggestions: bool = False
+    ) -> bytes:
+        return await editor_engine.apply(
+            state, content, replaces_suggestions=replaces_suggestions
+        )
 
 
 #: Where a whiteboard's scene lives: one entry per element, keyed by id, as
@@ -184,7 +213,7 @@ class _Whiteboard:
         # this layout, so the room makes one from the content beside it.
         return _read(state).get(_SCENE_MAP, type=Map).get(_LAYOUT_KEY) == _LAYOUT
 
-    async def render(self, state: bytes) -> dict | None:
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
         doc = _read(state)
         meta = doc.get(_SCENE_MAP, type=Map)
         if meta.get(_LAYOUT_KEY) != _LAYOUT:
@@ -211,7 +240,9 @@ class _Whiteboard:
             {"elements": elements, "appState": app_state, "files": files}
         )
 
-    async def apply(self, state: bytes, content: dict) -> bytes:
+    async def apply(
+        self, state: bytes, content: dict, *, replaces_suggestions: bool = False
+    ) -> bytes:
         def write(doc: Doc) -> None:
             meta = doc.get(_SCENE_MAP, type=Map)
             if _LEGACY_SCENE_KEY in meta:
@@ -292,7 +323,7 @@ class _Spreadsheet:
     def holds_body(self, state: bytes) -> bool:
         return len(_read(state).get(_SHEETS, type=Map)) > 0
 
-    async def render(self, state: bytes) -> dict | None:
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
         from app.services.tenant.files import FileContentError
 
         doc = _read(state)
@@ -352,7 +383,9 @@ class _Spreadsheet:
         position = order if isinstance(order, (int, float)) else float("inf")
         return position, sheet_id, sheet
 
-    async def apply(self, state: bytes, content: dict) -> bytes:
+    async def apply(
+        self, state: bytes, content: dict, *, replaces_suggestions: bool = False
+    ) -> bytes:
         def write(doc: Doc) -> None:
             root = doc.get(_SHEETS, type=Map)
             wanted = [sheet["id"] for sheet in content["sheets"]]
