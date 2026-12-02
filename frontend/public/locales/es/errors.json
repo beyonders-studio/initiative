@@ -379,6 +379,7 @@
   "AI_SPEND_LIMIT_REACHED": "Se alcanzó un límite de gasto en la cuenta del proveedor de IA. Se levanta solo, o quien gestiona la IA aquí puede subirlo con el proveedor.",
   "AI_RATE_LIMITED": "El proveedor de IA está recibiendo demasiadas solicitudes ahora mismo. Vuelve a intentarlo en un momento.",
   "AI_SELECTION_TOO_LONG": "Esa selección es demasiado larga para trabajarla de una vez. Prueba con una parte más corta.",
+  "AI_ANSWER_CUT_SHORT": "La respuesta se cortó antes de terminar. Inténtalo de nuevo.",
   "COMMUNITY_PLUGIN_REQUIRED": "Esta comunidad no ha instalado el complemento para sus propios {{kinds}}, así que no hay dónde ponerlo",
   "CALENDAR_PLUGIN_INITIATIVE_REQUIRED": "Un complemento crea un calendario en una iniciativa. Elige la iniciativa a la que pertenece.",
   "CONTACT_PLUGIN_INITIATIVE_REQUIRED": "Un complemento limitado a una iniciativa crea contactos en ella. Elige esa iniciativa.",

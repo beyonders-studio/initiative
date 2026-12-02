@@ -117,7 +117,7 @@ async def test_a_summary_records_the_document_it_sent(
     client: AsyncClient, session: AsyncSession, acting_user, monkeypatch, capfd, kind
 ):
     """Asked again, the kept summary is told with nothing sent, so nothing
-    more is recorded."""
+    more is recorded; asked for a fresh one, it is written again."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     content = lexical_body("The rota is sorted for March.")
     if kind == "file":
@@ -143,12 +143,18 @@ async def test_a_summary_records_the_document_it_sent(
         assert response.headers["content-type"].startswith("application/jsonl")
         assert response.text == '{"text":"A summary"}\n'
     assert len(sent) == 1
-
     (row,) = emitted(capfd, AuditEventType.AI_REQUEST_SENT)
     assert row["actor_user_id"] == a.user.id
     assert row["target"] == {"type": kind, "id": document.id}
     assert row["detail"]["purpose"] == "summary"
     assert row["detail"]["initiative_id"] == a.initiative.id
+
+    fresh = await client.post(
+        a.g(path), headers={**a.headers, "Cache-Control": "no-cache"}
+    )
+    assert fresh.status_code == 200, fresh.text
+    assert len(sent) == 2
+    assert len(emitted(capfd, AuditEventType.AI_REQUEST_SENT)) == 1
 
 
 async def test_a_summary_of_changes_records_the_document_and_needs_its_editor(

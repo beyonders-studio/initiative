@@ -100,7 +100,8 @@ const SummaryBody = ({
   const reading = useRef<AbortController | null>(null);
   useEffect(() => () => reading.current?.abort(), []);
 
-  const write = async () => {
+  /** Writes the summary: anew, where `fresh`, rather than one the server kept. */
+  const write = async (fresh = false) => {
     reading.current?.abort();
     const controller = new AbortController();
     reading.current = controller;
@@ -109,19 +110,24 @@ const SummaryBody = ({
     setWriting(true);
     setError(null);
     try {
-      await readAIStream(request, controller.signal, (event) => {
-        if (event.error) {
-          setError(messageForCode(event.error, "editor:summary.generateError"));
-          return;
-        }
-        written = {
-          ...written,
-          text: written.text + (event.text ?? ""),
-          cutPercent: event.cut?.percent ?? written.cutPercent,
-          since: event.since ?? written.since,
-        };
-        onSummaryChange(written);
-      });
+      await readAIStream(
+        request,
+        controller.signal,
+        (event) => {
+          if (event.error) {
+            setError(messageForCode(event.error, "editor:summary.generateError"));
+            return;
+          }
+          written = {
+            ...written,
+            text: written.text + (event.text ?? ""),
+            cutPercent: event.cut?.percent ?? written.cutPercent,
+            since: event.since ?? written.since,
+          };
+          onSummaryChange(written);
+        },
+        fresh
+      );
       onSummaryChange({ ...written, finished: true });
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -211,7 +217,7 @@ const SummaryBody = ({
           variant="ghost"
           size="icon"
           className="h-8 w-8"
-          onClick={() => void write()}
+          onClick={() => void write(true)}
           pending={writing}
           title={t("summary.regenerate")}
         >

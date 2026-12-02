@@ -18,8 +18,9 @@ import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
+from fastapi import Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -89,6 +90,16 @@ _KEPT_FOR = 24 * 60 * 60
 #: The kept answers, by :func:`_streamed`'s key, least recently used first:
 #: when each was written, and what it said.
 _kept: OrderedDict[str, tuple[float, str]] = OrderedDict()
+
+
+def _asks_fresh(request: Request) -> bool:
+    """Whether a request asks for a fresh answer rather than a kept one, as
+    HTTP asks it: ``Cache-Control: no-cache``."""
+    return "no-cache" in request.headers.get("cache-control", "").lower()
+
+
+#: Whether the request asks for a fresh answer (:func:`_asks_fresh`).
+FreshDep = Annotated[bool, Depends(_asks_fresh)]
 
 
 class _Checklist(BaseModel):
@@ -195,10 +206,11 @@ async def summarize(
     target_type: str,
     target_id: int,
     initiative_id: int | None,
+    fresh: bool = False,
 ) -> AsyncIterator[str]:
     """A summary of a document's ``content``, as JSON lines; the document is
     ``target_type`` ``target_id``, which the request is recorded as being
-    about.
+    about. ``fresh`` writes a new one rather than telling a kept one again.
 
     ``{"cut": {"percent": n}}`` first when only the first ``n`` per cent of
     the document fit, then ``{"text": ...}`` as the summary is written. A
@@ -230,6 +242,7 @@ async def summarize(
         _SUMMARY_JOB,
         prompt,
         head,
+        fresh=fresh,
         target_type=target_type,
         target_id=target_id,
         initiative_id=initiative_id,
@@ -697,18 +710,21 @@ async def _streamed(
     job: Job,
     prompt: Prompt,
     head: list[dict[str, Any]],
+    *,
+    fresh: bool = False,
     **about: Any,
 ) -> AsyncIterator[str]:
     """``prompt`` asked of the connection a request in ``guild_id`` goes
     through, as JSON lines after ``head``.
 
     A kept job's answer to the same prompt on the same connection is told
-    again with nothing sent, so nothing is recorded or spent. The key is the
-    whole prompt, built from what the reader's own session read, so only a
-    reader who could build it gets it back. Otherwise the request is recorded
-    as about what ``about`` names, and the first text is waited for here, so
-    a request the provider refuses fails before anything is sent. An answer
-    is kept once it was written to its end.
+    again with nothing sent, so nothing is recorded or spent, unless the
+    request asks ``fresh``. The key is the whole prompt, built from what the
+    reader's own session read, so only a reader who could build it gets it
+    back. Otherwise the request is recorded as about what ``about`` names,
+    and the first text is waited for here, so a request the provider refuses
+    fails before anything is sent. An answer is kept once it was written to
+    its end, whole.
     """
     resolved, target = await _target(session, guild_id)
     key = (
@@ -718,6 +734,8 @@ async def _streamed(
                     guild_id,
                     resolved.scope,
                     resolved.connection_id,
+                    resolved.provider,
+                    resolved.base_url,
                     resolved.model,
                     prompt.system,
                     prompt.shared,
@@ -728,7 +746,7 @@ async def _streamed(
         if job.kept
         else None
     )
-    held = _kept.get(key) if key else None
+    held = _kept.get(key) if key and not fresh else None
     if key and held and time.monotonic() - held[0] < _KEPT_FOR:
         _kept.move_to_end(key)
 

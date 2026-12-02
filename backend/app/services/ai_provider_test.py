@@ -121,7 +121,7 @@ def _sse(*events: dict, done: bool = False) -> str:
     return "".join(lines) + ("data: [DONE]\n\n" if done else "")
 
 
-def _anthropic_stream(*pieces: str) -> str:
+def _anthropic_stream(*pieces: str, cut: bool = False) -> str:
     message = {**_anthropic_reply(""), "content": [], "stop_reason": None}
     message["usage"] = {**_usage(output_tokens=1), "cache_read_input_tokens": 2}
     return _sse(
@@ -149,14 +149,17 @@ def _anthropic_stream(*pieces: str) -> str:
         {"type": "content_block_stop", "index": 1},
         {
             "type": "message_delta",
-            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "delta": {
+                "stop_reason": "max_tokens" if cut else "end_turn",
+                "stop_sequence": None,
+            },
             "usage": {"output_tokens": 5},
         },
         {"type": "message_stop"},
     )
 
 
-def _responses_stream(*pieces: str) -> str:
+def _responses_stream(*pieces: str, cut: bool = False) -> str:
     return _sse(
         *(
             {
@@ -171,14 +174,17 @@ def _responses_stream(*pieces: str) -> str:
             for number, piece in enumerate(pieces)
         ),
         {
-            "type": "response.completed",
+            "type": "response.incomplete" if cut else "response.completed",
             "sequence_number": len(pieces),
-            "response": _responses_reply("".join(pieces)),
+            "response": {
+                **_responses_reply("".join(pieces)),
+                "status": "incomplete" if cut else "completed",
+            },
         },
     )
 
 
-def _chat_stream(*pieces: str) -> str:
+def _chat_stream(*pieces: str, cut: bool = False) -> str:
     chunk = {"id": "c1", "object": "chat.completion.chunk", "created": 0, "model": "m"}
     return _sse(
         *(
@@ -190,6 +196,12 @@ def _chat_stream(*pieces: str) -> str:
             }
             for piece in pieces
         ),
+        {
+            **chunk,
+            "choices": [
+                {"index": 0, "delta": {}, "finish_reason": "length" if cut else "stop"}
+            ],
+        },
         # The counts come on a last chunk of their own.
         {**chunk, "choices": [], "usage": _chat_reply("")["usage"]},
         done=True,
@@ -373,7 +385,9 @@ async def test_each_shape_through_its_sdk(
 )
 async def test_each_shape_streams_its_answer(monkeypatch, caplog, provider, stream):
     """The text comes as it is written, past any thinking; the usage is logged
-    once it ends; and the community's request is let go."""
+    once it ends; and the community's request is let go. An answer the
+    provider stopped short, out of room, ends in a code after its text, so
+    nothing takes it for a whole one."""
     fake = _Provider(monkeypatch, reply=lambda body: stream("Hello", " there"))
 
     with (
@@ -391,6 +405,16 @@ async def test_each_shape_streams_its_answer(monkeypatch, caplog, provider, stre
     assert fake.sent[0][1]["stream"] is True
     [line] = [r.getMessage() for r in caplog.records if "AI usage" in r.getMessage()]
     assert LOGGED[provider] in line
+    assert ai_provider._in_flight == {}
+
+    fake.reply = lambda body: stream("Hel", cut=True)
+    told: list[str] = []
+    with _resolves_to(PUBLIC_IP), pytest.raises(AIRequestError) as cut:
+        async for piece in ai_provider.stream_text(
+            _target(provider), JOB, PROMPT, guild_id=7
+        ):
+            told.append(piece)
+    assert (told, cut.value.code) == (["Hel"], AIMessages.ANSWER_CUT_SHORT)
     assert ai_provider._in_flight == {}
 
 
