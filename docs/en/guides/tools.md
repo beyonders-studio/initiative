@@ -218,7 +218,9 @@ It goes to the trash, where it can be restored until the community's retention p
 
 ## See what changed
 
-On a big screen, a tool's page has **Activity** folded down its right-hand edge. Open it and you get a card for each item other people touched this week, saying what happened (created, edited, moved, completed, commented on, rescheduled), who did it and when. An initiative's own page has one too, for the whole initiative. It closes again when you've seen enough, which is usually about four cards in.
+On a big screen, a tool's page has **Activity** folded down its right-hand edge. Open it and you get a card for each item other people touched this week, saying what happened (created, edited, moved, completed, commented on, rescheduled), who did it and when. An edit names the fields it changed, like **Edited: Due date and Text**. An initiative's own page has one too, for the whole initiative. It closes again when you've seen enough, which is usually about four cards in.
+
+To see what an edit changed a field from and to, select **See changes** on its card. The item opens with its [version history](#version-history) beside it, so the link is only on things you can edit.
 
 ## Go back to an earlier version { #version-history }
 
@@ -228,7 +230,7 @@ Everything in a tool keeps its history: each task, event, contact, post, file, d
 2. Select **More actions** (the three dots beside its name), then **Version history**.
 3. Pick a version.
 
-Each version says who made it, when, and what changed: a field's old value beside its new one, a tag added, somebody assigned, a trip to the trash and back. Edits made close together show as one version, and **Expand** lists the edits inside it. Each version's menu holds the rest:
+Each version says who made it, when, and what changed: a field's old value beside its new one, a tag added, somebody assigned, a trip to the trash and back. Edits made close together show as one version, and **Expand** lists the edits inside it. Versions somebody else made since you last opened it on this device are marked **New**. Each version's menu holds the rest:
 
 | Select | What happens |
 |---|---|
@@ -245,6 +247,8 @@ History goes back 90 days, unless your community's plan or whoever runs your ser
     Each community keeps its history in its own database schema, in one `revisions` table, written by the same trigger that writes the change log. A revision holds the old and new value of each column a change touched, and a document's save holds the change to its text.
 
     A revision reads only to somebody who can edit the item now, who could reach the initiative and tool the change was made in, and who can read what it names (the other end of a link, a property's definition). An item moved to another initiative takes none of its earlier history with it to the people there. A platform Moderate grant reads none of it.
+
+    An activity card names the fields an edit changed from the change log, which holds column names and no values, so anyone who can read the item sees them. When you last opened an item is kept on your device, not on the server.
 
     Revisions are deleted once they're older than the community's window; [Configuration](../running-a-server/configuration.md#how-long-item-history-is-kept) has how it's set. An item the platform holds keeps its history until the hold ends. History isn't part of backups or exports, so a restored backup starts each item's history afresh.
 
