@@ -126,7 +126,7 @@ const sanitizeBorderEdge = (value: unknown): BorderEdge | undefined => {
 
 /** Sanitize a {@link CellBorder}. Each edge is independent — a bad edge
  *  is dropped, not the whole border; no valid edge → ``undefined``. */
-export const sanitizeBorder = (value: unknown): CellBorder | undefined => {
+const sanitizeBorder = (value: unknown): CellBorder | undefined => {
   if (!isRecord(value)) return undefined;
   const out: CellBorder = {};
   for (const side of BORDER_SIDES) {
