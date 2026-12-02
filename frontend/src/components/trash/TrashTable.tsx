@@ -32,13 +32,13 @@ const TRASH_PAGE_SIZE = 25;
 
 interface TrashTableProps {
   variant: TrashVariant;
-  // Whether to show the admin-only "Delete now" column. The backend also
-  // gates this; the column is hidden so non-admins don't see a button that
-  // would always 403.
-  showPurgeAction: boolean;
+  // What each row offers: restoring and the admin-only "Delete now", restoring
+  // alone, or nothing, for a grantee who reads the trash. The backend also
+  // gates both; a button the reader would be refused is not shown.
+  actions: "all" | "restore" | "none";
 }
 
-export const TrashTable = ({ variant, showPurgeAction }: TrashTableProps) => {
+export const TrashTable = ({ variant, actions }: TrashTableProps) => {
   const { t, i18n } = useTranslation("trash");
   const { t: tCommon } = useTranslation("common");
   // Hooks must run unconditionally; pick the active query by variant. The
@@ -144,7 +144,9 @@ export const TrashTable = ({ variant, showPurgeAction }: TrashTableProps) => {
               <TableHead>{t("columnDeletedBy")}</TableHead>
               <TableHead>{t("columnDeletedAt")}</TableHead>
               <TableHead>{t("columnPurgeAt")}</TableHead>
-              <TableHead className="text-right">{t("columnActions")}</TableHead>
+              {actions !== "none" && (
+                <TableHead className="text-right">{t("columnActions")}</TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -171,36 +173,38 @@ export const TrashTable = ({ variant, showPurgeAction }: TrashTableProps) => {
                     t("neverPurges")
                   )}
                 </TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleRestoreClick(item)}
-                      disabled={restoreMutation.isPending}
-                    >
-                      {t("restoreButton")}
-                    </Button>
-                    {showPurgeAction && (
+                {actions !== "none" && (
+                  <TableCell>
+                    <div className="flex justify-end gap-2">
                       <Button
                         size="sm"
-                        variant="destructive"
-                        onClick={() =>
-                          setPurgeConfirm({
-                            open: true,
-                            communityId: item.community_id,
-                            entityType: item.entity_type,
-                            entityId: item.entity_id,
-                            name: item.name || `#${item.entity_id}`,
-                          })
-                        }
-                        disabled={purgeMutation.isPending}
+                        variant="outline"
+                        onClick={() => handleRestoreClick(item)}
+                        disabled={restoreMutation.isPending}
                       >
-                        {t("deleteNowButton")}
+                        {t("restoreButton")}
                       </Button>
-                    )}
-                  </div>
-                </TableCell>
+                      {actions === "all" && (
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() =>
+                            setPurgeConfirm({
+                              open: true,
+                              communityId: item.community_id,
+                              entityType: item.entity_type,
+                              entityId: item.entity_id,
+                              name: item.name || `#${item.entity_id}`,
+                            })
+                          }
+                          disabled={purgeMutation.isPending}
+                        >
+                          {t("deleteNowButton")}
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>
