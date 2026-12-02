@@ -252,6 +252,8 @@ export const useSpreadsheetClipboard = ({
         const a = move({ row: c.origin.r1, col: c.origin.c1 });
         const b = move({ row: c.origin.r2, col: c.origin.c2 });
         if (b.row < a.row || b.col < a.col) return null;
+        const { r1, c1, r2, c2 } = c.origin;
+        if (a.row === r1 && a.col === c1 && b.row === r2 && b.col === c2) return c;
         return { ...c, origin: { r1: a.row, c1: a.col, r2: b.row, c2: b.col } };
       }),
     []
