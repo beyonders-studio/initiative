@@ -63,6 +63,7 @@ struct SceneProvider: AppIntentTimelineProvider {
             return SceneEntry(content: .message("Open Initiative to sign in"))
         }
         let kept = "\(chosenID) \(rows)"
+        let handed = WidgetStore.entries
         if let request = Self.request(for: chosen, server: server, key: key, rows: rows),
            let reply = try? await Self.session.data(for: request) {
             switch (reply.1 as? HTTPURLResponse)?.statusCode ?? 0 {
@@ -72,7 +73,7 @@ struct SceneProvider: AppIntentTimelineProvider {
                 return SceneEntry(content: .message("Open Initiative to sign in"))
             case 200:
                 if let scene = SceneReply.scene(from: reply.0) {
-                    WidgetStore.keep(scene: reply.0, as: kept, key: key)
+                    WidgetStore.keep(scene: reply.0, as: kept, key: key, entries: handed)
                     return SceneEntry(title: chosen.title, content: .scene(scene))
                 }
             default:

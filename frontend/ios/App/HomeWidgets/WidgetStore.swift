@@ -75,9 +75,10 @@ enum WidgetStore {
     }
 
     /// Keeps the last scene a placed widget drew with `key`, for when the phone is offline. Kept
-    /// under that key, so a scene fetched with one key is never read with another.
-    static func keep(scene: Data, as name: String, key: String) {
-        guard key == Self.key, let file = sceneFile(name, key: key) else { return }
+    /// under that key, so a scene fetched with one key is never read with another, and only while
+    /// the Home widgets are still the `entries` it was asked for under.
+    static func keep(scene: Data, as name: String, key: String, entries: Data?) {
+        guard key == Self.key, entries == Self.entries, let file = sceneFile(name, key: key) else { return }
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(),
             withIntermediateDirectories: true

@@ -101,6 +101,7 @@ final class PhoneWidgetStore {
                 removeScenes(editor);
             }
             editor.putString(SERVER, server).putString(ENTRIES, entries.toString()).putBoolean(OFF, off);
+            outdate();
             if (key != null) {
                 editor.putString(KEY, key).remove(SIGNED_OUT);
             }
@@ -116,6 +117,7 @@ final class PhoneWidgetStore {
         synchronized (LOCK) {
             SharedPreferences.Editor editor = prefs.edit().remove(SERVER).remove(KEY).remove(ENTRIES).remove(OFF).putBoolean(SIGNED_OUT, true);
             removeScenes(editor);
+            outdate();
             editor.commit();
         }
     }
@@ -161,7 +163,10 @@ final class PhoneWidgetStore {
     }
 
     void choose(int widgetId, Entry entry) {
-        prefs.edit().putString(WIDGET + widgetId + VIEW, entry.view).putString(WIDGET + widgetId + ID, entry.id).remove(WIDGET + widgetId + SCENE).commit();
+        synchronized (LOCK) {
+            prefs.edit().putString(WIDGET + widgetId + VIEW, entry.view).putString(WIDGET + widgetId + ID, entry.id).remove(WIDGET + widgetId + SCENE).commit();
+            ask(widgetId);
+        }
     }
 
     JSONObject scene(int widgetId) {
@@ -176,7 +181,14 @@ final class PhoneWidgetStore {
         }
     }
 
-    /** Numbers a request for the widget's scene, newest last. */
+    /** A new choice, new Home widgets or a sign-out leave every request already made out of date. */
+    private static void outdate() {
+        for (Map.Entry<Integer, Integer> asked : ASKED.entrySet()) {
+            asked.setValue(asked.getValue() + 1);
+        }
+    }
+
+    /** Numbers a request for the widget's scene, newest last; choosing another Home widget numbers one too, so a reply already on its way is not kept. */
     int ask(int widgetId) {
         synchronized (LOCK) {
             Integer last = ASKED.get(widgetId);
