@@ -7,7 +7,7 @@ import { renderPage } from "@/__tests__/helpers/render";
 import { VersionDialog } from "./VersionDialog";
 
 const changelog = vi.hoisted(() => ({
-  entries: [] as { version: string; date: string; changes: string }[],
+  items: [] as { version: string; date: string; changes: string }[],
 }));
 
 vi.mock("@/hooks/useSettings", () => ({
@@ -22,7 +22,7 @@ const Footer = () => (
 
 describe("VersionDialog", () => {
   afterEach(() => {
-    changelog.entries = [];
+    changelog.items = [];
   });
 
   it("leads, quietly, to the open-source licences", async () => {
@@ -42,7 +42,7 @@ describe("VersionDialog", () => {
   });
 
   it("opens the newest release and keeps older ones closed until asked", async () => {
-    changelog.entries = [
+    changelog.items = [
       { version: "1.2.3", date: "2026-10-20", changes: "- **Gantt view for projects.**" },
       { version: "1.2.2", date: "2026-10-01", changes: "- **Task types.**" },
     ];

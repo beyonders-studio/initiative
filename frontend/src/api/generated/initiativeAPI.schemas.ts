@@ -2670,11 +2670,16 @@ export interface ChangelogEntry {
 }
 
 /**
- * The `/changelog` payload: the most recent N entries (or a single
+ * The `/changelog` payload: a page of entries, newest first (or the one
  * requested version).
  */
 export interface ChangelogResponse {
-  entries: ChangelogEntry[];
+  total_count: number;
+  page: number;
+  page_size: number;
+  has_next: boolean;
+  has_prev: boolean;
+  items: ChangelogEntry[];
 }
 
 /**
@@ -14039,13 +14044,13 @@ export type GetLatestReleaseVersion200 = { [key: string]: string | null };
 
 export type GetChangelogParams = {
   version?: string | null;
+  /** @minimum 1 */
+  page?: number;
   /**
    * @minimum 1
    * @maximum 50
    */
-  limit?: number;
-  /** @minimum 0 */
-  offset?: number;
+  page_size?: number;
 };
 
 export type GetBundleManifest200 = { [key: string]: unknown };

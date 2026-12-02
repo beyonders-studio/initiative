@@ -12,6 +12,7 @@ import httpx2
 from fastapi import APIRouter, Query
 
 from app.core.version import __version__
+from app.db.query import build_paginated_response
 from app.schemas.platform.version import ChangelogEntry, ChangelogResponse
 
 logger = logging.getLogger(__name__)
@@ -112,8 +113,8 @@ async def get_latest_release_version() -> dict[str, str | None]:
         return {"version": _latest.version}
 
 
-#: The most changelog entries one request answers with.
-MAX_CHANGELOG_LIMIT = 50
+#: The most changelog entries one page holds.
+MAX_CHANGELOG_PAGE_SIZE = 50
 
 #: One released section: ``## [version] - date`` and everything up to the next
 #: ``## `` heading or the end of the file. ``[Unreleased]`` has no date, so it
@@ -158,18 +159,19 @@ def _releases() -> tuple[ChangelogEntry, ...]:
 @router.get("/changelog")
 def get_changelog(
     version: str | None = None,
-    limit: int = Query(default=1, ge=1, le=MAX_CHANGELOG_LIMIT),
-    offset: int = Query(default=0, ge=0),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=1, ge=1, le=MAX_CHANGELOG_PAGE_SIZE),
 ) -> ChangelogResponse:
     """
     Get changelog entries.
 
-    With ``version``, the entry for that version. Without it, up to ``limit``
-    entries newest first, starting ``offset`` entries in.
+    A page of ``page_size`` entries, newest first. With ``version``, the entry
+    for that version.
     """
-    releases = _releases()
-    if version:
-        return ChangelogResponse(
-            entries=[entry for entry in releases if entry.version == version]
+    releases = [entry for entry in _releases() if version in (None, entry.version)]
+    start = (page - 1) * page_size
+    return ChangelogResponse(
+        **build_paginated_response(
+            releases[start : start + page_size], len(releases), page, page_size
         )
-    return ChangelogResponse(entries=list(releases[offset : offset + limit]))
+    )

@@ -1,6 +1,7 @@
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict
 
 from app.schemas.base import RawTextStr, SanitizedBaseModel
+from app.schemas.query import PageMeta
 
 
 class ChangelogEntry(SanitizedBaseModel):
@@ -17,10 +18,8 @@ class ChangelogEntry(SanitizedBaseModel):
     changes: RawTextStr
 
 
-class ChangelogResponse(SanitizedBaseModel):
-    """The `/changelog` payload: the most recent N entries (or a single
+class ChangelogResponse(PageMeta):
+    """The `/changelog` payload: a page of entries, newest first (or the one
     requested version)."""
 
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
-
-    entries: list[ChangelogEntry] = Field(default_factory=list)
+    items: list[ChangelogEntry]

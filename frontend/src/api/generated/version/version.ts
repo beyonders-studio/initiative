@@ -282,8 +282,8 @@ export function useGetLatestReleaseVersion<
 /**
  * Get changelog entries.
  *
- * With ``version``, the entry for that version. Without it, up to ``limit``
- * entries newest first, starting ``offset`` entries in.
+ * A page of ``page_size`` entries, newest first. With ``version``, the entry
+ * for that version.
  * @summary Get Changelog
  */
 export const getChangelog = (

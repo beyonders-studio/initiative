@@ -486,7 +486,7 @@ export const WhatsNewPage = () => {
   const { t } = useTranslation("landing");
   const { data, isLoading, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useChangelogPages(PAGE_SIZE);
-  const entries = data?.pages.flatMap((page) => page.entries) ?? [];
+  const entries = data?.pages.flatMap((page) => page.items) ?? [];
   const [latest, ...earlier] = entries;
   usePageMeta(t("whatsNew.metaTitle"), t("whatsNew.description"));
 
@@ -546,7 +546,7 @@ export const WhatsNewPostPage = () => {
   const { t } = useTranslation("landing");
   const { version } = useParams({ strict: false }) as { version: string };
   const { data, isLoading, isError, refetch } = useChangelog({ version });
-  const entry = data?.entries[0];
+  const entry = data?.items[0];
   const formatDate = useReleaseDate();
   const title = t("whatsNew.postTitle", { version });
   const sections = entry ? sectionsOf(entry.changes) : [];
