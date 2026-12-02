@@ -118,11 +118,12 @@ async def list_tags(
 @router.post("/", response_model=TagRead, status_code=status.HTTP_201_CREATED)
 async def create_tag(
     tag_in: TagCreate,
-    session: RLSSessionDep,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    guild_context: GuildContextDep,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: TagsWrite,
 ) -> TagRead:
-    """Create a new tag in the current guild."""
+    """Create a new tag in the current guild. Its name is the community's
+    alone: one already taken is refused, whatever its case."""
     await ensure_name_free(
         session, Tag.name, tag_in.name, detail=TagMessages.NAME_ALREADY_EXISTS
     )

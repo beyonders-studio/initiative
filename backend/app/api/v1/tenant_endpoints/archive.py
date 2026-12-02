@@ -28,11 +28,9 @@ from app.api.deps import (
     ActorContext,
     ActorSessionDep,
     ActorUserDep,
-    GuildContextDep,
-    RLSSessionDep,
-    get_current_active_user,
     plugin_scope_by,
 )
+from app.core.errors import CodedError
 from app.core.messages import GuildMessages, InitiativeMessages, KindMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tools import ARCHIVE_TARGETS, KINDS, Tool, kind_refusal, plural_of
@@ -43,7 +41,12 @@ from app.models.platform.guild import AdminSurface
 from app.models.platform.user import User
 from app.models.tenant._mixins import archive_models
 from app.models.tenant.task import Task
-from app.schemas.tenant.archive import ArchivableType, ArchiveResponse
+from app.schemas.kinds import BulkResponse
+from app.schemas.tenant.archive import (
+    ArchivableType,
+    ArchiveBulkRequest,
+    ArchiveResponse,
+)
 from app.services.permissions import Action, DacResource, require_access
 from app.services.tenant import archive as archive_service
 from app.services.tenant import column_limits
@@ -87,13 +90,54 @@ ARCHIVE_REGISTRY: dict[str, type] = {
 }
 
 
+def _read_together(entity_type: str) -> bool:
+    """Whether rows of this kind are read by one query, with what the access
+    decision needs already on them: every built-in kind but one in no one
+    instance of its tool (a collection), which answers for itself."""
+    return entity_type in ARCHIVE_REGISTRY and (
+        entity_type == "initiative" or not KINDS[entity_type].standalone
+    )
+
+
+def _query(entity_type: str) -> Any:
+    """Rows of a kind :func:`_read_together` reads. Every tool carries
+    ``initiative`` and ``grants``, so one query serves them all, and a row
+    inside a tool is read with its tool's; an initiative is read for its own
+    check below."""
+    model = ARCHIVE_REGISTRY[entity_type]
+    stmt = select(model)
+    inside = KINDS[entity_type].parent if entity_type != "initiative" else None
+    if inside is not None:
+        tool = ARCHIVE_REGISTRY[inside.value]
+        via = getattr(model, inside.value)
+        return stmt.options(
+            selectinload(via).selectinload(tool.grants),
+            selectinload(via).selectinload(tool.initiative),
+            selectinload(via).undefer(tool.actions),
+        )
+    if entity_type != "initiative":
+        return stmt.options(
+            selectinload(model.initiative),
+            selectinload(model.grants),
+            undefer(model.actions),
+        )
+    return stmt
+
+
+def _not_found(entity_type: str) -> HTTPException | CodedError:
+    if entity_type == "initiative":
+        return HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=InitiativeMessages.NOT_FOUND,
+        )
+    return KINDS[entity_type].not_found()
+
+
 async def _load(session: AsyncSession, entity_type: str, entity_id: int) -> Any:
     """The row, with what the access decision needs already on it.
 
-    Every tool carries ``initiative`` and ``grants``, so one loader serves them
-    all, and a row inside a tool is loaded with its tool's; an initiative is
-    loaded for its own check below. A tool plug-in's row is read with what the
-    request may do to its tool. RLS has already decided whether the row is
+    A tool plug-in's row is read with what the request may do to its tool, and
+    a collection by its own rule. RLS has already decided whether the row is
     visible at all, so a miss here is a 404 in the ordinary way, as is a kind
     the community does not have.
     """
@@ -107,34 +151,31 @@ async def _load(session: AsyncSession, entity_type: str, entity_id: int) -> Any:
     if entity_type not in ARCHIVE_REGISTRY:
         raise kind_refusal(entity_type, KindMessages.NOT_FOUND, 404)
     model = ARCHIVE_REGISTRY[entity_type]
-    if entity_type != "initiative" and KINDS[entity_type].standalone:
+    if not _read_together(entity_type):
         # In no one instance of its tool: it answers for itself.
         return await resource_access.load_child(session, model, entity_id)
-    stmt = select(model).where(model.id == entity_id)
-    inside = KINDS[entity_type].parent if entity_type != "initiative" else None
-    if inside is not None:
-        tool = ARCHIVE_REGISTRY[inside.value]
-        via = getattr(model, inside.value)
-        stmt = stmt.options(
-            selectinload(via).selectinload(tool.grants),
-            selectinload(via).selectinload(tool.initiative),
-            selectinload(via).undefer(tool.actions),
-        )
-    elif entity_type != "initiative":
-        stmt = stmt.options(
-            selectinload(model.initiative),
-            selectinload(model.grants),
-            undefer(model.actions),
-        )
-    row = (await session.exec(stmt)).one_or_none()
+    row = (
+        await session.exec(_query(entity_type).where(model.id == entity_id))
+    ).one_or_none()
     if row is None:
-        if entity_type == "initiative":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=InitiativeMessages.NOT_FOUND,
-            )
-        raise KINDS[entity_type].not_found()
+        raise _not_found(entity_type)
     return row
+
+
+async def _load_many(
+    session: AsyncSession, entity_type: str, entity_ids: list[int]
+) -> list[Any]:
+    """Every row named, each as :func:`_load` reads it, and refused as it
+    refuses one: a built-in kind's in one query, the rest one at a time."""
+    ids = list(dict.fromkeys(entity_ids))
+    if not _read_together(entity_type):
+        return [await _load(session, entity_type, entity_id) for entity_id in ids]
+    model = ARCHIVE_REGISTRY[entity_type]
+    rows = (await session.exec(_query(entity_type).where(model.id.in_(ids)))).all()
+    found = {row.id: row for row in rows}
+    if len(found) != len(ids):
+        raise _not_found(entity_type)
+    return [found[entity_id] for entity_id in ids]
 
 
 async def _authorize(
@@ -194,6 +235,62 @@ async def _authorize(
     )
 
 
+# The bulk routes come first: their last segment would otherwise be read as
+# an id.
+@router.post("/archive/{entity_type}/bulk", response_model=BulkResponse)
+async def archive_entities(
+    entity_type: str,
+    payload: ArchiveBulkRequest,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: ArchiveWrite,
+) -> BulkResponse:
+    """Archive many things of one kind, and everything inside each, under one
+    stamp: all of them, or none when any one may not be. One already archived
+    keeps the stamp it has."""
+    rows = await _load_many(session, entity_type, payload.entity_ids)
+    for row in rows:
+        await _authorize(session, entity_type, row, current_user, guild_context)
+    await archive_service.archive_entities(session, rows)
+    await session.commit()
+    return BulkResponse(updated_count=len(rows))
+
+
+@router.post("/unarchive/{entity_type}/bulk", response_model=BulkResponse)
+async def unarchive_entities(
+    entity_type: str,
+    payload: ArchiveBulkRequest,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: ArchiveWrite,
+) -> BulkResponse:
+    """Take many things of one kind back out, each with everything its
+    archiving took: all of them, or none when any one may not be. One already
+    live is left as it is."""
+    rows = await _load_many(session, entity_type, payload.entity_ids)
+    for row in rows:
+        await _authorize(session, entity_type, row, current_user, guild_context)
+    await _unarchive(session, rows, guild_context)
+    await session.commit()
+    return BulkResponse(updated_count=len(rows))
+
+
+async def _unarchive(
+    session: AsyncSession, rows: list[Any], guild_context: ActorContext
+) -> None:
+    """Take ``rows`` back out. A task back out of the archive goes back into
+    its column, which has to have space for it."""
+    returning: dict[int, list[Task]] = {}
+    for row in rows:
+        if isinstance(row, Task) and row.archived_at is not None:
+            returning.setdefault(row.project_id, []).append(row)
+    await archive_service.unarchive_entities(session, rows)
+    for project_id, tasks in returning.items():
+        await column_limits.refuse_full_columns(
+            session, guild_context, project_id, tasks
+        )
+
+
 @router.post("/archive/{entity_type}/{entity_id}", response_model=ArchiveResponse)
 async def archive_entity(
     entity_type: str,
@@ -221,22 +318,16 @@ async def archive_entity(
 async def unarchive_entity(
     entity_type: str,
     entity_id: int,
-    session: RLSSessionDep,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    guild_context: GuildContextDep,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: ArchiveWrite,
 ) -> ArchiveResponse:
     """Take it back out, and with it everything that archiving took. Anything
     inside that was archived on its own occasion stays archived. Idempotent on a
     live row."""
     row = await _load(session, entity_type, entity_id)
     await _authorize(session, entity_type, row, current_user, guild_context)
-    was_archived = getattr(row, "archived_at", None) is not None
-    await archive_service.unarchive_entity(session, row)
-    # A task back out of the archive goes back into its column.
-    if isinstance(row, Task) and was_archived:
-        await column_limits.refuse_full_columns(
-            session, guild_context, row.project_id, [row]
-        )
+    await _unarchive(session, [row], guild_context)
     await session.commit()
     return ArchiveResponse(
         entity_type=entity_type, entity_id=entity_id, archived_at=None

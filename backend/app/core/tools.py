@@ -475,6 +475,12 @@ ARCHIVE_TARGETS: tuple[str, ...] = (
 # PROPERTY_TARGETS, so a new Tool carries properties with no per-surface edit.
 PROPERTY_TARGETS: tuple[str, ...] = CONTENT_KINDS
 
+# Owned metadata: the kinds that carry an owner's metadata beside their
+# initiative's properties, as ``MetadataDefinition`` names the owners: a task
+# its project's, a file each collection's it is in, a response its form
+# version's questions. What an installed plug-in keeps is METADATA_TARGETS'.
+OWNED_METADATA_TARGETS: tuple[str, ...] = ("task", Tool.file.value, "form_response")
+
 # Items: the rows a tool lists one by one — every kind that lives inside a tool
 # but the wiki page, which is a document, the collection, which groups files,
 # and the form response, which is somebody's answers — and the post, which is

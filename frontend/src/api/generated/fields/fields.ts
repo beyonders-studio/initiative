@@ -44,7 +44,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * The fields *dataset* offers, in the order a client lists them.
+ * The fields *dataset* offers, in the order a client lists them: what its
+ * list's ``conditions`` take, each with the operators it is compared by.
  *
  * ``dataset`` is any dataset of the community's tool set; another name is
  * not found.

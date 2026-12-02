@@ -117,17 +117,25 @@ async def archive_entities(session: AsyncSession, entities: Sequence[Any]) -> da
     return archived_at
 
 
-async def unarchive_entity(session: AsyncSession, entity: Any) -> None:
-    """Put it back, and with it everything this archiving took. Idempotent on a
-    live row. The caller commits."""
-    if entity.archived_at is None:
+async def unarchive_entities(session: AsyncSession, entities: Sequence[Any]) -> None:
+    """Put each back, and with it everything its archiving took. Rows already
+    live are left as they are. The caller commits."""
+    archived = [entity for entity in entities if entity.archived_at is not None]
+    if not archived:
         return
     await session.flush()
-    # Collected before anything is cleared, because the set is defined by the
-    # timestamp being cleared.
-    levels = await _levels(session, [entity], matching=entity.archived_at)
+    # What an archiving took is what carries its stamp, so the rows go back a
+    # stamp at a time, and every set is collected before anything is cleared.
+    stamps: dict[datetime, list[Any]] = {}
+    for entity in archived:
+        stamps.setdefault(entity.archived_at, []).append(entity)
+    levels = [
+        level
+        for stamp, rows in stamps.items()
+        for level in await _levels(session, rows, matching=stamp)
+    ]
     await _write(session, levels, None)
-    await record_lifecycle(session, AuditEventType.CONTENT_UNARCHIVED, [entity])
+    await record_lifecycle(session, AuditEventType.CONTENT_UNARCHIVED, archived)
 
 
 #: What the ``archived`` query parameter says, written once for every tool's

@@ -187,3 +187,49 @@ async def test_archiving_a_projects_done_tasks_archives_each_as_archiving_it_wou
     await session.refresh(second)
     assert first.archived_at is None
     assert second.archived_at is not None
+
+
+async def test_a_bulk_archive_takes_each_or_none_and_each_comes_back(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Many of one kind under one stamp, refused whole when any one is not
+    there to archive. Taking them back out brings each back with what its own
+    archiving took, whichever archiving that was."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    first, second, earlier = [await create_task(session, a.project) for _ in range(3)]
+    await client.post(a.g(f"/archive/task/{earlier.id}"), headers=a.headers)
+
+    missing = await client.post(
+        a.g("/archive/task/bulk"),
+        json={"entity_ids": [first.id, first.id + 1000]},
+        headers=a.headers,
+    )
+    assert missing.status_code == 404
+    assert missing.json() == KINDS["task"].not_found().body
+    await session.refresh(first)
+    assert first.archived_at is None
+
+    response = await client.post(
+        a.g("/archive/task/bulk"),
+        json={"entity_ids": [first.id, second.id, earlier.id]},
+        headers=a.headers,
+    )
+    assert response.json() == {"updated_count": 3}
+    for task in (first, second, earlier):
+        await session.refresh(task)
+    assert first.archived_at is not None
+    assert first.archived_at == second.archived_at != earlier.archived_at
+
+    back = await client.post(
+        a.g("/unarchive/task/bulk"),
+        json={"entity_ids": [first.id, earlier.id]},
+        headers=a.headers,
+    )
+    assert back.json() == {"updated_count": 2}
+    for task in (first, second, earlier):
+        await session.refresh(task)
+    assert first.archived_at is None
+    assert earlier.archived_at is None
+    assert second.archived_at is not None

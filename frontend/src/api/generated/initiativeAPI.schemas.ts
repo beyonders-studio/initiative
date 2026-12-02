@@ -872,6 +872,18 @@ export interface AppConfig {
   min_desktop_version: string;
 }
 
+/**
+ * Many things of one kind to archive, or to take back out, together: every
+ * one of them or none.
+ */
+export interface ArchiveBulkRequest {
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  entity_ids: number[];
+}
+
 export interface ArchiveDoneResponse {
   archived_count: number;
 }
@@ -1340,6 +1352,14 @@ export interface BreakGlassRequirements {
   max_duration_minutes: number;
   totp_enrolled: boolean;
   passkey_enrolled: boolean;
+}
+
+/**
+ * How many things a universal route's bulk form was about. One that was
+ * already so counts, as it does for the route's single form.
+ */
+export interface BulkResponse {
+  updated_count: number;
 }
 
 /**
@@ -3056,6 +3076,49 @@ export interface CollectionRead {
 
 export interface CollectionListResponse {
   items: CollectionRead[];
+}
+
+/**
+ * Options put on and taken off one multi-select value, against the value
+ * as it stands when the change is written rather than a list that replaces
+ * it, so two people changing different options of it both stand.
+ */
+export interface PropertyOptionsChange {
+  property_id: number;
+  /** @maxItems 100 */
+  add?: string[];
+  /** @maxItems 100 */
+  remove?: string[];
+}
+
+/**
+ * One step of a counter, up or down, from the value it holds when the
+ * step is written, so two people stepping it at once both count.
+ */
+export interface PropertyStep {
+  property_id: number;
+  up: boolean;
+}
+
+/**
+ * Payload for ``PUT /collections/{collection_id}/files/metadata``: what
+ * one file's metadata write takes, written to every one of many files in
+ * the collection, or to none of them.
+ */
+export interface CollectionMetadataBulkSetRequest {
+  values?: PropertyValueInput[];
+  merge?: boolean;
+  /** @maxItems 100 */
+  removed?: number[];
+  /** @maxItems 100 */
+  options?: PropertyOptionsChange[];
+  /** @maxItems 100 */
+  steps?: PropertyStep[];
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  file_ids: number[];
 }
 
 export type CollectionShapeEntryListsItem =
@@ -11393,25 +11456,24 @@ export interface PropertyDeletePreview {
 }
 
 /**
- * Options put on and taken off one multi-select value, against the value
- * as it stands when the change is written rather than a list that replaces
- * it, so two people changing different options of it both stand.
+ * Payload for ``PUT /properties/{target}/bulk``: what
+ * ``PUT /properties/{target}/{entity_id}`` takes, written to every one of
+ * many things of one kind, or to none of them.
  */
-export interface PropertyOptionsChange {
-  property_id: number;
+export interface PropertyValuesBulkSetRequest {
+  values?: PropertyValueInput[];
+  merge?: boolean;
   /** @maxItems 100 */
-  add?: string[];
+  removed?: number[];
   /** @maxItems 100 */
-  remove?: string[];
-}
-
-/**
- * One step of a counter, up or down, from the value it holds when the
- * step is written, so two people stepping it at once both count.
- */
-export interface PropertyStep {
-  property_id: number;
-  up: boolean;
+  options?: PropertyOptionsChange[];
+  /** @maxItems 100 */
+  steps?: PropertyStep[];
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  entity_ids: number[];
 }
 
 /**

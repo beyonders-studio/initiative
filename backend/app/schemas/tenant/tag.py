@@ -4,6 +4,7 @@ from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_val
 
 from app.core.identity_boundary import GuildId
 from app.schemas.base import SanitizedBaseModel, TitleStr
+from app.schemas.kinds import BULK_IDS_MAX
 from app.schemas.query import PageMeta
 from app.schemas.tenant.search import SearchHit
 
@@ -106,7 +107,7 @@ class TagBulkEditRequest(SanitizedBaseModel):
     installed tool plug-in."""
 
     target_type: str
-    target_ids: list[int] = Field(min_length=1, max_length=500)
+    target_ids: list[int] = Field(min_length=1, max_length=BULK_IDS_MAX)
     add_tag_ids: list[int] = Field(default_factory=list, max_length=100)
     remove_tag_ids: list[int] = Field(default_factory=list, max_length=100)
 
