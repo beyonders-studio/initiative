@@ -91,18 +91,6 @@ async def desk(session, acting_user):
     await operations_schema.deprovision_operations(guild_id)
 
 
-@pytest.fixture
-def bus_off(monkeypatch):
-    """Only this worker's sockets: the cross-process half is additive."""
-
-    async def _unavailable(_channel: str, _payload: str) -> None:
-        raise RuntimeError("bus not connected")
-
-    from app.services.platform import notify_bus
-
-    monkeypatch.setattr(notify_bus, "notify", _unavailable)
-
-
 async def _file(
     user, stream=IntakeStream.support, subject: str | None = "Lost my phone"
 ) -> int:
@@ -191,7 +179,7 @@ async def _offers_cases(client, actor) -> bool:
 
 
 async def test_a_filer_and_the_team_follow_a_case_until_it_closes(
-    client, session, acting_user, desk, account_socket, bus_off, capfd
+    client, session, acting_user, desk, account_socket, capfd
 ):
     """The filer lists and reads their own tickets and nobody else's. The team
     reads how a case was filed, and what is said with the requester is read on
@@ -649,7 +637,7 @@ async def test_two_people_taking_a_case_at_once_are_both_assigned(
 
 
 async def test_a_filer_is_told_when_their_case_moves_and_only_then(
-    client, session, acting_user, desk, account_socket, bus_off
+    client, session, acting_user, desk, account_socket
 ):
     """A filed case records where it starts, so the sweep tells its filer of a
     move, a move made before its first pass included, or of something said to

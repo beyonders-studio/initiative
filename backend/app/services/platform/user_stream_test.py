@@ -10,9 +10,11 @@ import json
 
 import pytest
 
+from app.core.config import settings
 from app.db import post_commit
 from app.services.platform import notification_stream, notify_bus, user_stream
 from app.testing.sockets import FakeWebSocket, settle
+from conftest import TEST_DATABASE_URL
 
 
 class BrokenWebSocket(FakeWebSocket):
@@ -30,15 +32,30 @@ class StalledWebSocket(FakeWebSocket):
 
 
 @pytest.fixture
-def notices(monkeypatch) -> list[dict]:
-    """What this worker put on the bus for the others."""
-    sent: list[dict] = []
+async def notices(monkeypatch):
+    """What this worker put on the bus for the others, as a listener on the
+    channel hears it. The bus is connected to the suite's database and wired
+    for the user stream as the app wires it, so it drops its own echo."""
+    monkeypatch.setattr(settings, "DATABASE_URL_LISTEN", TEST_DATABASE_URL)
+    heard: list[dict] = []
+    up = asyncio.Event()
 
-    async def _capture(_channel: str, payload: str) -> None:
-        sent.append(json.loads(payload))
+    async def _hear(payload: str) -> None:
+        heard.append(json.loads(payload))
 
-    monkeypatch.setattr(notify_bus, "notify", _capture)
-    return sent
+    async def _up() -> None:
+        up.set()
+
+    bus = notify_bus.NotifyBus()
+    monkeypatch.setattr(notify_bus, "bus", bus)
+    bus.register(user_stream.CHANNEL, user_stream.deliver_remote)
+    bus.register(user_stream.CHANNEL, _hear, on_connect=_up)
+    await bus.start()
+    try:
+        await asyncio.wait_for(up.wait(), timeout=10)
+        yield heard
+    finally:
+        await bus.stop()
 
 
 def _frame() -> dict:
@@ -110,6 +127,7 @@ async def test_one_transaction_is_one_notice_per_kind_of_frame(
 
     await session.commit()
     await post_commit.settle(session)
+    await settle()
 
     assert sorted(
         (notice["frame"]["resource"], notice["user_ids"]) for notice in notices
@@ -131,11 +149,13 @@ async def test_a_savepoint_takes_only_its_own_frames(session, notices) -> None:
     user_stream.queue_frame(session, 3, _frame())
     notification_stream.queue_alert(session, 1, 11)
     await savepoint.commit()
+    await post_commit.settle(session)
     await settle()
     assert notices == []
 
     await session.commit()
     await post_commit.settle(session)
+    await settle()
 
     assert sorted(
         (
@@ -159,5 +179,6 @@ async def test_a_large_audience_is_split_across_notices(
 
     await session.commit()
     await post_commit.settle(session)
+    await settle()
 
     assert [notice["user_ids"] for notice in notices] == [[1, 2], [3, 4], [5]]

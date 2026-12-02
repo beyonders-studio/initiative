@@ -3,43 +3,52 @@
 The point of the channel is that a tab learns its account changed even when
 its owner did nothing — so most of these are about somebody *else's* action
 reaching a socket.
+
+Most of these run with the suite's bus down, as it is unless a test connects
+one: the bus is additive and its absence must change nothing, and the local
+path is what they test.
 """
+
+import asyncio
+import json
 
 import pytest
 
+from app.core.config import settings
+from app.db import post_commit
 from app.models.platform.guild import CommunityJoinPolicy, CommunityRole
 from app.services.platform import guilds as guilds_service
-from app.services.platform import rules, user_stream
+from app.services.platform import notify_bus, rules, user_stream
 from app.testing import create_guild, create_guild_membership, create_user
 from app.testing.sockets import settle
+from conftest import TEST_DATABASE_URL
 
 
 @pytest.fixture
-def published_remotely(monkeypatch):
-    """The ids this worker handed to the bus for the other workers to deliver."""
+async def published_remotely(monkeypatch):
+    """The ids this worker put on the bus for the other workers to deliver, as
+    a listener on its channel hears them. The bus is connected to the suite's
+    database and wired for the user stream as the app wires it."""
+    monkeypatch.setattr(settings, "DATABASE_URL_LISTEN", TEST_DATABASE_URL)
     seen: list[int] = []
+    up = asyncio.Event()
 
-    async def _record(user_ids: list[int], _frame) -> None:
-        seen.extend(user_ids)
+    async def _hear(payload: str) -> None:
+        seen.extend(json.loads(payload)["user_ids"] or ())
 
-    monkeypatch.setattr(user_stream, "_publish_remote", _record)
-    return seen
+    async def _up() -> None:
+        up.set()
 
-
-@pytest.fixture(autouse=True)
-def bus_off(monkeypatch):
-    """No cross-process half in these tests.
-
-    The bus is additive and its absence must change nothing, which is also what
-    makes it safe to leave out here — the local path is what is under test.
-    """
-
-    async def _unavailable(_channel: str, _payload: str) -> None:
-        raise RuntimeError("bus not connected")
-
-    from app.services.platform import notify_bus
-
-    monkeypatch.setattr(notify_bus, "notify", _unavailable)
+    bus = notify_bus.NotifyBus()
+    monkeypatch.setattr(notify_bus, "bus", bus)
+    bus.register(user_stream.CHANNEL, user_stream.deliver_remote)
+    bus.register(user_stream.CHANNEL, _hear, on_connect=_up)
+    await bus.start()
+    try:
+        await asyncio.wait_for(up.wait(), timeout=10)
+        yield seen
+    finally:
+        await bus.stop()
 
 
 async def test_being_added_to_a_guild_pokes_the_arrival(
@@ -122,6 +131,7 @@ async def test_listing_a_community_pokes_every_member(
         has_adult_content_provided=True,
     )
     await session.commit()
+    await post_commit.settle(session)
     await settle()
 
     assert [frame["resource"] for frame in tab.sent] == ["account"]

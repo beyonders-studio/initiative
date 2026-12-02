@@ -675,17 +675,17 @@ async def test_changing_your_password_takes_the_current_one_and_ends_other_sessi
     assert refreshed.password_set_at is not None
 
 
-async def test_password_change_keeps_this_device_signed_in(
+async def test_password_change_keeps_this_device_signed_in_or_changes_nothing(
     client, session, monkeypatch
 ):
     """The change keeps this device signed in by opening a fresh session. With
-    no session to open the request ends there — signing in again is the way
-    back — and the account still holds what it had. A change sent with another
-    field is refused and leaves the password and the sessions as they were.
-    Otherwise every other session is revoked, but THIS device gets a fresh
-    server-side session: both cookies are re-issued, the new refresh chain
-    rotates, and it claims the password just re-checked and no provider's
-    sign-in."""
+    the session store down there is no session to open, so the request ends
+    there — signing in again is the way back — and the account still holds
+    what it had. A change sent with another field is refused and leaves the
+    password and the sessions as they were. Otherwise every other session is
+    revoked, but THIS device gets a fresh server-side session: both cookies
+    are re-issued, the new refresh chain rotates, and it claims the password
+    just re-checked and no provider's sign-in."""
     from app.models.platform.auth_session import AuthSession
     from app.services.auth import sessions as session_service
 
@@ -697,18 +697,17 @@ async def test_password_change_keeps_this_device_signed_in(
     assert login.status_code == 200
     assert login.cookies.get("refresh_token")
 
-    async def _boom(*args, **kwargs):
+    async def _store_down(*args, **kwargs):
         raise RuntimeError("session store down")
 
-    create_session = session_service.create_session
-    monkeypatch.setattr(session_service, "create_session", _boom)
-    failed = await client.patch(
-        "/api/v1/me",
-        json={"password": "newpassword456", "current_password": "testpassword123"},
-    )
+    with monkeypatch.context() as patched:
+        patched.setattr(session_service, "create_session", _store_down)
+        failed = await client.patch(
+            "/api/v1/me",
+            json={"password": "newpassword456", "current_password": "testpassword123"},
+        )
     assert failed.status_code == 503
     assert failed.json()["detail"] == "SESSION_STORE_UNAVAILABLE"
-    monkeypatch.setattr(session_service, "create_session", create_session)
 
     # The revocations were staged alongside the replacement, so the account
     # still holds what it had. The session opened before the attempt is the

@@ -15,17 +15,6 @@ from app.testing import create_user
 
 
 @pytest.fixture(autouse=True)
-def request_engine_on_the_test_database(engine, monkeypatch: pytest.MonkeyPatch):
-    """conftest already points the system and provisioning engines at this
-    worker's database; the request engine is reached through the overridden
-    session dependency, so nothing had moved it. The readiness check connects
-    with the engine itself, which is what needs pointing here."""
-    import app.db.session as db_session
-
-    monkeypatch.setattr(db_session, "engine", engine)
-
-
-@pytest.fixture(autouse=True)
 def no_held_readiness_answer(monkeypatch: pytest.MonkeyPatch):
     """Each test swaps the checks, so none may be answered from the last."""
     monkeypatch.setattr(health, "_ready_run", None)
