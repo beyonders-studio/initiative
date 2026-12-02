@@ -4,7 +4,7 @@ icon: lucide/package-plus
 
 # Publishing your own listings
 
-Initiative's marketplace ships with ready-made projects, dashboards, home pages and plug-ins, and you can add your own. If your group rebuilds the same spring-season project from scratch every March, this is how it stops doing that.
+Initiative's marketplace ships with ready-made projects, dashboards, calendars, home pages and plug-ins, and you can add your own. If your group rebuilds the same spring-season project from scratch every March, this is how it stops doing that.
 
 There are two ways in, and both take the same listing file:
 
@@ -138,7 +138,7 @@ What installs is a new copy of the installer's own, called whatever the listing 
 - **Uploads** from the community's storage.
 - **Timestamps.** When the original was created, changed or archived.
 
-Dates are kept as distances from each other. The installer picks a **Start date**, and the earliest date lands on it, so a launch plan with a deadline six weeks in stays six weeks in.
+Dates are kept as distances from each other. The installer picks a **Start date**, and the earliest date lands on it, so a launch plan with a deadline six weeks in stays six weeks in. A calendar keeps its real dates instead (see [A calendar listing](#a-calendar-listing)).
 
 `example` is a second export of the same thing with some work filled in, such as a few tasks moving through the board, so the shape makes sense at a glance. The listing's page then shows **Blank** and **Example** side by side, and the installer chooses which to start from. A dashboard is different: its preview is drawn from generated sample data, and its `example` is sample data of your own to use instead.
 
@@ -163,6 +163,25 @@ A dashboard's `definition` lays widgets on a grid of up to 12 columns and 500 ro
 | Whole definition | 256 KiB |
 
 A widget names only a type this server can draw and a source it can fetch, so a dashboard can't name an address or carry code. Dashboards only display: nothing in one can change anything.
+
+### A calendar listing
+
+A calendar's `definition` is its importable export: a `name`, a `color` and its `events`. A calendar keeps its dates exactly as written, and the installer is never asked for a **Start date**, because a holiday is on its own day.
+
+Write anything that's a date rather than a time as an all-day event: `"all_day": true`, with `start_at` at midnight UTC on the day and `end_at` at 23:59:59 UTC. An all-day event is the same date for everyone, whatever their time zone. A repeat is an RRULE line in `recurrence`, starting from `start_at`.
+
+```json
+{
+  "title": "Thanksgiving Day",
+  "start_at": "2026-11-26T00:00:00+00:00",
+  "end_at": "2026-11-26T23:59:59+00:00",
+  "all_day": true,
+  "rsvp_open": false,
+  "recurrence": "RRULE:FREQ=YEARLY;BYDAY=4TH;BYMONTH=11"
+}
+```
+
+`"rsvp_open": false` with no attendees leaves nobody to answer the event, which suits a holiday. A date no rule can name, such as Good Friday, is one event per year. A calendar listing holds at most 199 events.
 
 ## A home layout listing
 

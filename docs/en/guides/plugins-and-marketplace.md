@@ -4,7 +4,7 @@ icon: lucide/store
 
 # Plug-ins & the marketplace
 
-Whatever your group needs, some other group has needed exactly the same thing, built it, got tired of rebuilding it every spring, and shared it. The **marketplace** is where those live: ready-made dashboards, projects and plug-ins you add in a couple of clicks, without anybody writing code.
+Whatever your group needs, some other group has needed exactly the same thing, built it, got tired of rebuilding it every spring, and shared it. The **marketplace** is where those live: ready-made dashboards, projects, calendars and plug-ins you add in a couple of clicks, without anybody writing code.
 
 Plug-ins are how Initiative grows. A tool that only some groups need comes as a plug-in, so each community has the tools it picked and none it would spend years scrolling past. [Counters](counters.md) is one: free, made by Initiative, and added from the marketplace by the groups that count things. What a plug-in can do widens with every release, so if you can picture one your group would use, [tell the team](help-and-feedback.md#send-feedback-to-the-team-that-makes-initiative).
 
@@ -14,9 +14,9 @@ There are two marketplaces, and the difference is who gets what you take:
 
 | | **Your community's marketplace** | **Your own marketplace** |
 |---|---|---|
-| What's on it | Dashboards, projects and plug-ins | Home layouts and decoration packs |
+| What's on it | Dashboards, projects, calendars and plug-ins | Home layouts and decoration packs |
 | Who gets it | Everyone in that community | You, in every community you're in |
-| Where to find it | **Browse the marketplace** in a Dashboards or Projects list, or at the bottom of the **Plug-ins** section of the sidebar | **Browse the marketplace** when making a new home view, or under **Your packs** in **My Settings → Profile** |
+| Where to find it | **Browse the marketplace** in a Dashboards or Projects list or on a Calendar tab, or at the bottom of the **Plug-ins** section of the sidebar | **Browse the marketplace** when making a new home view, or under **Your packs** in **My Settings → Profile** |
 
 Every listing says who published it ("by Initiative", or the publisher's name) on its card, on its page and in the dialog where you add it, so you know before you decide.
 
@@ -52,6 +52,23 @@ You can add one wherever you can create projects.
 8. Select **Add**.
 
 What you get is an ordinary project of your own. Rename the columns, delete the example tasks, take it apart completely; nothing you do reaches the listing or anybody else's copy.
+
+## Add a calendar of public holidays { #adding-a-calendar }
+
+Somebody always schedules the big game on Memorial Day. Initiative ships with public holiday calendars for the US, Canada, the UK (England and Wales) and Australia, and each one marks the days the clocks change too.
+
+Every holiday is an all-day event on its real date, so everyone in the community sees it on the same day, wherever they are. A holiday on a fixed date or a set weekday, such as Christmas or the fourth Thursday of November, repeats every year. Good Friday and Easter Monday move with Easter, so they're listed one year at a time through 2050.
+
+You can add one wherever you can create calendars.
+
+1. Open an initiative's **Calendar** tab.
+2. Open **More actions** and select **Browse the marketplace**.
+3. Open a listing. Its description lists every holiday in it.
+4. Select **Add to an initiative**.
+5. Pick the **Initiative**.
+6. Select **Add**.
+
+It arrives as a calendar of your own beside the initiative's others, in the listing's color. Rename it, recolor it, or add your group's own days off to it, and nothing you do reaches the listing or anybody else's copy.
 
 ## What a plug-in can be { #kinds-of-plug-in }
 

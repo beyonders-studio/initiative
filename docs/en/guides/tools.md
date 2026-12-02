@@ -143,7 +143,7 @@ People in the file are matched by their handle. Anyone who can't be matched, or 
 
 ## Get a ready-made one from the marketplace
 
-Projects and dashboards can come ready-made. On the **Projects** or **Dashboards** tab, open **More actions** and select **Browse the marketplace**. What you add becomes an ordinary project or dashboard of yours. See [Plug-ins & the marketplace](plugins-and-marketplace.md).
+Projects, dashboards and calendars can come ready-made, down to a calendar of your country's public holidays. On the **Projects**, **Dashboards** or **Calendar** tab, open **More actions** and select **Browse the marketplace**. The dialog that makes a new one has the same button. What you add becomes an ordinary project, dashboard or calendar of yours. See [Plug-ins & the marketplace](plugins-and-marketplace.md).
 
 ## The top of a tool's page { #the-top-of-every-tool-page }
 
