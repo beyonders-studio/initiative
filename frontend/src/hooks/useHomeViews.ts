@@ -178,14 +178,15 @@ export function useHomeViews() {
 }
 
 /** One view's layout, read and saved, for what shows it away from Home: a
- *  widget popped out of the desktop app. */
+ *  widget popped out of the desktop app. `null` once the view is deleted. */
 export function useHomeViewLayout(view: string) {
   const queryClient = useQueryClient();
   const { items, isLoaded } = useViewPreferenceMap();
-  const layout = useMemo(
-    () => readHomeLayout(items?.[homeViewKey(view)]) ?? presetLayout(DEFAULT_HOME_PRESET),
-    [items, view]
-  );
+  const layout = useMemo(() => {
+    const views = readHomeViews(items?.[HOME_VIEWS_KEY]) ?? initialHomeViews("");
+    if (!views.views.some((entry) => entry.id === view)) return null;
+    return readHomeLayout(items?.[homeViewKey(view)]) ?? presetLayout(DEFAULT_HOME_PRESET);
+  }, [items, view]);
   const save = useCallback(
     (next: HomeLayout) => writeViewPreference(queryClient, homeViewKey(view), next),
     [queryClient, view]
