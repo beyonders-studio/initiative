@@ -17,8 +17,8 @@ initiative-billing).
   to each community in turn, one savepoint per item.
 * ``statements``: signed entitlement statements, verified against billing's
   statement key, kept when newer, and handed to the installed plug-in. A
-  statement's ``sub``, when it carries one, must be the listing's plug-in's
-  name for the community (``plugin-refs/read``).
+  statement's ``sub`` must be the listing's plug-in's name for the community
+  (``plugin-refs/read``); one without ``sub`` is refused.
 * ``communities/read``: each community's status, usage, members, guests,
   name, the state version it holds and each statement's version.
 * ``plugin-refs/read``: what a listing's plug-in calls a community, the
@@ -194,9 +194,9 @@ async def statements(request: Request) -> dict:
         if await plugin_entitlements.listing_terms(claims.listing_uid) is None:
             results.append({**answer, "error": BillingMessages.LISTING_HAS_NO_TERMS})
             continue
-        # A statement without ``sub`` is still taken until billing signs every
-        # statement with one.
-        if claims.sub is not None and not await plugin_entitlements.subject_matches(
+        # The statement must name the community as the listing's plug-in knows
+        # it; one that names nothing is no one's.
+        if claims.sub is None or not await plugin_entitlements.subject_matches(
             guild_id, claims.listing_uid, claims.sub
         ):
             results.append(
