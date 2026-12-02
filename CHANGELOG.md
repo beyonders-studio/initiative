@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Suggest changes.** In a text document or wiki page, pick **Suggesting** at the start of the toolbar and your edits become suggestions: what you type shows in your color, underlined, what you delete stays, struck through, and bold, italic, underline, strikethrough and paragraph breaks can be suggested too. Each suggestion gets a card in the margin with **Accept**, **Reject** and a conversation only the document's editors see, and **Accept all** or **Reject all** settles them at once. Readers see the document as it stands, and so do search, exports and the API.
+- **Suggest changes.** In a text document or wiki page, pick **Suggesting** at the start of the toolbar and your edits become suggestions: what you type shows in your color, underlined, what you delete stays, struck through, and bold, italic, underline, strikethrough and paragraph breaks can be suggested too. Each suggestion gets a card in the margin with **Accept**, **Reject** and a conversation only the document's editors see, and **Accept all** or **Reject all** settles them at once. **Viewing** shows the document as it stands, the way search, exports and the API read it, and anyone viewing, readers included, can pick **Show suggestions**.
 
   ![A document being suggested in: a sentence added and a word taken away, each in its suggester's color, with a card for each in the margin](docs/images/releases/suggestions.webp)
 

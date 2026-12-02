@@ -1,4 +1,5 @@
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
+import { useSignalValue } from "@lexical/react/useExtensionSignalValue";
 import {
   CheckCheckIcon,
   ChevronDownIcon,
@@ -8,7 +9,7 @@ import {
   PencilLineIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
@@ -21,6 +22,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { OverflowMenuItem } from "@/ui/overflow-toolbar";
+import { Toggle } from "@/ui/toggle";
 
 import { type SuggestionMode, SuggestionsExtension } from "./suggestions-extension";
 import { useSuggestions } from "./use-suggestions";
@@ -74,7 +77,6 @@ export function SuggestionModeMenu() {
           type="button"
           variant="outline"
           size="sm"
-          className="h-8"
           aria-label={t("suggestions.mode", { mode: t(`suggestions.modes.${mode}`) })}
         >
           <Current className="size-4" />
@@ -121,4 +123,41 @@ export function SuggestionModeMenu() {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** Whether Viewing shows the suggestions, for editors and readers alike: the
+ *  toolbar's control, and its entry once the toolbar has shed it. */
+function useShown() {
+  const { output } = useExtensionDependency(SuggestionsExtension);
+  const shown = useSignalValue(output.shown);
+  return [shown, (next: boolean) => (output.shown.value = next)] as const;
+}
+
+export function ShowSuggestionsToggle() {
+  const { t } = useTranslation("editor");
+  const [shown, setShown] = useShown();
+  return (
+    <Toggle variant="outline" size="sm" pressed={shown} onPressedChange={setShown}>
+      <PencilLineIcon />
+      {t("suggestions.show")}
+    </Toggle>
+  );
+}
+
+export function ShowSuggestionsMenuItem() {
+  const { t } = useTranslation("editor");
+  const [shown, setShown] = useShown();
+  return (
+    <OverflowMenuItem onSelect={() => setShown(!shown)} className={shown ? "bg-accent" : ""}>
+      <PencilLineIcon />
+      <span>{t("suggestions.show")}</span>
+    </OverflowMenuItem>
+  );
+}
+
+/** Its children only while the document holds suggestions, or, `none`, only
+ *  while it holds none. */
+export function IfSuggestions({ none = false, children }: { none?: boolean; children: ReactNode }) {
+  const { list } = useSuggestions();
+  return list.length > 0 !== none ? children : null;
 }

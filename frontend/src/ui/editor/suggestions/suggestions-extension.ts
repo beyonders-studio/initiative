@@ -237,9 +237,12 @@ export const SuggestionsExtension = defineExtension({
     canSuggest: signal(false),
     /** The suggestion picked on the page, drawn stronger. */
     chosen: signal<string | null>(null),
+    /** Whether Viewing shows the suggestions, which it starts without. The
+     *  other modes always show them: they are what is being edited. */
+    shown: signal(false),
   }),
   register: (editor, _config, state) => {
-    const { mode, by, chosen } = state.getOutput();
+    const { mode, by, chosen, shown } = state.getOutput();
     const decorateAll = (keys: Iterable<NodeKey>) =>
       editor.getEditorState().read(() => {
         const picked = chosen.peek();
@@ -291,7 +294,7 @@ export const SuggestionsExtension = defineExtension({
           : undefined;
       }),
       effect(() => {
-        const hidden = mode.value === "viewing";
+        const hidden = mode.value === "viewing" && !shown.value;
         return editor.registerRootListener((root, previous) => {
           previous?.classList.remove(HIDDEN);
           root?.classList.toggle(HIDDEN, hidden);

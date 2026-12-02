@@ -24,6 +24,7 @@ export function useSuggestions() {
   const chosen = useSignalValue(output.chosen);
   const by = useSignalValue(output.by);
   const canSuggest = useSignalValue(output.canSuggest);
+  const shown = useSignalValue(output.shown);
   const editable = useLexicalEditable();
   const [list, setList] = useState<SuggestionSummary[]>(() =>
     editor.getEditorState().read($listSuggestions)
@@ -55,6 +56,13 @@ export function useSuggestions() {
     mode,
     setMode: (next: SuggestionMode) => {
       output.mode.value = next;
+    },
+    /** Whether the page draws the suggestions: always but in Viewing, where
+     *  it is a choice. */
+    hidden: mode === "viewing" && !shown,
+    shown,
+    setShown: (next: boolean) => {
+      output.shown.value = next;
     },
     /** Who is writing, and whether they may suggest here. */
     by,

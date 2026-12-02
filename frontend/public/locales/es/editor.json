@@ -324,9 +324,10 @@
     "hints": {
       "editing": "Edita el documento directamente",
       "suggesting": "Tus cambios se vuelven sugerencias",
-      "viewing": "Léelo tal como está, sin sugerencias"
+      "viewing": "Leerlo sin poder escribir"
     },
     "needsLive": "Activa la edición en vivo para sugerir",
+    "show": "Mostrar sugerencias",
     "acceptAll": "Aceptar todas",
     "rejectAll": "Rechazar todas",
     "accept": "Aceptar",
