@@ -75,8 +75,8 @@ import {
   negativeRendersRed,
   resolveCellFormat,
   resolveCellStyle,
-  styleToCss,
 } from "@/lib/spreadsheet/styles";
+import { styleToCss } from "@/ui/cell-format";
 import {
   ContextMenu,
   ContextMenuContent,

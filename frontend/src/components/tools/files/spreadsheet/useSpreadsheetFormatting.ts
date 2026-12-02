@@ -4,7 +4,6 @@ import type * as Y from "yjs";
 import type { SheetId } from "@/lib/spreadsheet/sheets";
 import {
   type CellFmt,
-  type CellStyle,
   type ColumnFmt,
   MAX_FROZEN,
   type NumberFormat,
@@ -14,6 +13,7 @@ import {
   sanitizeColumnFmt,
   sanitizeRowFmt,
 } from "@/lib/spreadsheet/styles";
+import type { CellStyle } from "@/ui/cell-format";
 
 import { SPREADSHEET_ORIGINS } from "./origins";
 import {
