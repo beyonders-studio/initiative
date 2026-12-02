@@ -106,7 +106,15 @@
     "unkept": "Ce qu'il contenait alors a été enregistré avant le début de son historique, il n'a donc pas été gardé.",
     "loadError": "Impossible de charger cette version.",
     "since": "Depuis",
-    "lastOpen": "Votre dernière ouverture, le {{time}}"
+    "lastOpen": "Votre dernière ouverture, le {{time}}",
+    "summary": {
+      "button": "Résumer les modifications",
+      "title": "Résumé des modifications",
+      "intro": "Un court résumé des modifications affichées et de qui les a faites.",
+      "action": "Résumer les modifications",
+      "writing": "Résumé des modifications en cours…",
+      "cut": "Rédigé à partir des premiers {{percent}} % des modifications. Le reste ne tenait pas."
+    }
   },
   "copy": {
     "action": "Faire une copie",

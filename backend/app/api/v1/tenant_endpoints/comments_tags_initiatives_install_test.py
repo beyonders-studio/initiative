@@ -21,6 +21,7 @@ from app.models.platform.notification import Notification
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.comment import Comment
 from app.models.tenant.relationship import EntityRelationship
+from app.models.tenant.tag import Tag
 from app.testing import (
     create_comment,
     create_file,
@@ -225,6 +226,35 @@ async def test_lists_the_tags_naming_the_community_by_reference(
     assert [t["name"] for t in listed.json()] == ["alpha", "beta"]
     assert all(isinstance(t["community_id"], str) for t in listed.json())
     assert_names_nobody(listed.text, [installed.seat.user.id, installed.guild.id])
+
+
+async def test_makes_a_tag_with_tags_write_and_as_itself(
+    client, session, acting_user, role_session
+):
+    """A plug-in names a tag the community does not have yet, such as a
+    release, by making it; the community keeps one tag to a name."""
+    installed = await install_plugin(
+        session, acting_user, role_session, granted=["tags:read", "tags:write"]
+    )
+    url = guild_url(installed.guild.id, "/tags/")
+    body = {"name": "v1.2.0", "color": "#2563eb"}
+
+    refused = await client.post(
+        url, headers=install_headers(installed, ["tags:read"]), json=body
+    )
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+
+    headers = install_headers(installed, ["tags:write"])
+    made = await client.post(url, headers=headers, json=body)
+    assert made.status_code == 201, made.text
+    assert made.json()["name"] == "v1.2.0"
+    await route_session_to_guild(session, installed.guild.id)
+    tag = await session.get(Tag, made.json()["id"])
+    assert tag is not None and tag.created_by_kind == ActorKind.plugin
+
+    again = await client.post(url, headers=headers, json={**body, "name": "V1.2.0"})
+    assert again.status_code == 409
 
 
 async def test_tags_what_it_may_write_in_bulk(

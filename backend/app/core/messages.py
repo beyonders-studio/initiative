@@ -1989,6 +1989,8 @@ class AIMessages:
     #: The provider answered with an error or a reply that could not be read.
     PROVIDER_ERROR = "AI_PROVIDER_ERROR"
     DOCUMENT_EMPTY = "AI_DOCUMENT_EMPTY"
+    #: The two versions a summary of changes compares read the same.
+    NOTHING_CHANGED = "AI_NOTHING_CHANGED"
     #: The connection names a model its provider does not list.
     MODEL_NOT_FOUND = "AI_MODEL_NOT_FOUND"
     #: The connection names no model yet.
@@ -2005,6 +2007,8 @@ class AIMessages:
     RATE_LIMITED = "AI_RATE_LIMITED"
     #: A selection too long for writing help to take at once.
     SELECTION_TOO_LONG = "AI_SELECTION_TOO_LONG"
+    #: The provider stopped the answer before it was done, out of room.
+    ANSWER_CUT_SHORT = "AI_ANSWER_CUT_SHORT"
 
 
 class NativeMessages:

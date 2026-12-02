@@ -746,7 +746,7 @@ export const LayoutEditor = <D extends PropertyDefinition>({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-background"
+      className="fixed inset-x-0 top-app bottom-0 z-50 flex flex-col bg-background"
       role="dialog"
       aria-modal="true"
       aria-label={t("layouts:title")}

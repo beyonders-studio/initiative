@@ -86,6 +86,7 @@ from app.db.initiative_rls import (
     render_form_answer_open_fn,
     render_plugin_field_shown_on_fn,
     render_revision_readable_fn,
+    render_value_facet_fn,
 )
 from app.db.names import object_name
 from app.db.plugin_rls import (
@@ -149,14 +150,16 @@ _PURGE_GUARD_PREDICATE = f"({IN_POLICY.system} OR {_HOLDS_TRASH})"
 # Who may READ a row that is in the trash. Deleting something takes it out of
 # sight, so the ordinary answer is nobody: the trash is a place to recover from,
 # not a second copy of the guild's content that outlives the decision to remove
-# it. Two legs open it — the guild admin, whose reach into all of the
-# community's content takes in its trash, and whoever deleted the row, who gets
-# their own deletions back from /me/trash.
+# it. Three legs open it — the guild admin, whose reach into all of the
+# community's content takes in its trash; a live content grant, which reads the
+# whole community, trash included; and whoever deleted the row, who gets their
+# own deletions back from /me/trash.
 # RESTRICTIVE, so it AND-combines with the membership gate rather than widening
 # it: a trashed row is still only visible to someone who could see it alive.
 _TRASH_READ_PREDICATE = (
     "deleted_at IS NULL"
     f" OR {IN_POLICY.system_or_admin}"
+    f" OR {IN_POLICY.pam_any}"
     f" OR (deleted_by_kind = 'member' AND deleted_by = {gucs.USER_ID.once})"
     f" OR (deleted_by_kind = 'plugin' AND deleted_by = {IN_POLICY.install_id})"
 )
@@ -1650,19 +1653,21 @@ def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
             # person's gesture, which no plug-in reaches.
             own = f"({_IID} IS NULL OR batched_notices.kind <> '{BatchedNoticeKind.reaction.value}')"
             return dict.fromkeys(("SELECT", "INSERT", "UPDATE", "DELETE"), own)
-        # The initiative gate already asks of a side effect it governs; one with
-        # no gate of its own (timer_marks) is written by a trigger alone.
-        if (
-            "INSERT" not in _WRITTEN_BY.get(table, {})
-            and table in INITIATIVE_SCOPED_TABLES
-        ):
-            return {}
+        # The rest are written by a trigger alone.
         by_trigger = f"({_IID} IS NULL OR pg_trigger_depth() > 0)"
         predicates = dict.fromkeys(("SELECT", "INSERT", "UPDATE", "DELETE"), by_trigger)
         if table == "search_entries":
             predicates["SELECT"] = (
                 f"({_IID} IS NULL OR pg_trigger_depth() > 0"
                 f" OR {_plugin_search_read(tools)})"
+            )
+        elif table == "initiative_pins":
+            # A pin is read with the read scope of the tool it names, so a
+            # project a plug-in reads says whether it is pinned.
+            scope = _entity_tool_scope(table, tools)
+            predicates["SELECT"] = (
+                f"({_IID} IS NULL OR pg_trigger_depth() > 0 OR COALESCE({scope}"
+                f" = ANY ({IN_POLICY.field('install_read')}), false))"
             )
         return predicates
     if governing_walk(table, paths_for(tools)) is not None or access.resource is None:
@@ -2438,6 +2443,8 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         + render_entity_initiative_fn(tools)
         + "\n"
         + render_plugin_field_shown_on_fn()
+        + "\n"
+        + render_value_facet_fn()
         + "\n"
         + render_form_answer_open_fn()
         + "\n"

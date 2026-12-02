@@ -2,10 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
-import { archiveEntity } from "@/api/generated/archive/archive";
+import { archiveEntities } from "@/api/generated/archive/archive";
 import type {
   ArchiveDoneResponse,
-  ArchiveResponse,
+  BulkResponse,
   ChecklistItem,
   GenerateChecklistResponse,
   GenerateDescriptionResponse,
@@ -534,11 +534,22 @@ export const useBulkUpdateTasks = (
     options
   );
 
-export const useBulkArchiveTasks = (options?: MutationOpts<ArchiveResponse[], number[]>) =>
-  useCommunityMutation<ArchiveResponse[], number[]>(
+/** The most items one bulk archive names (`ArchiveBulkRequest.entity_ids`). */
+const ARCHIVE_CHUNK = 500;
+
+export const useBulkArchiveTasks = (options?: MutationOpts<BulkResponse, number[]>) =>
+  useCommunityMutation<BulkResponse, number[]>(
     {
-      mutationFn: (communityId, taskIds) =>
-        Promise.all(taskIds.map((taskId) => archiveEntity(communityId, "task", taskId))),
+      mutationFn: async (communityId, taskIds) => {
+        // The server takes so many at a time; a larger selection goes in turns.
+        let updated_count = 0;
+        for (let start = 0; start < taskIds.length; start += ARCHIVE_CHUNK) {
+          const entity_ids = taskIds.slice(start, start + ARCHIVE_CHUNK);
+          updated_count += (await archiveEntities(communityId, "task", { entity_ids }))
+            .updated_count;
+        }
+        return { updated_count };
+      },
       invalidate: () => invalidate(q.allTasks()),
       errorKey: "projects:tasks.archiveError",
     },

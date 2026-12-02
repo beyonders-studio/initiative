@@ -12,17 +12,20 @@ from __future__ import annotations
 from datetime import UTC
 
 import pytest
-from sqlmodel import delete, select
+from sqlmodel import col, delete, select
 
 from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.collection import CollectionFile
 from app.models.tenant.event_outbox import EventOutbox
+from app.models.tenant.metadata import MetadataDefinition
 from app.testing import (
     create_collection,
     create_comment,
     create_file,
+    create_property_definition,
+    create_property_value,
     create_resource_grant,
     create_tag,
     create_task,
@@ -149,6 +152,62 @@ async def test_tagging_a_task_is_reported_against_the_task(session, acting_user)
     assert junction, f"tagging produced no task-scoped row; got {new_rows}"
     assert junction[-1].resource_id == task.id
     assert junction[-1].changed == ["tags"]
+
+
+async def test_a_value_and_a_definition_report_by_who_owns_them(session, acting_user):
+    """The initiative's are its ``properties``; a project's or a collection's
+    are its ``metadata``, on the task or the file a value is on, and on the
+    project or the collection a definition belongs to."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    task = await create_task(session, a.project)
+    file = await create_file(session, a.initiative, a.user)
+    collection = await create_collection(session, a.initiative, a.user, files=[file])
+
+    before = len(await _outbox(session, a.guild.id))
+    client = await create_property_definition(session, a.initiative, name="Client")
+    release = await create_property_definition(
+        session, a.initiative, name="Release", project=a.project
+    )
+    caption = await create_property_definition(
+        session, a.initiative, name="Caption", collection=collection
+    )
+    await create_property_value(session, task, client, value_text="Acme")
+    await create_property_value(session, task, release, value_text="v2")
+    await create_property_value(session, file, caption, value_text="Cover")
+
+    reported = [
+        (r.resource_type, r.resource_id, r.changed)
+        for r in (await _outbox(session, a.guild.id))[before:]
+    ]
+    assert reported == [
+        ("initiatives", a.initiative.id, ["properties"]),
+        ("projects", a.project.id, ["metadata"]),
+        ("collections", collection.id, ["metadata"]),
+        ("tasks", task.id, ["properties"]),
+        ("tasks", task.id, ["metadata"]),
+        ("files", file.id, ["metadata"]),
+    ]
+
+    # Deleting a definition takes its values, which still report as its owner's.
+    before = len(await _outbox(session, a.guild.id))
+    for definition in (release, caption):
+        await session.exec(
+            delete(MetadataDefinition).where(
+                col(MetadataDefinition.id) == definition.id
+            )
+        )
+    await session.commit()
+
+    reported = [
+        (r.resource_type, r.resource_id, r.changed)
+        for r in (await _outbox(session, a.guild.id))[before:]
+    ]
+    assert reported == [
+        ("tasks", task.id, ["metadata"]),
+        ("projects", a.project.id, ["metadata"]),
+        ("files", file.id, ["metadata"]),
+        ("collections", collection.id, ["metadata"]),
+    ]
 
 
 async def test_a_file_going_into_a_collection_and_out_names_both_and_which_way(

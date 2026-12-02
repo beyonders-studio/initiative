@@ -176,7 +176,8 @@ export function useListTags<
 }
 
 /**
- * Create a new tag in the current guild.
+ * Create a new tag in the current guild. Its name is the community's
+ * alone: one already taken is refused, whatever its case.
  * @summary Create Tag
  */
 export const createTag = (

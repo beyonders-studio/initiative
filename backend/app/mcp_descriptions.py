@@ -74,6 +74,11 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "with what each publishes about itself. None of their content."
     ),
     "get_initiative": "Read one initiative by id: its settings and which tools it has on.",
+    "list_initiative_pins": (
+        "The tools pinned to an initiative's sidebar, each tool's pins in the "
+        "order the caller keeps that tool's list in. Of one initiative "
+        "(`initiative_id`), or of every initiative the caller reads."
+    ),
     "get_initiative_defaults": (
         "What a community sets for every initiative in it: each tool's switch, "
         "what the built-in member role may do, and whether managers may add "
@@ -354,6 +359,24 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "a count for each option of a choice, and how many answered each other "
         "question. The current version unless `version_id` names another. "
         "Needs edit access to the form."
+    ),
+    # --- History ------------------------------------------------------------
+    "read_history": (
+        "One item's history, newest first: each change with who made it and "
+        "when, a field's value before and after (`changes`), a person, tag, "
+        "link or property filed on it (`source`, `source_row`), and each save "
+        "of its body (`action` `edited`). Name the item by `kind` (`task`, "
+        "`file`, `wiki_page`, …) and `item_id`; only its editors can read it. "
+        "Follow `next_before` for older changes."
+    ),
+    "read_version_body": (
+        "A document's, spreadsheet's, whiteboard's or wiki page's body as it "
+        "was at one of its saves: a change `read_history` lists with `action` "
+        "`edited`."
+    ),
+    "read_cell_history": (
+        "Each change to one spreadsheet cell, named by `sheet` and `cell` "
+        "(such as `B4`), newest first, with what the cell held after it."
     ),
     # --- Relationships ------------------------------------------------------
     "list_relationships": (

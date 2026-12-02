@@ -16,16 +16,20 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
 from app.core.messages import AIMessages
+from app.core.user_display import handle_of
+from app.db import post_commit
 from app.models.platform.guild import CommunityRole
 from app.schemas.ai_settings import AIProvider, ConnectionScope, ResolvedAISettings
 from app.services import ai_generation, ai_provider
 from app.services.ai_context import TaskContext
 from app.testing import (
     create_file,
+    create_resource_grant,
     create_task,
     create_wiki,
     create_wiki_page,
     emitted,
+    lexical_body,
 )
 
 CONNECTION_ID = 41
@@ -112,35 +116,100 @@ async def test_a_description_request_records_its_own_purpose(
 async def test_a_summary_records_the_document_it_sent(
     client: AsyncClient, session: AsyncSession, acting_user, monkeypatch, capfd, kind
 ):
+    """Asked again, the kept summary is told with nothing sent, so nothing
+    more is recorded; asked for a fresh one, it is written again."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    content = lexical_body("The rota is sorted for March.")
     if kind == "file":
-        document = await create_file(session, a.initiative, a.user)
+        document = await create_file(session, a.initiative, a.user, content=content)
         path = f"/files/{document.id}/ai/summary"
     else:
         wiki = await create_wiki(session, a.initiative, a.user)
-        document = await create_wiki_page(session, wiki, a.user)
+        document = await create_wiki_page(session, wiki, a.user, content=content)
         path = f"/wiki-pages/{document.id}/ai/summary"
     _wire_ai(monkeypatch)
+    sent: list = []
 
-    async def _summarize(*args, **kwargs):
-        async def lines():
-            yield '{"text":"A summary"}\n'
+    async def stream_text(target, job, prompt, *, guild_id):
+        sent.append(prompt)
+        yield "A summary"
 
-        return lines()
-
-    monkeypatch.setattr(ai_generation, "summarize", _summarize)
+    monkeypatch.setattr(ai_provider, "stream_text", stream_text)
     capfd.readouterr()
 
-    response = await client.post(a.g(path), headers=a.headers)
-    assert response.status_code == 200, response.text
-    assert response.headers["content-type"].startswith("application/jsonl")
-    assert response.text == '{"text":"A summary"}\n'
-
+    for _ in range(2):
+        response = await client.post(a.g(path), headers=a.headers)
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"].startswith("application/jsonl")
+        assert response.text == '{"text":"A summary"}\n'
+    assert len(sent) == 1
     (row,) = emitted(capfd, AuditEventType.AI_REQUEST_SENT)
     assert row["actor_user_id"] == a.user.id
     assert row["target"] == {"type": kind, "id": document.id}
     assert row["detail"]["purpose"] == "summary"
     assert row["detail"]["initiative_id"] == a.initiative.id
+
+    fresh = await client.post(
+        a.g(path), headers={**a.headers, "Cache-Control": "no-cache"}
+    )
+    assert fresh.status_code == 200, fresh.text
+    assert len(sent) == 2
+    assert len(emitted(capfd, AuditEventType.AI_REQUEST_SENT)) == 1
+
+
+async def test_a_summary_of_changes_records_the_document_and_needs_its_editor(
+    client: AsyncClient, session: AsyncSession, acting_user, monkeypatch, capfd
+):
+    """It sends what changed between the two versions and who saved them, and
+    records the document. A member who can only read it gets no summary."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    reader = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    document = await create_file(
+        session, a.initiative, a.user, content=lexical_body("first")
+    )
+    await create_resource_grant(session, document, user=reader.user)
+    for words in ("second", "third"):
+        written = await client.patch(
+            a.g(f"/files/{document.id}"),
+            headers=a.headers,
+            json={"content": lexical_body(words)},
+        )
+        assert written.status_code == 200, written.text
+        await post_commit.settle_all()
+    history = await client.get(a.g(f"/history/file/{document.id}"), headers=a.headers)
+    since = [r for r in history.json()["items"] if r["action"] == "edited"][-1]["id"]
+    _wire_ai(monkeypatch)
+    sent: list = []
+
+    async def stream_text(target, job, prompt, *, guild_id):
+        sent.append(prompt)
+        yield "Second became third."
+
+    monkeypatch.setattr(ai_provider, "stream_text", stream_text)
+    capfd.readouterr()
+    path = f"/history/file/{document.id}/ai/summary"
+
+    response = await client.post(a.g(path), headers=a.headers, json={"since": since})
+    assert response.status_code == 200, response.text
+    assert response.text == '{"text":"Second became third."}\n'
+    (prompt,) = sent
+    assert "-second\n+third" in prompt.ask and "first" not in prompt.ask
+    assert f"<editors>{handle_of(a.user)}</editors>" in prompt.ask
+    (row,) = emitted(capfd, AuditEventType.AI_REQUEST_SENT)
+    assert row["target"] == {"type": "file", "id": document.id}
+    assert row["detail"]["purpose"] == "change_summary"
+    assert row["detail"]["initiative_id"] == a.initiative.id
+
+    refused = await client.post(
+        reader.g(path), headers=reader.headers, json={"since": since}
+    )
+    assert refused.status_code == 403, refused.text
+    assert len(sent) == 1
 
 
 async def test_writing_help_records_its_purpose_and_no_target(
@@ -186,7 +255,7 @@ async def test_a_query_is_written_from_shapes_and_asked_again_when_refused(
     refusal, and the one written next comes back."""
     a = await acting_user(guild_role=CommunityRole.member)
     _wire_ai(monkeypatch)
-    prompts: list[tuple[str, str]] = []
+    prompts: list = []
     answers = iter(
         ["SELECT nonsense FROM tasks", "SELECT count(*) AS total FROM tasks"]
     )
@@ -206,10 +275,13 @@ async def test_a_query_is_written_from_shapes_and_asked_again_when_refused(
     assert response.status_code == 200, response.text
     assert response.json() == {"sql": "SELECT count(*) AS total FROM tasks"}
     first, second = prompts
-    assert "draws these columns, in this order: value, number;" in first[0]
-    assert "tasks: priority enum (low|medium|high|urgent)" in first[1]
-    assert "<refused>" not in first[1]
-    assert "<refused>QUERY_UNKNOWN_FIELD: nonsense</refused>" in second[1]
+    # The rules and the community's datasets come first and stay the same
+    # across attempts; the widget's shape and the request follow them.
+    assert (second.system, second.shared) == (first.system, first.shared)
+    assert "tasks: priority enum (low|medium|high|urgent)" in first.shared
+    assert "draws these columns, in this order: value, number;" in first.ask
+    assert "<refused>" not in first.ask
+    assert "<refused>QUERY_UNKNOWN_FIELD: nonsense</refused>" in second.ask
     (row,) = emitted(capfd, AuditEventType.AI_REQUEST_SENT)
     assert row["detail"]["purpose"] == "query"
     assert row["target"] is None

@@ -12,6 +12,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
 from app.api.actor_route import ActorRoute
@@ -25,8 +26,13 @@ from app.core.errors import CodedError
 from app.core.plugin_scopes import tool_resource
 from app.core.tools import KINDS, PROPERTY_TARGETS
 from app.db.session import routed_tools
-from app.schemas.kinds import require_kind
-from app.schemas.tenant.property import PropertySummary, PropertyValuesSetRequest
+from app.models.platform.user import User
+from app.schemas.kinds import BulkResponse, require_kind
+from app.schemas.tenant.property import (
+    PropertySummary,
+    PropertyValuesBulkSetRequest,
+    PropertyValuesSetRequest,
+)
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import required_fields
 
@@ -48,27 +54,15 @@ PropertiesWrite = Annotated[
 ]
 
 
-@router.put("/{target}/{entity_id}", response_model=list[PropertySummary])
-async def set_properties(
+async def _load(
+    session: AsyncSession,
     target: str,
     entity_id: int,
-    payload: PropertyValuesSetRequest,
-    session: ActorSessionDep,
-    current_user: ActorUserDep,
-    guild_context: PropertiesWrite,
-) -> list[PropertySummary]:
-    """Replace the custom property values on one tool or sub-tool, or with
-    ``merge`` write only the ones named and leave the rest, change options of
-    multi-select values and step counters against what each holds.
-
-    Requires write on the tool that governs it: a tool itself, or the tool a
-    sub-tool sits in (a task's project, an event's calendar). Each value's
-    definition must belong to the same initiative, so a row that belongs to no
-    initiative carries none. Values are validated against each definition's
-    type and options. An installed plug-in names the person a person-valued
-    property holds by its reference for them. An empty list clears them all.
-    """
-    require_kind(routed_tools(session), target, PROPERTY_TARGETS)
+    current_user: User | None,
+    guild_context: ActorContext,
+) -> tuple[Any, int | None]:
+    """The row whose values are written, once the request may write them, and
+    the initiative its values' definitions belong to."""
     spec = metadata_service.PROPERTY_LINKS.get(target)
     row: Any
     if spec is None:
@@ -101,22 +95,81 @@ async def set_properties(
             access="write",
         )
         initiative_id = governing.initiative_id
+    return row, initiative_id
 
-    required = await required_fields.required_of(session, guild_context, row)
+
+async def _write(
+    session: AsyncSession,
+    target: str,
+    entity_ids: list[int],
+    payload: PropertyValuesSetRequest,
+    current_user: User | None,
+    guild_context: ActorContext,
+) -> None:
+    """Write ``payload`` to each row named and commit, or roll every one back
+    when any one is refused."""
+    require_kind(routed_tools(session), target, PROPERTY_TARGETS)
     try:
-        await metadata_service.set_values(
-            session,
-            row,
-            payload.values,
-            initiative_id=initiative_id,
-            removed=payload.removed if payload.merge else None,
-            options=payload.options,
-            steps=payload.steps,
-        )
-        await required_fields.refuse_emptied(session, required)
+        for entity_id in dict.fromkeys(entity_ids):
+            row, initiative_id = await _load(
+                session, target, entity_id, current_user, guild_context
+            )
+            required = await required_fields.required_of(session, guild_context, row)
+            await metadata_service.set_values(
+                session,
+                row,
+                payload.values,
+                initiative_id=initiative_id,
+                removed=payload.removed if payload.merge else None,
+                options=payload.options,
+                steps=payload.steps,
+            )
+            await required_fields.refuse_emptied(session, required)
     except HTTPException, CodedError:
         await session.rollback()
         raise
     await session.commit()
+
+
+# Before the single form, whose last segment would otherwise take ``bulk`` as
+# an id.
+@router.put("/{target}/bulk", response_model=BulkResponse)
+async def set_properties_in_bulk(
+    target: str,
+    payload: PropertyValuesBulkSetRequest,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: PropertiesWrite,
+) -> BulkResponse:
+    """What ``PUT /properties/{target}/{entity_id}`` does, to each of many
+    things of one kind: every one of them, or none when any one is refused.
+    With ``merge``, each keeps the values the request does not name."""
+    await _write(
+        session, target, payload.entity_ids, payload, current_user, guild_context
+    )
+    return BulkResponse(updated_count=len(set(payload.entity_ids)))
+
+
+@router.put("/{target}/{entity_id}", response_model=list[PropertySummary])
+async def set_properties(
+    target: str,
+    entity_id: int,
+    payload: PropertyValuesSetRequest,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: PropertiesWrite,
+) -> list[PropertySummary]:
+    """Replace the custom property values on one tool or sub-tool, or with
+    ``merge`` write only the ones named and leave the rest, change options of
+    multi-select values and step counters against what each holds.
+
+    Requires write on the tool that governs it: a tool itself, or the tool a
+    sub-tool sits in (a task's project, an event's calendar). Each value's
+    definition must belong to the same initiative, so a row that belongs to no
+    initiative carries none. Values are validated against each definition's
+    type and options. An installed plug-in names the person a person-valued
+    property holds by its reference for them. An empty list clears them all.
+    """
+    await _write(session, target, [entity_id], payload, current_user, guild_context)
     summaries = await metadata_service.summaries_by_id(session, target, [entity_id])
     return summaries.get(entity_id, [])

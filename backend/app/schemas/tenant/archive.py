@@ -8,10 +8,11 @@ archivable by joining the ``Tool`` enum rather than by being listed again here.
 from datetime import datetime
 from enum import Enum
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 
 from app.core.tools import ARCHIVE_TARGETS
 from app.schemas.base import SanitizedBaseModel
+from app.schemas.kinds import BULK_IDS_MAX
 
 ArchivableType = Enum(
     "ArchivableType", {name: name for name in ARCHIVE_TARGETS}, type=str
@@ -29,6 +30,13 @@ class ArchiveResponse(SanitizedBaseModel):
     entity_type: str
     entity_id: int
     archived_at: datetime | None = None
+
+
+class ArchiveBulkRequest(SanitizedBaseModel):
+    """Many things of one kind to archive, or to take back out, together: every
+    one of them or none."""
+
+    entity_ids: list[int] = Field(min_length=1, max_length=BULK_IDS_MAX)
 
 
 class ContentCan(SanitizedBaseModel):

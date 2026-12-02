@@ -106,7 +106,15 @@
     "unkept": "Lo que tenía entonces se guardó antes de que empezara su historial, así que no se conservó.",
     "loadError": "No se pudo cargar esta versión.",
     "since": "Desde",
-    "lastOpen": "La última vez que lo abriste, {{time}}"
+    "lastOpen": "La última vez que lo abriste, {{time}}",
+    "summary": {
+      "button": "Resumir cambios",
+      "title": "Resumen de cambios",
+      "intro": "Un breve resumen de los cambios que se muestran y de quién los hizo.",
+      "action": "Resumir cambios",
+      "writing": "Resumiendo los cambios…",
+      "cut": "Escrito a partir del primer {{percent}} % de los cambios. El resto no cabía."
+    }
   },
   "copy": {
     "action": "Hacer una copia",

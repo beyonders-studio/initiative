@@ -9,10 +9,15 @@ The answer describes the shape of a dataset, not anybody's rows, so it reads
 the tool set the seam established and takes no session of its own.
 """
 
-from fastapi import APIRouter, HTTPException, status
+from typing import Annotated
 
-from app.api.deps import GuildContextDep
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.api.actor_route import ActorRoute
+from app.api.deps import ActorContext, GuildContextDep, plugin_scope_by
 from app.core.messages import QueryMessages
+from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
+from app.core.tools import CONTENT_KINDS, KINDS
 from app.schemas.field_catalog import (
     DefaultFilter,
     FieldCatalogResponse,
@@ -26,14 +31,31 @@ from app.services.fields.grouping import describe_groupings
 from app.services.fields.registry import dataset_names
 from app.services.query.resolve import ALLOWED_FUNCTIONS, PLUGIN, SHEET, VIEWER
 
-router = APIRouter()
+router = APIRouter(route_class=ActorRoute)
+
+#: An installed plug-in reads the fields of a built-in kind's dataset with the
+#: read scope of the tool the kind is or sits in: the task dataset's with
+#: ``projects:read``.
+FieldsRead = Annotated[
+    ActorContext,
+    Depends(
+        plugin_scope_by(
+            "dataset",
+            {
+                KINDS[kind].table: scope_name(
+                    tool_resource(KINDS[kind].tool), PluginScopeAccess.read
+                )
+                for kind in CONTENT_KINDS
+            },
+        )
+    ),
+]
 
 
 @router.get("/fields/{dataset}", response_model=FieldCatalogResponse)
-def read_field_catalog(
-    dataset: str, guild_context: GuildContextDep
-) -> FieldCatalogResponse:
-    """The fields *dataset* offers, in the order a client lists them.
+def read_field_catalog(dataset: str, guild_context: FieldsRead) -> FieldCatalogResponse:
+    """The fields *dataset* offers, in the order a client lists them: what its
+    list's ``conditions`` take, each with the operators it is compared by.
 
     ``dataset`` is any dataset of the community's tool set; another name is
     not found.

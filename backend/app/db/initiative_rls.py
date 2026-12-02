@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
 from sqlalchemy import ForeignKey, Table
@@ -46,6 +46,7 @@ from app.core.tools import (
     ITEM_KINDS,
     KIND_BY_TABLE,
     LAYOUT_INSTANCE_TABLES,
+    OWNED_METADATA_TARGETS,
     PROPERTY_TARGETS,
     Tool,
 )
@@ -1095,6 +1096,60 @@ BEGIN
             WHERE md.id = p_property_id AND md.install_id IS NOT NULL);
 END;
 $plugin_field_shown_on$;
+"""
+
+
+#: What a change to a value reports as, by who owns its definition, for the
+#: change capture.
+VALUE_FACET_FN = "value_facet"
+
+#: Removes a definition's values before the definition itself.
+DEFINITION_VALUES_FIRST_FN = "fn_definition_values_first"
+
+
+def render_value_facet_fn() -> str:
+    """The label a change to a value of definition ``p_property_id`` reports
+    under: ``plugin_values`` for one an installed plug-in keeps and shows,
+    ``metadata`` for a project's, a collection's or a form version's, and
+    ``properties`` for the initiative's, as for one the reader cannot see. A
+    value's change capture asks it of every value written, so it is a
+    ``plpgsql`` function, which keeps its plan for the session, run as the
+    caller like :func:`render_plugin_field_shown_on_fn`.
+
+    A definition's values go with it, and a cascade would remove them after
+    it, when nothing is left to say who owned them. So deleting a definition
+    removes its values first, while it is still there to answer; the cascade
+    then finds none left.
+    """
+    return f"""
+CREATE OR REPLACE FUNCTION {VALUE_FACET_FN}(p_property_id integer)
+    RETURNS text
+    LANGUAGE plpgsql STABLE
+    AS $value_facet$
+BEGIN
+    RETURN COALESCE((
+        SELECT CASE
+            WHEN md.install_id IS NOT NULL AND md.shown_on IS NOT NULL
+                THEN 'plugin_values'
+            WHEN num_nonnulls(md.project_id, md.collection_id, md.form_version_id) > 0
+                THEN 'metadata'
+        END
+        FROM metadata_definitions md WHERE md.id = p_property_id
+    ), 'properties');
+END;
+$value_facet$;
+
+CREATE OR REPLACE FUNCTION {DEFINITION_VALUES_FIRST_FN}() RETURNS trigger
+    LANGUAGE plpgsql AS $values_first$
+BEGIN
+    DELETE FROM metadata_values WHERE property_id = OLD.id;
+    RETURN OLD;
+END;
+$values_first$;
+
+CREATE OR REPLACE TRIGGER tr_metadata_definitions_values_first
+    BEFORE DELETE ON metadata_definitions FOR EACH ROW
+    EXECUTE FUNCTION {DEFINITION_VALUES_FIRST_FN}();
 """
 
 
@@ -2335,6 +2390,12 @@ class ReportsAs:
     #: names a field before any row exists, so the vocabulary has to be known without
     #: evaluating anything. Empty where ``facet`` is the whole answer.
     facet_values: frozenset[str] = frozenset()
+    #: The resource types a label of ``facet_values`` can name, where that is
+    #: fewer than ``resource_types``: a value's ``metadata`` is on only the
+    #: kinds that carry an owner's metadata. A label not here names them all.
+    facet_resources: Mapping[str, frozenset[str]] = field(
+        default_factory=dict, compare=False
+    )
     #: Row expression yielding the initiative THIS report is scoped to, where
     #: the table's own answer is not the one this report wants. A table
     #: reporting against two different resources answers this twice. The parent
@@ -2693,9 +2754,10 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     "task_statuses": Emit(reports_as=reports_as("projects", "project_id", "statuses")),
     "task_types": Emit(reports_as=reports_as("projects", "project_id", "types")),
     # A property definition is read in its initiative's list, not at an
-    # address of its own, so a change to one reports as that initiative; a
-    # project's or a collection's metadata is read with its owner, and
-    # reports as it. A plug-in's is its manifest's, and reports as nothing.
+    # address of its own, so a change to one reports as that initiative's
+    # ``properties``; a project's or a collection's metadata is read with its
+    # owner, and reports as its ``metadata``. A plug-in's is its manifest's,
+    # and reports as nothing.
     "metadata_definitions": Emit(
         reports_as=ReportsAs(
             resource_types=frozenset({"initiatives", "projects", "collections"}),
@@ -2708,6 +2770,15 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
                 f" WHEN {r}.collection_id IS NOT NULL THEN 'collections'"
                 " ELSE 'initiatives' END)"
             ),
+            facet_expr=lambda r: (
+                f"(CASE WHEN num_nonnulls({r}.project_id, {r}.collection_id) > 0"
+                " THEN 'metadata' ELSE 'properties' END)"
+            ),
+            facet_values=frozenset({"properties", "metadata"}),
+            facet_resources={
+                "properties": frozenset({"initiatives"}),
+                "metadata": frozenset({"projects", "collections"}),
+            },
         )
     ),
     # A layout is read in its instance's set, or its initiative's for a shared
@@ -2803,9 +2874,12 @@ EVENT_SOURCES["relationships"] = Emit(
     history=lambda r: f"{r}.provenance <> {_FROM_CONTENT}",
 )
 # The same, for whatever a metadata value is on; an install's values on itself
-# name no item, and are skipped. A plug-in's values report as ``plugin_values``,
-# which is no news about the item (``activity_feed.QUIET_FACETS``), and one no
-# reader is shown is the plug-in's own and changes nothing a reader sees.
+# name no item, and are skipped. A value reports by who owns its definition
+# (:func:`render_value_facet_fn`): the initiative's as ``properties``, a
+# project's, a collection's or a form version's as ``metadata``, on the kinds
+# that carry those, and a plug-in's as ``plugin_values``, which is no news
+# about the item (``activity_feed.QUIET_FACETS``); one no reader is shown is
+# the plug-in's own and changes nothing a reader sees.
 EVENT_SOURCES["metadata_values"] = Emit(
     quiet_when=lambda r: (
         f"COALESCE(NOT {r}.entity_type = ANY "
@@ -2813,11 +2887,14 @@ EVENT_SOURCES["metadata_values"] = Emit(
     ),
     reports_as=replace(
         values_report_on_their_target(PROPERTY_TARGETS, "properties"),
-        facet_expr=lambda r: (
-            f"(CASE WHEN {PLUGIN_FIELD_SHOWN_ON_FN}({r}.property_id) IS NOT NULL"
-            " THEN 'plugin_values' ELSE 'properties' END)"
-        ),
-        facet_values=frozenset({"properties", "plugin_values"}),
+        facet_expr=lambda r: f"{VALUE_FACET_FN}({r}.property_id)",
+        facet_values=frozenset({"properties", "metadata", "plugin_values"}),
+        facet_resources={
+            "metadata": frozenset(
+                entity_tables(BUILTIN_TOOLS)[target]
+                for target in OWNED_METADATA_TARGETS
+            )
+        },
     ),
 )
 

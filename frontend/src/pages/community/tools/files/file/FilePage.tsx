@@ -733,7 +733,8 @@ export const FilePage = () => {
               <div
                 className={cn(
                   "flex flex-col gap-4",
-                  isFullscreen && "fixed inset-0 z-50 m-0! overflow-hidden bg-background p-4"
+                  isFullscreen &&
+                    "fixed inset-x-0 top-app bottom-0 z-50 m-0! overflow-hidden bg-background p-4"
                 )}
               >
                 {/* Collaboration status - shown between featured image and editor.

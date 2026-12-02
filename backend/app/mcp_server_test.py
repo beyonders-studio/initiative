@@ -146,6 +146,9 @@ async def test_mcp_tools_are_curated():
         "list_communities",
         # Every tool a plug-in brings, and its rows, by kind.
         "plugin_tool",
+        # An item's history, and its body at one of its saves.
+        "history",
+        "version_body",
         *(tool.value for tool in Tool),
         *(tool.plural for tool in Tool),
     )
@@ -200,6 +203,10 @@ async def test_the_reads_are_the_working_surface_and_no_more():
     assert not {"recent_community", "suggest_community"} & names
     # One thing's edges.
     assert "list_relationships" in names
+    # An item's history reads; not the AI summary of a body's changes, which
+    # rides on the same tag but is a POST.
+    assert {"read_history", "read_version_body", "read_cell_history"} <= names
+    assert "summarize_changes" not in names
 
 
 async def test_mcp_write_tools_are_the_curated_safe_set():

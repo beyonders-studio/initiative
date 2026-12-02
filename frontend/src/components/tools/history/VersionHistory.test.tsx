@@ -125,8 +125,23 @@ describe("version history with a body", () => {
     expect(await within(page).findByText("Drawn: Second draft")).toBeVisible();
   });
 
-  it("compares with any earlier version, each change in whoever made it's colour", async () => {
+  it("compares with any earlier version, each change in whoever made it's colour, and sums the changes up", async () => {
     serve();
+    const asked: unknown[] = [];
+    server.use(
+      communityHttp.get("/settings/ai/resolved", () =>
+        HttpResponse.json({ enabled: true, source: "platform" })
+      ),
+      communityHttp.post(`/history/file/${FILE}/ai/summary`, async ({ request }) => {
+        asked.push(await request.json());
+        return new HttpResponse(
+          `${JSON.stringify({ text: "The first draft became the second." })}\n`,
+          {
+            headers: { "Content-Type": "application/jsonl" },
+          }
+        );
+      })
+    );
     const user = userEvent.setup();
     renderWithProviders(<Page save={vi.fn()} body={documentBody()} />);
 
@@ -146,6 +161,13 @@ describe("version history with a body", () => {
     await user.click(options[options.length - 1]);
     expect(await within(page).findByText("Second", { selector: "ins" })).toBeInTheDocument();
     expect(within(page).getByText("First", { selector: "del" })).toBeInTheDocument();
+
+    // AI sums up the changes compared: from the first draft to the version shown.
+    await user.click(within(page).getByRole("button", { name: "Summarize changes" }));
+    const summary = await screen.findByRole("dialog", { name: "Summary of changes" });
+    await user.click(within(summary).getByRole("button", { name: "Summarize changes" }));
+    expect(await within(summary).findByText("The first draft became the second.")).toBeVisible();
+    expect(asked).toEqual([{ since: 10, until: 20 }]);
   });
 
   it("shows what changed since the version before, and nothing to compare for the first", async () => {

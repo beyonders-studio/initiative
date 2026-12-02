@@ -6,6 +6,7 @@ import math
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import text
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
@@ -14,7 +15,8 @@ from app.core.user_display import handle_of
 from app.db.request_context import SystemGuild
 from app.db.session import clear_rls_context, set_rls_context
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.task import TaskStatusCategory
+from app.models.tenant.resource_grant import ResourceAccessLevel
+from app.models.tenant.task import TaskStatus, TaskStatusCategory
 from app.schemas.ai_settings import AIProvider, ConnectionScope, ResolvedAISettings
 from app.services import ai_context, ai_generation, ai_provider
 from app.services.tenant import activity_feed, personal_items
@@ -26,6 +28,7 @@ from app.testing import (
     create_resource_grant,
     create_task,
     emitted,
+    route_session_to_guild,
 )
 
 
@@ -309,7 +312,8 @@ async def test_a_catch_up_tells_only_what_the_reader_can_see(
     since, *rest = (json.loads(line) for line in response.text.splitlines())
     assert "since" in since
     assert rest == [{"text": "The hall is being booked."}]
-    ((_system, data),) = asked
+    (prompt,) = asked
+    data = prompt.ask
     # An initiative the reader is not in tells them nothing.
     assert "Book the hall" in data and "Plan the surprise" not in data
     (row,) = emitted(capfd, AuditEventType.AI_REQUEST_SENT)
@@ -374,3 +378,82 @@ async def test_a_catch_up_tells_as_much_as_its_budget_holds(
     one = await told(math.ceil((len(first) + 1) / 4))
     assert (one.entries_read, one.entries_total) == (1, 2)
     assert one.data == first
+
+
+async def test_a_catch_up_tells_an_editor_what_an_edit_changed(
+    session, acting_user, reading_as
+):
+    """Every reader is told which fields were edited. Whoever can edit the
+    item is told what they went from and to as well, a status by its name."""
+    a, b = await _start(session, acting_user)
+    editor = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    await create_resource_grant(
+        session, a.project, user=editor.user, level=ResourceAccessLevel.write
+    )
+    task = await create_task(session, a.project, title="Book the hall")
+    done = await create_task(
+        session, a.project, status_category=TaskStatusCategory.done
+    )
+    await _log(session, a.guild.id, "DELETE FROM event_outbox")
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE tasks SET task_status_id = :done WHERE id = :task",
+        task=task.id,
+        done=done.task_status_id,
+    )
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE tasks SET title = 'Book the big hall' WHERE id = :task",
+        task=task.id,
+    )
+    await _by(session, a.guild.id, a.user.id)
+    # A plug-in's change tells nothing, as it makes no entry.
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE tasks SET due_date = now() WHERE id = :task",
+        task=task.id,
+    )
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE revisions SET editors = CASE WHEN changes ? 'due_date'"
+        " THEN '{}'::int[] ELSE ARRAY[:who] END,"
+        " install_id = CASE WHEN changes ? 'due_date' THEN 1 END"
+        " WHERE item_id = :task",
+        task=task.id,
+        who=a.user.id,
+    )
+    await route_session_to_guild(session, a.guild.id)
+    statuses = dict((await session.exec(select(TaskStatus.id, TaskStatus.name))).all())
+
+    async def told(reader) -> dict:
+        s = await reading_as(reader.user.id, reader.guild.id)
+        context = await ai_context.activity_context(
+            s,
+            reader_id=reader.user.id,
+            since=None,
+            tool=None,
+            tool_id=None,
+            budget=6000,
+        )
+        (line,) = context.data.splitlines()
+        return json.loads(line)
+
+    read = await told(b)
+    assert (read["did"], read["edited"]) == (["edited", "moved"], ["title"])
+    assert "changes" not in read
+    assert (await told(editor))["changes"] == {
+        "task_status_id": {
+            "from": statuses[task.task_status_id],
+            "to": statuses[done.task_status_id],
+        },
+        "title": {"from": "Book the hall", "to": "Book the big hall"},
+    }
