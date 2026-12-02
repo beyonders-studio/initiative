@@ -61,11 +61,16 @@ _DATE_FORMATS = {"iso": "yyyy-mm-dd", "us": "mm/dd/yyyy", "eu": "dd/mm/yyyy"}
 #: Day zero of the serial numbers dates are held as.
 _EPOCH = datetime(1899, 12, 30)
 
-#: The functions the grid evaluates that Excel's file format names with a
-#: ``_xlfn.`` prefix, as newer than the format itself ([MS-XLSX] 2.2.2,
-#: "Future Functions").
+#: Functions Excel's file format names with a ``_xlfn.`` prefix, as newer than
+#: the format itself ([MS-XLSX] 2.2.2, "Future Functions"). Import strips the
+#: prefix from every function, so export puts it back on every one, those the
+#: grid can't evaluate included, or Excel reads them as unknown names.
 _FUTURE_FUNCTIONS = frozenset(
     """
+    AGGREGATE HSTACK LAMBDA LET MAXIFS MINIFS MODE.MULT MODE.SNGL
+    NETWORKDAYS.INTL PERCENTILE.EXC PERCENTILE.INC QUARTILE.EXC QUARTILE.INC
+    RANDARRAY RANK.AVG RANK.EQ SEQUENCE SORTBY STDEV.P STDEV.S TEXTAFTER
+    TEXTBEFORE TEXTSPLIT UNIQUE VAR.P VAR.S VSTACK WORKDAY.INTL XLOOKUP XMATCH
     ACOT ACOTH ARABIC BASE BETA.DIST BETA.INV BINOM.DIST BINOM.DIST.RANGE
     BINOM.INV BITAND BITLSHIFT BITOR BITRSHIFT BITXOR CEILING.MATH
     CEILING.PRECISE CHISQ.DIST CHISQ.DIST.RT CHISQ.INV CHISQ.INV.RT CHISQ.TEST
@@ -306,17 +311,22 @@ def _with_result(cell: re.Match[str], results: dict) -> str:
     )
 
 
+#: Future functions that also take Excel's worksheet prefix.
+_WORKSHEET_FUNCTIONS = frozenset(("FILTER", "SORT"))
+
+
 def _excel_formula(formula: str) -> str:
     """A formula as Excel's file format spells it: a function newer than the
-    format named with its ``_xlfn.`` prefix."""
-    return _FUNCTION_CALLS.sub(
-        lambda part: (
-            f"_xlfn.{part['name']}"
-            if part["name"] and part["name"].upper() in _FUTURE_FUNCTIONS
-            else part.group()
-        ),
-        formula,
-    )
+    format named with its ``_xlfn.`` prefix (``_xlfn._xlws.`` for the two
+    that take both)."""
+
+    def spelled(part: re.Match[str]) -> str:
+        name = (part["name"] or "").upper()
+        if name in _WORKSHEET_FUNCTIONS:
+            return f"_xlfn._xlws.{part['name']}"
+        return f"_xlfn.{part['name']}" if name in _FUTURE_FUNCTIONS else part.group()
+
+    return _FUNCTION_CALLS.sub(spelled, formula)
 
 
 def _render_sheet(sheet: Worksheet, content: dict) -> None:

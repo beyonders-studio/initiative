@@ -288,6 +288,7 @@ def test_xlsx_keeps_each_formula_with_the_value_the_grid_shows_for_it() -> None:
                 "0:5": "'=A1",
                 "0:6": "'quoted",
                 "0:7": "=H1",
+                "0:8": "=XLOOKUP(A1,B:B,C:C)+SUM(FILTER(A:A,B:B))",
             },
             merges={"2:0": {"rows": 2, "cols": 3}},
         )
@@ -307,6 +308,10 @@ def test_xlsx_keeps_each_formula_with_the_value_the_grid_shows_for_it() -> None:
     # A function newer than the file format carries Excel's prefix; the same
     # word inside text does not.
     assert formulas["D1"].value == '=_xlfn.CONCAT("CONCAT(", A1)'
+    # So does one the grid can't evaluate, which an import stripped it from.
+    assert formulas["I1"].value == (
+        "=_xlfn.XLOOKUP(A1,B:B,C:C)+SUM(_xlfn._xlws.FILTER(A:A,B:B))"
+    )
     assert formulas["B1"].value == "=A1*2"
     # Text that starts with an apostrophe is written as typed with one.
     assert (formulas["F1"].value, formulas["F1"].data_type) == ("=A1", "s")
