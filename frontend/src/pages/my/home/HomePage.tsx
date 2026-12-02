@@ -23,6 +23,7 @@ import {
 } from "@/lib/home/layout";
 import { presetLayout } from "@/lib/home/presets";
 import { HOME_WIDGET_TYPES, type HomeWidgetType } from "@/lib/home/widgetTypes";
+import { popOut } from "@/lib/homePopOuts";
 import { decorationSrc, resolveDecoration } from "@/lib/profileDecorations";
 import { Button } from "@/ui/button";
 import {
@@ -333,6 +334,7 @@ export const HomePage = () => {
                   onMove={(id, step) => updateLayout((current) => moveWidget(current, id, step))}
                   onRemove={(id) => updateLayout((current) => removeWidget(current, id))}
                   onConfigure={setConfiguring}
+                  onPopOut={(id) => popOut(home.activeId, id)}
                   onOptionsChange={(id, options) =>
                     updateLayout((current) => setWidgetOptions(current, id, options))
                   }

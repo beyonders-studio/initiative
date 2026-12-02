@@ -26,6 +26,13 @@ export interface DesktopPlugin {
     url: string;
     returnPath: string;
   }): Promise<{ returned: string | null }>;
+  /** Let the page open its Home widgets in windows of their own (named
+   *  `home-widget:…`), and say whether one can be kept on top here. */
+  allowPopOuts(): Promise<{ pin: boolean }>;
+  /** Keep the pop-out named `name` on top of other windows, or stop. */
+  pinPopOut(options: { name: string; pinned: boolean }): Promise<void>;
+  /** Bring the app's own window to the front, as a link in a pop-out does. */
+  showMain(): Promise<void>;
   addListener(
     eventName: "notificationClicked",
     listener: (event: { tag: string }) => void

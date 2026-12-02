@@ -10,7 +10,13 @@
     "moveUp": "Move {{title}} up",
     "moveDown": "Move {{title}} down",
     "settings": "{{title}} settings",
-    "remove": "Remove {{title}}"
+    "remove": "Remove {{title}}",
+    "popOut": "Pop {{title}} out into its own window"
+  },
+  "popOut": {
+    "pin": "Keep on top",
+    "unpin": "Stop keeping on top",
+    "close": "Close"
   },
   "widgetError": "{{title}} couldn't be shown.",
   "tooLarge": "Your home page is full. Remove a widget to make room.",
