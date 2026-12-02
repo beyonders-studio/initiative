@@ -885,8 +885,8 @@ async def test_an_install_reads_and_mints_references_in_its_own_sector_only(
     insert = text(
         "INSERT INTO public.identity_refs "
         "(ref, entity_type, entity_id, purpose, sector_guild_id, sector_plugin, "
-        "created_at, retired_at) "
-        "VALUES (:ref, :kind, :entity, :purpose, :g, :i, now(), :retired)"
+        "created_at) "
+        "VALUES (:ref, :kind, :entity, :purpose, :g, :i, now())"
     )
     own_sector = {
         "kind": "user",
@@ -894,7 +894,6 @@ async def test_an_install_reads_and_mints_references_in_its_own_sector_only(
         "purpose": "plugin",
         "g": install.guild.id,
         "i": CLIENT,
-        "retired": None,
     }
 
     async def attempt(sql, **values) -> bool:
@@ -912,14 +911,13 @@ async def test_an_install_reads_and_mints_references_in_its_own_sector_only(
             {"g": install.guild.id + 1000},
             {"purpose": "billing"},
             {"kind": "guild", "entity": install.guild.id + 1000},
-            {"retired": datetime.now(UTC)},
         )
     ):
         assert not await attempt(
             insert, ref=f"uplu_refused-{n}", **{**own_sector, **refused}
         ), refused
     assert not await attempt(
-        text("UPDATE public.identity_refs SET retired_at = now() WHERE ref = :r"),
+        text("UPDATE public.identity_refs SET created_at = now() WHERE ref = :r"),
         r=refs["own"],
     )
     assert not await attempt(

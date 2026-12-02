@@ -11,15 +11,16 @@ now, so the guild is a predicate the resolver applies rather than the schema
 the query runs in — which makes it worth holding directly.
 """
 
+from app.db import cohorts
 from app.models.platform.identity_ref import IdentityEntity, IdentityPurpose
 from app.services.marketplace.plugin_refs import (
     current_install_id,
     drop_guild_plugin_refs,
-    drop_plugin_refs,
     ensure_plugin_guild_ref,
     ensure_plugin_ref,
     ensure_plugin_refs,
     existing_plugin_guild_ref,
+    forget_plugin,
     member_refs,
     plugins_with_refs,
     resolve_plugin_guild_ref,
@@ -204,7 +205,12 @@ async def test_the_names_go_with_an_erase_or_the_guild(session):
         "other.plugin",
     ]
 
-    assert await drop_plugin_refs(guild_id=guild.id, public_id="acme.tracker") == 2
+    async with cohorts.system_session(guild.id) as system:
+        assert (
+            await forget_plugin(system, guild_id=guild.id, public_id="acme.tracker")
+            == 2
+        )
+        await system.commit()
     assert await resolve_plugin_ref(session, ref=gone, guild_id=guild.id) is None
     assert await resolve_plugin_ref(session, ref=kept, guild_id=guild.id) is not None
     assert await plugins_with_refs(guild_id=guild.id) == ["other.plugin"]

@@ -814,7 +814,11 @@ class TestErasing:
             plugin_refs._cache_key(guild.id, first.id, IdentityEntity.user, user.id)
         ] = (before, float("inf"))
 
-        await plugin_refs.drop_plugin_refs(guild_id=guild.id, public_id=PUBLIC_ID)
+        async with cohorts.system_session(guild.id) as system:
+            await plugin_refs.forget_plugin(
+                system, guild_id=guild.id, public_id=PUBLIC_ID
+            )
+            await system.commit()
         after = await plugin_refs.ensure_plugin_ref(
             guild_id=guild.id, public_id=PUBLIC_ID, user_id=user.id
         )

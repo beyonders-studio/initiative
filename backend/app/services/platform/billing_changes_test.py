@@ -348,6 +348,7 @@ async def test_a_plugins_names_dropped_are_told_with_its_listing(
     session: AsyncSession,
 ):
     """Only when a name went, and only for a plug-in a listing speaks for."""
+    from app.db import cohorts
     from app.services.marketplace import plugin_refs
 
     listing_uid = "FORGOTTEN00001"
@@ -363,7 +364,11 @@ async def test_a_plugins_names_dropped_are_told_with_its_listing(
 
     async with billing_manages_plans(session):
         for public_id in ("tests.forgotten", "tests.forgotten", "tests.unlisted"):
-            await plugin_refs.drop_plugin_refs(guild_id=guild_id, public_id=public_id)
+            async with cohorts.system_session(guild_id) as system:
+                await plugin_refs.forget_plugin(
+                    system, guild_id=guild_id, public_id=public_id
+                )
+                await system.commit()
         told = await change_rows(session, guild_id, kinds=("plugin.forgotten",))
 
     assert told == [("plugin.forgotten", {"listing_uid": listing_uid})]

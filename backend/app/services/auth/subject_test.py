@@ -1,17 +1,9 @@
 """What a token's ``sub`` names, and what it refuses to name."""
 
-from datetime import UTC, datetime
-
 import pytest
-from sqlmodel import update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.models.platform.identity_ref import (
-    REF_GRACE_PERIOD,
-    IdentityEntity,
-    IdentityPurpose,
-    IdentityRef,
-)
+from app.models.platform.identity_ref import IdentityEntity, IdentityPurpose
 from app.services.auth.subject import subject_for_user, user_for_subject
 from app.services.platform import identity_refs
 from app.testing.factories import create_user
@@ -65,23 +57,6 @@ async def test_another_sector_is_not_a_subject(session: AsyncSession):
     await session.commit()
 
     assert await user_for_subject(session, subject=billing) is None
-
-
-async def test_a_retired_reference_stops_resolving(session: AsyncSession):
-    user = await create_user(session)
-
-    old = await subject_for_user(session, user_id=user.id)
-    await session.exec(
-        update(IdentityRef)
-        .where(IdentityRef.ref == old)
-        .values(retired_at=datetime.now(UTC) - REF_GRACE_PERIOD)
-    )
-    new = await subject_for_user(session, user_id=user.id)
-    await session.commit()
-
-    assert new != old
-    assert await user_for_subject(session, subject=old) is None
-    assert await user_for_subject(session, subject=new) == user
 
 
 async def test_erasure_takes_the_name_with_it(session: AsyncSession):

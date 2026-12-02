@@ -28,7 +28,6 @@ from app.db.request_context import Unattributed
 from app.models.platform.guild import Guild, GuildInvite
 from app.models.platform.identity_ref import (
     REF_ENTROPY_BYTES,
-    REF_GRACE_PERIOD,
     REF_MAX_LENGTH,
     IdentityEntity,
     IdentityPurpose,
@@ -39,7 +38,6 @@ from app.models.platform.user import User, UserStatus
 
 __all__ = [
     "IDENTITY_REF_SWEEP_POLL_SECONDS",
-    "REF_GRACE_PERIOD",
     "billing_ref",
     "billing_refs",
     "drop_entity_refs",
@@ -52,7 +50,6 @@ __all__ = [
     "process_identity_ref_sweep",
     "purge_orphaned_entity_refs",
     "purge_orphaned_sector_refs",
-    "purge_retired_refs",
     "resolve_billing_ref",
     "resolve_billing_refs",
     "resolve_ref",
@@ -116,8 +113,7 @@ async def ensure_ref(
             created_at=datetime.now(UTC),
         )
         # A core-level insert, so the model's default factories do not run and
-        # the conflict target must name the partial index's columns and
-        # predicate.
+        # the conflict target must name the unique index's columns.
         .on_conflict_do_nothing(
             index_elements=[
                 "entity_type",
@@ -126,7 +122,6 @@ async def ensure_ref(
                 "sector_guild_id",
                 "sector_plugin",
             ],
-            index_where=IdentityRef.retired_at.is_(None),
         )
     )
 
@@ -262,38 +257,23 @@ async def resolve_billing_refs(
     }
 
 
-async def resolve_ref(
-    session: AsyncSession, *, ref: str, now: datetime | None = None
-) -> IdentityRef | None:
-    """Which entity a reference names, or None.
-
-    A retired reference still resolves until its grace window closes; past
-    that it is treated as unknown even while the row waits to be swept.
-    """
-    found = await resolve_refs(session, refs=[ref], now=now)
+async def resolve_ref(session: AsyncSession, *, ref: str) -> IdentityRef | None:
+    """Which entity a reference names, or None."""
+    found = await resolve_refs(session, refs=[ref])
     return found[0] if found else None
 
 
 async def resolve_refs(
-    session: AsyncSession, *, refs: Sequence[str], now: datetime | None = None
+    session: AsyncSession, *, refs: Sequence[str]
 ) -> list[IdentityRef]:
     """The rows ``refs`` name, in one read, as :func:`resolve_ref` resolves
     each. A value that names nothing is left out."""
     wanted = [ref for ref in refs if ref and len(ref) <= REF_MAX_LENGTH]
     if not wanted:
         return []
-    moment = now or datetime.now(UTC)
     return list(
         (
-            await session.exec(
-                select(IdentityRef).where(
-                    IdentityRef.ref.in_(wanted),
-                    or_(
-                        IdentityRef.retired_at.is_(None),
-                        IdentityRef.retired_at > moment - REF_GRACE_PERIOD,
-                    ),
-                )
-            )
+            await session.exec(select(IdentityRef).where(IdentityRef.ref.in_(wanted)))
         ).all()
     )
 
@@ -454,34 +434,17 @@ async def purge_orphaned_entity_refs(session: AsyncSession) -> int:
     return result.rowcount or 0
 
 
-async def purge_retired_refs(
-    session: AsyncSession, *, now: datetime | None = None
-) -> int:
-    """Drop the rows whose grace window has closed. Returns the count."""
-    moment = now or datetime.now(UTC)
-    result = await session.exec(
-        delete(IdentityRef).where(
-            IdentityRef.retired_at.is_not(None),
-            IdentityRef.retired_at <= moment - REF_GRACE_PERIOD,
-        )
-    )
-    return result.rowcount or 0
-
-
-async def sweep_identity_refs(
-    session: AsyncSession, *, now: datetime | None = None
-) -> int:
+async def sweep_identity_refs(session: AsyncSession) -> int:
     """One pass of every reclaim above. Returns how many rows went.
 
     Split out from the loop entry point so tests can drive it with the test
-    session and a chosen ``now``.
+    session.
     """
     from app.db.session import set_rls_context
 
     await set_rls_context(session, Unattributed())
     dropped = await purge_orphaned_sector_refs(session)
     dropped += await purge_orphaned_entity_refs(session)
-    dropped += await purge_retired_refs(session, now=now)
     await session.commit()
     if dropped:
         logger.info("identity refs: swept %d reference(s)", dropped)
@@ -511,7 +474,6 @@ async def _live_ref(
                 IdentityRef.entity_type == entity_type,
                 IdentityRef.entity_id == entity_id,
                 IdentityRef.purpose == purpose,
-                IdentityRef.retired_at.is_(None),
                 _sector_clause(sector),
             )
         )

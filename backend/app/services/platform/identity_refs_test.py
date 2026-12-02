@@ -3,11 +3,9 @@ value looks like, what minting and resolving guarantee, and what removal and
 the sweep take."""
 
 import asyncio
-from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
-from sqlmodel import update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.identity_ref import (
@@ -15,15 +13,12 @@ from app.models.platform.identity_ref import (
     REF_RANDOM_LENGTH,
     IdentityEntity,
     IdentityPurpose,
-    IdentityRef,
     ref_prefix,
 )
 from app.services.platform.identity_refs import (
-    REF_GRACE_PERIOD,
     drop_guild_refs,
     ensure_ref,
     mint_ref,
-    purge_retired_refs,
     resolve_ref,
 )
 
@@ -136,28 +131,6 @@ class TestRemoval:
         assert await resolve_ref(session, ref=member) is None
         # Another guild's name is not this guild's to take.
         assert await resolve_ref(session, ref=elsewhere) is not None
-
-    async def test_the_sweep_takes_only_what_has_stopped_resolving(self, session):
-        live = await ensure_ref(
-            session, entity_type=IdentityEntity.user, entity_id=1, purpose=BILLING
-        )
-        retired = await ensure_ref(
-            session, entity_type=IdentityEntity.user, entity_id=2, purpose=BILLING
-        )
-        await session.exec(
-            update(IdentityRef)
-            .where(IdentityRef.ref == retired)
-            .values(retired_at=datetime.now(UTC))
-        )
-
-        assert (await resolve_ref(session, ref=retired)) is not None
-        purged = await purge_retired_refs(session)
-        assert purged == 0
-
-        later = datetime.now(UTC) + REF_GRACE_PERIOD + timedelta(days=1)
-        assert await purge_retired_refs(session, now=later) == 1
-        assert await resolve_ref(session, ref=live) is not None
-        assert await resolve_ref(session, ref=retired) is None
 
 
 class TestTheBillingPair:

@@ -63,7 +63,6 @@ __all__ = [
     "PluginNameRefused",
     "current_install_id",
     "drop_guild_plugin_refs",
-    "drop_plugin_refs",
     "ensure_plugin_entity_ref",
     "ensure_plugin_guild_ref",
     "ensure_plugin_guild_refs",
@@ -86,8 +85,8 @@ logger = logging.getLogger(__name__)
 _PURPOSE = IdentityPurpose.plugin
 
 #: How long a process remembers what an install's plug-in calls somebody, for
-#: the install's own requests (:func:`install_refs`). A reference is stable,
-#: and one that has been replaced keeps resolving for its grace window.
+#: the install's own requests (:func:`install_refs`). A reference is stable
+#: until it is dropped.
 #:
 #: Keyed by the install as well as the plug-in. An erase drops a plug-in's
 #: references only once it is uninstalled, when no request of that install is
@@ -131,7 +130,6 @@ minted AS (
   FROM wanted w
   WHERE {gucs.GUILD_ID} IS NOT NULL AND {gucs.TOKEN_CLIENT_ID} IS NOT NULL
   ON CONFLICT (entity_type, entity_id, purpose, sector_guild_id, sector_plugin)
-    WHERE retired_at IS NULL
     DO NOTHING
   RETURNING entity_type, entity_id, ref
 )
@@ -140,7 +138,7 @@ UNION ALL
 SELECT r.entity_type, r.entity_id, r.ref, false AS minted
 FROM public.identity_refs r
 JOIN wanted w ON w.entity_type = r.entity_type AND w.entity_id = r.entity_id
-WHERE {_IN_SECTOR} AND r.retired_at IS NULL
+WHERE {_IN_SECTOR}
 """
 
 #: The live rows for entities the statement above neither minted nor saw: a
@@ -151,7 +149,7 @@ FROM public.identity_refs r
 JOIN unnest(CAST(:entity_types AS text[]), CAST(:entity_ids AS int[]))
   AS w(entity_type, entity_id)
   ON w.entity_type = r.entity_type AND w.entity_id = r.entity_id
-WHERE {_IN_SECTOR} AND r.retired_at IS NULL
+WHERE {_IN_SECTOR}
 """
 
 
@@ -519,9 +517,8 @@ async def plugins_with_refs(*, guild_id: int) -> list[str]:
 
 async def member_refs(*, guild_id: int, public_id: str) -> dict[str, int]:
     """Every reference one plug-in holds for a member of one guild, by the
-    member it names: a re-issued one too, since what the plug-in kept may
-    still name somebody by it. What a backup of the plug-in's own data carries
-    so a restore can name the same people in the guild it is restored into."""
+    member it names. What a backup of the plug-in's own data carries so a
+    restore can name the same people in the guild it is restored into."""
     async with cohorts.system_session(guild_id) as session:
         rows = (
             await session.exec(
@@ -562,15 +559,6 @@ async def forget_plugin(session: AsyncSession, *, guild_id: int, public_id: str)
     return dropped
 
 
-async def drop_plugin_refs(*, guild_id: int, public_id: str) -> int:
-    """:func:`forget_plugin` on a session of its own, like
-    ``ensure_plugin_ref``. Returns the count."""
-    async with cohorts.system_session(guild_id) as session:
-        dropped = await forget_plugin(session, guild_id=guild_id, public_id=public_id)
-        await session.commit()
-    return dropped
-
-
 async def drop_guild_plugin_refs(*, guild_id: int) -> int:
     """Remove every reference minted in one guild. Returns the count.
 
@@ -578,7 +566,7 @@ async def drop_guild_plugin_refs(*, guild_id: int) -> int:
     as its members': the guild is purged, so nothing it appears in has anything
     left to name — see ``identity_refs.drop_guild_refs``.
 
-    Like :func:`drop_plugin_refs` this opens its own session: guild removal
+    This opens its own session: guild removal
     reaches this from call sites holding different sessions, one of them
     routed into the guild role being removed.
     """
