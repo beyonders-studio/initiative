@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { usePortalContainer } from "@/ui/lib/portalContainer";
 
 import { type CounterShown, CounterView } from "./CounterView";
 
@@ -230,7 +231,7 @@ export const CounterFocusDialog = ({
   onOpenChange: (open: boolean) => void;
 }) => (
   <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-    <DialogPrimitive.Portal>
+    <DialogPrimitive.Portal container={usePortalContainer()}>
       <DialogPrimitive.Content
         className="fixed inset-x-0 top-app bottom-0 z-50"
         aria-describedby={undefined}

@@ -11,10 +11,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
+import { HomeWidgetSettingsDialog } from "@/components/home/HomeWidgetSettingsDialog";
 import { WidgetBoundary } from "@/components/home/WidgetBoundary";
 import { HOME_WIDGETS } from "@/components/home/widgets";
 import { useHomeViewLayout } from "@/hooks/useHomeViews";
-import { setWidgetOptions } from "@/lib/home/layout";
+import { type HomeWidgetOptions, setWidgetOptions } from "@/lib/home/layout";
 import {
   closePopOut,
   type HomePopOut,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/homePopOuts";
 import Desktop from "@/plugins/desktop";
 import { Button } from "@/ui/button";
+import { PortalContainer } from "@/ui/lib/portalContainer";
 
 /** Where a first pop-out opens, and how big. */
 const FIRST_BOUNDS = { left: 80, top: 80, width: 380, height: 460 };
@@ -48,6 +50,7 @@ export function HomePopOuts() {
 function PopOutWindow({ entry, canPin }: { entry: HomePopOut; canPin: boolean }) {
   const { t } = useTranslation("home");
   const [root, setRoot] = useState<HTMLElement | null>(null);
+  const [configuring, setConfiguring] = useState(false);
   const { view, id } = entry;
   const name = popOutName(entry);
   const { layout, isLoaded, save } = useHomeViewLayout(view);
@@ -133,46 +136,56 @@ function PopOutWindow({ entry, canPin }: { entry: HomePopOut; canPin: boolean })
   const { Component } = HOME_WIDGETS[widget.type];
   const title = t(`widgets.${widget.type}.title`);
   root.ownerDocument.title = title;
+  const setOptions = (options: HomeWidgetOptions) =>
+    layout && save(setWidgetOptions(layout, id, options));
 
   return createPortal(
-    <div className="flex h-full flex-col">
-      <div className="flex shrink-0 items-center gap-2 py-1 pr-1 pl-3 [app-region:drag]">
-        <span className="min-w-0 flex-1 truncate text-muted-foreground text-xs">{title}</span>
-        <div className="flex items-center [app-region:no-drag]">
-          {canPin ? (
+    // Its menus, popovers and dialogs open in its own window.
+    <PortalContainer value={root.ownerDocument.body}>
+      <div className="flex h-full flex-col">
+        <div className="flex shrink-0 items-center gap-2 py-1 pr-1 pl-3 [app-region:drag]">
+          <span className="min-w-0 flex-1 truncate text-muted-foreground text-xs">{title}</span>
+          <div className="flex items-center [app-region:no-drag]">
+            {canPin ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-pressed={Boolean(entry.pinned)}
+                aria-label={entry.pinned ? t("popOut.unpin") : t("popOut.pin")}
+                onClick={() => updatePopOut(view, id, { pinned: !entry.pinned })}
+              >
+                {entry.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               size="icon"
-              aria-pressed={Boolean(entry.pinned)}
-              aria-label={entry.pinned ? t("popOut.unpin") : t("popOut.pin")}
-              onClick={() => updatePopOut(view, id, { pinned: !entry.pinned })}
+              aria-label={t("popOut.close")}
+              onClick={() => closePopOut(view, id)}
             >
-              {entry.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+              <X className="size-4" />
             </Button>
-          ) : null}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("popOut.close")}
-            onClick={() => closePopOut(view, id)}
-          >
-            <X className="size-4" />
-          </Button>
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
+          <WidgetBoundary title={title}>
+            <Component
+              widget={widget}
+              options={widget.options ?? {}}
+              onOptionsChange={setOptions}
+              stacked={false}
+              onConfigure={() => setConfiguring(true)}
+              onRemove={() => closePopOut(view, id)}
+            />
+          </WidgetBoundary>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
-        <WidgetBoundary title={title}>
-          <Component
-            widget={widget}
-            options={widget.options ?? {}}
-            onOptionsChange={(options) => layout && save(setWidgetOptions(layout, id, options))}
-            stacked={false}
-            onConfigure={() => void Desktop.showMain().catch(() => undefined)}
-            onRemove={() => closePopOut(view, id)}
-          />
-        </WidgetBoundary>
-      </div>
-    </div>,
+      <HomeWidgetSettingsDialog
+        widget={configuring ? widget : null}
+        onClose={() => setConfiguring(false)}
+        onChange={(_, options) => setOptions(options)}
+      />
+    </PortalContainer>,
     root
   );
 }

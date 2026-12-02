@@ -5,6 +5,7 @@ import * as React from "react";
 import { buttonVariants } from "@/ui/button";
 import { dialogContentClassName, dialogOverlayClassName } from "@/ui/dialog";
 import { FieldContext } from "@/ui/field";
+import { usePortalContainer } from "@/ui/lib/portalContainer";
 import { cn } from "@/ui/lib/utils";
 
 const AlertDialog = AlertDialogPrimitive.Root;
@@ -29,7 +30,7 @@ const AlertDialogContent = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
 >(({ className, children, ...props }, ref) => (
-  <AlertDialogPortal>
+  <AlertDialogPortal container={usePortalContainer()}>
     {/* Inside its overlay, so it always paints above it (see DialogContent). */}
     <AlertDialogOverlay>
       <AlertDialogPrimitive.Content
