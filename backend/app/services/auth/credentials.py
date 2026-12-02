@@ -157,7 +157,11 @@ async def _api_key(session: AsyncSession, token: str) -> Authenticated | None:
     if found is None:
         return None
     user, api_key = found
-    auth_context.record(api_key_credential=True, api_key_guild_id=api_key.guild_id)
+    auth_context.record(
+        api_key_credential=True,
+        api_key_guild_id=api_key.guild_id,
+        device_key=api_key.install_id is not None,
+    )
     return Authenticated(user=user, kind=CredentialKind.api_key, api_key=api_key)
 
 

@@ -582,7 +582,11 @@ _LIVE_SESSIONS_SQL = text(
         live.user_agent,
         host(live.ip) AS ip,
         live.device_name,
-        live.install_id IS NOT NULL AS device
+        live.install_id IS NOT NULL AS device,
+        EXISTS (
+            SELECT 1 FROM user_api_keys k
+            WHERE k.user_id = :uid AND k.install_id = live.install_id
+        ) AS widgets
     FROM live JOIN roots ON roots.tip = live.id
     ORDER BY COALESCE(live.last_used_at, roots.started_at) DESC
     """
@@ -605,6 +609,8 @@ class LiveSession:
     device_name: str | None
     #: Opened by the phone or desktop app.
     device: bool
+    #: That app's home-screen widgets hold a key, which ends with the session.
+    widgets: bool
 
 
 async def list_live_for_user(

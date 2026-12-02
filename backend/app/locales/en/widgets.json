@@ -1,0 +1,35 @@
+{
+  "off": "Phone widgets are off on this server.",
+  "kind": {
+    "event": "Event",
+    "starts": "Starts",
+    "due": "Due"
+  },
+  "comingUp": {
+    "empty_one": "Nothing coming up today.",
+    "empty_other": "Nothing coming up in the next {{count}} days."
+  },
+  "tasks": {
+    "empty": "Nothing here."
+  },
+  "focus": {
+    "empty": "Nothing needs doing right now."
+  },
+  "recent": {
+    "empty": "Nothing here yet."
+  },
+  "bookmarks": {
+    "empty": "Nothing bookmarked yet."
+  },
+  "activity": {
+    "empty": "Nothing new here.",
+    "closed": "This community's activity stays in the app."
+  },
+  "progress": {
+    "first": "Finish your first task to start a streak.",
+    "streak": "Streak",
+    "week": "This week",
+    "onTime": "On time",
+    "allTime": "All time"
+  }
+}

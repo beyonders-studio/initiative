@@ -1,3 +1,4 @@
+import uuid
 from datetime import UTC, datetime
 from typing import Optional
 
@@ -9,6 +10,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Uuid,
     text,
 )
 from sqlmodel import Field, Relationship, SQLModel
@@ -26,6 +28,21 @@ class UserApiKey(SQLModel, table=True):
             "(resource_type IS NOT NULL AND resource_id IS NOT NULL "
             "AND guild_id IS NOT NULL AND read_only)",
             name="user_api_keys_resource_scope",
+        ),
+        # A device's key, the one its home-screen widgets read with, reads only
+        # and names no community and no resource.
+        CheckConstraint(
+            "install_id IS NULL OR "
+            "(read_only AND guild_id IS NULL AND resource_type IS NULL)",
+            name="user_api_keys_install_scope",
+        ),
+        # One per person per install: making another replaces it.
+        Index(
+            "ix_user_api_keys_one_per_install",
+            "user_id",
+            "install_id",
+            unique=True,
+            postgresql_where=text("install_id IS NOT NULL"),
         ),
         # One per person per resource: making another replaces it.
         Index(
@@ -69,6 +86,13 @@ class UserApiKey(SQLModel, table=True):
     )
     resource_id: int | None = Field(
         default=None, sa_column=Column(Integer, nullable=True)
+    )
+    #: The installed copy of the phone app whose widgets read with this key, as
+    #: ``auth_sessions.install_id`` names it. Admitted only by the widget
+    #: routes, and only while that install is signed in. No FK: an install is
+    #: not a row of its own.
+    install_id: uuid.UUID | None = Field(
+        default=None, sa_column=Column(Uuid, nullable=True)
     )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),

@@ -983,6 +983,11 @@ class UserMessages:
     API_KEY_RESOURCE_INVALID = "USER_API_KEY_RESOURCE_INVALID"
     #: A key that names one resource reads that resource's feed and nothing else.
     API_KEY_RESOURCE_ONLY = "USER_API_KEY_RESOURCE_ONLY"
+    #: A device's key is made by the phone app, for the install it runs as.
+    API_KEY_DEVICE_ONLY = "USER_API_KEY_DEVICE_ONLY"
+    #: The deployment keeps notifications off phones, or says nothing in them,
+    #: and phone widgets follow it.
+    PHONE_WIDGETS_OFF = "USER_PHONE_WIDGETS_OFF"
     USERNAME_ALREADY_CHOSEN = "USERNAME_ALREADY_CHOSEN"
     #: The date given puts this account under the minimum age for the parts of
     #: the platform that are open to people they have not met.

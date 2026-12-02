@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -13,6 +14,7 @@ from app.core.audit_events import AuditEventType
 from app.core.tools import Tool
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.models.platform.api_key import UserApiKey
+from app.models.platform.auth_session import AuthSession
 from app.models.platform.user import User, UserStatus
 from app.services import audit as audit_service
 
@@ -31,9 +33,10 @@ def _generate_secret() -> str:
 
 
 async def list_api_keys(session: AsyncSession, *, user: User) -> Sequence[UserApiKey]:
+    """The keys a person made. A device's key is listed with the device."""
     statement = (
         select(UserApiKey)
-        .where(UserApiKey.user_id == user.id)
+        .where(UserApiKey.user_id == user.id, UserApiKey.install_id.is_(None))
         .order_by(UserApiKey.created_at.desc())
     )
     result = await session.exec(statement)
@@ -50,17 +53,18 @@ async def create_api_key(
     guild_id: int | None = None,
     resource_type: Tool | None = None,
     resource_id: int | None = None,
+    install_id: uuid.UUID | None = None,
 ) -> tuple[str, UserApiKey]:
     if not user.id:
         raise ValueError("User must be persisted before creating API keys")
 
-    if resource_type is not None:
-        # A person holds one key per resource; a new one replaces it. Two
-        # replacements at once take turns.
+    if resource_type is not None or install_id is not None:
+        # A person holds one key per resource, and one per install; a new one
+        # replaces it. Two replacements at once take turns.
         await advisory_lock(
             session,
             LockNamespace.API_KEY_RESOURCE,
-            f"{user.id}:{guild_id}:{resource_type}:{resource_id}",
+            f"{user.id}:{guild_id}:{resource_type}:{resource_id}:{install_id}",
         )
         previous = (
             await session.exec(
@@ -69,6 +73,7 @@ async def create_api_key(
                     UserApiKey.guild_id == guild_id,
                     UserApiKey.resource_type == resource_type,
                     UserApiKey.resource_id == resource_id,
+                    UserApiKey.install_id == install_id,
                 )
             )
         ).one_or_none()
@@ -93,6 +98,7 @@ async def create_api_key(
         guild_id=guild_id,
         resource_type=resource_type,
         resource_id=resource_id,
+        install_id=install_id,
     )
     session.add(api_key)
     # Flushed first so the record can name the key it describes.
@@ -184,6 +190,26 @@ async def authenticate_api_key(
 
         now = datetime.now(UTC)
         if api_key.expires_at and api_key.expires_at <= now:
+            return None
+        # A device's key holds while the device is signed in: a sign-out, a
+        # removal from the account's list, a password change or a session run
+        # out each end its widgets with it.
+        if (
+            api_key.install_id is not None
+            and (
+                await system_session.exec(
+                    select(AuthSession.id)
+                    .where(
+                        AuthSession.user_id == api_key.user_id,
+                        AuthSession.install_id == api_key.install_id,
+                        AuthSession.revoked_at.is_(None),  # type: ignore[union-attr]
+                        AuthSession.expires_at > now,
+                    )
+                    .limit(1)
+                )
+            ).first()
+            is None
+        ):
             return None
 
         user = (

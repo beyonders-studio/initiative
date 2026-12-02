@@ -53,6 +53,7 @@ from app.api.v1.platform_endpoints.session_opening import set_password
 from app.core import usernames
 from app.core.audit_events import AuditEventType
 from app.core.capabilities import Capability
+from app.core.config import install_id
 from app.core.encryption import SALT_EMAIL, decrypt_field
 from app.core.identity_boundary import PersonId
 from app.core.image_headers import image_response
@@ -163,6 +164,7 @@ from app.services.platform import (
     account_stream,
     auth_posture,
     csv_export,
+    notification_policy,
     presence,
     rules,
 )
@@ -1768,15 +1770,34 @@ async def list_my_api_keys(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_my_api_key(
+    request: Request,
     payload: ApiKeyCreateRequest,
     session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     _first_party: Annotated[str, Depends(require_first_party_session)],
 ) -> ApiKeyCreateResponse:
-    """Create a new API key for the current user."""
+    """Create a new API key for the current user, or with ``device`` the one
+    the phone app's home-screen widgets read with, for the install asking."""
     # Runs on the system engine (user_api_keys has no request-path grant, see
     # list_my_api_keys); the current_user scoping below and in the service is
     # the ownership boundary.
+    install = None
+    if payload.device:
+        install = install_id(request)
+        if install is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=UserMessages.API_KEY_DEVICE_ONLY,
+            )
+        # Widgets show what a notification would carry to the phone, so they
+        # are off wherever the deployment keeps notifications off phones or
+        # says nothing in them.
+        deployment = await notification_policy.resolve(session, None)
+        if not deployment.push or deployment.redact:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=UserMessages.PHONE_WIDGETS_OFF,
+            )
     if payload.community_id is not None:
         # A guild-bound key must target a guild the caller belongs to. Membership
         # is in the public guild_memberships table (readable on the system
@@ -1809,6 +1830,7 @@ async def create_my_api_key(
         guild_id=payload.community_id,
         resource_type=payload.resource_type,
         resource_id=payload.resource_id,
+        install_id=install,
     )
     return ApiKeyCreateResponse(api_key=api_key, secret=secret)
 
