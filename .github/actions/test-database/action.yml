@@ -13,7 +13,10 @@ runs:
       # on a flush and every checkpoint syncs hundreds of thousands of relation
       # files. The cluster is thrown away with the job, so it runs as the local
       # docker-compose db does (CLAUDE.md, Running Tests). A service container
-      # takes no command line, but these three reload.
+      # takes no command line, so these are set with ALTER SYSTEM and the
+      # container restarted. The lock table is four times the default: a test
+      # that migrates every schema in one transaction locks thousands of
+      # relations, beside the other workers' tests.
       shell: bash
       env:
         PGPASSWORD: initiative
@@ -22,9 +25,11 @@ runs:
           -c "ALTER SYSTEM SET fsync = off" \
           -c "ALTER SYSTEM SET synchronous_commit = off" \
           -c "ALTER SYSTEM SET full_page_writes = off" \
-          -c "SELECT pg_reload_conf()"
+          -c "ALTER SYSTEM SET max_locks_per_transaction = 256"
+        docker restart "$(docker ps -q --filter publish=5432)" > /dev/null
+        timeout 60 bash -c 'until pg_isready -h localhost -U initiative -q; do sleep 1; done'
         psql -h localhost -U initiative -d initiative_test -At \
-          -c "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes') ORDER BY name"
+          -c "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes', 'max_locks_per_transaction') ORDER BY name"
 
     - name: Bootstrap database roles
       # The same module a deployment runs at startup, over the same kind of
