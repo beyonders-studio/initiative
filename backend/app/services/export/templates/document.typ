@@ -104,6 +104,43 @@
   #v(10pt)
 ]
 
+// A table cell's border edge, by its line style (CSS px -> pt). Typst draws
+// no double line, so a double one is drawn as heavy as the editor's.
+#let border_stroke(edge) = {
+  let style = edge.at("style", default: "thin")
+  (
+    paint: rgb(edge.at("color", default: "#000000")),
+    thickness: if style == "medium" { 1.5pt } else if style in ("thick", "double") { 2.25pt } else { 0.75pt },
+    dash: if style in ("dashed", "dotted") { style } else { none },
+  )
+}
+
+// A table cell: its words in the cell's text defaults (a run's own format
+// wins), on its fill, inside its borders, where its alignment puts them.
+#let table_cell(runs, st, span) = {
+  let body = [#render_runs(runs)]
+  if st.at("underline", default: false) { body = underline(body) }
+  if st.at("strike", default: false) { body = strike(body) }
+  let font = (:)
+  if st.at("bold", default: false) { font.insert("weight", "bold") }
+  if st.at("italic", default: false) { font.insert("style", "italic") }
+  if "color" in st { font.insert("fill", rgb(st.at("color"))) }
+  if "fontSize" in st { font.insert("size", st.at("fontSize") * 0.75pt) }
+  let stroke = (:)
+  for (side, edge) in st.at("border", default: (:)) { stroke.insert(side, border_stroke(edge)) }
+  let h = st.at("align", default: "left")
+  let v = st.at("valign", default: "top")
+  table.cell(
+    colspan: span.at(0),
+    rowspan: span.at(1),
+    fill: if "fill" in st { rgb(st.at("fill")) } else { auto },
+    stroke: stroke,
+    align: (if h == "center" { center } else if h == "right" { right } else { left })
+      + (if v == "middle" { horizon } else if v == "bottom" { bottom } else { top }),
+    text(..font, body),
+  )
+}
+
 // Callout colours, by kind: the panel's edge and its wash.
 #let callout_colors = (
   info: rgb("#2563eb"),
@@ -168,35 +205,35 @@
     }
   } else if btype == "table" {
     let rows = b.at("rows", default: ())
-    let spans = b.at("spans", default: none)
-    if rows.len() > 0 and spans != none {
-      // Merged cells: each cell says what it spans and the grid places it.
-      table(
-        columns: b.at("width", default: 1),
-        inset: (x: 6pt, y: 5pt),
-        stroke: 0.5pt + luma(210),
-        ..rows
-          .enumerate()
-          .map(((ri, r)) => r
+    if rows.len() > 0 {
+      let spans = b.at("spans", default: none)
+      let styles = b.at("styles", default: none)
+      let width = b.at("width", default: calc.max(..rows.map(r => r.len())))
+      let cells = rows
+        .enumerate()
+        .map(((ri, r)) => {
+          let line = r
             .enumerate()
-            .map(((ci, c)) => {
-              let span = spans.at(ri).at(ci)
-              table.cell(colspan: span.at(0), rowspan: span.at(1), render_runs(c))
-            }))
-          .flatten()
-      )
-    } else if rows.len() > 0 {
-      let width = calc.max(..rows.map(r => r.len()))
+            .map(((ci, c)) => table_cell(
+              c,
+              if styles == none { (:) } else { styles.at(ri).at(ci) },
+              if spans == none { (1, 1) } else { spans.at(ri).at(ci) },
+            ))
+          // Merged cells are placed by the grid; a short plain row is filled out.
+          if spans == none { line + ([],) * (width - r.len()) } else { line }
+        })
+      let head = b.at("header_rows", default: 0)
+      // Resized columns keep their widths (CSS px -> pt), shared out over the
+      // page instead where they add up to more than it holds (~470pt).
+      let widths = b.at("col_widths", default: none)
       table(
-        columns: width,
+        columns: if widths == none { width } else if widths.sum() * 0.75 <= 470 {
+          widths.map(w => w * 0.75pt)
+        } else { widths.map(w => w * 1fr) },
         inset: (x: 6pt, y: 5pt),
         stroke: 0.5pt + luma(210),
-        ..rows
-          .map(r => {
-            let padded = r + ((),) * (width - r.len())
-            padded.map(c => render_runs(c))
-          })
-          .flatten()
+        ..(if head > 0 { (table.header(..cells.slice(0, head).flatten()),) } else { () }),
+        ..cells.slice(head).flatten(),
       )
     }
   } else if btype == "drawing" {
