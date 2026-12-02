@@ -5,6 +5,7 @@ import { type CellRange, type CellValue, keyOf } from "@/lib/spreadsheet/coords"
 import { computeAutofillTarget, computeFillWrites } from "@/lib/spreadsheet/fill";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
+import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
 import type { SpreadsheetSelection } from "./useSpreadsheetSelection";
 
 interface UseSpreadsheetFillArgs {
@@ -14,6 +15,7 @@ interface UseSpreadsheetFillArgs {
   selBox: CellRange;
   setSel: (sel: SpreadsheetSelection) => void;
   bulkUpdate: SpreadsheetCellsStore["bulkUpdate"];
+  formatting: SpreadsheetFormattingStore;
 }
 
 /** The fill handle: drag it to extend the selection's pattern, or
@@ -25,6 +27,7 @@ export const useSpreadsheetFill = ({
   selBox,
   setSel,
   bulkUpdate,
+  formatting,
 }: UseSpreadsheetFillArgs) => {
   // ``sourceRef`` is the rectangle captured when the drag began, ``targetRef``
   // the latest extended rectangle. Both live in refs so the once-registered
@@ -43,10 +46,28 @@ export const useSpreadsheetFill = ({
       if (readOnly) return;
       const writes = computeFillWrites((r, c) => cells.get(keyOf(r, c)) ?? null, source, target);
       if (writes.size === 0) return;
-      bulkUpdate((draft) => {
-        for (const [key, value] of writes) {
-          if (value == null) draft.delete(key);
-          else draft.set(key, value);
+      // Each filled cell takes the look of the source cell it repeats, so a
+      // run of dates stays dates and a run of amounts stays amounts.
+      const height = source.r2 - source.r1 + 1;
+      const width = source.c2 - source.c1 + 1;
+      const from = (at: number, start: number, size: number) =>
+        start + ((((at - start) % size) + size) % size);
+      formatting.batch(() => {
+        bulkUpdate((draft) => {
+          for (const [key, value] of writes) {
+            if (value == null) draft.delete(key);
+            else draft.set(key, value);
+          }
+        });
+        for (const key of writes.keys()) {
+          const [r, c] = key.split(":").map(Number);
+          const fmt =
+            formatting.cellStyles[keyOf(from(r, source.r1, height), from(c, source.c1, width))];
+          formatting.updateCell(
+            r,
+            c,
+            fmt ? { style: fmt.style, format: fmt.format ?? null } : null
+          );
         }
       });
       // Anchor on the target's top-left (not the source's) so an up/left
@@ -57,7 +78,7 @@ export const useSpreadsheetFill = ({
         mode: "range",
       });
     },
-    [readOnly, cells, bulkUpdate, setSel]
+    [readOnly, cells, bulkUpdate, formatting, setSel]
   );
   const commitRef = useRef(commit);
   commitRef.current = commit;

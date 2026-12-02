@@ -228,8 +228,17 @@ export const SpreadsheetFileEditor = ({
   const activeView = activeSheetId ? views.get(activeSheetId) : undefined;
   const cells = activeView?.cells ?? EMPTY_CELLS;
 
-  const { dimensions, setCell, setCellOn, setDimensions, bulkUpdate, bulkUpdateOn } =
+  const { dimensions, setCell, setDimensions, bulkUpdate, bulkUpdateOn, setInputsOn } =
     useSpreadsheetCells({ yDoc: docForData, sheetId: activeSheetId, views });
+  // The number format a cell shows its value in, on any sheet: an edit can
+  // be on a sheet other than the one on screen.
+  const formatAt = useCallback(
+    (sheetId: SheetId, row: number, col: number) => {
+      const view = views.get(sheetId);
+      return view ? resolveCellFormat(row, col, view.formatting) : undefined;
+    },
+    [views]
+  );
   const formatting = useSpreadsheetFormatting({
     yDoc: docForData,
     sheetId: activeSheetId,
@@ -516,7 +525,15 @@ export const SpreadsheetFileEditor = ({
     [grid, rowVirtualizer, colVirtualizer, sheets, setSel, focusGrid]
   );
 
-  const fill = useSpreadsheetFill({ readOnly, cells, dimensions, selBox, setSel, bulkUpdate });
+  const fill = useSpreadsheetFill({
+    readOnly,
+    cells,
+    dimensions,
+    selBox,
+    setSel,
+    bulkUpdate,
+    formatting,
+  });
 
   const { peerSelectionsByCell } = useSpreadsheetAwareness({
     awareness,
@@ -539,8 +556,7 @@ export const SpreadsheetFileEditor = ({
     selBox,
     setSel,
     grid,
-    setCell,
-    bulkUpdate,
+    setInputsOn,
     bulkUpdateOn,
   });
   const { clip, dropClip, dropCut } = clipboard;
@@ -569,7 +585,8 @@ export const SpreadsheetFileEditor = ({
     grid,
     focus: sel.focus,
     selectCell,
-    setCellOn,
+    setInputsOn,
+    formatAt,
     showSheet: setRequestedSheetId,
     scrollCellIntoView,
     focusGrid,
@@ -640,8 +657,8 @@ export const SpreadsheetFileEditor = ({
     cells,
     focus: sel.focus,
     selectCell,
-    setCell,
-    bulkUpdate,
+    sheetId: activeSheetId,
+    setInputsOn,
   });
   const { setOpen: setFindOpen } = find;
   const closeFind = useCallback(() => {
@@ -981,10 +998,15 @@ export const SpreadsheetFileEditor = ({
 
   // The formula bar shows the focus cell's raw value (its formula/value as
   // stored, not the computed result) until an edit puts the draft there.
+  // A date shows as the date, the way it is edited.
   const formulaBarValue = useMemo(() => {
-    const raw = cells.get(keyOf(sel.focus.row, sel.focus.col));
-    return raw == null ? "" : String(raw);
-  }, [cells, sel.focus.row, sel.focus.col]);
+    const { row, col } = sel.focus;
+    const raw = cells.get(keyOf(row, col));
+    if (raw == null) return "";
+    const date =
+      typeof raw === "number" && resolveCellFormat(row, col, formatting)?.type === "date";
+    return date ? formatCellValue(raw, { type: "date", pattern: "iso" }) : String(raw);
+  }, [cells, sel.focus, formatting]);
 
   // --- sheet tabs ---------------------------------------------------------
 

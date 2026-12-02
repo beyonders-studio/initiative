@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/mascotToast";
 import type { CellPos } from "@/lib/spreadsheet/bounds";
 import { type CellValue, keyOf } from "@/lib/spreadsheet/coords";
-import { coerceScalar } from "@/lib/spreadsheet/csv";
+import { parseCellInput } from "@/lib/spreadsheet/csv";
 import {
   type CellMatch,
   type FindOptions,
@@ -12,6 +12,7 @@ import {
   replaceAllInCells,
   replaceInValue,
 } from "@/lib/spreadsheet/find";
+import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 
@@ -23,8 +24,8 @@ interface UseSpreadsheetFindArgs {
   cells: ReadonlyMap<string, CellValue>;
   focus: CellPos;
   selectCell: (row: number, col: number) => void;
-  setCell: SpreadsheetCellsStore["setCell"];
-  bulkUpdate: SpreadsheetCellsStore["bulkUpdate"];
+  sheetId: string | null;
+  setInputsOn: SpreadsheetCellsStore["setInputsOn"];
 }
 
 /**
@@ -37,8 +38,8 @@ export const useSpreadsheetFind = ({
   cells,
   focus,
   selectCell,
-  setCell,
-  bulkUpdate,
+  sheetId,
+  setInputsOn,
 }: UseSpreadsheetFindArgs) => {
   const { t } = useTranslation("files");
   const [open, setOpen] = useState(false);
@@ -94,24 +95,23 @@ export const useSpreadsheetFind = ({
       replacement,
       options
     );
-    if (next === null) return;
-    setCell(on.row, on.col, next === "" ? null : coerceScalar(next));
+    if (next === null || !sheetId) return;
+    setInputsOn(sheetId, [[keyOf(on.row, on.col), parseCellInput(next)]]);
     step(1);
-  }, [readOnly, matches, current, cells, query, replacement, options, setCell, step]);
+  }, [readOnly, matches, current, cells, query, replacement, options, sheetId, setInputsOn, step]);
 
   const replaceEvery = useCallback(() => {
-    if (readOnly) return;
-    const writes = replaceAllInCells(cells, query, replacement, options, coerceScalar);
+    if (readOnly || !sheetId) return;
+    const writes = replaceAllInCells(cells, query, replacement, options, parseCellInput);
     const count = Object.keys(writes).length;
     if (count === 0) return;
-    bulkUpdate((draft) => {
-      for (const [key, value] of Object.entries(writes)) {
-        if (value == null) draft.delete(key);
-        else draft.set(key, value);
-      }
-    });
+    setInputsOn(
+      sheetId,
+      Object.entries(writes).map(([key, input]) => [key, input ?? { value: null }]),
+      SPREADSHEET_ORIGINS.BULK
+    );
     toast.success(t("spreadsheet.find.replaced", { count }));
-  }, [readOnly, cells, query, replacement, options, bulkUpdate, t]);
+  }, [readOnly, cells, query, replacement, options, sheetId, setInputsOn, t]);
 
   return {
     open,
