@@ -133,6 +133,10 @@ class WikiPageUpdate(PropertiesOnUpdate):
     #: session too; given and out of date, it is refused with
     #: ``*_CONTENT_CHANGED``. Left out, a live session refuses the write.
     content_version: str | None = None
+    #: The content is a version put back from history, which holds its own
+    #: suggestions: it replaces the document's suggestions too. Left out, a
+    #: block the content leaves alone keeps the suggestions in it.
+    replaces_suggestions: bool = False
     tag_ids: list[int] | None = None
 
 

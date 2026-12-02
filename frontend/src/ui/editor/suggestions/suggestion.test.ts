@@ -180,6 +180,20 @@ describe("suggesting", () => {
     });
     expect(show(editor)).toEqual(["The cat sat"]);
   });
+  it("leaves somebody else's change of format theirs", () => {
+    const editor = makeEditor("The cat sat");
+    update(editor, () => {
+      $text(0).select(4, 7);
+      $suggestFormat(THEM, "italic");
+    });
+    update(editor, () => {
+      ($text(0).getNextSibling() as TextNode).select(0, 3);
+      $suggestFormat(ME, "bold");
+    });
+    expect(editor.getEditorState().read($listSuggestions)).toMatchObject([
+      { by: THEM, formatsOn: ["italic"] },
+    ]);
+  });
 });
 
 describe("settling", () => {

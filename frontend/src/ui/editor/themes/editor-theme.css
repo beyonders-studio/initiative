@@ -328,3 +328,8 @@
 .suggestions-hidden [data-was_underline="on"][data-was_strikethrough="on"] * {
   text-decoration: underline line-through;
 }
+/* A suggested new paragraph, not yet made: the two run on as one. */
+.suggestions-hidden :is(p, h1, h2, h3, h4, h5, h6):has(+ .suggestion-split),
+.suggestions-hidden :is(p, h1, h2, h3, h4, h5, h6).suggestion-split {
+  display: inline;
+}

@@ -756,6 +756,7 @@ async def update_file(
     )
     updated = False
     update_data = file_in.model_dump(exclude_unset=True)
+    replaces_suggestions = update_data.pop("replaces_suggestions", False)
     removed_upload_urls: set[str] = set()
     released: set[str] = set()
     previous_featured_url = file.featured_image_url
@@ -802,7 +803,12 @@ async def update_file(
         live_content = files_service.normalize_file_content(
             update_data["content"], file_type=file.file_type
         )
-        if not await room.write(live_content, version, user_id=guild_context.user_id):
+        if not await room.write(
+            live_content,
+            version,
+            user_id=guild_context.user_id,
+            replaces_suggestions=replaces_suggestions,
+        ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=CommonMessages.CONTENT_CHANGED,
@@ -833,7 +839,15 @@ async def update_file(
         body = body_states.for_kind(file.file_type)
         if body is not None:
             await session.refresh(file, ["yjs_state"])
-            file.yjs_state = await saved_state(body, file.yjs_state, file.content)
+            file.yjs_state = await saved_state(
+                body,
+                file.yjs_state,
+                file.content,
+                replaces_suggestions=replaces_suggestions,
+            )
+            file.content = await body_states.saved_content(
+                body, file.yjs_state, file.content
+            )
             if file.yjs_state is not None:
                 keep_after_commit(
                     session,

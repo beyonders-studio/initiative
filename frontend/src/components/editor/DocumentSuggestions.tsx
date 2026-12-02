@@ -90,12 +90,15 @@ function SuggestionConversation({
           onSubmit={(words) => {
             const normalized = words.trim();
             if (!normalized) return;
+            // One conversation a suggestion: the first word starts it, and
+            // the rest answer it, so whoever started it hears back.
             create.mutate({
               content: normalized,
               subject_type: params.subject_type,
               subject_id: params.subject_id,
               audience: CommentAudience.editors,
               suggestion_id: suggestion.id,
+              parent_comment_id: comments[0]?.id,
             });
           }}
           placeholder={t(comments.length > 0 ? "replyPlaceholder" : "placeholder")}

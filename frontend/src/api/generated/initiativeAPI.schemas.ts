@@ -6967,6 +6967,7 @@ export interface FileUpdate {
   name?: string | null;
   content?: FileUpdateContent;
   content_version?: string | null;
+  replaces_suggestions?: boolean;
   featured_image_url?: string | null;
   is_template?: boolean | null;
   current_version_id?: number | null;
@@ -13772,6 +13773,7 @@ export interface WikiPageUpdate {
   is_draft?: boolean | null;
   content?: WikiPageUpdateContent;
   content_version?: string | null;
+  replaces_suggestions?: boolean;
   tag_ids?: number[] | null;
 }
 

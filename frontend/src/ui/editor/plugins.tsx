@@ -89,7 +89,10 @@ import {
   SubSuperMenuItems,
 } from "@/ui/editor/plugins/toolbar/toolbar-menu-items";
 import { ToolbarPlugin } from "@/ui/editor/plugins/toolbar/toolbar-plugin";
-import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
+import {
+  type SuggestionMode,
+  SuggestionsExtension,
+} from "@/ui/editor/suggestions/suggestions-extension";
 import {
   type EditorSuggestions,
   SuggestionModeMenu,
@@ -119,7 +122,7 @@ function DocumentToolbar({
   insertActions,
   setIsLinkEditMode,
   suggestions,
-  suggesting,
+  mode,
 }: {
   blockType: string;
   variant: EditorVariant;
@@ -128,8 +131,9 @@ function DocumentToolbar({
   /** Whether the page lets this document be suggested in: the toolbar then
    *  leads with the switch between Editing, Suggesting and Viewing. */
   suggestions: boolean;
-  /** While suggesting, only what a suggestion can carry is offered. */
-  suggesting: boolean;
+  /** While suggesting, only what a suggestion can carry is offered, and
+   *  while viewing nothing is. */
+  mode: SuggestionMode;
 }) {
   const { t } = useTranslation("editor");
   // The typesetting half of the toolbar. A document is a place to typeset; a
@@ -148,7 +152,9 @@ function DocumentToolbar({
     },
   ];
 
-  if (suggesting) {
+  if (mode === "viewing") {
+    items.length = 0;
+  } else if (mode === "suggesting") {
     items.splice(1, 1, {
       id: "fontFormat",
       startsGroup: true,
@@ -306,10 +312,11 @@ export function Plugins({
   aside?: ReactNode;
 }) {
   const { t } = useTranslation("editor");
-  const suggesting = useExtensionSignalValue(SuggestionsExtension, "mode") === "suggesting";
+  const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
+  const suggesting = mode === "suggesting";
   // What edits the document's structure, closed while it is read or suggested
   // in: a suggestion carries words, breaks and four formats.
-  const editing = !readOnly && !suggesting;
+  const editing = !readOnly && mode === "editing";
   const [editor] = useLexicalComposerContext();
   // The typesetting half of the toolbar. A document is a place to typeset; a
   // notice is a place to say something, so it gets the writing controls and
@@ -320,10 +327,11 @@ export function Plugins({
   const insertImage = useExtensionDependency(ImagesExtension).config.insert;
   const [isLinkEditMode, setIsLinkEditMode] = useState<boolean>(false);
 
-  // Enforce read-only mode
+  // Enforce read-only mode. Viewing reads the document as it stands, so it
+  // takes no writing either.
   useEffect(() => {
-    editor.setEditable(!readOnly);
-  }, [editor, readOnly]);
+    editor.setEditable(!readOnly && mode !== "viewing");
+  }, [editor, readOnly, mode]);
 
   // Built while the page can be edited, suggesting or not: some options read
   // hooks, so whether they are built cannot follow the mode.
@@ -381,7 +389,7 @@ export function Plugins({
               insertActions={insertActions}
               setIsLinkEditMode={setIsLinkEditMode}
               suggestions={suggestions !== null}
-              suggesting={suggesting}
+              mode={mode}
             />
           )}
         </ToolbarPlugin>

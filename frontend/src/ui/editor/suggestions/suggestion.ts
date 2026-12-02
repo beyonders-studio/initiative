@@ -507,9 +507,12 @@ export function $suggestFormat(by: number, format: TextFormatType): boolean {
       if (was.by === by) node.toggleFormat(format);
       continue;
     }
+    // Somebody else's change of format stays theirs, to accept or reject on
+    // its own; your own grows.
+    if (was?.kind === "format" && was.by !== by) continue;
     const before = was?.kind === "format" && was.was !== undefined ? was.was : node.getFormat();
     node.toggleFormat(format);
-    $mark(node, node.getFormat() === before ? null : { ...suggestion, was: before });
+    $mark(node, node.getFormat() === before ? null : { ...(was ?? suggestion), was: before });
   }
   return true;
 }

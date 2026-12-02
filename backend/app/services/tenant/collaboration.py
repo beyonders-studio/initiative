@@ -245,7 +245,14 @@ class CollaborationRoom:
         assert self.body is not None
         return await self.body.render(self.get_state())
 
-    async def write(self, content: dict, version: str, user_id: int | None) -> bool:
+    async def write(
+        self,
+        content: dict,
+        version: str,
+        user_id: int | None,
+        *,
+        replaces_suggestions: bool = False,
+    ) -> bool:
         """Write ``content`` into this body's live document, as its editor
         makes it read, if the body still reads as ``version``,
         and hand the change to everyone in the room. It is saved as their
@@ -262,7 +269,9 @@ class CollaborationRoom:
                 current = await self.rendering()
                 if current is None or content_version(current) != version:
                     return False
-                update = await self.body.apply(self.get_state(), content)
+                update = await self.body.apply(
+                    self.get_state(), content, replaces_suggestions=replaces_suggestions
+                )
                 self.apply_update(update, user_id=user_id)
                 sockets.emit_bytes(
                     resource_room(self.guild_id, self.resource_type, self.resource_id),
@@ -446,14 +455,20 @@ def keep_after_commit(
 
 
 async def saved_state(
-    body: BodyState, state: bytes | None, content: dict
+    body: BodyState,
+    state: bytes | None,
+    content: dict,
+    *,
+    replaces_suggestions: bool = False,
 ) -> bytes | None:
     """The Yjs state a write outside any room stores for a body reading as
     ``content``: written into its stored state, or made from the content
     where it has none, so its history keeps the write. ``None`` where the
     editor refuses the content, and the room makes the state when it opens."""
     if state is not None:
-        return await written_into(body, state, content)
+        return await written_into(
+            body, state, content, replaces_suggestions=replaces_suggestions
+        )
     try:
         return await body.bootstrap(content)
     except editor_engine.EditorError:
@@ -462,7 +477,11 @@ async def saved_state(
 
 
 async def written_into(
-    body: BodyState, state: bytes | None, content: dict
+    body: BodyState,
+    state: bytes | None,
+    content: dict,
+    *,
+    replaces_suggestions: bool = False,
 ) -> bytes | None:
     """A body's stored Yjs state with ``content`` written into it.
 
@@ -475,7 +494,9 @@ async def written_into(
     if state is None:
         return None
     try:
-        update = await body.apply(state, content)
+        update = await body.apply(
+            state, content, replaces_suggestions=replaces_suggestions
+        )
     except editor_engine.EditorError:
         logger.exception("The editor could not write content into a stored state")
         return None

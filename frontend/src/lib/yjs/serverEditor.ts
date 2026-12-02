@@ -396,13 +396,16 @@ function $reconcile(node: LexicalNode, was: Serialized, next: Serialized): Lexic
  * — so it merges with edits made to the same state elsewhere as a person's
  * own typing would.
  */
-function apply(state: string, json: string, clientId: number): string {
+function apply(state: string, json: string, clientId: number, replaces: boolean): string {
   return withEditor(clientId, (editor, doc) => {
     load(editor, doc, state);
     const before = encodeStateVector(doc);
     const was = editor.getEditorState().toJSON().root as Serialized;
     const next = (JSON.parse(json) as { root: Serialized }).root;
-    editor.update(() => $reconcileRoot($getRoot(), was.children ?? [], next.children ?? []), {
+    // A version put back from history is the document whole, its suggestions
+    // with it.
+    const reconcile = replaces ? $reconcileChildren : $reconcileRoot;
+    editor.update(() => reconcile($getRoot(), was.children ?? [], next.children ?? []), {
       discrete: true,
     });
     return toHex(encodeStateAsUpdate(doc, before));

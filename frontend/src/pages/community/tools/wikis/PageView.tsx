@@ -289,7 +289,12 @@ export const PageView = () => {
           ),
           // Over the body it holds now; an open room takes it as an edit.
           save: async (content) => {
-            await restorePage.mutateAsync({ content, content_version: page.content_version });
+            // Whole, the suggestions it held with it.
+            await restorePage.mutateAsync({
+              content,
+              content_version: page.content_version,
+              replaces_suggestions: true,
+            });
             // What was typed here before is not the page any more.
             pendingBody.current = null;
             latestBody.current = null;

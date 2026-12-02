@@ -55,6 +55,7 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                 base64.b64decode(request["state"]).hex(),
                 json.dumps(request["content"]),
                 request["client"],
+                bool(request.get("replaces")),
             )
             return {"update": base64.b64encode(bytes.fromhex(update)).decode("ascii")}
         if request["op"] == "render":

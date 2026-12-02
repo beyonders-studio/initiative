@@ -184,7 +184,7 @@ Anyone who can edit a text document or wiki page can suggest in it. In a documen
 
 What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the rest of the toolbar wait until you switch back to **Editing**.
 
-People who can only read the document never see suggestions: they read it as it stands. Pick **Viewing** under the same switch to read it that way yourself.
+People who can only read the document don't see suggestions: their page shows it as it stands. Pick **Viewing** under the same switch to read it that way yourself, with typing off.
 
 ### Accept or reject a suggestion
 
@@ -198,7 +198,7 @@ To settle all of them at once, open the switch at the start of the toolbar and p
 Select a suggestion and write in the box on its card. Only people who can edit the document see these conversations, and they stay out of the comments under it. A conversation stays with the document once its suggestion is settled, and comes back with it if you restore a version that still had it.
 
 ??? techspec "How suggestions are kept"
-    A suggestion is state on the text it marks (`suggestion`: its id, `insert`, `delete` or `format`, who made it and when, and the format the words had), or on the block after a paragraph break it adds (`split`) or takes away (`join`). It travels with the document's live copy and is kept in its history. The document's saved content, which search, exports, AI summaries, plug-ins and the API read, is the document with every suggestion left out. A write of that content through the API keeps the suggestions in the paragraphs it leaves alone, and the paragraphs it changes take the words as written. A conversation is made of comments said to the document's editors (`audience` `editors`, with the suggestion's `suggestion_id`); the database lets only people who can edit the document read or write them, and `GET /comments/?audience=editors` lists them.
+    A suggestion is state on the text it marks (`suggestion`: its id, `insert`, `delete` or `format`, who made it and when, and the format the words had), or on the block after a paragraph break it adds (`split`) or takes away (`join`). It travels with the document's live copy, a reader's included, whose page leaves it out, and is kept in its history. The document's saved content, which search, exports, AI summaries, plug-ins and the API read, is the document with every suggestion left out. A write of that content through the API keeps the suggestions in the paragraphs it leaves alone, and the paragraphs it changes take the words as written; `replaces_suggestions` makes it replace them all, as restoring a version does. A conversation is made of comments said to the document's editors (`audience` `editors`, with the suggestion's `suggestion_id`); the database lets only people who can edit the document read or write them, and `GET /comments/?audience=editors` lists them.
 
 ## Jump around a long document
 

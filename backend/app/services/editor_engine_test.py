@@ -332,3 +332,15 @@ async def test_a_write_keeps_the_suggestions_in_blocks_it_leaves_alone():
     assert _without_defaults(rendered) == _without_defaults(
         _document(SUGGESTED["root"]["children"][0], _paragraph(_text("stood up")))
     )
+
+
+async def test_a_version_put_back_replaces_the_suggestions_too():
+    """A version from before anybody suggested anything reads as it did, the
+    suggestions made since gone with the rest of what changed."""
+    state = await editor_engine.bootstrap(SUGGESTED)
+    earlier = _document(_paragraph(_text("The cat")), _paragraph(_text("sat down")))
+
+    update = await editor_engine.apply(state, earlier, replaces_suggestions=True)
+
+    rendered = await editor_engine.render(_merged(state, update), suggestions=True)
+    assert _without_defaults(rendered) == _without_defaults(earlier)
