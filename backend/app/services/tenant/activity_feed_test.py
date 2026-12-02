@@ -414,6 +414,23 @@ async def test_a_catch_up_tells_an_editor_what_an_edit_changed(
         task=task.id,
     )
     await _by(session, a.guild.id, a.user.id)
+    # A plug-in's change tells nothing, as it makes no entry.
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE tasks SET due_date = now() WHERE id = :task",
+        task=task.id,
+    )
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE revisions SET editors = CASE WHEN changes ? 'due_date'"
+        " THEN '{}'::int[] ELSE ARRAY[:who] END,"
+        " install_id = CASE WHEN changes ? 'due_date' THEN 1 END"
+        " WHERE item_id = :task",
+        task=task.id,
+        who=a.user.id,
+    )
     await route_session_to_guild(session, a.guild.id)
     statuses = dict((await session.exec(select(TaskStatus.id, TaskStatus.name))).all())
 

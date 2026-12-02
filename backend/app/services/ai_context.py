@@ -148,13 +148,8 @@ async def activity_context(
         since=start,
         page_size=activity_feed.CANDIDATE_CHANGES,
     )
-    moved = await _moved(
-        session, reader_id, await activity_feed.editable(session, entries), start
-    )
-    room = budget * CHARS_PER_TOKEN
-    lines: list[str] = []
-    for entry in entries:
-        told = {
+    told = [
+        {
             "item": entry.title,
             "kind": entry.entity_type,
             "in": entry.tool_title,
@@ -165,11 +160,30 @@ async def activity_context(
             "others": entry.actor_count - len(entry.actors),
             "at": entry.latest.isoformat(timespec="minutes"),
         }
+        for entry in entries
+    ]
+    # The entries the budget holds even without values: only theirs are read.
+    room = budget * CHARS_PER_TOKEN
+    fits = 0
+    for said in told:
+        room -= len(_dumps(compact.trim(said))) + 1
+        if room < 0:
+            break
+        fits += 1
+    moved = await _moved(
+        session,
+        reader_id,
+        await activity_feed.editable(session, entries[:fits]),
+        start,
+    )
+    room = budget * CHARS_PER_TOKEN
+    lines: list[str] = []
+    for entry, said in zip(entries[:fits], told[:fits], strict=True):
         values = moved.get((entry.entity_type, entry.entity_id), {})
         line = _dumps(
             compact.trim(
                 {
-                    **told,
+                    **said,
                     "changes": {
                         field: {"from": was, "to": now}
                         for field, (was, now) in values.items()
@@ -180,7 +194,7 @@ async def activity_context(
         )
         # Too long with what its fields went from and to, it goes in without.
         if len(line) >= room:
-            line = _dumps(compact.trim(told))
+            line = _dumps(compact.trim(said))
         room -= len(line) + 1
         if room < 0:
             break
@@ -204,15 +218,14 @@ async def _moved(
     since: datetime,
 ) -> dict[tuple[str, int], dict[str, tuple[Any, Any]]]:
     """What each of ``items``' own fields went from and to since ``since``, by
-    somebody other than the reader, as the items' history says.
+    people other than the reader, as the items' history says: like the feed,
+    a plug-in's change and one nobody made (a sweep) tell nothing.
 
     Read on the reader's session, so only what they can read of it is told
     (``revisions_path``: whoever can edit the item). Only a field its table's
     catalog describes is told, a reference by what it names; a row filed on
     the item (a person on it, a tag, a link) is named by the feed alone.
     """
-    if not items:
-        return {}
     tools = routed_tools(session)
     tables = {tools.kind_tables.get(kind) for kind, _ in items}
     # Each table's fields a catch-up tells, by the kind of each.
@@ -224,12 +237,18 @@ async def _moved(
         }
         for table in tables.intersection(fields_registry.dataset_names(tools))
     }
+    if not catalogs:
+        return {}
     rows = await session.exec(
         select(Revision.item_kind, Revision.item_id, Revision.source, Revision.changes)
         .where(
             tuple_(Revision.item_kind, Revision.item_id).in_(items),
+            # The item's own row, not one filed on it.
+            col(Revision.source).in_(list(catalogs)),
             col(Revision.occurred_at) >= since,
             col(Revision.changes).is_not(None),
+            col(Revision.install_id).is_(None),
+            func.cardinality(Revision.editors) > 0,
             not_(col(Revision.editors).contains([reader_id])),
         )
         .order_by(col(Revision.id))

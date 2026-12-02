@@ -234,7 +234,9 @@ export const VersionBodyView = ({
     of: compared,
     told: null,
   });
-  const summarizable = changes && aiEnabled && body.kind === "document" && since !== undefined;
+  // A version that changed no words (a rename) compares a save with itself.
+  const summarizable =
+    changes && aiEnabled && body.kind === "document" && since !== undefined && since !== until;
   const version = useBodyAt(kind, itemId, shown.body, body.current);
   const previous = useBodyAt(kind, itemId, changes ? shown.previous : null, body.current);
   // The body after each step but the last, which is the version's own.
