@@ -1,5 +1,6 @@
 import pytest
 from httpx2 import AsyncClient
+from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
@@ -46,45 +47,34 @@ def _url(guild_id: int) -> str:
     return f"/api/v1/communities/{guild_id}/billing/payment-issue"
 
 
-@pytest.mark.parametrize(
-    "status,caller,portal,expected,answer",
-    [
-        pytest.param(
-            CommunityStatus.read_only, "admin", True, 403, None, id="only the seat"
-        ),
-        pytest.param(
-            CommunityStatus.read_only, "seat", True, 200, True, id="read-only seat"
-        ),
-        pytest.param(
-            CommunityStatus.suspended, "seat", True, 403, None, id="suspended seat"
-        ),
-        pytest.param(
-            CommunityStatus.active, "seat", True, 200, False, id="active is not asked"
-        ),
-        pytest.param(
-            CommunityStatus.read_only, "seat", False, 200, False, id="no portal"
-        ),
-    ],
-)
 async def test_billing_is_asked_only_for_the_seat_of_a_read_only_guild(
-    client: AsyncClient,
-    session: AsyncSession,
-    asked,
-    monkeypatch,
-    status: CommunityStatus,
-    caller: str,
-    portal: bool,
-    expected: int,
-    answer: bool | None,
+    client: AsyncClient, session: AsyncSession, asked, monkeypatch
 ):
-    if not portal:
-        monkeypatch.setattr(settings, "BILLING_URL", "")
-    guild, seat, admin = await _guild_with_seat(session, status)
-    headers = get_auth_headers(seat if caller == "seat" else admin)
+    guild, seat, admin = await _guild_with_seat(session, CommunityStatus.read_only)
+    guild_id = guild.id
+    seat_headers, admin_headers = get_auth_headers(seat), get_auth_headers(admin)
 
-    response = await client.get(_url(guild.id), headers=headers)
+    for case, status, headers, portal, expected, answer in (
+        ("only the seat", "read_only", admin_headers, True, 403, None),
+        ("read-only seat", "read_only", seat_headers, True, 200, True),
+        ("suspended seat", "suspended", seat_headers, True, 403, None),
+        ("active is not asked", "active", seat_headers, True, 200, False),
+        ("no portal", "read_only", seat_headers, False, 200, False),
+    ):
+        await session.exec(
+            text("UPDATE public.guilds SET status = :s WHERE id = :g").bindparams(
+                s=status, g=guild_id
+            )
+        )
+        await session.commit()
+        monkeypatch.setattr(
+            settings, "BILLING_URL", "https://billing.example" if portal else ""
+        )
+        asked.clear()
 
-    assert response.status_code == expected, response.text
-    if answer is not None:
-        assert response.json() == {"payment_failed": answer}
-    assert asked == ([guild.id] if answer else [])
+        response = await client.get(_url(guild_id), headers=headers)
+
+        assert response.status_code == expected, (case, response.text)
+        if answer is not None:
+            assert response.json() == {"payment_failed": answer}, case
+        assert asked == ([guild_id] if answer else []), case

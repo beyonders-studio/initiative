@@ -45,39 +45,39 @@ def _plugin(
     )
 
 
-class TestOwnsInstall:
-    def test_a_matching_uid_and_service_id_is_ours(self):
-        assert owns_install(_plugin(), _registration()) is True
-
-    def test_another_listings_install_is_not_ours(self):
-        theirs = _plugin(listing_uid="TESTAPP0000002")
-
-        assert owns_install(theirs, _registration()) is False
-
-    def test_an_install_pinning_another_service_is_not_ours(self):
-        """The second condition, on its own. A registration re-pointed at a
-        listing still cannot reach installs whose pinned definition names a
-        different plug-in."""
-        assert owns_install(_plugin(service_id="tests.other"), _registration()) is False
-
-    def test_a_registration_naming_no_listing_owns_nothing(self):
-        assert owns_install(_plugin(), _registration(listing_uid=None)) is False
-
-    def test_a_non_service_install_is_never_ours(self):
-        """An embed or a tool instance has no service behind it, so no
-        registration speaks for it however its uid lines up."""
-        assert owns_install(_plugin(plugin_kind="embed"), _registration()) is False
-
-    def test_a_declarative_install_is_its_listings(self):
-        """A definition with no service block is a declarative plug-in, named by
-        its listing: the listing is the one statement there is."""
-        plugin = _plugin()
-        plugin.definition = {"plugin_kind": "service", "hosts": ["api.test"]}
-        theirs = _plugin(listing_uid="TESTAPP0000002")
-        theirs.definition = plugin.definition
-
-        assert owns_install(plugin, _registration()) is True
-        assert owns_install(theirs, _registration()) is False
+def test_an_install_is_ours_only_by_its_listing_and_service():
+    """A registration re-pointed at a listing still cannot reach installs whose
+    pinned definition names a different plug-in; an embed or a tool instance
+    has no service behind it, so no registration speaks for it; a definition
+    with no service block is a declarative plug-in, named by its listing."""
+    declarative = {"plugin_kind": "service", "hosts": ["api.test"]}
+    ours = _plugin()
+    ours.definition = declarative
+    theirs = _plugin(listing_uid="TESTAPP0000002")
+    theirs.definition = declarative
+    cases = {
+        "matching uid and service": (_plugin(), _registration(), True),
+        "another listing's": (
+            _plugin(listing_uid="TESTAPP0000002"),
+            _registration(),
+            False,
+        ),
+        "pinning another service": (
+            _plugin(service_id="tests.other"),
+            _registration(),
+            False,
+        ),
+        "registration naming no listing": (
+            _plugin(),
+            _registration(listing_uid=None),
+            False,
+        ),
+        "not a service": (_plugin(plugin_kind="embed"), _registration(), False),
+        "declarative, its listing's": (ours, _registration(), True),
+        "declarative, another listing's": (theirs, _registration(), False),
+    }
+    for case, (plugin, registration, want) in cases.items():
+        assert owns_install(plugin, registration) is want, case
 
 
 def test_a_connections_recovery_clears_only_its_own_verdict():

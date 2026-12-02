@@ -23,11 +23,17 @@ BREAK_GLASS = "/api/v1/access-grants/break-glass"
 PASSWORD = "testpassword123"
 
 
-async def test_a_break_glass_holder_seats_a_superadmin_from_the_guilds_own_route(
+async def test_a_break_glass_holder_acts_on_the_seat_from_the_guilds_own_routes(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """The platform has no route of its own to delete a community. Without a
+    grant the community's routes are not the operator's; holding the pair,
+    they seat a successor from inside the community, which clears the
+    account's deletion blocker, and they can delete the community from its own
+    settings."""
     keyholder = await acting_user(guild_role=CommunityRole.superadmin)
     guild_id = keyholder.guild.id
+    guild_name = keyholder.guild.name
     keyholder_id = keyholder.user.id
     successor = await acting_user(
         guild_role=CommunityRole.member, guild=keyholder.guild
@@ -37,6 +43,16 @@ async def test_a_break_glass_holder_seats_a_superadmin_from_the_guilds_own_route
 
     role_route = f"/api/v1/communities/{guild_id}/members/{successor_id}"
     eligibility = f"/api/v1/operator/users/{keyholder_id}/deletion-eligibility"
+    body = {
+        "password": PASSWORD,
+        "confirmation_text": f"DELETE COMMUNITY {guild_name.upper()}",
+    }
+
+    platform_route = await client.delete(
+        f"/api/v1/operator/communities/{guild_id}?blocked_user_id={keyholder_id}",
+        headers=operator.headers,
+    )
+    assert platform_route.status_code in (404, 405), platform_route.text
 
     blocked = await client.get(eligibility, headers=operator.headers)
     assert blocked.status_code == 200, blocked.text
@@ -45,9 +61,13 @@ async def test_a_break_glass_holder_seats_a_superadmin_from_the_guilds_own_route
         guild_id
     ]
 
-    # Not a member and no grant yet: the route is not theirs.
+    # Not a member and no grant yet: the routes are not theirs.
     before = await client.patch(
         role_route, headers=operator.headers, json={"role": "superadmin"}
+    )
+    assert before.status_code == 403, before.text
+    before = await client.request(
+        "DELETE", f"/api/v1/communities/{guild_id}", headers=operator.headers, json=body
     )
     assert before.status_code == 403, before.text
 
@@ -79,36 +99,6 @@ async def test_a_break_glass_holder_seats_a_superadmin_from_the_guilds_own_route
     assert cleared.json()["can_delete"] is True
     assert cleared.json()["community_blockers"] == []
 
-
-async def test_a_break_glass_holder_deletes_the_community_from_its_own_settings(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    keyholder = await acting_user(guild_role=CommunityRole.superadmin)
-    guild_id = keyholder.guild.id
-    guild_name = keyholder.guild.name
-    keyholder_id = keyholder.user.id
-    await acting_user(guild_role=CommunityRole.member, guild=keyholder.guild)
-    operator = await acting_user("operator")
-
-    eligibility = f"/api/v1/operator/users/{keyholder_id}/deletion-eligibility"
-    body = {
-        "password": PASSWORD,
-        "confirmation_text": f"DELETE COMMUNITY {guild_name.upper()}",
-    }
-
-    # Not a member and no grant yet: the community's delete is not theirs.
-    before = await client.request(
-        "DELETE", f"/api/v1/communities/{guild_id}", headers=operator.headers, json=body
-    )
-    assert before.status_code == 403, before.text
-
-    issued = await client.post(
-        BREAK_GLASS,
-        json={"community_id": guild_id, "reason": "sole superadmin unreachable"},
-        headers=operator.headers,
-    )
-    assert issued.status_code == 201, issued.text
-
     deleted = await client.request(
         "DELETE", f"/api/v1/communities/{guild_id}", headers=operator.headers, json=body
     )
@@ -117,21 +107,6 @@ async def test_a_break_glass_holder_deletes_the_community_from_its_own_settings(
     session.expire_all()
     guild = (await session.exec(select(Guild).where(Guild.id == guild_id))).one()
     assert guild.status == CommunityStatus.deleted.value
-
     cleared = await client.get(eligibility, headers=operator.headers)
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["community_blockers"] == []
-
-
-async def test_the_platform_has_no_route_of_its_own_to_delete_a_community(
-    client: AsyncClient, acting_user
-):
-    keyholder = await acting_user(guild_role=CommunityRole.superadmin)
-    operator = await acting_user("operator")
-
-    response = await client.delete(
-        f"/api/v1/operator/communities/{keyholder.guild.id}"
-        f"?blocked_user_id={keyholder.user.id}",
-        headers=operator.headers,
-    )
-    assert response.status_code in (404, 405), response.text

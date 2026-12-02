@@ -14,7 +14,7 @@ from app.core.tools import KINDS, Tool
 from app.main import app
 from app.models.platform.guild import CommunityRole
 from app.schemas.tenant.archive import ArchivableType
-from app.testing import create_file, create_wiki
+from app.testing import create_wiki
 
 #: The wire name of every archivable tool (and the collection, a sub-tool with
 #: a list of its own), paired with the list route that has to be able to show
@@ -56,33 +56,17 @@ def test_every_archivable_tool_has_somewhere_to_be_found():
     assert not missing, f"list endpoints with no archived filter: {missing}"
 
 
-async def test_an_archived_tool_says_it_can_be_taken_back(
+async def test_an_archived_tool_says_who_may_take_it_back(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """The level is capped at read — that is what turns the edit affordances
     off — so the way out is a separate answer or there is no way out. A live
-    tool offers nothing to take back."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    file = await create_file(session, a.initiative, a.user)
-
-    body = (await client.get(a.g(f"/files/{file.id}"), headers=a.headers)).json()
-    assert body["archived_at"] is None
-    assert body["can"]["unarchive"] is False
-
-    await client.post(a.g(f"/archive/file/{file.id}"), headers=a.headers)
-    body = (await client.get(a.g(f"/files/{file.id}"), headers=a.headers)).json()
-    assert body["archived_at"] is not None
-    assert body["can"]["edit"] is False
-    assert body["can"]["unarchive"] is True
-    # An export changes nothing, so its owner still has it.
-    assert body["can"]["export"] is True
-
-
-async def test_a_reader_is_not_offered_the_way_back(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Coming back out is a write, and the answer is the level the reader would
-    have had if it were live — which is read."""
+    tool offers nothing to take back. Coming back out is a write, and the
+    answer is the level the reader would have had if it were live — which for
+    a reader is read. Something archived with its initiative carries the
+    initiative's stamp, so the button belongs on the initiative: offering it
+    here would be offering a write the database refuses, and a list row and
+    its own page answer the same."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     b = await acting_user(
         guild_role=CommunityRole.member,
@@ -100,29 +84,36 @@ async def test_a_reader_is_not_offered_the_way_back(
         },
     )
     file_id = created.json()["id"]
+
+    body = (await client.get(a.g(f"/files/{file_id}"), headers=a.headers)).json()
+    assert body["archived_at"] is None
+    assert body["can"]["unarchive"] is False
     await client.post(a.g(f"/archive/file/{file_id}"), headers=a.headers)
-
+    body = (await client.get(a.g(f"/files/{file_id}"), headers=a.headers)).json()
+    assert body["archived_at"] is not None
+    assert body["can"]["edit"] is False
+    assert body["can"]["unarchive"] is True
+    # An export changes nothing, so its owner still has it.
+    assert body["can"]["export"] is True
     read = await client.get(a.g(f"/files/{file_id}"), headers=b.headers)
-
     assert read.status_code == 200
     assert read.json()["can"]["unarchive"] is False
 
-
-async def test_something_archived_with_its_initiative_comes_back_with_it(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Its stamp is the initiative's, so the button belongs on the initiative.
-    Offering it here would be offering a write the database refuses — and a
-    list row and its own page answer the same, or the button is offered in one
-    place and refused from the other."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    # The admin is in the initiative, as its creator would be, so its list
+    # holds the initiative's wikis.
+    admin = await acting_user(
+        guild_role=CommunityRole.admin,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="project_manager",
+    )
     wiki = await create_wiki(session, a.initiative, a.user)
-
-    await client.post(a.g(f"/archive/initiative/{a.initiative.id}"), headers=a.headers)
-    body = (await client.get(a.g(f"/wikis/{wiki.id}"), headers=a.headers)).json()
-    listed = await client.get(a.g("/wikis/?archived=true"), headers=a.headers)
+    await client.post(
+        a.g(f"/archive/initiative/{a.initiative.id}"), headers=admin.headers
+    )
+    body = (await client.get(a.g(f"/wikis/{wiki.id}"), headers=admin.headers)).json()
+    listed = await client.get(a.g("/wikis/?archived=true"), headers=admin.headers)
     row = next(g for g in listed.json()["items"] if g["id"] == wiki.id)
-
     assert body["archived_at"] is not None
     assert body["can"]["unarchive"] is False
     assert row["can"]["unarchive"] is False

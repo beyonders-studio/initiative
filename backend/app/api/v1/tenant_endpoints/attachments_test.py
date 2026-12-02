@@ -3,7 +3,6 @@
 import io
 from datetime import UTC
 
-import pytest
 from httpx2 import AsyncClient
 from starlette.datastructures import UploadFile
 
@@ -25,9 +24,16 @@ TINY_PNG = (
 )
 
 
-async def test_upload_image_too_large(client: AsyncClient, acting_user, monkeypatch):
-    """Uploading an image larger than MAX_IMAGE_BYTES returns 413, having read
-    only one byte past the limit."""
+async def test_an_upload_is_stored_as_what_its_bytes_are(
+    client: AsyncClient, acting_user, monkeypatch
+):
+    """The stored name and type come from the bytes, not from what the client
+    called the file — so the name a serve request reads back describes it.
+    Bytes no detector recognizes are refused, an image past the limit is
+    refused having read only one byte past it, and a pasted picture is named
+    as pasted."""
+    from app.services.tenant.attachments import PASTED_IMAGE_PREFIX
+
     a = await acting_user(guild_role=CommunityRole.admin)
     requested: list[int] = []
     read = UploadFile.read
@@ -38,77 +44,45 @@ async def test_upload_image_too_large(client: AsyncClient, acting_user, monkeypa
 
     monkeypatch.setattr(UploadFile, "read", recording_read)
 
-    oversized = b"\x89PNG\r\n\x1a\n" + b"X" * (11 * 1024 * 1024)
-    response = await client.post(
-        a.g("/attachments/"),
-        headers=a.headers,
-        files={"file": ("big.png", io.BytesIO(oversized), "image/png")},
-    )
+    async def upload(named: str, contents: bytes, declared: str):
+        return await client.post(
+            a.g("/attachments/"),
+            headers=a.headers,
+            files={"file": (named, io.BytesIO(contents), declared)},
+        )
 
+    oversized = b"\x89PNG\r\n\x1a\n" + b"X" * (11 * 1024 * 1024)
+    response = await upload("big.png", oversized, "image/png")
     assert response.status_code == 413
     assert response.json()["detail"] == "ATTACHMENT_TOO_LARGE"
     assert requested == [MAX_IMAGE_BYTES + 1]
 
-
-@pytest.mark.parametrize(
-    ("named", "declared", "contents", "kind", "extension"),
-    [
-        (
-            "disguised.png",
-            "image/png",
-            b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>',
-            "image/svg+xml",
-            ".svg",
-        ),
-        # A raster is identified before any markup is looked for.
-        ("pixel.svg", "image/svg+xml", TINY_PNG, "image/png", ".png"),
-    ],
-    ids=["svg-labelled-png", "png-labelled-svg"],
-)
-async def test_upload_names_the_file_after_its_bytes(
-    client: AsyncClient, acting_user, named, declared, contents, kind, extension
-):
-    """The stored name and type come from the bytes, not from what the client
-    called the file — so the name a serve request reads back describes it."""
-    a = await acting_user(guild_role=CommunityRole.admin)
-
-    response = await client.post(
-        a.g("/attachments/"),
-        headers=a.headers,
-        files={"file": (named, io.BytesIO(contents), declared)},
-    )
-
-    assert response.status_code == 201
-    payload = response.json()
-    assert payload["content_type"] == kind
-    assert payload["url"].startswith(f"/uploads/{a.guild.id}/")
-    assert payload["url"].endswith(extension)
-
-
-async def test_upload_refuses_bytes_that_are_no_image(client: AsyncClient, acting_user):
-    """Nothing the detector recognizes means nothing is stored, whatever the
-    client called it."""
-    a = await acting_user(guild_role=CommunityRole.admin)
-
-    response = await client.post(
-        a.g("/attachments/"),
-        headers=a.headers,
-        files={
-            "file": (
-                "payload.png",
-                io.BytesIO(b"MZ\x90\x00this is a program, not a picture"),
-                "image/png",
-            )
-        },
-    )
-
+    program = b"MZ\x90\x00this is a program, not a picture"
+    response = await upload("payload.png", program, "image/png")
     assert response.status_code == 400
     assert response.json()["detail"] == "ATTACHMENT_INVALID_IMAGE"
 
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>'
+    for named, declared, contents, kind, extension in (
+        ("disguised.png", "image/png", svg, "image/svg+xml", ".svg"),
+        # A raster is identified before any markup is looked for.
+        ("pixel.svg", "image/svg+xml", TINY_PNG, "image/png", ".png"),
+    ):
+        response = await upload(named, contents, declared)
+        assert response.status_code == 201, (named, response.text)
+        payload = response.json()
+        assert payload["content_type"] == kind, named
+        assert payload["url"].startswith(f"/uploads/{a.guild.id}/"), named
+        assert payload["url"].endswith(extension), named
 
-@pytest.mark.parametrize(
-    "contents",
-    [
+    url = await _paste(client, a)
+    assert url.startswith(f"/uploads/{a.guild.id}/{PASTED_IMAGE_PREFIX}")
+
+
+def test_an_svg_is_known_by_its_root_element():
+    """Whatever an SVG carries ahead of its root element, the root is what
+    decides; naming the element somewhere in the file is not being it."""
+    svgs = [
         b'<svg xmlns="http://www.w3.org/2000/svg"></svg>',
         b"<svg/>",
         b'\xef\xbb\xbf<svg xmlns="x"></svg>',
@@ -119,29 +93,19 @@ async def test_upload_refuses_bytes_that_are_no_image(client: AsyncClient, actin
             b'"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n<svg xmlns="x"/>'
         ),
         b'<?xml version="1.0"?><!-- one --><!-- two --><svg/>',
-    ],
-)
-def test_an_svg_root_is_found_behind_its_prolog(contents: bytes):
-    """Whatever an SVG carries ahead of its root element, the root is what
-    decides."""
-    assert detect_document_image_type(contents) == "image/svg+xml"
-
-
-@pytest.mark.parametrize(
-    "contents",
-    [
+    ]
+    not_svgs = [
         b"<!-- <svg -->not an image",
         b"<svgfoo></svgfoo>",
         b"<html><svg/></html>",
         b"<!-- a comment that never closes <svg/>",
         b"plain text mentioning <svg",
         b"",
-    ],
-)
-def test_markup_that_is_not_an_svg_is_not_an_image(contents: bytes):
-    """Naming the element somewhere in the file is not being it — the root
-    element is, so none of these are stored as pictures."""
-    assert detect_document_image_type(contents) is None
+    ]
+
+    wrong = [c for c in svgs if detect_document_image_type(c) != "image/svg+xml"]
+    wrong += [c for c in not_svgs if detect_document_image_type(c) is not None]
+    assert not wrong, wrong
 
 
 # ---------------------------------------------------------------------------
@@ -182,42 +146,24 @@ async def _set_description(client: AsyncClient, a, task_id: int, text: str) -> N
     assert response.status_code == 200, response.text
 
 
-async def test_a_pasted_picture_is_named_as_pasted(client: AsyncClient, acting_user):
-    from app.services.tenant.attachments import PASTED_IMAGE_PREFIX
+async def _discard(client: AsyncClient, a, url: str) -> None:
+    from pathlib import Path
 
-    a = await acting_user(guild_role=CommunityRole.member)
-
-    url = await _paste(client, a)
-
-    assert url.startswith(f"/uploads/{a.guild.id}/{PASTED_IMAGE_PREFIX}")
-
-
-async def test_taking_a_picture_out_of_a_description_deletes_it(
-    client: AsyncClient, session, acting_user
-):
-    from app.testing import create_task
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
+    response = await client.delete(
+        a.g(f"/attachments/pasted/{Path(url).name}"), headers=a.headers
     )
-    task = await create_task(session, a.project)
-    await session.commit()
-    url = await _paste(client, a)
-
-    await _set_description(client, a, task.id, f"Look: ![shot]({url})")
-    assert await _stored(session, a.guild.id, url)
-
-    session.expunge_all()
-    await _set_description(client, a, task.id, "Never mind")
-    assert not await _stored(session, a.guild.id, url)
+    assert response.status_code == 204, response.text
 
 
-async def test_a_picture_another_task_still_shows_stays(
+async def test_a_pasted_picture_goes_once_no_description_or_comment_shows_it(
     client: AsyncClient, session, acting_user
 ):
-    """A duplicated task shares its original's pictures, and one that shows
-    it counts wherever it is — in an initiative the editor is not in too."""
-    from app.testing import create_task
+    """Taking a picture out of a description or a comment deletes it, unless
+    another task — in an initiative the editor is not in too — or a comment
+    still shows it. A picture pasted from a file keeps its own name, so it is
+    never a description's to delete. Of what a page discards, only an unsaved
+    picture its uploader pasted goes."""
+    from app.testing import create_comment, create_task
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -225,26 +171,32 @@ async def test_a_picture_another_task_still_shows_stays(
     other = await acting_user(
         guild_role=CommunityRole.member, guild=a.guild, initiative=True, project=True
     )
-    url = await _paste(client, a)
-    task = await create_task(session, a.project, description=f"![shot]({url})")
-    await create_task(session, other.project, description=f"copy ![shot]({url})")
+    guild_id = a.guild.id
+
+    shared = await _paste(client, a)
+    task = await create_task(session, a.project, description=f"![shot]({shared})")
+    await create_task(session, other.project, description=f"copy ![shot]({shared})")
     await session.commit()
-
     await _set_description(client, a, task.id, "Never mind")
+    assert await _stored(session, guild_id, shared)
 
-    assert await _stored(session, a.guild.id, url)
-
-
-async def test_a_picture_that_is_not_a_description_s_is_never_deleted(
-    client: AsyncClient, session, acting_user
-):
-    """An image pasted from a file keeps its own name, so taking it out of
-    a description leaves the file's picture alone."""
-    from app.testing import create_task
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
+    # A comment showing it keeps it, until the comment lets go of it too.
+    in_comment = await _paste(client, a)
+    task = await create_task(session, a.project, description=f"![shot]({in_comment})")
+    comment = await create_comment(
+        session, a.user, task=task, content=f"again ![shot]({in_comment})"
     )
+    await session.commit()
+    await _set_description(client, a, task.id, "Never mind")
+    assert await _stored(session, guild_id, in_comment)
+    response = await client.patch(
+        a.g(f"/comments/{comment.id}"),
+        headers=a.headers,
+        json={"content": "Never mind"},
+    )
+    assert response.status_code == 200, response.text
+    assert not await _stored(session, guild_id, in_comment)
+
     response = await client.post(
         a.g("/attachments/"),
         headers=a.headers,
@@ -253,24 +205,65 @@ async def test_a_picture_that_is_not_a_description_s_is_never_deleted(
     doc_url = response.json()["url"]
     task = await create_task(session, a.project, description=f"![doc]({doc_url})")
     await session.commit()
-
     await _set_description(client, a, task.id, "Never mind")
+    assert await _stored(session, guild_id, doc_url)
 
-    assert await _stored(session, a.guild.id, doc_url)
+    # The page asks about everything it pasted; the ones a description kept
+    # stay, as do a file's own picture and somebody else's.
+    unsaved = await _paste(client, a)
+    saved = await _paste(client, a)
+    await create_task(session, a.project, description=f"![shot]({saved})")
+    await session.commit()
+    await _discard(client, other, unsaved)
+    await _discard(client, a, saved)
+    await _discard(client, a, doc_url)
+    assert await _stored(session, guild_id, unsaved)
+    assert await _stored(session, guild_id, saved)
+    assert await _stored(session, guild_id, doc_url)
+    await _discard(client, a, unsaved)
+    assert not await _stored(session, guild_id, unsaved)
+
+    task = await create_task(session, a.project)
+    await session.commit()
+    url = await _paste(client, a)
+    await _set_description(client, a, task.id, f"Look: ![shot]({url})")
+    assert await _stored(session, guild_id, url)
+    session.expunge_all()
+    await _set_description(client, a, task.id, "Never mind")
+    assert not await _stored(session, guild_id, url)
 
 
-async def test_purging_a_task_deletes_its_pictures(
+def _lexical(*urls: str) -> dict:
+    """A file body showing these pictures."""
+    return {"root": {"children": [{"type": "image", "src": url} for url in urls]}}
+
+
+async def test_a_picture_goes_with_the_last_task_or_file_that_shows_it(
     client: AsyncClient, session, acting_user
 ):
-    """Its description's and its comments' alike."""
+    """Purging a task deletes its description's and its comments' pictures;
+    in the trash it still pins them, as it may come back. Editing a file lets
+    go of a picture it stopped showing, but only once nothing else shows it,
+    and only a file this community stores — a body naming another community's
+    file leaves that file alone. A duplicate shows its own copy, stored at the
+    same size, so it is not what keeps the original."""
+    from pathlib import Path
+
+    from sqlmodel import select
+
+    from app.models.tenant.upload import Upload
     from app.services.tenant.soft_delete import hard_purge_entity, soft_delete_entity
-    from app.testing import create_comment, create_task
+    from app.testing import create_comment, create_file, create_task
     from app.testing.schema_harness import route_session_to_guild
 
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    url = await _paste(client, a)
+    b = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+
+    in_description = await _paste(client, a)
     in_comment = await _paste(client, a)
-    task = await create_task(session, a.project, description=f"![shot]({url})")
+    task = await create_task(
+        session, a.project, description=f"![shot]({in_description})"
+    )
     await create_comment(session, a.user, task=task, content=f"![shot]({in_comment})")
     await session.commit()
 
@@ -279,39 +272,14 @@ async def test_purging_a_task_deletes_its_pictures(
         session, task, deleted_by_user_id=a.user.id, retention_days=30
     )
     await session.commit()
-    # In the trash it still pins its pictures — it may come back.
-    assert await _stored(session, a.guild.id, url)
+    assert await _stored(session, a.guild.id, in_description)
     assert await _stored(session, a.guild.id, in_comment)
 
     await hard_purge_entity(session, task)
     await session.commit()
-
-    assert not await _stored(session, a.guild.id, url)
+    assert not await _stored(session, a.guild.id, in_description)
     assert not await _stored(session, a.guild.id, in_comment)
 
-
-def _lexical(*urls: str) -> dict:
-    """A file body showing these pictures."""
-    return {"root": {"children": [{"type": "image", "src": url} for url in urls]}}
-
-
-async def test_a_picture_taken_out_of_a_file_goes_when_nothing_shows_it(
-    client: AsyncClient, session, acting_user
-):
-    """Editing a file lets go of a picture it stopped showing, but only
-    once nothing else shows it, and only a file this community stores — a
-    body naming another community's file leaves that file alone. A duplicate
-    shows its own copy, stored at the same size, so it is not what keeps the
-    original."""
-    from pathlib import Path
-
-    from sqlmodel import select
-
-    from app.models.tenant.upload import Upload
-    from app.testing import create_file
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    b = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     url = await _paste(client, a)
     elsewhere = await _paste(client, b)
     first = await create_file(session, a.initiative, a.user, content=_lexical(url))
@@ -349,102 +317,13 @@ async def test_a_picture_taken_out_of_a_file_goes_when_nothing_shows_it(
     assert await _stored(session, b.guild.id, elsewhere)
 
 
-async def _discard(client: AsyncClient, a, url: str) -> None:
-    from pathlib import Path
-
-    response = await client.delete(
-        a.g(f"/attachments/pasted/{Path(url).name}"), headers=a.headers
-    )
-    assert response.status_code == 204, response.text
-
-
-async def test_only_an_unsaved_picture_its_uploader_pasted_is_discarded(
-    client: AsyncClient, session, acting_user
-):
-    """The page asks about everything it pasted; the ones a description kept
-    stay, as do a file's own picture and somebody else's."""
-    from app.testing import create_task
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    unsaved = await _paste(client, a)
-    saved = await _paste(client, a)
-    await create_task(session, a.project, description=f"![shot]({saved})")
-    await session.commit()
-    response = await client.post(
-        a.g("/attachments/"),
-        headers=a.headers,
-        files={"file": ("doc.png", io.BytesIO(TINY_PNG), "image/png")},
-    )
-    doc_url = response.json()["url"]
-
-    await _discard(client, b, unsaved)
-    await _discard(client, a, saved)
-    await _discard(client, a, doc_url)
-    assert await _stored(session, a.guild.id, unsaved)
-    assert await _stored(session, a.guild.id, saved)
-    assert await _stored(session, a.guild.id, doc_url)
-
-    await _discard(client, a, unsaved)
-    assert not await _stored(session, a.guild.id, unsaved)
-
-
 async def test_the_sweep_takes_pictures_nobody_saved_once_their_grace_is_over(
     client: AsyncClient, session, acting_user
 ):
     """A tab closed rather than left never discards what it pasted. A saved
-    one is claimed for the initiative that shows it and not looked at again."""
-    from datetime import datetime, timedelta
-
-    from sqlmodel import select
-
-    from app.models.tenant.upload import Upload
-    from app.services.tenant.attachments import (
-        UNCLAIMED_PASTED_IMAGE_GRACE,
-        release_unclaimed_pasted_images,
-    )
-    from app.testing import create_task
-    from app.testing.schema_harness import route_session_to_guild
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    unsaved = await _paste(client, a)
-    saved = await _paste(client, a)
-    task = await create_task(session, a.project, description=f"![shot]({saved})")
-    await session.commit()
-
-    await route_session_to_guild(session, a.guild.id)
-    now = datetime.now(UTC)
-    # Within the grace period, both stay: the draft may still be saved.
-    assert await release_unclaimed_pasted_images(session, now=now) == set()
-
-    later = now + UNCLAIMED_PASTED_IMAGE_GRACE + timedelta(minutes=1)
-    released = await release_unclaimed_pasted_images(session, now=later)
-
-    assert released == {unsaved.rsplit("/", 1)[1]}
-    saved_name = saved.rsplit("/", 1)[1]
-    claimed = (
-        await session.exec(select(Upload).where(Upload.filename == saved_name))
-    ).one()
-    assert claimed.claimed_at is not None
-    assert claimed.initiative_id == a.initiative.id
-
-    # Once claimed, the sweep leaves it alone even when nothing shows it.
-    task.description = "No picture"
-    session.add(task)
-    await session.commit()
-    assert await release_unclaimed_pasted_images(session, now=later) == set()
-    assert await _stored(session, a.guild.id, saved)
-
-
-async def test_the_sweep_copies_a_picture_two_initiatives_show(
-    client: AsyncClient, session, acting_user
-):
-    """The oldest showing row's initiative keeps the file, and the other gets
-    a copy of its own that its row shows."""
+    one is claimed for the initiative that shows it and not looked at again;
+    one two initiatives show stays with the oldest showing row's initiative,
+    and the other gets a copy of its own that its row shows."""
     from datetime import datetime, timedelta
 
     from sqlmodel import select
@@ -463,27 +342,38 @@ async def test_the_sweep_copies_a_picture_two_initiatives_show(
     )
     elsewhere = await create_initiative(session, a.guild, a.user)
     other = await create_project(session, elsewhere, a.user)
-    url = await _paste(client, a)
-    await create_task(session, a.project, description=f"![shot]({url})")
-    later_task = await create_task(session, other, description=f"![shot]({url})")
+    unsaved = await _paste(client, a)
+    saved = await _paste(client, a)
+    shared = await _paste(client, a)
+    task = await create_task(session, a.project, description=f"![shot]({saved})")
+    await create_task(session, a.project, description=f"![shot]({shared})")
+    later_task = await create_task(session, other, description=f"![shot]({shared})")
     await session.commit()
 
     await route_session_to_guild(session, a.guild.id)
-    later = datetime.now(UTC) + UNCLAIMED_PASTED_IMAGE_GRACE
-    assert (
-        await release_unclaimed_pasted_images(session, now=later + timedelta(minutes=1))
-        == set()
-    )
+    now = datetime.now(UTC)
+    # Within the grace period, all stay: the draft may still be saved.
+    assert await release_unclaimed_pasted_images(session, now=now) == set()
 
+    later = now + UNCLAIMED_PASTED_IMAGE_GRACE + timedelta(minutes=1)
+    released = await release_unclaimed_pasted_images(session, now=later)
+
+    assert released == {unsaved.rsplit("/", 1)[1]}
+    saved_name = saved.rsplit("/", 1)[1]
+    shared_name = shared.rsplit("/", 1)[1]
     kept = {
-        u.filename: u.initiative_id
+        u.filename: (u.initiative_id, u.claimed_at is not None)
         for u in await session.exec(
             select(Upload).execution_options(populate_existing=True)
         )
     }
-    name = url.rsplit("/", 1)[1]
-    [copy] = set(kept) - {name}
-    assert kept == {name: a.initiative.id, copy: elsewhere.id}
+    [copy] = set(kept) - {saved_name, shared_name}
+    assert {name: initiative for name, (initiative, _) in kept.items()} == {
+        saved_name: a.initiative.id,
+        shared_name: a.initiative.id,
+        copy: elsewhere.id,
+    }
+    assert kept[saved_name][1], "claimed"
     description = (
         await session.exec(
             select(Task.description)
@@ -494,52 +384,12 @@ async def test_the_sweep_copies_a_picture_two_initiatives_show(
     assert description == f"![shot](/uploads/{a.guild.id}/{copy})"
     assert await _stored(session, a.guild.id, f"/uploads/{a.guild.id}/{copy}")
 
-
-async def _edit_comment(client: AsyncClient, a, comment_id: int, text: str) -> None:
-    response = await client.patch(
-        a.g(f"/comments/{comment_id}"), headers=a.headers, json={"content": text}
-    )
-    assert response.status_code == 200, response.text
-
-
-async def test_taking_a_picture_out_of_a_comment_deletes_it(
-    client: AsyncClient, session, acting_user
-):
-    from app.testing import create_comment, create_task
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task = await create_task(session, a.project)
-    url = await _paste(client, a)
-    comment = await create_comment(
-        session, a.user, task=task, content=f"Here: ![shot]({url})"
-    )
+    # Once claimed, the sweep leaves it alone even when nothing shows it.
+    task.description = "No picture"
+    session.add(task)
     await session.commit()
-
-    await _edit_comment(client, a, comment.id, "Never mind")
-
-    assert not await _stored(session, a.guild.id, url)
-
-
-async def test_a_picture_a_comment_shows_outlives_the_description(
-    client: AsyncClient, session, acting_user
-):
-    """A picture moved between a description and a comment is the same file;
-    either one showing it keeps it."""
-    from app.testing import create_comment, create_task
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    url = await _paste(client, a)
-    task = await create_task(session, a.project, description=f"![shot]({url})")
-    await create_comment(session, a.user, task=task, content=f"again ![shot]({url})")
-    await session.commit()
-
-    await _set_description(client, a, task.id, "Never mind")
-
-    assert await _stored(session, a.guild.id, url)
+    assert await release_unclaimed_pasted_images(session, now=later) == set()
+    assert await _stored(session, a.guild.id, saved)
 
 
 async def _status(client: AsyncClient, a, url: str) -> int:
@@ -557,12 +407,14 @@ async def _uploads(session, guild_id: int) -> list:
     return list(rows.all())
 
 
-async def test_a_saved_picture_reaches_its_initiative_and_nobody_else(
+async def test_a_saved_picture_is_one_file_only_its_initiative_reads(
     client: AsyncClient, session, acting_user
 ):
     """Until it is saved a picture is its uploader's; once a task shows it,
-    the task's initiative reads it and the rest of the guild does not."""
-    from app.testing import create_task
+    the task's initiative reads it and the rest of the guild does not. A file
+    of that initiative showing it too shares the one stored file, and a member
+    who cannot read it saving it elsewhere leaves it as written."""
+    from app.testing import create_file, create_task
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -574,8 +426,13 @@ async def test_a_saved_picture_reaches_its_initiative_and_nobody_else(
         initiative_role="member",
     )
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    c = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=True, project=True
+    )
     url = await _paste(client, a)
     task = await create_task(session, a.project)
+    file = await create_file(session, a.initiative, a.user)
+    theirs = await create_task(session, c.project)
     await session.commit()
 
     assert await _status(client, a, url) == 200
@@ -586,42 +443,55 @@ async def test_a_saved_picture_reaches_its_initiative_and_nobody_else(
     assert await _status(client, peer, url) == 200
     assert await _status(client, outsider, url) == 404
 
-
-async def test_one_picture_in_a_file_and_a_task_stays_one_file(
-    client: AsyncClient, session, acting_user
-):
-    from app.testing import create_file, create_task
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    url = await _paste(client, a)
-    task = await create_task(session, a.project)
-    file = await create_file(session, a.initiative, a.user)
-    await session.commit()
-
-    await _set_description(client, a, task.id, f"![shot]({url})")
     response = await client.patch(
         a.g(f"/files/{file.id}"),
         headers=a.headers,
         json={"content": _lexical(url)},
     )
-
     assert response.status_code == 200, response.text
     assert response.json()["content"]["root"]["children"][0]["src"] == url
     [upload] = await _uploads(session, a.guild.id)
     assert upload.initiative_id == a.initiative.id
 
+    await _set_description(client, c, theirs.id, f"![shot]({url})")
 
-async def test_a_picture_pasted_from_another_initiative_is_copied(
+    response = await client.get(c.g(f"/tasks/{theirs.id}"), headers=c.headers)
+    assert response.json()["description"] == f"![shot]({url})"
+    assert len(await _uploads(session, a.guild.id)) == 1
+    assert await _status(client, c, url) == 404
+
+
+async def test_a_picture_shown_in_another_initiative_is_copied_there(
     client: AsyncClient, session, acting_user
 ):
     """Saving a picture kept for another initiative makes one copy for this
-    one, which its members read, and leaves the original where it was."""
-    from app.testing import create_initiative, create_project, create_task
+    one, which its members read, and leaves the original where it was. A task
+    moved to another initiative takes one copy for itself and its
+    conversation. In a file, the copy's address is written into the stored
+    Yjs state as well as its content, so a live session merges it in rather
+    than writing the original's back."""
+    from sqlalchemy.orm import undefer
+    from sqlmodel import select
+
+    from app.models.tenant.file import File
+    from app.services.tenant.body_states import LEXICAL
+    from app.testing import (
+        create_comment,
+        create_file,
+        create_initiative,
+        create_project,
+        create_task,
+        lexical_body,
+    )
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    stay = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
     )
     elsewhere = await create_initiative(session, a.guild, a.user)
     project = await create_project(session, elsewhere, a.user)
@@ -651,28 +521,36 @@ async def test_a_picture_pasted_from_another_initiative_is_copied(
     assert await _status(client, there, copy) == 200
     assert await _status(client, there, url) == 404
 
+    moving = await _paste(client, a)
+    task = await create_task(session, a.project)
+    await session.commit()
+    await _set_description(client, a, task.id, f"![shot]({moving})")
+    comment = await create_comment(
+        session, a.user, task=task, content=f"See ![shot]({moving})"
+    )
+    await session.commit()
 
-async def test_a_picture_copied_into_a_file_reaches_its_live_state(
-    client: AsyncClient, session, acting_user
-):
-    """The copy's address is written into the file's stored Yjs state as
-    well as its content, so a live session merges it in rather than writing
-    the original's back."""
-    from sqlalchemy.orm import undefer
-    from sqlmodel import select
+    response = await client.post(
+        a.g(f"/tasks/{task.id}/move"),
+        headers=a.headers,
+        json={"target_project_id": project.id},
+    )
 
-    from app.models.tenant.file import File
-    from app.services.tenant.body_states import LEXICAL
-    from app.testing import create_file, create_initiative, lexical_body
+    assert response.status_code == 200, response.text
+    moved = response.json()["description"].removeprefix("![shot](").removesuffix(")")
+    assert moved != moving
+    await session.refresh(comment)
+    assert comment.content == f"See ![shot]({moved})"
+    assert await _status(client, there, moved) == 200
+    assert await _status(client, there, moving) == 404
+    assert await _status(client, stay, moving) == 200
 
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    elsewhere = await create_initiative(session, a.guild, a.user)
-    url = await _paste(client, a)
+    live = await _paste(client, a)
     body = lexical_body("A picture")
     body["root"]["children"][0]["children"].append(
-        {"type": "image", "src": url, "altText": "shot", "version": 1}
+        {"type": "image", "src": live, "altText": "shot", "version": 1}
     )
-    first = await create_file(session, a.initiative, a.user)
+    here = await create_file(session, a.initiative, a.user)
     doc = await create_file(
         session,
         elsewhere,
@@ -681,10 +559,10 @@ async def test_a_picture_copied_into_a_file_reaches_its_live_state(
         yjs_state=await LEXICAL.bootstrap(lexical_body("Nothing yet")),
     )
     await session.commit()
-    kept = await client.patch(
-        a.g(f"/files/{first.id}"), headers=a.headers, json={"content": body}
+    kept_here = await client.patch(
+        a.g(f"/files/{here.id}"), headers=a.headers, json={"content": body}
     )
-    assert kept.status_code == 200, kept.text
+    assert kept_here.status_code == 200, kept_here.text
 
     response = await client.patch(
         a.g(f"/files/{doc.id}"), headers=a.headers, json={"content": body}
@@ -704,35 +582,10 @@ async def test_a_picture_copied_into_a_file_reaches_its_live_state(
         for node in saved.content["root"]["children"][0]["children"]
         if node["type"] == "image"
     ]
-    assert image["src"] != url
+    assert image["src"] != live
     rendered = await LEXICAL.render(saved.yjs_state or b"")
     assert rendered is not None
-    assert image["src"] in str(rendered) and url not in str(rendered)
-
-
-async def test_a_picture_the_saver_cannot_read_is_left_as_written(
-    client: AsyncClient, session, acting_user
-):
-    from app.testing import create_task
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    c = await acting_user(
-        guild_role=CommunityRole.member, guild=a.guild, initiative=True, project=True
-    )
-    url = await _paste(client, a)
-    mine = await create_task(session, a.project)
-    theirs = await create_task(session, c.project)
-    await session.commit()
-    await _set_description(client, a, mine.id, f"![shot]({url})")
-
-    await _set_description(client, c, theirs.id, f"![shot]({url})")
-
-    response = await client.get(c.g(f"/tasks/{theirs.id}"), headers=c.headers)
-    assert response.json()["description"] == f"![shot]({url})"
-    assert len(await _uploads(session, a.guild.id)) == 1
-    assert await _status(client, c, url) == 404
+    assert image["src"] in str(rendered) and live not in str(rendered)
 
 
 async def test_a_plugin_copies_only_a_picture_it_reads_through_content(
@@ -851,60 +704,6 @@ async def test_a_plugin_moving_a_task_carries_its_picture(
 
     assert moved.status_code == 200, moved.text
     assert url not in moved.json()["description"]
-
-
-async def test_a_task_moved_to_another_initiative_takes_copies_of_its_pictures(
-    client: AsyncClient, session, acting_user
-):
-    """The task and its conversation show one copy kept for the destination;
-    the original still serves the initiative it came from."""
-    from app.testing import (
-        create_comment,
-        create_initiative,
-        create_project,
-        create_task,
-    )
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    stay = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    elsewhere = await create_initiative(session, a.guild, a.user)
-    destination = await create_project(session, elsewhere, a.user)
-    there = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=elsewhere,
-        initiative_role="member",
-    )
-    url = await _paste(client, a)
-    task = await create_task(session, a.project)
-    await session.commit()
-    await _set_description(client, a, task.id, f"![shot]({url})")
-    comment = await create_comment(
-        session, a.user, task=task, content=f"See ![shot]({url})"
-    )
-    await session.commit()
-
-    response = await client.post(
-        a.g(f"/tasks/{task.id}/move"),
-        headers=a.headers,
-        json={"target_project_id": destination.id},
-    )
-
-    assert response.status_code == 200, response.text
-    copy = response.json()["description"].removeprefix("![shot](").removesuffix(")")
-    assert copy != url
-    await session.refresh(comment)
-    assert comment.content == f"See ![shot]({copy})"
-    assert await _status(client, there, copy) == 200
-    assert await _status(client, there, url) == 404
-    assert await _status(client, stay, url) == 200
 
 
 async def test_the_quota_counts_files_the_uploader_cannot_read(

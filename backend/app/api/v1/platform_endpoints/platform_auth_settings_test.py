@@ -2,7 +2,6 @@
 
 from datetime import UTC
 
-import pytest
 from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -71,16 +70,30 @@ async def _store_passkey(session: AsyncSession, user, *, credential_id: bytes) -
     await session.commit()
 
 
-async def test_read_reports_every_method_and_its_cost(
+async def test_the_read_reports_every_method_and_what_a_change_would_cost(
     client: AsyncClient, session: AsyncSession
 ):
-    """Every method is listed whether or not it is on, each with the number
-    withdrawing it would concern."""
+    """The surface needs the config capability. Every method is listed whether
+    or not it is on, each with the number withdrawing it would concern, and
+    both second-factor figures are on every read, so the page states the
+    consequence before the write rather than after it binds anybody. Something
+    that can begin a session must remain; the authenticator is nobody's only
+    way in, so it goes without an acknowledgement — what it costs is that the
+    factor stops being asked for, not anybody's access."""
     _, headers = await _owner(session)
+    member = await create_user(session, role=UserRole.member)
+    member_headers = get_auth_headers(member)
+
+    assert (await client.get(URL, headers=member_headers)).status_code == 403
+    methods = await client.patch(
+        URL, headers=member_headers, json={"methods": ["password"]}
+    )
+    assert methods.status_code == 403
 
     got = await client.get(URL, headers=headers)
-    assert got.status_code == 200
-    assert {m["method"] for m in got.json()["methods"]} == {
+    assert got.status_code == 200, got.text
+    body = got.json()
+    assert {m["method"] for m in body["methods"]} == {
         "password",
         "sso",
         "totp",
@@ -89,44 +102,50 @@ async def test_read_reports_every_method_and_its_cost(
     }
     # Everything an account has to opt into is on; the emailed code, which
     # every account with an address could use at once, waits to be turned on.
-    assert {m["method"] for m in got.json()["methods"] if m["enabled"]} == {
+    assert {m["method"] for m in body["methods"] if m["enabled"]} == {
         "password",
         "sso",
         "totp",
         "passkey",
     }
-    assert got.json()["communities_requiring_sign_in"] == 0
+    assert body["communities_requiring_sign_in"] == 0
+    assert body["second_factor_requirement"] == "nobody"
+    # The owner holds nothing yet, and neither does the account beside them.
+    assert body["accounts_without_factor"]["platform_roles"] >= 1
+    assert (
+        body["accounts_without_factor"]["everyone"]
+        > body["accounts_without_factor"]["platform_roles"]
+    )
 
-
-@pytest.mark.parametrize(
-    ("methods", "status", "detail"),
-    [
+    for methods, status, detail in (
         ([], 422, None),
         # An authenticator code accompanies a sign-in rather than opening one,
         # so a deployment left with only that offers no way to begin.
         (["totp"], 400, "SETTINGS_LOGIN_METHODS_NO_PRIMARY"),
-    ],
-)
-async def test_something_that_can_begin_a_session_must_remain(
-    client: AsyncClient,
-    session: AsyncSession,
-    methods: list[str],
-    status: int,
-    detail: str | None,
-):
-    _, headers = await _owner(session)
-    put = await client.patch(URL, headers=headers, json={"methods": methods})
-    assert put.status_code == status
-    if detail:
-        assert put.json()["detail"] == detail
+    ):
+        put = await client.patch(URL, headers=headers, json={"methods": methods})
+        assert put.status_code == status, methods
+        if detail:
+            assert put.json()["detail"] == detail
+
+    put = await client.patch(
+        URL, headers=headers, json={"methods": ["password", "sso"]}
+    )
+    assert put.status_code == 200, put.text
+    assert {m["method"] for m in put.json()["methods"] if m["enabled"]} == {
+        "password",
+        "sso",
+    }
 
 
 async def test_withdrawing_a_method_reports_who_it_strands(
     client: AsyncClient, session: AsyncSession
 ):
     """Withdrawing SSO while an account signs in only that way is reported with
-    the count, and proceeds when the caller echoes that exact number."""
-    _, headers = await _owner(session)
+    the count, and proceeds when the caller echoes that exact number. The
+    account making the change cannot strand itself, whatever number comes
+    back: it adds another way in first, and then the change goes through."""
+    owner, headers = await _owner(session)
     provider = await create_auth_provider(session, slug="corp")
     member = await create_user(session, hashed_password=None)
     await create_federated_identity(session, member, provider=provider)
@@ -153,14 +172,6 @@ async def test_withdrawing_a_method_reports_who_it_strands(
     enabled = {m["method"] for m in accepted.json()["methods"] if m["enabled"]}
     assert enabled == {"password"}
 
-
-async def test_the_account_making_the_change_cannot_strand_itself(
-    client: AsyncClient, session: AsyncSession
-):
-    """The owner holding only a password cannot withdraw it, whatever number
-    comes back: they add another way in first, and then it goes through."""
-    owner, headers = await _owner(session)
-
     refused = await client.patch(URL, headers=headers, json={"methods": ["sso"]})
     assert refused.status_code == 409, refused.text
     assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND_SELF"
@@ -174,7 +185,6 @@ async def test_the_account_making_the_change_cannot_strand_itself(
     assert acknowledged.status_code == 409, acknowledged.text
     assert acknowledged.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND_SELF"
 
-    provider = await create_auth_provider(session, slug="corp")
     await create_federated_identity(session, owner, provider=provider)
     put = await client.patch(URL, headers=headers, json={"methods": ["sso"]})
     assert put.status_code == 200, put.text
@@ -184,8 +194,11 @@ async def test_withdrawing_sso_waits_for_guild_requirements(
     client: AsyncClient, session: AsyncSession
 ):
     """A guild requiring a sign-in through a provider of its own is reported
-    with its count. A requirement is enforced from its policy row and stands on
-    its own, so it is lifted first and the withdrawal then goes through."""
+    with its count. A requirement can name a way in rather than a provider,
+    and the guard that holds single sign-on back has to see both kinds, of
+    members and of guests. A requirement is enforced from its policy row and
+    stands on its own, so it is lifted first and the withdrawal then goes
+    through."""
     _, headers = await _owner(session)
     guild = await create_guild(session)
     provider = await create_auth_provider(session, slug="corp")
@@ -203,25 +216,55 @@ async def test_withdrawing_sso_waits_for_guild_requirements(
     await rules.put(session, "auth_policy", SignInRequirement(), guild_id=guild.id)
     await session.commit()
 
+    for guest in (False, True):
+        await create_guild_auth_policy(
+            session, guild, guest=guest, methods=[LoginMethod.sso]
+        )
+
+        refused = await client.patch(
+            URL, headers=headers, json={"methods": ["password"]}
+        )
+        assert refused.status_code == 409, (guest, refused.text)
+        assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_COMMUNITY_POLICIES"
+        assert refused.headers["X-Affected-Count"] == "1", guest
+
+        await rules.put(
+            session,
+            "guest_auth_policy" if guest else "auth_policy",
+            SignInRequirement(),
+            guild_id=guild.id,
+        )
+        await session.commit()
+
     allowed = await client.patch(URL, headers=headers, json={"methods": ["password"]})
     assert allowed.status_code == 200
 
 
-async def test_a_guild_only_identity_is_counted_when_sso_is_withdrawn(
+async def test_a_guild_provider_is_a_way_in_that_withdrawing_sso_takes(
     client: AsyncClient, session: AsyncSession
 ):
-    """Withdrawing single sign-on closes the guild-addressed login route as
-    well as the platform one, so an account reached only through a guild's
-    provider is one the count has to report."""
-    _, headers = await _owner(session)
-    guild = await create_guild(session)
-    provider = await create_auth_provider(session, slug="guild")
+    """A guild-scoped provider answers logins, so an account holding only one
+    is not counted as stranded by withdrawing the password. Withdrawing single
+    sign-on closes the guild-addressed login route as well as the platform
+    one, so that account is one the count has to report."""
+    owner, headers = await _owner(session)
+    guild = await create_guild(session, creator=owner)
+    provider = await create_auth_provider(session, slug="corp")
     await create_guild_provider_connection(session, guild=guild, provider=provider)
+
+    before = await client.get(URL, headers=headers)
+    baseline = next(m for m in before.json()["methods"] if m["method"] == "password")[
+        "would_strand"
+    ]
+
     member = await create_user(session, hashed_password=None)
     await create_federated_identity(session, member, provider=provider)
 
-    refused = await client.patch(URL, headers=headers, json={"methods": ["password"]})
+    after = await client.get(URL, headers=headers)
+    password = next(m for m in after.json()["methods"] if m["method"] == "password")
+    assert password["would_strand"] == baseline
 
+    refused = await client.patch(URL, headers=headers, json={"methods": ["password"]})
     assert refused.status_code == 409
     assert refused.headers["X-Affected-Count"] == "1"
 
@@ -305,84 +348,15 @@ async def test_withdrawing_password_closes_its_routes(
     assert still_in.status_code == 200
 
 
-async def test_an_account_with_only_a_guild_provider_counts_as_signed_in(
-    client: AsyncClient, session: AsyncSession
-):
-    """A guild-scoped provider answers logins, so an account holding only one
-    is not counted as stranded by withdrawing the password."""
-    owner, headers = await _owner(session)
-    guild = await create_guild(session, creator=owner)
-    provider = await create_auth_provider(session, slug="corp")
-    await create_guild_provider_connection(session, guild=guild, provider=provider)
-
-    before = await client.get(URL, headers=headers)
-    baseline = next(m for m in before.json()["methods"] if m["method"] == "password")[
-        "would_strand"
-    ]
-
-    member = await create_user(session, hashed_password=None)
-    await create_federated_identity(session, member, provider=provider)
-
-    after = await client.get(URL, headers=headers)
-    password = next(m for m in after.json()["methods"] if m["method"] == "password")
-    # A guild-scoped provider answers logins, so the member it linked is a way
-    # in rather than an account the password is holding up.
-    assert password["would_strand"] == baseline
-
-
-async def test_the_surface_needs_the_config_capability(
-    client: AsyncClient, session: AsyncSession
-):
-    member = await create_user(session, role=UserRole.member)
-    headers = get_auth_headers(member)
-
-    assert (await client.get(URL, headers=headers)).status_code == 403
-    methods = await client.patch(URL, headers=headers, json={"methods": ["password"]})
-    assert methods.status_code == 403
-
-
-@pytest.mark.parametrize("half", ["", "guest_"], ids=["members", "guests"])
-async def test_withdrawing_sso_counts_a_guild_that_requires_a_method(
-    client: AsyncClient, session: AsyncSession, half: str
-):
-    """A requirement can name a way in rather than a provider, and the guard
-    that holds single sign-on back has to see both kinds, of members and of
-    guests."""
-    _, headers = await _owner(session)
-    guild = await create_guild(session)
-    await create_guild_auth_policy(
-        session, guild, guest=half == "guest_", methods=[LoginMethod.sso]
-    )
-
-    refused = await client.patch(URL, headers=headers, json={"methods": ["password"]})
-    assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_COMMUNITY_POLICIES"
-    assert refused.headers["X-Affected-Count"] == "1"
-
-
-async def test_withdrawing_the_authenticator_strands_nobody(
-    client: AsyncClient, session: AsyncSession
-):
-    """It is nobody's only way in, so it goes without an acknowledgement — what
-    it costs is that the factor stops being asked for, not anybody's access."""
-    _, headers = await _owner(session)
-
-    put = await client.patch(
-        URL, headers=headers, json={"methods": ["password", "sso"]}
-    )
-    assert put.status_code == 200, put.text
-    assert {m["method"] for m in put.json()["methods"] if m["enabled"]} == {
-        "password",
-        "sso",
-    }
-
-
 async def test_withdrawing_passkeys_reports_who_it_strands(
     client: AsyncClient, session: AsyncSession
 ):
     """An account holding a credential and nothing else is one the method is
-    holding up, so it is reported with the count like the others."""
-    _, headers = await _owner(session)
+    holding up, so it is reported with the count like the others. A
+    deployment may offer them and nothing else: a passkey opens a session by
+    itself, which is what the rule asks for."""
+    owner, headers = await _owner(session)
+    await _store_passkey(session, owner, credential_id=b"owner-credential")
     holder = await create_user(session, hashed_password=None)
     await _store_passkey(session, holder, credential_id=b"stranded-credential")
 
@@ -403,15 +377,6 @@ async def test_withdrawing_passkeys_reports_who_it_strands(
         "sso",
         "totp",
     }
-
-
-async def test_passkeys_alone_can_begin_a_session(
-    client: AsyncClient, session: AsyncSession
-):
-    """A deployment may offer them and nothing else: a passkey opens a session
-    by itself, which is what the rule asks for."""
-    owner, headers = await _owner(session)
-    await _store_passkey(session, owner, credential_id=b"owner-credential")
 
     put = await client.patch(URL, headers=headers, json={"methods": ["passkey"]})
     assert put.status_code == 200, put.text
@@ -471,21 +436,32 @@ async def _enrol(session: AsyncSession, user) -> None:
     await session.commit()
 
 
-async def test_the_emailed_code_needs_a_way_to_send_mail(
+async def test_the_emailed_code_needs_mail_and_makes_an_address_a_way_in(
     client: AsyncClient, session: AsyncSession
 ):
     """It is the one way in the deployment delivers itself, so it asks that
     the deployment can send. The check is on the way up only: an operator who
-    has since stopped sending mail can still take the method back off."""
-    _, headers = await _owner(session)
-    everything = {"methods": ["password", "sso", "totp", "passkey", "email_otp"]}
+    has since stopped sending mail can still take the method back off. With the
+    code on, an account holding nothing but its address still has a way in,
+    so withdrawing the others strands nobody — and taking the code back off is
+    the write that costs something. An identity provider that sends no
+    address leaves the account a ``{subject}@oidc.local`` placeholder, which
+    no code reaches: leaving the emailed code as its only method strands
+    it."""
+    from sqlmodel import select
 
-    refused = await client.patch(URL, headers=headers, json=everything)
+    from app.models.platform.user_email import UserEmail
+    from app.services.auth import addresses
+
+    _, headers = await _owner(session)
+    everything = ["password", "sso", "totp", "passkey", "email_otp"]
+
+    refused = await client.patch(URL, headers=headers, json={"methods": everything})
     assert refused.status_code == 409, refused.text
     assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_NO_EMAIL"
 
     await _can_send_mail(session)
-    put = await client.patch(URL, headers=headers, json=everything)
+    put = await client.patch(URL, headers=headers, json={"methods": everything})
     assert put.status_code == 200, put.text
     assert "email_otp" in {m["method"] for m in put.json()["methods"] if m["enabled"]}
 
@@ -500,21 +476,9 @@ async def test_the_emailed_code_needs_a_way_to_send_mail(
         m["method"] for m in put.json()["methods"] if m["enabled"]
     }
 
-
-async def test_an_address_is_a_way_in_once_the_code_is_permitted(
-    client: AsyncClient, session: AsyncSession
-):
-    """With the emailed code on, an account holding nothing but its address
-    still has a way in, so withdrawing the others strands nobody — and taking
-    the code back off is the write that costs something."""
-    _, headers = await _owner(session)
     await _can_send_mail(session)
     await create_user(session, hashed_password=None)
-    await client.patch(
-        URL,
-        headers=headers,
-        json={"methods": ["password", "sso", "totp", "passkey", "email_otp"]},
-    )
+    await client.patch(URL, headers=headers, json={"methods": everything})
 
     refused = await client.patch(
         URL,
@@ -529,20 +493,6 @@ async def test_an_address_is_a_way_in_once_the_code_is_permitted(
     assert put.status_code == 200, put.text
     assert {m["method"] for m in put.json()["methods"] if m["enabled"]} == {"email_otp"}
 
-
-async def test_a_placeholder_address_is_not_a_way_in(
-    client: AsyncClient, session: AsyncSession
-):
-    """An identity provider that sends no address leaves the account a
-    ``{subject}@oidc.local`` placeholder, which no code reaches: leaving the
-    emailed code as its only method strands it."""
-    from sqlmodel import select
-
-    from app.models.platform.user_email import UserEmail
-    from app.services.auth import addresses
-
-    _, headers = await _owner(session)
-    await _can_send_mail(session)
     provider = await create_auth_provider(session, slug="corp")
     member = await create_user(session, hashed_password=None)
     await create_federated_identity(session, member, provider=provider)
@@ -552,7 +502,6 @@ async def test_a_placeholder_address_is_not_a_way_in(
         row.source = addresses.SOURCE_SYNTHETIC
         session.add(row)
     await session.commit()
-    everything = ["password", "sso", "totp", "passkey", "email_otp"]
     await client.patch(URL, headers=headers, json={"methods": everything})
 
     refused = await client.patch(
@@ -560,39 +509,32 @@ async def test_a_placeholder_address_is_not_a_way_in(
         headers=headers,
         json={"methods": ["password", "totp", "passkey", "email_otp"]},
     )
-
     assert refused.status_code == 409, refused.text
     assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
     assert refused.headers["X-Affected-Count"] == "1"
 
 
-async def test_the_read_says_who_is_asked_and_what_it_would_cost(
-    client: AsyncClient, session: AsyncSession
-):
-    """Both figures on every read, so the page states the consequence before
-    the write rather than after it binds anybody."""
-    _, headers = await _owner(session)
-    await create_user(session)
-
-    answered = await client.get(URL, headers=headers)
-
-    assert answered.status_code == 200, answered.text
-    body = answered.json()
-    assert body["second_factor_requirement"] == "nobody"
-    # The owner holds nothing yet, and neither does the account beside them.
-    assert body["accounts_without_factor"]["platform_roles"] >= 1
-    assert (
-        body["accounts_without_factor"]["everyone"]
-        > body["accounts_without_factor"]["platform_roles"]
-    )
-
-
 async def test_an_owner_who_holds_a_factor_may_ask_for_one(
     client: AsyncClient, session: AsyncSession, capfd
 ):
-    """Several rules change together, and the requirement's change is
-    recorded."""
+    """One change: the limit beside a requirement its writer does not meet is
+    not written either. Once the owner holds a factor, several rules change
+    together and the requirement's change is recorded. The last way to answer
+    is not withdrawn from under it: lower the rule first, then withdraw the
+    method — the order a community's requirement asks for too."""
     owner, headers = await _owner(session)
+
+    refused = await client.patch(
+        URL,
+        headers=headers,
+        json={"session_max_hours": 12, "second_factor_requirement": "everyone"},
+    )
+    assert refused.status_code == 400, refused.text
+
+    read = (await client.get(URL, headers=headers)).json()
+    assert read["session_max_hours"] is None
+    assert read["second_factor_requirement"] == "nobody"
+
     await _enrol(session, owner)
     capfd.readouterr()
 
@@ -608,22 +550,9 @@ async def test_an_owner_who_holds_a_factor_may_ask_for_one(
     rows = emitted(capfd, AuditEventType.PLATFORM_SECOND_FACTOR_REQUIREMENT_CHANGED)
     assert [row["detail"] for row in rows] == [{"from": "nobody", "to": "everyone"}]
 
-
-async def test_the_last_way_to_answer_is_not_withdrawn_from_under_it(
-    client: AsyncClient, session: AsyncSession
-):
-    """Lower the rule first, then withdraw the method — the order a
-    community's requirement asks for too."""
-    owner, headers = await _owner(session)
-    await _enrol(session, owner)
-    await client.patch(
-        URL, headers=headers, json={"second_factor_requirement": "everyone"}
-    )
-
     refused = await client.patch(
         URL, headers=headers, json={"methods": ["password", "sso"]}
     )
-
     assert refused.status_code == 409, refused.text
     assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_FACTOR_REQUIRED"
 
@@ -635,22 +564,3 @@ async def test_the_last_way_to_answer_is_not_withdrawn_from_under_it(
         URL, headers=headers, json={"methods": ["password", "sso"]}
     )
     assert withdrawn.status_code == 200, withdrawn.text
-
-
-async def test_a_refused_rule_leaves_the_others_as_they_were(
-    client: AsyncClient, session: AsyncSession
-):
-    """One change: the limit beside a requirement its writer does not meet is
-    not written either."""
-    _, headers = await _owner(session)
-
-    refused = await client.patch(
-        URL,
-        headers=headers,
-        json={"session_max_hours": 12, "second_factor_requirement": "everyone"},
-    )
-    assert refused.status_code == 400, refused.text
-
-    read = (await client.get(URL, headers=headers)).json()
-    assert read["session_max_hours"] is None
-    assert read["second_factor_requirement"] == "nobody"

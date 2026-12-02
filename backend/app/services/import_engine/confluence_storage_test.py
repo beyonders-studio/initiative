@@ -37,13 +37,11 @@ def runs(block):
 # --- the basics ------------------------------------------------------------------
 
 
-def test_an_empty_body_is_one_empty_paragraph():
+def test_text_paragraphs_and_headings_come_across_as_written():
     for body in ("", None, "   \n "):
         (only,) = blocks(body)
         assert only["type"] == "paragraph" and only["children"] == []
 
-
-def test_paragraphs_and_headings_keep_their_order_and_level():
     out = blocks("<h1>Title</h1><p>First</p><h3>Sub</h3><p>Second</p>")
     assert [(b["type"], b.get("tag"), texts(b)) for b in out] == [
         ("heading", "h1", "Title"),
@@ -52,8 +50,7 @@ def test_paragraphs_and_headings_keep_their_order_and_level():
         ("paragraph", None, "Second"),
     ]
 
-
-def test_formatting_is_a_bitmask_and_neighbours_merge():
+    # Formatting is a bitmask and neighbours merge.
     (p,) = blocks("<p>plain <strong>bold <em>both</em></strong> <code>x()</code></p>")
     assert runs(p) == [
         ("plain ", 0),
@@ -63,36 +60,54 @@ def test_formatting_is_a_bitmask_and_neighbours_merge():
         ("x()", CODE),
     ]
 
-
-def test_markup_whitespace_is_not_content_but_a_non_breaking_space_is():
+    # Markup whitespace is not content, but a non-breaking space is.
     (p,) = blocks("<p>\n   spaced\n   out&nbsp;here  </p>")
     assert texts(p) == "spaced out\xa0here"
 
-
-def test_a_line_break_stays_a_line_break():
     (p,) = blocks("<p>one<br/>two</p>")
     assert [n["type"] for n in p["children"]] == ["text", "linebreak", "text"]
 
-
-def test_loose_text_between_blocks_becomes_a_paragraph():
     out = blocks("before<h2>Heading</h2>after")
     assert [b["type"] for b in out] == ["paragraph", "heading", "paragraph"]
 
-
-def test_entities_are_decoded():
     (p,) = blocks("<p>Fish &amp; chips &lt;3 &mdash; &#169;</p>")
     assert texts(p) == "Fish & chips <3 \u2014 \u00a9"
 
-
-def test_unclosed_and_stray_tags_do_not_lose_the_rest():
+    # Unclosed and stray tags do not lose the rest.
     out = blocks("<p>open <strong>never closed</p></em><p>next</p>")
     assert [texts(b) for b in out] == ["open never closed", "next"]
 
+    # A block inside a line is laid on the line.
+    (p,) = blocks("<p>before<div>inside</div>after</p>")
+    assert texts(p) == "before\ninside\nafter"
 
-# --- lists -----------------------------------------------------------------------
+
+def test_inline_extras_are_their_text():
+    (p,) = blocks(
+        '<p><ac:emoticon ac:name="smile" ac:emoji-fallback="\U0001f642"/> on '
+        '<time datetime="2024-03-04"/></p>'
+    )
+    assert texts(p) == "\U0001f642 on 2024-03-04"
+
+    (p,) = blocks(
+        '<p>Some <ac:inline-comment-marker ac:ref="x">marked</ac:inline-comment-marker>'
+        " words</p>"
+    )
+    assert texts(p) == "Some marked words"
+
+    # An emoticon is its glyph however it was stored.
+    (p,) = blocks(
+        '<p><ac:emoticon ac:name="tada" ac:emoji-id="1f389" ac:emoji-fallback=":tada:"/>'
+        '<ac:emoticon ac:name="warning" ac:emoji-id="atlassian-warning" '
+        'ac:emoji-fallback=":warning:"/><ac:emoticon ac:name="thumbs-up"/></p>'
+    )
+    assert texts(p) == "\U0001f389⚠️\U0001f44d"
 
 
-def test_lists_nest_the_way_the_editor_stores_them():
+# --- lists and tables ------------------------------------------------------------
+
+
+def test_lists_and_task_lists_nest_the_way_the_editor_stores_them():
     (listed,) = blocks("<ol><li>one<ul><li>inner</li></ul></li><li>two</li></ol>")
     assert listed["type"] == "list" and listed["listType"] == "number"
     first, holder, second = listed["children"]
@@ -103,14 +118,11 @@ def test_lists_nest_the_way_the_editor_stores_them():
     assert texts(inner) == "inner"
     assert texts(second) == "two"
 
-
-def test_a_paragraph_inside_a_list_item_is_its_line():
+    # A paragraph inside a list item is its line.
     (listed,) = blocks("<ul><li><p>a</p><p>b</p></li></ul>")
     (item,) = listed["children"]
     assert texts(item) == "a\nb"
 
-
-def test_a_task_list_becomes_a_check_list():
     (listed,) = blocks(
         "<ac:task-list>"
         "<ac:task><ac:task-id>1</ac:task-id><ac:task-status>complete</ac:task-status>"
@@ -125,10 +137,7 @@ def test_a_task_list_becomes_a_check_list():
     assert (texts(open_), open_["checked"]) == ("Open thing", False)
 
 
-# --- tables ----------------------------------------------------------------------
-
-
-def test_a_table_keeps_its_header_row_and_spans():
+def test_a_table_keeps_its_header_row_and_spans_and_flattens_a_nested_one():
     (table,) = blocks(
         "<table><colgroup><col/><col/></colgroup><tbody>"
         "<tr><th><p>Name</p></th><th><p>What</p></th></tr>"
@@ -145,8 +154,7 @@ def test_a_table_keeps_its_header_row_and_spans():
     # An empty cell still holds a paragraph for the cursor to land in.
     assert last["children"][1]["children"][0]["type"] == "paragraph"
 
-
-def test_a_table_inside_a_table_is_kept_as_its_text():
+    # A table inside a table is kept as its text.
     result = storage_to_lexical(
         "<table><tr><td><table><tr><td>a</td><td>b</td></tr></table></td></tr></table>"
     )
@@ -173,8 +181,7 @@ def test_a_code_macro_keeps_its_language_and_its_text_verbatim():
     ]
     assert texts(code) == "if a < b:\n    print('&amp;')"
 
-
-def test_an_escaped_cdata_end_survives():
+    # An escaped CDATA end survives.
     (code,) = blocks(
         '<ac:structured-macro ac:name="code"><ac:plain-text-body>'
         "<![CDATA[a]]]]><![CDATA[>b]]></ac:plain-text-body></ac:structured-macro>"
@@ -182,7 +189,7 @@ def test_an_escaped_cdata_end_survives():
     assert texts(code) == "a]]>b"
 
 
-def test_a_panel_is_a_callout_led_by_its_title():
+def test_panels_are_callouts_in_their_colour_and_an_expand_is_title_then_body():
     (callout,) = blocks(
         '<ac:structured-macro ac:name="warning">'
         '<ac:parameter ac:name="title">Careful</ac:parameter>'
@@ -198,32 +205,24 @@ def test_a_panel_is_a_callout_led_by_its_title():
     # Unlike a quote, a callout holds a list as a list.
     assert listed["type"] == "list"
 
-
-@pytest.mark.parametrize(
-    "macro,variant",
-    [
+    for macro, variant in (
         ("info", "info"),
         ("note", "warning"),
         ("tip", "tip"),
         ("success", "success"),
         ("error", "error"),
         ("panel", "note"),
-    ],
-)
-def test_each_panel_keeps_its_colour(macro, variant):
-    (callout,) = blocks(
-        f'<ac:structured-macro ac:name="{macro}"><ac:rich-text-body><p>x</p>'
-        "</ac:rich-text-body></ac:structured-macro>"
-    )
-    assert callout["variant"] == variant
+    ):
+        (callout,) = blocks(
+            f'<ac:structured-macro ac:name="{macro}"><ac:rich-text-body><p>x</p>'
+            "</ac:rich-text-body></ac:structured-macro>"
+        )
+        assert callout["variant"] == variant, macro
 
-
-def test_an_empty_panel_is_still_somewhere_to_type():
+    # An empty panel is still somewhere to type.
     (callout,) = blocks('<ac:structured-macro ac:name="info"/>')
     assert [child["type"] for child in callout["children"]] == ["paragraph"]
 
-
-def test_an_expand_is_its_title_then_its_body():
     out = blocks(
         '<ac:structured-macro ac:name="expand">'
         '<ac:parameter ac:name="title">More</ac:parameter>'
@@ -235,7 +234,7 @@ def test_an_expand_is_its_title_then_its_body():
     ]
 
 
-def test_generated_and_embedded_macros_are_dropped_and_counted():
+def test_a_macro_with_nothing_to_show_is_dropped_and_an_unknown_one_keeps_its_words():
     result = storage_to_lexical(
         '<ac:structured-macro ac:name="toc"/>'
         "<p>kept</p>"
@@ -246,8 +245,6 @@ def test_generated_and_embedded_macros_are_dropped_and_counted():
     assert [texts(b) for b in result.content["root"]["children"]] == ["kept"]
     assert result.dropped == {"toc": 1, "children": 1, "drawio": 1}
 
-
-def test_an_unknown_macro_keeps_its_body():
     out = blocks(
         '<ac:structured-macro ac:name="excerpt"><ac:rich-text-body>'
         "<p>The gist</p></ac:rich-text-body></ac:structured-macro>"
@@ -255,6 +252,22 @@ def test_an_unknown_macro_keeps_its_body():
         "<![CDATA[raw words]]></ac:plain-text-body></ac:structured-macro>"
     )
     assert [texts(b) for b in out] == ["The gist", "raw words"]
+
+    # An ADF extension it does not know falls back to its rendering, and with no
+    # fallback keeps its words, not its settings.
+    out = blocks(
+        '<ac:adf-extension><ac:adf-node type="something-new">'
+        '<ac:adf-attribute key="setting">not words</ac:adf-attribute>'
+        "<ac:adf-content><p>new</p></ac:adf-content></ac:adf-node><ac:adf-fallback>"
+        "<p>fallback</p></ac:adf-fallback></ac:adf-extension>"
+    )
+    assert [texts(b) for b in out] == ["fallback"]
+    out = blocks(
+        '<ac:adf-extension><ac:adf-node type="something-new">'
+        '<ac:adf-attribute key="setting">not words</ac:adf-attribute>'
+        "<ac:adf-content><p>kept</p></ac:adf-content></ac:adf-node></ac:adf-extension>"
+    )
+    assert [texts(b) for b in out] == ["kept"]
 
 
 def test_a_status_lozenge_is_a_status_in_its_colour():
@@ -276,7 +289,7 @@ def test_a_status_lozenge_is_a_status_in_its_colour():
     assert grey["color"] == "neutral"
 
 
-def test_a_jira_issue_macro_is_the_task_and_its_status_once_placed():
+def test_jira_macros_and_links_point_at_the_issue_or_the_search():
     (p,) = blocks(
         '<p><ac:structured-macro ac:name="jira">'
         '<ac:parameter ac:name="key">SCRUM-2</ac:parameter></ac:structured-macro></p>',
@@ -290,8 +303,7 @@ def test_a_jira_issue_macro_is_the_task_and_its_status_once_placed():
     assert chip["type"] == "smart-chip" and chip["chipKind"] == "task:status"
     assert chip["importJiraKey"] == "SCRUM-2"
 
-
-def test_a_jira_macro_with_no_key_is_dropped_and_counted():
+    # With no key and no site to search, it is dropped and counted.
     result = storage_to_lexical(
         '<p><ac:structured-macro ac:name="jira">'
         '<ac:parameter ac:name="jqlQuery">project = X</ac:parameter>'
@@ -299,8 +311,20 @@ def test_a_jira_macro_with_no_key_is_dropped_and_counted():
     )
     assert result.dropped["jira"] == 1
 
+    # An issue list is a link to the same search.
+    (p,) = blocks(
+        '<p><ac:structured-macro ac:name="jira">'
+        '<ac:parameter ac:name="jqlQuery">project = SCRUM AND status = Done</ac:parameter>'
+        "</ac:structured-macro></p>",
+        site_url="https://acme.atlassian.net",
+    )
+    (link,) = p["children"]
+    assert link["type"] == "link"
+    assert link["url"] == (
+        "https://acme.atlassian.net/issues/?jql=project%20%3D%20SCRUM%20AND%20status%20%3D%20Done"
+    )
 
-def test_a_link_to_an_issue_on_the_site_is_marked_for_the_apply():
+    # A link to an issue on the site is marked for the apply.
     (p,) = blocks(
         '<p><a href="https://acme.atlassian.net/browse/SCRUM-3?focus=1">SCRUM-3</a> '
         '<a href="https://elsewhere.example/browse/SCRUM-4">other</a></p>',
@@ -330,29 +354,10 @@ def test_a_layout_becomes_the_editors_columns():
     assert full["type"] == "paragraph" and texts(full) == "full"
 
 
-def test_an_adf_extension_it_does_not_know_falls_back_to_its_rendering():
-    out = blocks(
-        '<ac:adf-extension><ac:adf-node type="something-new">'
-        '<ac:adf-attribute key="setting">not words</ac:adf-attribute>'
-        "<ac:adf-content><p>new</p></ac:adf-content></ac:adf-node><ac:adf-fallback>"
-        "<p>fallback</p></ac:adf-fallback></ac:adf-extension>"
-    )
-    assert [texts(b) for b in out] == ["fallback"]
-
-
-def test_an_adf_extension_with_no_fallback_keeps_its_words_not_its_settings():
-    out = blocks(
-        '<ac:adf-extension><ac:adf-node type="something-new">'
-        '<ac:adf-attribute key="setting">not words</ac:adf-attribute>'
-        "<ac:adf-content><p>kept</p></ac:adf-content></ac:adf-node></ac:adf-extension>"
-    )
-    assert [texts(b) for b in out] == ["kept"]
-
-
 # --- links, people, pictures ---------------------------------------------------
 
 
-def test_a_link_keeps_its_url_and_an_unsafe_one_keeps_only_its_words():
+def test_links_go_to_their_url_their_page_or_the_source():
     (p,) = blocks(
         '<p><a href="https://example.com/x">site</a> and '
         '<a href="javascript:alert(1)">this</a></p>'
@@ -360,11 +365,10 @@ def test_a_link_keeps_its_url_and_an_unsafe_one_keeps_only_its_words():
     link, rest = p["children"]
     assert link["type"] == "link" and link["url"] == "https://example.com/x"
     assert texts(link) == "site"
+    # An unsafe link keeps only its words.
     assert rest == {**rest, "text": " and this"}
 
-
-def test_a_link_to_a_page_in_the_import_is_a_page_mention():
-    def page(title, space):
+    def inside(title, space):
         return (
             PageTarget(slug="database-design") if title == "Database Design" else None
         )
@@ -373,7 +377,7 @@ def test_a_link_to_a_page_in_the_import_is_a_page_mention():
         '<p>See <ac:link><ri:page ri:content-title="Database Design"/>'
         "<ac:plain-text-link-body><![CDATA[the design]]></ac:plain-text-link-body>"
         "</ac:link></p>",
-        page=page,
+        page=inside,
     )
     _see, mention = p["children"]
     assert mention == {
@@ -385,22 +389,19 @@ def test_a_link_to_a_page_in_the_import_is_a_page_mention():
         "importSlug": "database-design",
     }
 
-
-def test_a_link_to_a_page_outside_the_import_goes_back_to_the_source():
-    def page(title, space):
+    def outside(title, space):
         return PageTarget(url=f"https://acme.atlassian.net/wiki/display/{space}/X")
 
     (p,) = blocks(
         '<p><ac:link><ri:page ri:space-key="OTHER" ri:content-title="Elsewhere"/>'
         "</ac:link></p>",
-        page=page,
+        page=outside,
     )
     (link,) = p["children"]
     assert link["type"] == "link" and link["url"].endswith("/OTHER/X")
     assert texts(link) == "Elsewhere"
 
-
-def test_a_page_link_nobody_can_place_keeps_its_words():
+    # A page link nobody can place keeps its words.
     (p,) = blocks('<p><ac:link><ri:page ri:content-title="Gone"/></ac:link></p>')
     assert texts(p) == "Gone"
 
@@ -421,7 +422,7 @@ def test_a_mention_names_the_person_and_is_listed_for_the_people_step():
     assert result.dropped["user"] == 1
 
 
-def test_an_attached_image_renders_from_where_the_fetch_put_it():
+def test_attached_images_and_files_go_where_the_fetch_put_them():
     result = storage_to_lexical(
         '<p><ac:image ac:width="320" ac:alt="The chart">'
         '<ri:attachment ri:filename="chart.png"/></ac:image></p>'
@@ -444,8 +445,15 @@ def test_an_attached_image_renders_from_where_the_fetch_put_it():
     assert remote["children"][0]["src"] == "https://cdn.example.com/a.gif"
     assert result.attachments == ["chart.png", "missing.png"]
 
+    # The pictures a page shows are told apart from those it links.
+    result = storage_to_lexical(
+        '<p><ac:image><ri:attachment ri:filename="shown.png"/></ac:image>'
+        '<ac:link><ri:attachment ri:filename="linked.png"/></ac:link></p>'
+    )
+    assert result.attachments == ["shown.png", "linked.png"]
+    assert result.shown == ["shown.png"]
 
-def test_a_link_to_an_attachment_goes_where_the_file_went():
+    # A link to an attachment goes where the file went.
     (p,) = blocks(
         '<p><ac:link><ri:attachment ri:filename="spec.pdf"/>'
         "<ac:plain-text-link-body><![CDATA[the spec]]></ac:plain-text-link-body>"
@@ -456,8 +464,7 @@ def test_a_link_to_an_attachment_goes_where_the_file_went():
     assert link["type"] == "link" and link["url"] == "/files/12"
     assert texts(link) == "the spec"
 
-
-def test_a_link_to_a_file_that_became_a_file_mentions_it():
+    # A link to a file that became a file mentions it.
     (p,) = blocks(
         '<p><ac:link><ri:attachment ri:filename="spec.pdf"/>'
         "<ac:plain-text-link-body><![CDATA[the spec]]></ac:plain-text-link-body>"
@@ -481,8 +488,7 @@ def test_a_link_to_a_file_that_became_a_file_mentions_it():
     # A mention cannot sit inside a link, so there it is words.
     assert inside["type"] == "link" and texts(inside) == "spec.pdf"
 
-
-def test_a_file_card_mentions_its_file_too():
+    # A file card mentions its file too.
     (p,) = blocks(
         '<p><ac:structured-macro ac:name="view-file"><ac:parameter ac:name="name">'
         '<ri:attachment ri:filename="deck.pptx"/></ac:parameter>'
@@ -492,36 +498,6 @@ def test_a_file_card_mentions_its_file_too():
     (mention,) = p["children"]
     assert mention["importRef"] == "entry:assets/deck.pptx"
     assert mention["text"] == "deck.pptx"
-
-
-def test_the_pictures_a_page_shows_are_told_apart_from_those_it_links():
-    result = storage_to_lexical(
-        '<p><ac:image><ri:attachment ri:filename="shown.png"/></ac:image>'
-        '<ac:link><ri:attachment ri:filename="linked.png"/></ac:link></p>'
-    )
-    assert result.attachments == ["shown.png", "linked.png"]
-    assert result.shown == ["shown.png"]
-
-
-def test_an_emoticon_and_a_date_are_text():
-    (p,) = blocks(
-        '<p><ac:emoticon ac:name="smile" ac:emoji-fallback="\U0001f642"/> on '
-        '<time datetime="2024-03-04"/></p>'
-    )
-    assert texts(p) == "\U0001f642 on 2024-03-04"
-
-
-def test_an_inline_comment_marker_is_just_its_text():
-    (p,) = blocks(
-        '<p>Some <ac:inline-comment-marker ac:ref="x">marked</ac:inline-comment-marker>'
-        " words</p>"
-    )
-    assert texts(p) == "Some marked words"
-
-
-def test_a_block_inside_a_line_is_laid_on_the_line():
-    (p,) = blocks("<p>before<div>inside</div>after</p>")
-    assert texts(p) == "before\ninside\nafter"
 
 
 # --- real pages ------------------------------------------------------------------
@@ -585,31 +561,7 @@ def assert_loadable(node: dict, path: str = "root") -> None:
         assert_loadable(child, where)
 
 
-def _real_pages():
-    pages = sorted(FIXTURES.glob("*.xml"))
-    if not pages:
-        return [pytest.param(None, marks=pytest.mark.skip(reason="no pages captured"))]
-    return [pytest.param(page, id=page.stem) for page in pages]
-
-
-@pytest.mark.parametrize("page", _real_pages())
-def test_every_real_page_converts_to_a_state_the_editor_can_load(page):
-    result = storage_to_lexical(
-        page.read_text(encoding="utf-8"),
-        page=lambda title, space: PageTarget(slug="x"),
-        user=lambda account: "Somebody",
-        image=lambda name: f"/uploads/1/{name}",
-        attachment=lambda name: "/files/1",
-        site_url="https://example.atlassian.net",
-    )
-    root = result.content["root"]
-    assert root["children"], page.name
-    assert_loadable(root)
-    # And it survives the trip to the database as JSON.
-    json.loads(json.dumps(result.content))
-
-
-def test_everything_above_together_is_a_state_the_editor_can_load():
+def test_every_page_converts_to_a_state_the_editor_can_load():
     result = storage_to_lexical(
         "<h2>Kitchen sink</h2><p>A <strong>bold</strong> "
         '<a href="https://example.com">link</a> and '
@@ -631,6 +583,24 @@ def test_everything_above_together_is_a_state_the_editor_can_load():
         image=lambda name: f"/uploads/1/{name}",
     )
     assert_loadable(result.content["root"])
+
+    pages = sorted(FIXTURES.glob("*.xml"))
+    if not pages:
+        pytest.skip("no pages captured")
+    for page in pages:
+        result = storage_to_lexical(
+            page.read_text(encoding="utf-8"),
+            page=lambda title, space: PageTarget(slug="x"),
+            user=lambda account: "Somebody",
+            image=lambda name: f"/uploads/1/{name}",
+            attachment=lambda name: "/files/1",
+            site_url="https://example.atlassian.net",
+        )
+        root = result.content["root"]
+        assert root["children"], page.name
+        assert_loadable(root, page.stem)
+        # And it survives the trip to the database as JSON.
+        json.loads(json.dumps(result.content))
 
 
 # --- what the real pages turned up -------------------------------------------------
@@ -656,14 +626,13 @@ def outline(result: StorageResult) -> list[tuple[str, str]]:
 
 
 @pytest.mark.skipif(not FIXTURES.exists(), reason="no pages captured")
-def test_a_new_editor_panel_is_a_callout_of_its_kind():
+def test_what_the_real_pages_turned_up():
+    # A new-editor panel is a callout of its kind.
     result = real("26247169")
     callouts = [b for b in result.content["root"]["children"] if b["type"] == "callout"]
     assert ("note", "A note panel.") in [(c["variant"], texts(c)) for c in callouts]
 
-
-@pytest.mark.skipif(not FIXTURES.exists(), reason="no pages captured")
-def test_a_decision_log_is_a_checklist_ticked_where_decided():
+    # A decision log is a checklist ticked where decided.
     result = real("26279956")
     decisions = [
         b
@@ -674,29 +643,21 @@ def test_a_decision_log_is_a_checklist_ticked_where_decided():
     assert listed["listType"] == "check"
     assert [item["checked"] for item in listed["children"]] == [True, False]
 
-
-@pytest.mark.skipif(not FIXTURES.exists(), reason="no pages captured")
-def test_tabs_are_a_heading_over_each_body_and_carry_no_settings():
+    # Tabs are a heading over each body and carry no settings.
     result = real("26509330")
     pairs = outline(result)
     assert ("heading", "macOS") in pairs and ("heading", "Linux") in pairs
     assert ("paragraph", "brew install thing") in pairs
     assert not any("native-tabs" in text for _type, text in pairs)
 
-
-@pytest.mark.skipif(not FIXTURES.exists(), reason="no pages captured")
-def test_an_embedded_video_is_the_editors_embed_and_mermaid_stays_mermaid():
-    result = real("26509330")
+    # An embedded video is the editor's embed and mermaid stays mermaid.
     roots = result.content["root"]["children"]
     (video,) = [b for b in roots if b["type"] == "youtube"]
     assert video["videoID"] == "dQw4w9WgXcQ"
     (mermaid,) = [b for b in roots if b["type"] == "code" and "flowchart" in texts(b)]
     assert mermaid["language"] == "mermaid"
 
-
-@pytest.mark.skipif(not FIXTURES.exists(), reason="no pages captured")
-def test_an_included_page_is_a_link_to_it():
-    result = real("26509330")
+    # An included page is a link to it.
     mentions = [
         node
         for block in result.content["root"]["children"]
@@ -706,23 +667,17 @@ def test_an_included_page_is_a_link_to_it():
     assert "Database Design" in [m["text"] for m in mentions]
     assert "include" not in result.dropped
 
-
-@pytest.mark.skipif(not FIXTURES.exists(), reason="no pages captured")
-def test_the_children_macro_is_the_list_of_pages_beneath():
+    # The children macro is the list of pages beneath.
     result = real("26116204")
     assert "children" not in result.dropped
     assert any(b["type"] == "list" for b in result.content["root"]["children"])
 
-
-@pytest.mark.skipif(not FIXTURES.exists(), reason="no pages captured")
-def test_an_emoticon_stored_by_name_is_its_glyph():
+    # An emoticon stored by name is its glyph.
     result = real("26476563")
     line = next(t for kind, t in outline(result) if t.startswith("Emoji nodes"))
     assert ":warning:" not in line and "\u26a0" in line
 
-
-@pytest.mark.skipif(not FIXTURES.exists(), reason="no pages captured")
-def test_file_cards_and_captions_on_the_attachments_page():
+    # File cards and captions on the attachments page.
     result = real("26378256")
     assert "view-file" not in result.dropped and "viewpdf" not in result.dropped
     assert {"design-spec.pdf", "roadmap-export.csv"} <= set(result.attachments)
@@ -733,26 +688,3 @@ def test_file_cards_and_captions_on_the_attachments_page():
         and "Architecture diagram (a blue rectangle)" in texts(block)
     ]
     assert captioned, "the caption reads under its picture"
-
-
-def test_a_jira_issue_list_is_a_link_to_the_same_search():
-    (p,) = blocks(
-        '<p><ac:structured-macro ac:name="jira">'
-        '<ac:parameter ac:name="jqlQuery">project = SCRUM AND status = Done</ac:parameter>'
-        "</ac:structured-macro></p>",
-        site_url="https://acme.atlassian.net",
-    )
-    (link,) = p["children"]
-    assert link["type"] == "link"
-    assert link["url"] == (
-        "https://acme.atlassian.net/issues/?jql=project%20%3D%20SCRUM%20AND%20status%20%3D%20Done"
-    )
-
-
-def test_an_emoticon_is_its_glyph_however_it_was_stored():
-    (p,) = blocks(
-        '<p><ac:emoticon ac:name="tada" ac:emoji-id="1f389" ac:emoji-fallback=":tada:"/>'
-        '<ac:emoticon ac:name="warning" ac:emoji-id="atlassian-warning" '
-        'ac:emoji-fallback=":warning:"/><ac:emoticon ac:name="thumbs-up"/></p>'
-    )
-    assert texts(p) == "\U0001f389⚠️\U0001f44d"

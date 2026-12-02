@@ -7,7 +7,6 @@ is asserted here, along with the thing an operator is actually promised —
 that turning it off keeps what people already had.
 """
 
-import pytest
 from sqlalchemy import text
 
 from app.models.platform.contact_grant import (
@@ -48,10 +47,25 @@ async def _set_switch(session, *, enabled: bool) -> None:
 # ------------------------------------------------------------------ config ---
 
 
-async def test_owner_switches_messaging_off_and_back_on(client, session) -> None:
+async def test_only_the_owner_switches_messaging_off_and_back_on(
+    client, session
+) -> None:
     """On by default, so a deployment that upgrades into the switch keeps its
     messaging. A write that leaves the switch out leaves it alone: the
     directory is written far more often, and must not carry this with it."""
+    off_body = {"community_directory_enabled": False, "direct_messages_enabled": False}
+    for role in (
+        UserRole.member,
+        UserRole.support,
+        UserRole.moderator,
+        UserRole.operator,
+    ):
+        user = await create_user(session, role=role)
+        response = await client.put(
+            "/api/v1/settings/community", json=off_body, headers=get_auth_headers(user)
+        )
+        assert response.status_code == 403, f"{role.value}: {response.status_code}"
+
     assert (await client.get("/api/v1/config")).json()[
         "direct_messages_enabled"
     ] is True
@@ -60,11 +74,7 @@ async def test_owner_switches_messaging_off_and_back_on(client, session) -> None
     )
     headers = get_auth_headers(owner)
 
-    off = await client.put(
-        "/api/v1/settings/community",
-        json={"community_directory_enabled": False, "direct_messages_enabled": False},
-        headers=headers,
-    )
+    off = await client.put("/api/v1/settings/community", json=off_body, headers=headers)
     assert off.status_code == 200, off.text
     assert off.json()["direct_messages_enabled"] is False
     assert (await client.get("/api/v1/config")).json()[
@@ -91,22 +101,6 @@ async def test_owner_switches_messaging_off_and_back_on(client, session) -> None
     ] is True
 
 
-@pytest.mark.parametrize(
-    "role",
-    [UserRole.member, UserRole.support, UserRole.moderator, UserRole.operator],
-)
-async def test_the_switch_is_owner_only(client, session, role: UserRole) -> None:
-    user = await create_user(session, role=role)
-
-    response = await client.put(
-        "/api/v1/settings/community",
-        json={"community_directory_enabled": False, "direct_messages_enabled": False},
-        headers=get_auth_headers(user),
-    )
-
-    assert response.status_code == 403, f"{role.value}: {response.status_code}"
-
-
 # ------------------------------------------------------------------ routes ---
 
 
@@ -125,37 +119,20 @@ DM_ROUTES = [
 ]
 
 
-@pytest.mark.parametrize("method, path, body", DM_ROUTES)
-async def test_every_dm_route_refuses_while_messaging_is_off(
-    client, session, acting_user, method: str, path: str, body
-) -> None:
-    """…and answers again once it is back on."""
-    a = await acting_user(guild_role=CommunityRole.member)
-    await _set_switch(session, enabled=False)
-
-    response = await client.request(method, path, json=body, headers=a.headers)
-
-    assert response.status_code == 403, f"{method} {path}: {response.text}"
-    assert response.json()["detail"] == "DM_DISABLED_FOR_PLATFORM"
-
-    await _set_switch(session, enabled=True)
-
-    response = await client.request(method, path, json=body, headers=a.headers)
-
-    assert response.status_code != 403, f"{method} {path}: {response.text}"
-
-
-async def test_an_accepted_channel_survives_the_switch(
+async def test_messaging_off_refuses_every_route_and_lists_nobody_but_keeps_channels(
     client, session, acting_user
 ) -> None:
-    """The promise an operator is making: off is off, not gone.
-
-    A channel two people agreed on is still there when messaging comes back, so
-    switching twice does not quietly make everybody ask each other again.
-    """
+    """Every DM route refuses while messaging is off and answers again once it
+    is back on. People list nobody while it is off: a person listed is
+    somebody you could reach out to, and there is nothing to reach them with.
+    And off is off, not gone: a channel two people agreed on is still there
+    when messaging comes back, so switching twice does not quietly make
+    everybody ask each other again."""
     a = await acting_user(guild_role=CommunityRole.member)
-    b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    low, high = canonical_pair(a.user.id, b.user.id)
+    b = await create_user(session)
+    await create_guild_membership(session, user=b, guild=a.guild)
+    await _reachable_from_their_communities(session, a.user.id, b.id)
+    low, high = canonical_pair(a.user.id, b.id)
     session.add(
         ContactGrant(
             user_id_low=low,
@@ -167,27 +144,6 @@ async def test_an_accepted_channel_survives_the_switch(
     )
     await session.commit()
 
-    await _set_switch(session, enabled=False)
-    await _set_switch(session, enabled=True)
-
-    response = await client.get("/api/v1/me/connections", headers=a.headers)
-    assert response.status_code == 200, response.text
-    assert [g["user_id"] for g in response.json()["accepted"]] == [b.user.id]
-
-
-# ------------------------------------------------------------------ people ---
-
-
-async def test_people_list_nobody_while_messaging_is_off(
-    client, session, acting_user
-) -> None:
-    """A person listed is somebody you could reach out to, and there is nothing
-    to reach them with."""
-    a = await acting_user(guild_role=CommunityRole.member)
-    b = await create_user(session)
-    await create_guild_membership(session, user=b, guild=a.guild)
-    await _reachable_from_their_communities(session, a.user.id, b.id)
-
     listed = await client.get("/api/v1/me/people", headers=a.headers)
     assert listed.status_code == 200, listed.text
     assert any(section["items"] for section in listed.json()["sections"]), (
@@ -196,6 +152,19 @@ async def test_people_list_nobody_while_messaging_is_off(
 
     await _set_switch(session, enabled=False)
 
+    for method, path, body in DM_ROUTES:
+        response = await client.request(method, path, json=body, headers=a.headers)
+        assert response.status_code == 403, f"{method} {path}: {response.text}"
+        assert response.json()["detail"] == "DM_DISABLED_FOR_PLATFORM"
     response = await client.get("/api/v1/me/people", headers=a.headers)
     assert response.status_code == 200, response.text
     assert all(not section["items"] for section in response.json()["sections"])
+
+    await _set_switch(session, enabled=True)
+
+    for method, path, body in DM_ROUTES:
+        response = await client.request(method, path, json=body, headers=a.headers)
+        assert response.status_code != 403, f"{method} {path}: {response.text}"
+    response = await client.get("/api/v1/me/connections", headers=a.headers)
+    assert response.status_code == 200, response.text
+    assert [g["user_id"] for g in response.json()["accepted"]] == [b.id]

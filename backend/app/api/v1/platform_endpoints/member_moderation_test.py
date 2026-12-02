@@ -41,10 +41,21 @@ async def _invite_code(client: AsyncClient, admin) -> str:
 
 
 async def test_a_banned_member_stays_out_until_the_ban_is_lifted(
-    client: AsyncClient, acting_user
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """Somebody who may not remove an admin may not ban one either. A ban is
+    a refusal a sign-in steps around: sign-in rules and auto-join skip a
+    community that refuses somebody, so it keeps them out without failing
+    their sign-in. A timeout set in the same moment leaves the ban in place."""
     admin = await acting_user(guild_role=CommunityRole.admin)
     member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+
+    response = await client.delete(
+        member.g(f"/users/{admin.user.id}?ban=true"), headers=member.headers
+    )
+    assert response.status_code == 403
+    bans = await client.get(member.g("/users/bans"), headers=member.headers)
+    assert bans.status_code == 403
 
     response = await client.delete(
         admin.g(f"/users/{member.user.id}?ban=true"), headers=admin.headers
@@ -55,6 +66,29 @@ async def test_a_banned_member_stays_out_until_the_ban_is_lifted(
 
     bans = (await client.get(admin.g("/users/bans"), headers=admin.headers)).json()
     assert [ban["user"]["id"] for ban in bans] == [member.user.id]
+
+    await set_rls_context(session, Unattributed())
+    with pytest.raises(guilds_service.ADMISSION_REFUSALS) as refused:
+        await guilds_service.ensure_membership(
+            session, guild_id=admin.guild.id, user_id=member.user.id, via="sso"
+        )
+    assert refused.value.code == GuildMessages.BANNED_FROM_COMMUNITY
+
+    await moderation_service.time_out(
+        session,
+        guild_id=admin.guild.id,
+        user_id=member.user.id,
+        ends_at=datetime.now(UTC) + timedelta(hours=1),
+        actor_user_id=admin.user.id,
+    )
+    await session.commit()
+    row = (
+        await session.exec(
+            select(MemberModeration).where(MemberModeration.user_id == member.user.id)
+        )
+    ).one()
+    assert row.kind == ModerationKind.ban
+    assert row.ends_at is None
 
     refused = await client.post(
         "/api/v1/communities/invite/accept",
@@ -76,54 +110,15 @@ async def test_a_banned_member_stays_out_until_the_ban_is_lifted(
     assert accepted.status_code == 200, accepted.text
 
 
-async def test_a_ban_is_a_refusal_a_sign_in_steps_around(
-    session: AsyncSession, acting_user, client: AsyncClient
-):
-    """Sign-in rules and auto-join skip a community that refuses somebody, so
-    a ban keeps them out without failing their sign-in."""
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    await client.delete(
-        admin.g(f"/users/{member.user.id}?ban=true"), headers=admin.headers
-    )
-
-    await set_rls_context(session, Unattributed())
-    with pytest.raises(guilds_service.ADMISSION_REFUSALS) as refused:
-        await guilds_service.ensure_membership(
-            session, guild_id=admin.guild.id, user_id=member.user.id, via="sso"
-        )
-    assert refused.value.code == GuildMessages.BANNED_FROM_COMMUNITY
-
-
-async def test_banning_follows_the_rules_for_removing(client: AsyncClient, acting_user):
-    """Somebody who may not remove an admin may not ban one either."""
-    holder = await acting_user(guild_role=CommunityRole.member)
-    admin = await acting_user(guild_role=CommunityRole.admin, guild=holder.guild)
-    response = await client.delete(
-        holder.g(f"/users/{admin.user.id}?ban=true"), headers=holder.headers
-    )
-    assert response.status_code == 403
-
-    bans = await client.get(holder.g("/users/bans"), headers=holder.headers)
-    assert bans.status_code == 403
-
-
-async def _task_payload(session: AsyncSession, member) -> dict:
-    await task_statuses_service.ensure_default_statuses(
-        session, member.project.id, locale="en"
-    )
-    status = await task_statuses_service.get_default_status(session, member.project.id)
-    await session.commit()
-    return {
-        "title": "while timed out",
-        "project_id": member.project.id,
-        "task_status_id": status.id,
-    }
-
-
-async def test_a_timed_out_member_reads_and_writes_nothing(
+async def test_a_timed_out_member_reads_and_writes_nothing_until_it_ends(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """A timeout names its offset, ends later than now, and is never for an
+    administrator. The database holds a timed-out member read-only: the seam
+    routes them into the SELECT-only role, as for a frozen community, and the
+    standing reports the hold the gates read. A timeout ends by itself and
+    outlives leaving; administrators are never timed out, so promoting a
+    timed-out member lets them write again."""
     admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     member = await acting_user(
         guild_role=CommunityRole.member,
@@ -132,15 +127,39 @@ async def test_a_timed_out_member_reads_and_writes_nothing(
         initiative_role="member",
         project=True,
     )
-    payload = await _task_payload(session, member)
-    ends_at = datetime.now(UTC) + timedelta(hours=1)
-
-    response = await client.put(
-        admin.g(f"/users/{member.user.id}/timeout"),
-        headers=admin.headers,
-        json={"ends_at": ends_at.isoformat()},
+    leaver = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    promoted = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    other_admin = await acting_user(guild_role=CommunityRole.admin, guild=admin.guild)
+    await task_statuses_service.ensure_default_statuses(
+        session, member.project.id, locale="en"
     )
-    assert response.status_code == 204, response.text
+    status = await task_statuses_service.get_default_status(session, member.project.id)
+    await session.commit()
+    payload = {
+        "title": "while timed out",
+        "project_id": member.project.id,
+        "task_status_id": status.id,
+    }
+    ends_at = datetime.now(UTC) + timedelta(hours=1)
+    ends = ends_at.isoformat()
+    past = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+
+    for target, until, want, code in (
+        (member, "2099-01-01T12:00:00", 422, None),
+        (other_admin, ends, 403, GuildMessages.TIMEOUT_NOT_FOR_ADMINS),
+        (member, past, 400, GuildMessages.TIMEOUT_MUST_END_LATER),
+        (member, ends, 204, None),
+        (leaver, ends, 204, None),
+        (promoted, ends, 204, None),
+    ):
+        response = await client.put(
+            admin.g(f"/users/{target.user.id}/timeout"),
+            headers=admin.headers,
+            json={"ends_at": until},
+        )
+        assert response.status_code == want, (until, response.text)
+        if code is not None:
+            assert response.json()["detail"] == code
 
     entry = _entry(
         (await client.get("/api/v1/communities/", headers=member.headers)).json(),
@@ -162,6 +181,13 @@ async def test_a_timed_out_member_reads_and_writes_nothing(
     assert timed_out[member.user.id] is not None
     assert timed_out[admin.user.id] is None
 
+    context = await establish_guild_access(session, member.user, admin.guild.id)
+    assert context.content_read_only is True
+    assert context.content_hold is True
+    role = (await session.exec(text("SELECT current_user"))).one()[0]
+    assert role.endswith("_ro")
+    await set_rls_context(session, Unattributed())
+
     lifted = await client.delete(
         admin.g(f"/users/{member.user.id}/timeout"), headers=admin.headers
     )
@@ -171,44 +197,13 @@ async def test_a_timed_out_member_reads_and_writes_nothing(
     )
     assert writes.status_code == 201, writes.text
 
-
-async def test_the_database_holds_a_timed_out_member_read_only(
-    session: AsyncSession, acting_user, client: AsyncClient
-):
-    """The seam routes them into the SELECT-only role, as for a frozen
-    community, and the standing reports the hold the gates read."""
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    await client.put(
-        admin.g(f"/users/{member.user.id}/timeout"),
-        headers=admin.headers,
-        json={"ends_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat()},
-    )
-    context = await establish_guild_access(session, member.user, admin.guild.id)
-    assert context.content_read_only is True
-    assert context.content_hold is True
-    role = (await session.exec(text("SELECT current_user"))).one()[0]
-    assert role.endswith("_ro")
-
-
-async def test_a_timeout_ends_by_itself_and_outlives_leaving(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    await client.put(
-        admin.g(f"/users/{member.user.id}/timeout"),
-        headers=admin.headers,
-        json={"ends_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat()},
-    )
-
     left = await client.delete(
-        f"/api/v1/communities/{admin.guild.id}/leave", headers=member.headers
+        f"/api/v1/communities/{admin.guild.id}/leave", headers=leaver.headers
     )
     assert left.status_code == 204, left.text
     accepted = await client.post(
         "/api/v1/communities/invite/accept",
-        headers=member.headers,
+        headers=leaver.headers,
         json={"code": await _invite_code(client, admin)},
     )
     assert accepted.status_code == 200, accepted.text
@@ -217,109 +212,24 @@ async def test_a_timeout_ends_by_itself_and_outlives_leaving(
     await set_rls_context(session, Unattributed())
     await session.exec(
         update(MemberModeration)
-        .where(MemberModeration.user_id == member.user.id)
+        .where(MemberModeration.user_id == leaver.user.id)
         .values(ends_at=datetime.now(UTC) - timedelta(seconds=1))
     )
     await session.commit()
     entry = _entry(
-        (await client.get("/api/v1/communities/", headers=member.headers)).json(),
+        (await client.get("/api/v1/communities/", headers=leaver.headers)).json(),
         admin.guild,
     )
     assert entry["content_read_only"] is False
     assert entry["timed_out_until"] is None
 
-
-@pytest.mark.parametrize(
-    "target_role,ends_in,status,code",
-    [
-        pytest.param(
-            CommunityRole.admin,
-            timedelta(hours=1),
-            403,
-            GuildMessages.TIMEOUT_NOT_FOR_ADMINS,
-            id="not an administrator",
-        ),
-        pytest.param(
-            CommunityRole.member,
-            -timedelta(minutes=1),
-            400,
-            GuildMessages.TIMEOUT_MUST_END_LATER,
-            id="not in the past",
-        ),
-    ],
-)
-async def test_a_timeout_is_refused(
-    client: AsyncClient, acting_user, target_role, ends_in, status, code
-):
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    target = await acting_user(guild_role=target_role, guild=admin.guild)
-    response = await client.put(
-        admin.g(f"/users/{target.user.id}/timeout"),
-        headers=admin.headers,
-        json={"ends_at": (datetime.now(UTC) + ends_in).isoformat()},
-    )
-    assert response.status_code == status, response.text
-    assert response.json()["detail"] == code
-
-
-async def test_a_timeout_never_replaces_a_ban(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """A timeout set in the same moment as a ban leaves the ban in place."""
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    await client.delete(
-        admin.g(f"/users/{member.user.id}?ban=true"), headers=admin.headers
-    )
-
-    await set_rls_context(session, Unattributed())
-    await moderation_service.time_out(
-        session,
-        guild_id=admin.guild.id,
-        user_id=member.user.id,
-        ends_at=datetime.now(UTC) + timedelta(hours=1),
-        actor_user_id=admin.user.id,
-    )
-    await session.commit()
-    row = (
-        await session.exec(
-            select(MemberModeration).where(MemberModeration.user_id == member.user.id)
-        )
-    ).one()
-    assert row.kind == ModerationKind.ban
-    assert row.ends_at is None
-
-
-async def test_promotion_ends_the_hold(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Administrators are never timed out, so promoting a timed-out member
-    lets them write again."""
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    await client.put(
-        admin.g(f"/users/{member.user.id}/timeout"),
-        headers=admin.headers,
-        json={"ends_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat()},
-    )
-    promoted = await client.patch(
-        f"/api/v1/communities/{admin.guild.id}/members/{member.user.id}",
+    response = await client.patch(
+        f"/api/v1/communities/{admin.guild.id}/members/{promoted.user.id}",
         headers=admin.headers,
         json={"role": "admin"},
     )
-    assert promoted.status_code == 204, promoted.text
+    assert response.status_code == 204, response.text
 
-    context = await establish_guild_access(session, member.user, admin.guild.id)
+    context = await establish_guild_access(session, promoted.user, admin.guild.id)
     assert context.content_read_only is False
     assert context.content_hold is False
-
-
-async def test_a_timeout_names_its_offset(client: AsyncClient, acting_user):
-    admin = await acting_user(guild_role=CommunityRole.admin)
-    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
-    response = await client.put(
-        admin.g(f"/users/{member.user.id}/timeout"),
-        headers=admin.headers,
-        json={"ends_at": "2099-01-01T12:00:00"},
-    )
-    assert response.status_code == 422, response.text

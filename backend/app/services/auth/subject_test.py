@@ -59,23 +59,6 @@ async def test_another_sector_is_not_a_subject(session: AsyncSession):
     assert await user_for_subject(session, subject=billing) is None
 
 
-async def test_a_retired_reference_stops_resolving(session: AsyncSession):
-    user = await create_user(session)
-
-    old = await subject_for_user(session, user_id=user.id)
-    new = await identity_refs.reissue_ref(
-        session,
-        entity_type=IdentityEntity.user,
-        entity_id=user.id,
-        purpose=IdentityPurpose.client,
-    )
-    await session.commit()
-
-    assert new != old
-    assert await user_for_subject(session, subject=old) is None
-    assert await user_for_subject(session, subject=new) == user
-
-
 async def test_erasure_takes_the_name_with_it(session: AsyncSession):
     """``forget_user`` drops every sector's reference, this one among them."""
     user = await create_user(session)

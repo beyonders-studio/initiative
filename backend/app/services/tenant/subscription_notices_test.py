@@ -160,50 +160,17 @@ async def test_subscribers_hear_of_what_others_change(
     assert all(n.read_at for n in await _lines(session, b_id, ASSIGNED))
 
 
-async def test_somebody_named_outside_the_initiative_hears_nothing(
+async def test_who_hears_of_a_reaction_an_event_and_an_assignment(
     client, session: AsyncSession, acting_user
 ):
-    """An assignee who is not in the task's initiative is told nothing of it;
-    one who can open it is."""
+    """A reaction on a post reaches its subscribers. An attendee hears of an
+    event moving unless they declined: going to it is being named on it, and an
+    answer goes to whoever made the event, not to the other people going. An
+    assignee who is not in the task's initiative is told nothing of it; one who
+    can open it is."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    inside = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    await create_resource_grant(
-        session, a.project, user=inside.user, level=ResourceAccessLevel.read
-    )
-    outside = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    task_id = cast(
-        int,
-        (
-            await create_task(
-                session, a.project, title="Hall", assignees=[inside.user, outside.user]
-            )
-        ).id,
-    )
-    guild_id = cast(int, a.guild.id)
-    await _tell(guild_id)  # what the factories wrote names nobody
-
-    edited = await client.patch(
-        a.g(f"/tasks/{task_id}"), headers=a.headers, json={"title": "Book"}
-    )
-    assert edited.status_code == 200, edited.text
-    await _tell(guild_id)
-    assert len(await _lines(session, cast(int, inside.user.id), ASSIGNED)) == 1
-    assert await _lines(session, cast(int, outside.user.id), ASSIGNED) == []
-
-
-async def test_an_attendee_hears_of_an_event_moving_unless_they_declined(
-    client, session: AsyncSession, acting_user
-):
-    """Going to it is being named on it; declining it is not. An answer goes
-    to whoever made the event, not to the other people going."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     b, c = [
         await acting_user(
             guild_role=CommunityRole.member,
@@ -213,13 +180,27 @@ async def test_an_attendee_hears_of_an_event_moving_unless_they_declined(
         )
         for _ in range(2)
     ]
+    a_id, b_id, c_id = (cast(int, x.user.id) for x in (a, b, c))
+    guild_id = cast(int, a.guild.id)
+
+    await switch_tools(session, a.initiative, {Tool.post: True})
+    post = await create_post(session, a.initiative, a.user)
+    await create_resource_grant(session, post, user=b.user)
+    reacted = await client.put(
+        b.g(f"/reactions/post/{post.id}"), headers=b.headers, json={"emoji": "👍"}
+    )
+    assert reacted.status_code == 200, reacted.text
+    await drain_notices()
+    (line,) = await _lines(session, a_id, SUBSCRIBED)
+    assert (line.data["entity_id"], line.data["verb"]) == (post.id, "reacted")
+    assert await _lines(session, b_id, SUBSCRIBED) == []
+
     calendar = await create_calendar(session, a.initiative, a.user)
     for other in (b, c):
         await create_resource_grant(session, calendar, user=other.user)
     event = await create_calendar_event(
         session, calendar, a.user, title="Review", attendees=[b.user, c.user]
     )
-    guild_id = cast(int, a.guild.id)
     await _tell(guild_id)
 
     declined = await client.patch(
@@ -229,13 +210,8 @@ async def test_an_attendee_hears_of_an_event_moving_unless_they_declined(
     )
     assert declined.status_code == 200, declined.text
     await drain_notices()
-    assert (
-        len(await _lines(session, cast(int, a.user.id), NotificationType.event_rsvp))
-        == 1
-    )
-    assert (
-        await _lines(session, cast(int, b.user.id), NotificationType.event_rsvp) == []
-    )
+    assert len(await _lines(session, a_id, NotificationType.event_rsvp)) == 1
+    assert await _lines(session, b_id, NotificationType.event_rsvp) == []
 
     moved = await client.patch(
         a.g(f"/calendar-events/{event.id}"),
@@ -244,34 +220,34 @@ async def test_an_attendee_hears_of_an_event_moving_unless_they_declined(
     )
     assert moved.status_code == 200, moved.text
     await _tell(guild_id)
-    (line,) = await _lines(session, cast(int, b.user.id), ASSIGNED)
+    (line,) = await _lines(session, b_id, ASSIGNED)
     assert (line.data["entity_type"], line.data["entity_id"]) == (
         "calendar_event",
         event.id,
     )
-    assert await _lines(session, cast(int, c.user.id), ASSIGNED) == []
-    assert await _lines(session, cast(int, c.user.id), SUBSCRIBED) == []
+    assert await _lines(session, c_id, ASSIGNED) == []
+    assert await _lines(session, c_id, SUBSCRIBED) == []
 
-
-async def test_a_reaction_on_a_post_reaches_its_subscribers(
-    client, session: AsyncSession, acting_user
-):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    await switch_tools(session, a.initiative, {Tool.post: True})
-    post = await create_post(session, a.initiative, a.user)
-    b = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
+    # c can open the project; the outsider is in the community but not the
+    # initiative.
+    await create_resource_grant(
+        session, a.project, user=c.user, level=ResourceAccessLevel.read
     )
-    await create_resource_grant(session, post, user=b.user)
-
-    reacted = await client.put(
-        b.g(f"/reactions/post/{post.id}"), headers=b.headers, json={"emoji": "👍"}
+    outside = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    task_id = cast(
+        int,
+        (
+            await create_task(
+                session, a.project, title="Hall", assignees=[c.user, outside.user]
+            )
+        ).id,
     )
-    assert reacted.status_code == 200, reacted.text
-    await drain_notices()
-    (line,) = await _lines(session, cast(int, a.user.id), SUBSCRIBED)
-    assert (line.data["entity_id"], line.data["verb"]) == (post.id, "reacted")
-    assert await _lines(session, cast(int, b.user.id), SUBSCRIBED) == []
+    await _tell(guild_id)  # what the factories wrote names nobody
+
+    edited = await client.patch(
+        a.g(f"/tasks/{task_id}"), headers=a.headers, json={"title": "Book"}
+    )
+    assert edited.status_code == 200, edited.text
+    await _tell(guild_id)
+    assert len(await _lines(session, c_id, ASSIGNED)) == 1
+    assert await _lines(session, cast(int, outside.user.id), ASSIGNED) == []

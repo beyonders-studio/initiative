@@ -232,119 +232,22 @@ async def test_a_counter_steps_within_its_bounds_and_writes_side_by_side_all_lan
     assert read["fields"]["count"] == 2
 
 
-async def test_rows_are_made_changed_listed_copied_and_acted_on(
-    client, session, acting_user
-):
-    """A tool's rows and its items are made, changed, listed, previewed and
-    acted on as declared, and copied with their tags and links."""
-    a, member = await _counters(client, session, acting_user)
-
-    async def call(method: str, path: str, body: Any = None) -> Any:
-        response = await client.request(
-            method, a.g(f"/plugin-tools/{path}"), headers=a.headers, json=body
-        )
-        assert response.status_code in (200, 201), (path, response.text)
-        return response.json()
-
-    group = await call(
-        "POST",
-        f"{GROUP}/",
-        {
-            "initiative_id": a.initiative.id,
-            "name": "Party",
-            "fields": {"description": f"For @[Bo]({member.user.id})"},
-        },
-    )
-    assert group["fields"] == {"description": f"For @[]({member.user.id})"}
-    assert group["can"]["edit"] and group["grants"]
-    notices = (
-        await session.exec(
-            select(NoticeOutboxItem).where(
-                NoticeOutboxItem.user_id == member.user.id,
-                NoticeOutboxItem.type == NotificationType.mention.value,
-            )
-        )
-    ).all()
-    assert [(n.data["entity_type"], n.data["target_path"]) for n in notices] == [
-        (GROUP, f"/i/{a.initiative.id}/t/{GROUP}/{group['id']}")
-    ]
-
-    counter = await call(
-        "POST",
-        f"{COUNTER}/",
-        {"parent_id": group["id"], "name": "HP", "fields": {"max": 5, "count": 9}},
-    )
-    assert counter["parent_id"] == group["id"]
-    assert counter["fields"]["count"] == 5
-    assert counter["fields"]["step"] == 1
-    assert counter["fields"]["view_mode"] == "number"
-    changed = await call("PATCH", f"{COUNTER}/{counter['id']}", {"fields": {"max": 3}})
-    assert changed["fields"]["count"] == 3
-
-    listed = await call("GET", f"{COUNTER}/?parent_id={group['id']}")
-    assert [row["id"] for row in listed["items"]] == [counter["id"]]
-    listed = await call("GET", f"{GROUP}/?initiative_id={a.initiative.id}")
-    assert [row["id"] for row in listed["items"]] == [group["id"]]
-    assert listed["items"][0]["preview"] is None
-    previewed = await call(
-        "GET", f"{GROUP}/?initiative_id={a.initiative.id}&include_preview=true"
-    )
-    (preview,) = (row["preview"] for row in previewed["items"])
-    assert {kind: [row["id"] for row in rows] for kind, rows in preview.items()} == {
-        COUNTER: [counter["id"]]
-    }
-
-    await call("POST", f"{GROUP}/{group['id']}/actions/reset_all")
-    read = await call("GET", f"{COUNTER}/{counter['id']}")
-    assert read["fields"]["count"] == 0
-
-    # A copy of the row, and of an item, carries their tags and links, and
-    # so does each item copied under the row's copy, as a built-in tool's do.
-    tag = await create_tag(session, a.guild, name="Boss")
-    await session.commit()
-    other = await call(
-        "POST", f"{GROUP}/", {"initiative_id": a.initiative.id, "name": "Other"}
-    )
-    for kind, row in ((GROUP, group), (COUNTER, counter)):
-        await call("PATCH", f"{kind}/{row['id']}", {"tag_ids": [tag.id]})
-        linked = await client.post(
-            a.g("/relationships/"),
-            headers=a.headers,
-            json={
-                "source": {"type": kind, "id": row["id"]},
-                "relationship_type": "related_to",
-                "target": {"type": GROUP, "id": other["id"]},
-            },
-        )
-        assert linked.status_code == 201, linked.text
-
-    copy = await call("POST", f"{GROUP}/{group['id']}/duplicate")
-    assert copy["name"] == "Party (Copy)"
-    (copied,) = (await call("GET", f"{COUNTER}/?parent_id={copy['id']}"))["items"]
-    assert copied["name"] == "HP"
-    beside = await call("POST", f"{COUNTER}/{counter['id']}/duplicate")
-    assert (beside["name"], beside["parent_id"]) == ("HP (Copy)", group["id"])
-    for kind, row in ((GROUP, copy), (COUNTER, copied), (COUNTER, beside)):
-        read = await call("GET", f"{kind}/{row['id']}")
-        assert [each["id"] for each in read["tags"]] == [tag.id], (kind, read)
-        links = await client.get(
-            a.g("/relationships/"),
-            headers=a.headers,
-            params={"entity": f"{kind}:{row['id']}", "other_type": GROUP},
-        )
-        assert [(e["other"]["type"], e["other"]["id"]) for e in links.json()] == [
-            (GROUP, other["id"])
-        ], (kind, links.text)
-
-
-async def test_rows_are_tagged_and_trashed_as_a_built_in_tools_are(
+async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_do(
     client, session, acting_user
 ):
     """A row and its items carry the tags they are made or changed with, and
     go to the trash: a tool's row on the delete right, an item on what
     changing it asks, with the comments others said on them. The trash lists
-    both and puts them back, and the initiative goes with them in it."""
-    a, member = await _counters(client, session, acting_user)
+    both and puts them back, and the initiative goes with them in it. A person
+    field names a member while they are in the row's initiative: removed from
+    it, they are taken off its rows, and the others stay. A row in the trash
+    keeps them, as archived or trashed content does."""
+    definition = counters_tool_manifest()
+    definition["tool"]["fields"].append(
+        {"key": "keeper", "name": {"en": "Keeper"}, "kind": "user_reference"}
+    )
+    a, member = await _counters(client, session, acting_user, definition)
+
     tag = await create_tag(session, a.guild, name="Boss")
 
     async def call(who: Any, method: str, path: str, body: Any = None) -> Any:
@@ -412,6 +315,38 @@ async def test_rows_are_tagged_and_trashed_as_a_built_in_tools_are(
     )
     assert restored.status_code == 200, restored.text
     assert (await call(a, "GET", f"{GROUP}/{group['id']}")).status_code == 200
+
+    async def kept_by(keeper: int) -> int:
+        made = await client.post(
+            a.g(f"/plugin-tools/{GROUP}/"),
+            headers=a.headers,
+            json={
+                "initiative_id": a.initiative.id,
+                "name": "G",
+                "people": {"keeper": keeper},
+            },
+        )
+        assert made.status_code == 201, made.text
+        return made.json()["id"]
+
+    theirs, mine = await kept_by(member.user.id), await kept_by(a.user.id)
+    binned = await kept_by(member.user.id)
+    trashed = await client.delete(
+        a.g(f"/plugin-tools/{GROUP}/{binned}"), headers=a.headers
+    )
+    assert trashed.status_code == 204, trashed.text
+    removed = await client.delete(
+        a.g(f"/initiatives/{a.initiative.id}/members/{member.user.id}"),
+        headers=a.headers,
+    )
+    assert removed.status_code == 204, removed.text
+    restored = await client.post(
+        a.g(f"/trash/{GROUP}/{binned}/restore"), headers=a.headers
+    )
+    assert restored.status_code == 200, restored.text
+    for row, keeper in ((theirs, None), (mine, a.user.id), (binned, member.user.id)):
+        read = await client.get(a.g(f"/plugin-tools/{GROUP}/{row}"), headers=a.headers)
+        assert read.json()["people"].get("keeper") == keeper, read.text
     gone = await client.delete(
         a.g(f"/initiatives/{a.initiative.id}"), headers=a.headers
     )
@@ -552,12 +487,13 @@ def _with_a_capped_count(manifest: dict[str, Any]) -> dict[str, Any]:
     return manifest
 
 
-async def test_a_tool_is_read_and_written_as_its_plugin_declares_it(
+async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
     client, session, acting_user
 ):
     """A tool reads as its declaration, by its kind and by an item's, to the
-    members of an initiative it is in; a row's values and its place are held
-    to that declaration."""
+    members of an initiative it is in. Its rows and items are made, changed,
+    listed, previewed and acted on as declared, and copied with their tags and
+    links; a row's values and its place are held to that declaration."""
     a, member = await _counters(client, session, acting_user)
 
     response = await client.get(a.g(f"/plugin-tools/{GROUP}"), headers=a.headers)
@@ -615,12 +551,102 @@ async def test_a_tool_is_read_and_written_as_its_plugin_declares_it(
     )
     assert response.status_code == 404, response.text
 
-    created = await client.post(
-        a.g(f"/plugin-tools/{GROUP}/"),
-        headers=a.headers,
-        json={"initiative_id": a.initiative.id, "name": "Party"},
+    async def call(method: str, path: str, body: Any = None) -> Any:
+        response = await client.request(
+            method, a.g(f"/plugin-tools/{path}"), headers=a.headers, json=body
+        )
+        assert response.status_code in (200, 201), (path, response.text)
+        return response.json()
+
+    group = await call(
+        "POST",
+        f"{GROUP}/",
+        {
+            "initiative_id": a.initiative.id,
+            "name": "Party",
+            "fields": {"description": f"For @[Bo]({member.user.id})"},
+        },
     )
-    group = created.json()
+    assert group["fields"] == {"description": f"For @[]({member.user.id})"}
+    assert group["can"]["edit"] and group["grants"]
+    notices = (
+        await session.exec(
+            select(NoticeOutboxItem).where(
+                NoticeOutboxItem.user_id == member.user.id,
+                NoticeOutboxItem.type == NotificationType.mention.value,
+            )
+        )
+    ).all()
+    assert [(n.data["entity_type"], n.data["target_path"]) for n in notices] == [
+        (GROUP, f"/i/{a.initiative.id}/t/{GROUP}/{group['id']}")
+    ]
+
+    counter = await call(
+        "POST",
+        f"{COUNTER}/",
+        {"parent_id": group["id"], "name": "HP", "fields": {"max": 5, "count": 9}},
+    )
+    assert counter["parent_id"] == group["id"]
+    assert counter["fields"]["count"] == 5
+    assert counter["fields"]["step"] == 1
+    assert counter["fields"]["view_mode"] == "number"
+    changed = await call("PATCH", f"{COUNTER}/{counter['id']}", {"fields": {"max": 3}})
+    assert changed["fields"]["count"] == 3
+
+    listed = await call("GET", f"{COUNTER}/?parent_id={group['id']}")
+    assert [row["id"] for row in listed["items"]] == [counter["id"]]
+    listed = await call("GET", f"{GROUP}/?initiative_id={a.initiative.id}")
+    assert [row["id"] for row in listed["items"]] == [group["id"]]
+    assert listed["items"][0]["preview"] is None
+    previewed = await call(
+        "GET", f"{GROUP}/?initiative_id={a.initiative.id}&include_preview=true"
+    )
+    (preview,) = (row["preview"] for row in previewed["items"])
+    assert {kind: [row["id"] for row in rows] for kind, rows in preview.items()} == {
+        COUNTER: [counter["id"]]
+    }
+
+    await call("POST", f"{GROUP}/{group['id']}/actions/reset_all")
+    read = await call("GET", f"{COUNTER}/{counter['id']}")
+    assert read["fields"]["count"] == 0
+
+    # A copy of the row, and of an item, carries their tags and links, and
+    # so does each item copied under the row's copy, as a built-in tool's do.
+    tag = await create_tag(session, a.guild, name="Boss")
+    await session.commit()
+    other = await call(
+        "POST", f"{GROUP}/", {"initiative_id": a.initiative.id, "name": "Other"}
+    )
+    for kind, row in ((GROUP, group), (COUNTER, counter)):
+        await call("PATCH", f"{kind}/{row['id']}", {"tag_ids": [tag.id]})
+        linked = await client.post(
+            a.g("/relationships/"),
+            headers=a.headers,
+            json={
+                "source": {"type": kind, "id": row["id"]},
+                "relationship_type": "related_to",
+                "target": {"type": GROUP, "id": other["id"]},
+            },
+        )
+        assert linked.status_code == 201, linked.text
+
+    copy = await call("POST", f"{GROUP}/{group['id']}/duplicate")
+    assert copy["name"] == "Party (Copy)"
+    (copied,) = (await call("GET", f"{COUNTER}/?parent_id={copy['id']}"))["items"]
+    assert copied["name"] == "HP"
+    beside = await call("POST", f"{COUNTER}/{counter['id']}/duplicate")
+    assert (beside["name"], beside["parent_id"]) == ("HP (Copy)", group["id"])
+    for kind, row in ((GROUP, copy), (COUNTER, copied), (COUNTER, beside)):
+        read = await call("GET", f"{kind}/{row['id']}")
+        assert [each["id"] for each in read["tags"]] == [tag.id], (kind, read)
+        links = await client.get(
+            a.g("/relationships/"),
+            headers=a.headers,
+            params={"entity": f"{kind}:{row['id']}", "other_type": GROUP},
+        )
+        assert [(e["other"]["type"], e["other"]["id"]) for e in links.json()] == [
+            (GROUP, other["id"])
+        ], (kind, links.text)
 
     async def refused(method: str, path: str, body: Any = None) -> tuple[int, Any]:
         response = await client.request(
@@ -664,51 +690,6 @@ async def test_a_tool_is_read_and_written_as_its_plugin_declares_it(
         404,
         ToolPluginMessages.ACTION_NOT_FOUND,
     )
-
-
-async def test_leaving_an_initiative_takes_the_person_off_its_rows(
-    client, session, acting_user
-):
-    """A person field names a member while they are in the row's initiative:
-    removed from it, they are taken off its rows, and the others stay. A row
-    in the trash keeps them, as archived or trashed content does."""
-    definition = counters_tool_manifest()
-    definition["tool"]["fields"].append(
-        {"key": "keeper", "name": {"en": "Keeper"}, "kind": "user_reference"}
-    )
-    a, member = await _counters(client, session, acting_user, definition)
-
-    async def group(keeper: int) -> int:
-        made = await client.post(
-            a.g(f"/plugin-tools/{GROUP}/"),
-            headers=a.headers,
-            json={
-                "initiative_id": a.initiative.id,
-                "name": "G",
-                "people": {"keeper": keeper},
-            },
-        )
-        assert made.status_code == 201, made.text
-        return made.json()["id"]
-
-    theirs, mine = await group(member.user.id), await group(a.user.id)
-    binned = await group(member.user.id)
-    trashed = await client.delete(
-        a.g(f"/plugin-tools/{GROUP}/{binned}"), headers=a.headers
-    )
-    assert trashed.status_code == 204, trashed.text
-    removed = await client.delete(
-        a.g(f"/initiatives/{a.initiative.id}/members/{member.user.id}"),
-        headers=a.headers,
-    )
-    assert removed.status_code == 204, removed.text
-    restored = await client.post(
-        a.g(f"/trash/{GROUP}/{binned}/restore"), headers=a.headers
-    )
-    assert restored.status_code == 200, restored.text
-    for row, keeper in ((theirs, None), (mine, a.user.id), (binned, member.user.id)):
-        read = await client.get(a.g(f"/plugin-tools/{GROUP}/{row}"), headers=a.headers)
-        assert read.json()["people"].get("keeper") == keeper, read.text
 
 
 def test_reading_a_tool_leaves_its_declaration_as_declared():

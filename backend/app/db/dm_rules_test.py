@@ -87,67 +87,28 @@ async def _listable(session, viewer, guild) -> set[int]:
 # ---------------------------------------------------------------- can_ask ---
 
 
-@pytest.mark.parametrize(
-    ("policy", "connection", "asked"),
-    [
+async def test_who_may_ask(session):
+    """Anybody may ask a public account; a private one only from a
+    connection, not a pending one; and an account with no settings row reads
+    as private."""
+    wrong = []
+    for policy, connection, asked in [
         (DmPolicy.public, None, True),
         (DmPolicy.private, None, False),
         (DmPolicy.private, ContactGrantState.accepted, True),
         (DmPolicy.private, ContactGrantState.pending, False),
-    ],
-    ids=["public", "private", "private, connected", "private, pending connection"],
-)
-async def test_who_may_ask(session, policy, connection, asked):
-    asker = await create_user(session)
-    target = await create_user(session)
-    await _policy(session, target, policy)
-    if connection is not None:
-        await _grant(session, asker, target, ContactGrantKind.connection, connection)
-    assert await _can_ask(session, asker, target) is asked
+    ]:
+        asker = await create_user(session)
+        target = await create_user(session)
+        await _policy(session, target, policy)
+        if connection is not None:
+            await _grant(
+                session, asker, target, ContactGrantKind.connection, connection
+            )
+        if await _can_ask(session, asker, target) is not asked:
+            wrong.append((policy, connection))
+    assert not wrong, wrong
 
-
-async def test_community_needs_a_shared_community(session):
-    guild = await create_guild(session)
-    member = await create_user(session)
-    await create_guild_membership(session, user=member, guild=guild)
-    target = await create_user(session)
-    await create_guild_membership(session, user=target, guild=guild)
-    stranger = await create_user(session)
-    await _policy(session, target, DmPolicy.community)
-
-    assert await _can_ask(session, member, target) is True
-    assert await _can_ask(session, stranger, target) is False
-
-
-async def test_a_switched_off_community_does_not_count(session):
-    guild = await create_guild(session)
-    member = await create_user(session)
-    await create_guild_membership(session, user=member, guild=guild)
-    target = await create_user(session)
-    await create_guild_membership(session, user=target, guild=guild)
-    await _policy(session, target, DmPolicy.community)
-    session.add(UserDmGuildOptout(user_id=target.id, guild_id=guild.id))
-    await session.flush()
-
-    assert await _can_ask(session, member, target) is False
-
-
-async def test_another_shared_community_still_counts(session):
-    off = await create_guild(session)
-    on = await create_guild(session)
-    member = await create_user(session)
-    target = await create_user(session)
-    for guild in (off, on):
-        await create_guild_membership(session, user=member, guild=guild)
-        await create_guild_membership(session, user=target, guild=guild)
-    await _policy(session, target, DmPolicy.community)
-    session.add(UserDmGuildOptout(user_id=target.id, guild_id=off.id))
-    await session.flush()
-
-    assert await _can_ask(session, member, target) is True
-
-
-async def test_a_missing_settings_row_reads_as_private(session):
     asker = await create_user(session)
     target = await create_user(session)
     await session.exec(
@@ -158,115 +119,109 @@ async def test_a_missing_settings_row_reads_as_private(session):
     assert await _can_ask(session, asker, target) is False
 
 
+async def test_community_needs_a_shared_community_that_is_switched_on(session):
+    """A stranger may not ask; a member of a shared community may, unless the
+    target switched that community off — and another shared community still
+    counts."""
+    off = await create_guild(session)
+    on = await create_guild(session)
+    member = await create_user(session)
+    target = await create_user(session)
+    stranger = await create_user(session)
+    await create_guild_membership(session, user=member, guild=off)
+    await create_guild_membership(session, user=target, guild=off)
+    await _policy(session, target, DmPolicy.community)
+
+    assert await _can_ask(session, member, target) is True
+    assert await _can_ask(session, stranger, target) is False
+
+    session.add(UserDmGuildOptout(user_id=target.id, guild_id=off.id))
+    await session.flush()
+    assert await _can_ask(session, member, target) is False
+
+    await create_guild_membership(session, user=member, guild=on)
+    await create_guild_membership(session, user=target, guild=on)
+    assert await _can_ask(session, member, target) is True
+
+
 # ------------------------------------------------------------- permission ---
 
 
-async def test_a_connection_may_request_and_an_accepted_message_grant_opens(session):
-    a = await create_user(session)
-    b = await create_user(session)
+async def test_the_apparent_permission(session):
+    """A connection may request, and an accepted message grant opens. The
+    mutual half: a private account and a public one not connected — neither
+    holds anything. Being ignored does not change the answer. An unconfirmed
+    age denies in both directions, unless the deployment runs no age check.
+    And the permission refuses to answer without a caller."""
+    a, b, c, d = [await create_user(session) for _ in range(4)]
     await _policy(session, a, DmPolicy.private)
     await _policy(session, b, DmPolicy.private)
     await _grant(session, a, b, ContactGrantKind.connection)
     assert await _permission(session, a, b) == "may_request"
-
     await _grant(session, a, b, ContactGrantKind.message)
     assert await _permission(session, a, b) == "open"
 
+    await _policy(session, c, DmPolicy.private)
+    await _policy(session, d, DmPolicy.public)
+    assert await _can_ask(session, c, d) is True
+    assert await _can_ask(session, d, c) is False
+    assert await _permission(session, c, d) == "denied"
 
-async def test_a_private_account_holds_nothing_without_a_connection(session):
-    """The mutual half: b is public, but a is private and they are not
-    connected, so neither may ask."""
-    a = await create_user(session)
-    b = await create_user(session)
-    await _policy(session, a, DmPolicy.private)
-    await _policy(session, b, DmPolicy.public)
+    e, f = [await create_user(session) for _ in range(2)]
+    await _policy(session, e, DmPolicy.public)
+    await _policy(session, f, DmPolicy.public)
+    before = await _permission(session, e, f)
+    session.add(UserIgnore(user_id=f.id, ignored_user_id=e.id))
+    await session.flush()
+    assert before == await _permission(session, e, f) == "may_request"
 
-    assert await _can_ask(session, a, b) is True
-    assert await _can_ask(session, b, a) is False
-    assert await _permission(session, a, b) == "denied"
-
-
-async def test_an_unconfirmed_age_denies_in_both_directions(session):
-    a = await create_user(session, age_confirmed_at=None)
-    b = await create_user(session)
-    await _policy(session, a, DmPolicy.public)
-    await _policy(session, b, DmPolicy.public)
-    await _grant(session, a, b, ContactGrantKind.connection)
-    await _grant(session, a, b, ContactGrantKind.message)
-
-    assert await _permission(session, a, b) == "denied"
-    assert await _permission(session, b, a) == "denied"
-
-
-async def test_no_age_check_counts_an_unconfirmed_account(session):
+    young = await create_user(session, age_confirmed_at=None)
+    g = await create_user(session)
+    await _policy(session, young, DmPolicy.public)
+    await _policy(session, g, DmPolicy.public)
+    await _grant(session, young, g, ContactGrantKind.connection)
+    await _grant(session, young, g, ContactGrantKind.message)
+    assert await _permission(session, young, g) == "denied"
+    assert await _permission(session, g, young) == "denied"
     await rules.put(session, "community_directory_enabled", False)
     await rules.put(session, "community_age_gate_enabled", False)
     await session.commit()
-    a = await create_user(session, age_confirmed_at=None)
-    b = await create_user(session)
-    await _policy(session, a, DmPolicy.public)
-    await _policy(session, b, DmPolicy.public)
-    await _grant(session, a, b, ContactGrantKind.connection)
-    await _grant(session, a, b, ContactGrantKind.message)
+    assert await _permission(session, young, g) == "open"
+    assert await _permission(session, g, young) == "open"
 
-    assert await _permission(session, a, b) == "open"
-    assert await _permission(session, b, a) == "open"
-
-
-async def test_being_ignored_does_not_change_the_answer(session):
-    """The oracle guard: the same response before and after being ignored."""
-    a = await create_user(session)
-    b = await create_user(session)
-    await _policy(session, a, DmPolicy.public)
-    await _policy(session, b, DmPolicy.public)
-
-    before = await _permission(session, a, b)
-    session.add(UserIgnore(user_id=b.id, ignored_user_id=a.id))
-    await session.flush()
-    after = await _permission(session, a, b)
-
-    assert before == after == "may_request"
-
-
-async def test_the_permission_refuses_to_answer_without_a_caller(session):
-    target = await create_user(session)
     await session.exec(text("SELECT set_config('app.current_user_id', '', true)"))
     with pytest.raises(Exception, match="app.current_user_id"):
         await session.exec(
-            text("SELECT public.dm_apparent_permission(:t)").bindparams(t=target.id)
+            text("SELECT public.dm_apparent_permission(:t)").bindparams(t=g.id)
         )
 
 
 # --------------------------------------------------------------- listable ---
 
 
-async def test_a_private_viewer_lists_nobody_they_are_not_connected_to(session):
+async def test_who_a_viewer_lists_in_a_community(session):
+    """A private viewer lists nobody they are not connected to. An ignored
+    account still lists the person ignoring them, and the person ignoring
+    lists nobody."""
     guild = await create_guild(session)
-    viewer = await create_user(session)
-    other = await create_user(session)
-    friend = await create_user(session)
+    viewer, other, friend = [await create_user(session) for _ in range(3)]
     for user in (viewer, other, friend):
         await create_guild_membership(session, user=user, guild=guild)
         await _policy(session, user, DmPolicy.community)
     await _policy(session, viewer, DmPolicy.private)
     await _grant(session, viewer, friend, ContactGrantKind.connection)
-
     assert await _listable(session, viewer, guild) == {friend.id}
 
-
-async def test_an_ignored_account_still_lists_the_person_ignoring_them(session):
-    guild = await create_guild(session)
+    elsewhere = await create_guild(session)
     ada = await create_user(session)
     bram = await create_user(session)
     for user in (ada, bram):
-        await create_guild_membership(session, user=user, guild=guild)
+        await create_guild_membership(session, user=user, guild=elsewhere)
         await _policy(session, user, DmPolicy.community)
-
     session.add(UserIgnore(user_id=ada.id, ignored_user_id=bram.id))
     await session.flush()
-
-    assert await _listable(session, bram, guild) == {ada.id}
-    assert await _listable(session, ada, guild) == set()
+    assert await _listable(session, bram, elsewhere) == {ada.id}
+    assert await _listable(session, ada, elsewhere) == set()
 
 
 # --------------------------------------------------------- writing a grant ---
@@ -308,24 +263,26 @@ async def _refused(session, write, match: str = "row-level security") -> None:
             await write()
 
 
-async def test_a_request_is_accepted_by_the_other_party_only(session):
-    a = await create_user(session)
-    b = await create_user(session)
+async def test_what_the_request_path_may_write_into_a_grant(session):
+    """A request is accepted by the other party only; an answer changes only
+    the state; and an accepted grant is not answered again. The message grant
+    a connection opens is written accepted, by either of the pair, and nothing
+    else is; it names its writer or whoever asked for the connection, and
+    nobody else. Accepting a connection opens the accepter's own message
+    request (what ``_open_message_grant`` writes when the accepter had
+    already asked to message the other)."""
+    users = [await create_user(session) for _ in range(10)]
+    a, b, c, d, e, f, g, h, i, j = users
     await _grant(session, a, b, ContactGrantKind.connection, ContactGrantState.pending)
+    await _grant(session, e, c, ContactGrantKind.connection)
+    await _grant(session, f, g, ContactGrantKind.connection)
+    await _grant(session, h, f, ContactGrantKind.connection)
+    await _grant(session, i, j, ContactGrantKind.message, ContactGrantState.pending)
+    await _grant(session, j, i, ContactGrantKind.connection, ContactGrantState.pending)
+    low, high = canonical_pair(a.id, b.id)
 
     await _route(session, a)
     await _refused(session, lambda: _accept(session, a, b, ContactGrantKind.connection))
-
-    await _route(session, b)
-    assert await _accept(session, b, a, ContactGrantKind.connection) == 1
-
-
-async def test_an_answer_changes_only_the_state(session):
-    a = await create_user(session)
-    b = await create_user(session)
-    await _grant(session, a, b, ContactGrantKind.connection, ContactGrantState.pending)
-    low, high = canonical_pair(a.id, b.id)
-
     await _route(session, b)
     await _refused(
         session,
@@ -337,53 +294,7 @@ async def test_an_answer_changes_only_the_state(session):
         ),
         match="permission denied",
     )
-
-
-async def test_only_a_connection_opens_a_message_grant_unasked(session):
-    """The message grant a connection opens is written accepted, by either of
-    the pair; nothing else is."""
-    a = await create_user(session)
-    b = await create_user(session)
-    c = await create_user(session)
-    await _grant(session, c, a, ContactGrantKind.connection)
-
-    await _route(session, a)
-    await _refused(
-        session,
-        lambda: _write_accepted(session, a, b, ContactGrantKind.message, b),
-    )
-    await _refused(
-        session,
-        lambda: _write_accepted(session, a, b, ContactGrantKind.connection, b),
-    )
-    await _write_accepted(session, a, c, ContactGrantKind.message, a)
-
-
-async def test_a_message_grant_a_connection_opens_names_who_asked(session):
-    """Written already accepted, it names its writer or whoever asked for the
-    connection, and nobody else."""
-    a = await create_user(session)
-    b = await create_user(session)
-    c = await create_user(session)
-    await _grant(session, a, b, ContactGrantKind.connection)
-    await _grant(session, c, a, ContactGrantKind.connection)
-
-    await _route(session, a)
-    await _refused(
-        session,
-        lambda: _write_accepted(session, a, b, ContactGrantKind.message, b),
-    )
-    await _write_accepted(session, a, b, ContactGrantKind.message, a)
-    await _write_accepted(session, a, c, ContactGrantKind.message, c)
-
-
-async def test_an_accepted_grant_is_not_answered_again(session):
-    a = await create_user(session)
-    b = await create_user(session)
-    await _grant(session, a, b, ContactGrantKind.connection)
-    low, high = canonical_pair(a.id, b.id)
-
-    await _route(session, b)
+    assert await _accept(session, b, a, ContactGrantKind.connection) == 1
     reverted = await session.exec(
         text(
             "UPDATE public.contact_grants SET state = 'pending' "
@@ -392,18 +303,23 @@ async def test_an_accepted_grant_is_not_answered_again(session):
     )
     assert reverted.rowcount == 0
 
+    await _route(session, c)
+    await _refused(
+        session, lambda: _write_accepted(session, c, d, ContactGrantKind.message, d)
+    )
+    await _refused(
+        session, lambda: _write_accepted(session, c, d, ContactGrantKind.connection, d)
+    )
+    await _write_accepted(session, c, e, ContactGrantKind.message, c)
 
-async def test_accepting_a_connection_opens_the_accepters_own_message_request(
-    session,
-):
-    """What ``_open_message_grant`` writes when the accepter had already asked
-    to message the other."""
-    a = await create_user(session)
-    b = await create_user(session)
-    await _grant(session, a, b, ContactGrantKind.message, ContactGrantState.pending)
-    await _grant(session, b, a, ContactGrantKind.connection, ContactGrantState.pending)
+    await _route(session, f)
+    await _refused(
+        session, lambda: _write_accepted(session, f, g, ContactGrantKind.message, g)
+    )
+    await _write_accepted(session, f, g, ContactGrantKind.message, f)
+    await _write_accepted(session, f, h, ContactGrantKind.message, h)
 
-    await _route(session, a)
-    await _refused(session, lambda: _accept(session, a, b, ContactGrantKind.message))
-    assert await _accept(session, a, b, ContactGrantKind.connection) == 1
-    assert await _accept(session, a, b, ContactGrantKind.message) == 1
+    await _route(session, i)
+    await _refused(session, lambda: _accept(session, i, j, ContactGrantKind.message))
+    assert await _accept(session, i, j, ContactGrantKind.connection) == 1
+    assert await _accept(session, i, j, ContactGrantKind.message) == 1

@@ -67,9 +67,12 @@ async def _workspace(acting_user, session: AsyncSession):
     return writer, teammate
 
 
-async def test_creating_a_task_tells_whoever_its_description_names(
+async def test_saving_a_description_tells_only_the_teammates_it_adds(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
+    """Creating a task tells whoever its description names; an edit only the
+    people it adds; nobody outside the initiative (the picker offers nobody
+    else, and the notice would name the task), and naming yourself nobody."""
     writer, teammate = await _workspace(acting_user, session)
 
     response = await client.post(
@@ -90,11 +93,25 @@ async def test_creating_a_task_tells_whoever_its_description_names(
     assert "entity_name" not in notice
     assert notice["target_path"] == f"/go/task/{task_id}"
 
+    outsider = await create_user(session, email="outsider@example.com")
+    await session.commit()
+    for title, description in (
+        ("Private", f"cc @[Out Sider]({outsider.id})"),
+        ("Note to self", f"me: @[Me]({writer.user.id})"),
+    ):
+        response = await client.post(
+            writer.g("/tasks/"),
+            headers=writer.headers,
+            json={
+                "title": title,
+                "project_id": writer.project.id,
+                "description": description,
+            },
+        )
+        assert response.status_code == 201, response.text
+    assert await _mentions_for(session, outsider.id) == []
+    assert await _mentions_for(session, writer.user.id) == []
 
-async def test_an_edit_tells_only_the_people_it_adds(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    writer, teammate = await _workspace(acting_user, session)
     newcomer = await acting_user(
         guild_role=CommunityRole.member,
         guild=writer.guild,
@@ -123,63 +140,34 @@ async def test_an_edit_tells_only_the_people_it_adds(
         f"Pair with @[]({teammate.user.id}) and @[]({newcomer.user.id})"
     )
 
-    assert await _mentions_for(session, teammate.user.id) == []
+    assert await _mentions_for(session, teammate.user.id) == [notice]
     assert len(await _mentions_for(session, newcomer.user.id)) == 1
-
-
-async def test_nobody_outside_the_initiative_is_told(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """The picker offers nobody else, and the notice would name the task."""
-    writer = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    outsider = await create_user(session, email="outsider@example.com")
-    await session.commit()
-
-    response = await client.post(
-        writer.g("/tasks/"),
-        headers=writer.headers,
-        json={
-            "title": "Private",
-            "project_id": writer.project.id,
-            "description": f"cc @[Out Sider]({outsider.id})",
-        },
-    )
-    assert response.status_code == 201, response.text
-
-    assert await _mentions_for(session, outsider.id) == []
-
-
-async def test_naming_yourself_tells_nobody(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    writer = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-
-    response = await client.post(
-        writer.g("/tasks/"),
-        headers=writer.headers,
-        json={
-            "title": "Note to self",
-            "project_id": writer.project.id,
-            "description": f"me: @[Me]({writer.user.id})",
-        },
-    )
-    assert response.status_code == 201, response.text
-
-    assert await _mentions_for(session, writer.user.id) == []
 
 
 async def test_what_a_description_names_becomes_the_task_s_references(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A thing named with ``#`` and a person with ``@``, one edge each."""
+    """A thing named with ``#`` and a person with ``@``, one edge each, and a
+    duplicate points where its original does and tells nobody."""
     writer, teammate = await _workspace(acting_user, session)
     doc = await create_file(session, writer.initiative, writer.user)
+    original = await create_task(
+        session,
+        writer.project,
+        description=f"@[Tea M]({teammate.user.id}) see #file[Spec]({doc.id})",
+    )
     task = await create_task(session, writer.project)
     await session.commit()
+
+    response = await client.post(
+        writer.g(f"/tasks/{original.id}/duplicate"), headers=writer.headers
+    )
+    assert response.status_code in (200, 201), response.text
+    copy_id = response.json()["id"]
+    assert await _references(
+        session, writer.guild.id, Endpoint(SearchEntityType.task, copy_id)
+    ) == {("file", doc.id), ("user", teammate.user.id)}
+    assert await _mentions_for(session, teammate.user.id) == []
 
     response = await client.patch(
         writer.g(f"/tasks/{task.id}"),
@@ -229,27 +217,3 @@ async def test_what_a_description_names_becomes_the_task_s_references(
         )
         == set()
     )
-
-
-async def test_a_duplicate_points_where_its_original_does_and_tells_nobody(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    writer, teammate = await _workspace(acting_user, session)
-    doc = await create_file(session, writer.initiative, writer.user)
-    task = await create_task(
-        session,
-        writer.project,
-        description=f"@[Tea M]({teammate.user.id}) see #file[Spec]({doc.id})",
-    )
-    await session.commit()
-
-    response = await client.post(
-        writer.g(f"/tasks/{task.id}/duplicate"), headers=writer.headers
-    )
-    assert response.status_code in (200, 201), response.text
-    copy_id = response.json()["id"]
-
-    assert await _references(
-        session, writer.guild.id, Endpoint(SearchEntityType.task, copy_id)
-    ) == {("file", doc.id), ("user", teammate.user.id)}
-    assert await _mentions_for(session, teammate.user.id) == []

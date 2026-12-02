@@ -2,8 +2,8 @@
 
 Each row pairs a registry somebody maintains by hand with the canonical source
 it answers for — an enum, or the list that declares the vocabulary. A member
-added to the source without a matching entry in the table fails the row named
-after it, which is all these assertions are for.
+added to the source without a matching entry in the table fails, naming the
+row, which is all these assertions are for.
 
 A table the source *generates* is not a row here: comparing a comprehension to
 what it was built from passes whatever anybody does. Assertions that are not a
@@ -58,12 +58,10 @@ REGISTRIES: list[tuple[str, Any, Any]] = [
 ]
 
 
-@pytest.mark.parametrize(
-    ("what", "registry", "canonical"),
-    REGISTRIES,
-    ids=[what for what, _registry, _canonical in REGISTRIES],
-)
-def test_a_registry_covers_the_vocabulary_it_answers_for(
-    what: str, registry: Any, canonical: Any
-) -> None:
-    assert set(registry) == set(canonical), what
+def test_every_registry_covers_the_vocabulary_it_answers_for() -> None:
+    uncovered = [
+        (what, set(registry) ^ set(canonical))
+        for what, registry, canonical in REGISTRIES
+        if set(registry) != set(canonical)
+    ]
+    assert not uncovered, uncovered

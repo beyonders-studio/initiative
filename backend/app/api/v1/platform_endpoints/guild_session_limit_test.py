@@ -16,15 +16,23 @@ from app.testing.factories import (
 )
 
 
-async def test_the_seat_switches_the_standard_and_reads_it_back(
+async def test_the_seat_switches_the_standard_and_a_member_is_not_told(
     client: AsyncClient, session: AsyncSession
 ):
+    """The seat switches it and reads it back. It is read by the surface that
+    sets it; the guild list tells nobody about it, and a member cannot read
+    that surface."""
     admin = await create_user(session)
     guild = await create_guild(session, creator=admin)
     await create_guild_membership(
         session, user=admin, guild=guild, role=CommunityRole.superadmin
     )
+    member = await create_user(session)
+    await create_guild_membership(
+        session, user=member, guild=guild, role=CommunityRole.member
+    )
     headers = get_auth_headers(admin)
+    member_headers = get_auth_headers(member)
     settings = f"/api/v1/communities/{guild.id}/auth-settings"
 
     read = await client.get(settings, headers=headers)
@@ -38,36 +46,12 @@ async def test_the_seat_switches_the_standard_and_reads_it_back(
     read = await client.get(settings, headers=headers)
     assert read.json()["enforce_compliance_session"] is True
 
+    listed = await client.get("/api/v1/communities/", headers=member_headers)
+    assert all("enforce_compliance_session" not in g for g in listed.json())
+    read = await client.get(settings, headers=member_headers)
+    assert read.status_code == 403
+
     off = await client.patch(
         settings, headers=headers, json={"enforce_compliance_session": False}
     )
     assert off.json()["enforce_compliance_session"] is False
-
-
-async def test_a_member_is_not_told_the_standard(
-    client: AsyncClient, session: AsyncSession
-):
-    """It is read by the surface that sets it; the guild list tells nobody
-    about it, and a member cannot read that surface."""
-    admin = await create_user(session)
-    guild = await create_guild(session, creator=admin)
-    await create_guild_membership(
-        session, user=admin, guild=guild, role=CommunityRole.superadmin
-    )
-    await client.patch(
-        f"/api/v1/communities/{guild.id}/auth-settings",
-        headers=get_auth_headers(admin),
-        json={"enforce_compliance_session": True},
-    )
-
-    member = await create_user(session)
-    await create_guild_membership(
-        session, user=member, guild=guild, role=CommunityRole.member
-    )
-    member_headers = get_auth_headers(member)
-    listed = await client.get("/api/v1/communities/", headers=member_headers)
-    assert all("enforce_compliance_session" not in g for g in listed.json())
-    read = await client.get(
-        f"/api/v1/communities/{guild.id}/auth-settings", headers=member_headers
-    )
-    assert read.status_code == 403

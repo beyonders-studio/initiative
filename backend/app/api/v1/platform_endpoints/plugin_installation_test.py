@@ -163,28 +163,24 @@ async def _install(
 async def _member_connection(
     session: AsyncSession,
     *,
-    guild,
     plugin,
     user,
-    connection_id: str = "github",
     connection_ref: str = "cr_member_one",
-    with_secret: bool = True,
     blocked: bool = False,
 ) -> GuildPluginUserConnection:
-    held = with_secret and not blocked
     return await create_plugin_user_connection(
         session,
         plugin,
         user,
-        connection_id=connection_id,
+        connection_id="github",
         connection_ref=connection_ref,
-        config={"login": "alice"} if held else {},
+        config={} if blocked else {"login": "alice"},
         secrets=(
-            {"access_token": encrypt_field(MEMBER_TOKEN, SALT_PLUGIN_CONFIG)}
-            if held
-            else None
+            None
+            if blocked
+            else {"access_token": encrypt_field(MEMBER_TOKEN, SALT_PLUGIN_CONFIG)}
         ),
-        status="blocked" if blocked else ("connected" if with_secret else "pending"),
+        status="blocked" if blocked else "connected",
         blocked_at=datetime.now(UTC) if blocked else None,
     )
 
@@ -193,7 +189,6 @@ def _headers(
     guild,
     plugin,
     *,
-    client_id: str = SHOP,
     initiative_id: int | None = None,
     user_id: int | None = None,
 ) -> dict[str, str]:
@@ -202,7 +197,7 @@ def _headers(
     token, _exp = seal_install_token(
         guild_id=guild.id,
         install_id=plugin.id,
-        client_id=client_id,
+        client_id=SHOP,
         scopes=frozenset(),
         initiative_id=initiative_id,
         user_id=user_id,
@@ -219,108 +214,120 @@ async def _reload(session: AsyncSession, guild_id: int, plugin_id: int) -> Guild
     ).one()
 
 
-async def _switch_off(session: AsyncSession, row) -> None:
-    row.enabled = False
-    session.add(row)
-    await session.commit()
-    invalidate_registrations()
-
-
 # ---------------------------------------------------------------------------
 # The token
 # ---------------------------------------------------------------------------
 
 
 class TestTheToken:
-    async def test_a_narrowed_token_reaches_its_installation(
+    async def test_a_token_reaches_its_own_installation_and_nothing_else(
         self, client: AsyncClient, session: AsyncSession
     ):
         """These calls are about the install, not an initiative's content, so
-        a token narrowed to one initiative reaches them too."""
-        await _register(session)
-        guild, _, plugin = await _install(session, with_values=True)
+        a token narrowed to one initiative reaches them too. No token; a member
+        token, which acts for somebody and not for the install's own
+        configuration; a token naming another listing's install; a
+        registration with no keys; and the owner's suspension, the publisher's
+        switch or the guild's turned off, ending the install's calls at the
+        next request: every call gets the same answer, which says nothing about
+        what is there. Both statements have to agree: a row carrying this
+        registration's catalog uid but pinning a definition that names a
+        different service is not an install this caller may reach."""
+        registration = await _register(session)
+        guild, user, plugin = await _install(session, with_values=True)
+        another_listing = await create_guild_plugin(
+            session,
+            guild,
+            user,
+            definition=_definition("tests.other"),
+            listing_uid=OTHER_UID,
+        )
+        publisher = await session.get(Publisher, registration.publisher_id)
+        assert publisher is not None
+        headers = _headers(guild, plugin)
 
-        response = await client.get(
-            f"{BASE}/config", headers=_headers(guild, plugin, initiative_id=12345)
-        )
+        async def refused(headers: dict[str, str]) -> None:
+            for method, path in (
+                ("GET", "/config"),
+                ("GET", "/connections"),
+                ("POST", "/config-status"),
+            ):
+                response = await client.request(
+                    method,
+                    f"{BASE}{path}",
+                    headers=headers,
+                    json={"state": "ok"} if method == "POST" else None,
+                )
+                assert response.status_code == 401, (path, response.text)
+                assert GUILD_TOKEN not in response.text
 
-        assert response.status_code == 200, response.text
-
-    @pytest.mark.parametrize(
-        "what",
-        [
-            "no-token",
-            "member-token",
-            "registration",
-            "publisher",
-            "install",
-            "no-keys",
-            "another-listing",
-        ],
-    )
-    async def test_a_token_the_seam_will_not_stand_up_reaches_nothing(
-        self, client: AsyncClient, session: AsyncSession, what: str
-    ):
-        """No token; a member token, which acts for somebody and not for the
-        install's own configuration; the owner's suspension, the publisher's
-        switch or the guild's turned off, ending the install's calls at the next
-        request; a registration with no keys; and a token naming another
-        listing's install. Every call gets the same answer, which says nothing
-        about what is there."""
-        registration = await _register(
-            session, **({"jwks": {}} if what == "no-keys" else {})
-        )
-        other = {"definition": _definition("tests.other"), "listing_uid": OTHER_UID}
-        guild, user, plugin = await _install(
-            session, with_values=True, **(other if what == "another-listing" else {})
-        )
-        headers = _headers(
-            guild, plugin, user_id=user.id if what == "member-token" else None
-        )
-        if what == "no-token":
-            headers = {}
-        elif what == "registration":
-            registration.suspended_at = datetime.now(UTC)
-            session.add(registration)
+        async def put(row, **values) -> None:
+            for name, value in values.items():
+                setattr(row, name, value)
+            session.add(row)
             await session.commit()
             invalidate_registrations()
-        elif what == "publisher":
-            await _switch_off(
-                session, await session.get(Publisher, registration.publisher_id)
-            )
-        elif what == "install":
-            await route_session_to_guild(session, guild.id)
-            await _switch_off(session, plugin)
 
-        for method, path in (
-            ("GET", "/config"),
-            ("GET", "/connections"),
-            ("POST", "/config-status"),
+        narrowed = await client.get(
+            f"{BASE}/config", headers=_headers(guild, plugin, initiative_id=12345)
+        )
+        assert narrowed.status_code == 200, narrowed.text
+
+        await refused({})
+        await refused(_headers(guild, plugin, user_id=user.id))
+        await refused(_headers(guild, another_listing))
+        for row, off, on in (
+            (registration, {"jwks": None}, {"jwks": registration.jwks}),
+            (registration, {"suspended_at": datetime.now(UTC)}, {"suspended_at": None}),
+            (publisher, {"enabled": False}, {"enabled": True}),
         ):
-            response = await client.request(
-                method,
-                f"{BASE}{path}",
-                headers=headers,
-                json={"state": "ok"} if method == "POST" else None,
-            )
-            assert response.status_code == 401, (path, response.text)
-            assert GUILD_TOKEN not in response.text
+            await put(row, **off)
+            await refused(headers)
+            await put(row, **on)
+            back = await client.get(f"{BASE}/config", headers=headers)
+            assert back.status_code == 200, (off, back.text)
+        await route_session_to_guild(session, guild.id)
+        await put(plugin, enabled=False)
+        await refused(headers)
+
+        elsewhere, _, pinned = await _install(
+            session, definition=_definition("tests.someone-else"), with_values=True
+        )
+        response = await client.get(
+            f"{BASE}/config", headers=_headers(elsewhere, pinned)
+        )
+        assert response.status_code == 404
+        assert response.json()["detail"] == PluginChannelMessages.INSTALL_NOT_FOUND
+        assert GUILD_TOKEN not in response.text
 
 
 # ---------------------------------------------------------------------------
-# The custody route
+# The custody route, who connected, and the plug-in's own verdict
 # ---------------------------------------------------------------------------
 
 
 class TestConfig:
-    async def test_config_returns_the_decrypted_values(
+    async def test_config_returns_the_values_and_connections_only_their_state(
         self, client: AsyncClient, session: AsyncSession
     ):
+        """A blocked member's values are not served: a block ends that member's
+        access, and the tombstone it leaves must not keep handing the plug-in a
+        credential to act with. The connections route reports each handle's
+        state, a blocked one as blocked, and never a value."""
         await _register(session)
         guild, user, plugin = await _install(session, with_values=True)
-        await _member_connection(session, guild=guild, plugin=plugin, user=user)
+        blocked = await create_user(session)
+        await _member_connection(session, plugin=plugin, user=user)
+        await _member_connection(
+            session,
+            plugin=plugin,
+            user=blocked,
+            connection_ref="cr_member_two",
+            blocked=True,
+        )
+        headers = _headers(guild, plugin)
 
-        response = await client.get(f"{BASE}/config", headers=_headers(guild, plugin))
+        response = await client.get(f"{BASE}/config", headers=headers)
 
         assert response.status_code == 200, response.text
         body = response.json()
@@ -328,7 +335,7 @@ class TestConfig:
             "shop_domain": "example.test",
             "admin_token": GUILD_TOKEN,
         }
-        member = body["member_connections"][0]
+        (member,) = body["member_connections"]
         assert member["connection_ref"] == "cr_member_one"
         # A flow's token is asked for by reference, never handed over here.
         assert member["values"] == {"login": "alice"}
@@ -337,139 +344,54 @@ class TestConfig:
         assert "user_id" not in member
         assert user.seeded_address not in response.text
 
-    async def test_a_blocked_members_values_are_not_served(
+        listed = await client.get(f"{BASE}/connections", headers=headers)
+
+        assert listed.status_code == 200, listed.text
+        items = {item["connection_ref"]: item for item in listed.json()["items"]}
+        assert items.keys() == {"cr_member_one", "cr_member_two"}
+        connected = items["cr_member_one"]
+        assert connected["connection_id"] == "github"
+        assert connected["status"] == "connected"
+        assert connected["blocked"] is False
+        assert items["cr_member_two"]["blocked"] is True
+        assert MEMBER_TOKEN not in listed.text
+        assert GUILD_TOKEN not in listed.text
+        assert all("values" not in item for item in items.values())
+        # The member is never named.
+        assert "user_id" not in listed.text
+        assert user.seeded_address not in listed.text
+
+    async def test_the_plugin_reports_whether_its_config_works(
         self, client: AsyncClient, session: AsyncSession
     ):
-        """A block ends that member's access; the tombstone it leaves must not
-        keep handing the plug-in a credential to act with."""
-        await _register(session)
-        guild, user, plugin = await _install(session, with_values=True)
-        await _member_connection(
-            session, guild=guild, plugin=plugin, user=user, blocked=True
-        )
-
-        response = await client.get(f"{BASE}/config", headers=_headers(guild, plugin))
-
-        assert response.status_code == 200, response.text
-        assert response.json()["member_connections"] == []
-
-    async def test_an_install_pinning_another_plugins_definition_is_not_ours(
-        self, client: AsyncClient, session: AsyncSession
-    ):
-        """Both statements have to agree. A row carrying this registration's
-        catalog uid but pinning a definition that names a different service is
-        not an install this caller may reach."""
-        await _register(session)
-        guild, _, plugin = await _install(
-            session, definition=_definition("tests.someone-else"), with_values=True
-        )
-
-        response = await client.get(f"{BASE}/config", headers=_headers(guild, plugin))
-
-        assert response.status_code == 404
-        assert response.json()["detail"] == PluginChannelMessages.INSTALL_NOT_FOUND
-        assert GUILD_TOKEN not in response.text
-
-    async def test_an_install_that_needed_configuring_says_so(
-        self, client: AsyncClient, session: AsyncSession
-    ):
+        """An install that needed configuring says so; the plug-in's verdict is
+        kept with its reason, and a state outside the vocabulary is refused."""
         await _register(session)
         guild, _, plugin = await _install(session)
-
-        response = await client.get(f"{BASE}/config", headers=_headers(guild, plugin))
-
-        assert response.status_code == 200, response.text
-        assert response.json()["needs_config"] is True
-
-
-# ---------------------------------------------------------------------------
-# Who connected — status, never values
-# ---------------------------------------------------------------------------
-
-
-class TestConnections:
-    async def test_connections_report_state_and_never_a_value(
-        self, client: AsyncClient, session: AsyncSession
-    ):
-        await _register(session)
-        guild, user, plugin = await _install(session, with_values=True)
-        await _member_connection(session, guild=guild, plugin=plugin, user=user)
-
-        response = await client.get(
-            f"{BASE}/connections", headers=_headers(guild, plugin)
-        )
-
-        assert response.status_code == 200, response.text
-        items = response.json()["items"]
-        assert len(items) == 1
-        assert items[0]["connection_ref"] == "cr_member_one"
-        assert items[0]["connection_id"] == "github"
-        assert items[0]["status"] == "connected"
-        assert items[0]["blocked"] is False
-        assert MEMBER_TOKEN not in response.text
-        assert GUILD_TOKEN not in response.text
-        assert "values" not in items[0]
-        # The member is never named.
-        assert "user_id" not in response.text
-        assert user.seeded_address not in response.text
-
-    async def test_a_blocked_connection_is_reported_as_blocked(
-        self, client: AsyncClient, session: AsyncSession
-    ):
-        await _register(session)
-        guild, user, plugin = await _install(session)
-        await _member_connection(
-            session, guild=guild, plugin=plugin, user=user, blocked=True
-        )
-
-        response = await client.get(
-            f"{BASE}/connections", headers=_headers(guild, plugin)
-        )
-
-        assert response.status_code == 200, response.text
-        assert response.json()["items"][0]["blocked"] is True
-
-
-# ---------------------------------------------------------------------------
-# The plug-in's own verdict
-# ---------------------------------------------------------------------------
-
-
-class TestConfigStatus:
-    async def test_reporting_invalid_carries_the_reason(
-        self, client: AsyncClient, session: AsyncSession
-    ):
-        await _register(session)
-        guild, _, plugin = await _install(session, with_values=True)
         assert plugin.config_state == "unverified"
+        headers = _headers(guild, plugin)
 
-        response = await client.post(
+        config = await client.get(f"{BASE}/config", headers=headers)
+        assert config.status_code == 200, config.text
+        assert config.json()["needs_config"] is True
+
+        wonderful = await client.post(
+            f"{BASE}/config-status", headers=headers, json={"state": "wonderful"}
+        )
+        assert wonderful.status_code == 422
+        stored = await _reload(session, guild.id, plugin.id)
+        assert stored.config_state == "unverified"
+
+        reported = await client.post(
             f"{BASE}/config-status",
-            headers=_headers(guild, plugin),
+            headers=headers,
             json={"state": "invalid", "detail": "missing_read_orders"},
         )
-
-        assert response.status_code == 200, response.text
-        assert response.json()["config_state"] == "invalid"
+        assert reported.status_code == 200, reported.text
+        assert reported.json()["config_state"] == "invalid"
         stored = await _reload(session, guild.id, plugin.id)
         assert stored.config_state == "invalid"
         assert stored.config_state_detail == "missing_read_orders"
-
-    async def test_a_state_outside_the_vocabulary_is_refused(
-        self, client: AsyncClient, session: AsyncSession
-    ):
-        await _register(session)
-        guild, _, plugin = await _install(session)
-
-        response = await client.post(
-            f"{BASE}/config-status",
-            headers=_headers(guild, plugin),
-            json={"state": "wonderful"},
-        )
-
-        assert response.status_code == 422
-        stored = await _reload(session, guild.id, plugin.id)
-        assert stored.config_state == "unverified"
 
 
 # ---------------------------------------------------------------------------
@@ -494,34 +416,27 @@ async def _kept(session: AsyncSession, guild_id: int) -> list[dict]:
 
 
 class TestEvents:
-    async def test_a_declared_event_is_kept_for_delivery(
+    async def test_a_declared_event_is_kept_and_one_the_route_will_not_carry_refused(
         self, client: AsyncClient, session: AsyncSession
     ):
         await _register(session)
-        guild, _, plugin = await _install(session)
-
-        response = await client.post(
-            f"{BASE}/events",
-            headers=_headers(guild, plugin),
-            json={"event_type": ORDER_CREATED, "payload": {"order_id": "1001"}},
+        definition = _definition()
+        definition["endpoints"].append(
+            {"id": "plugin.tests.other.order_created", "direction": "emit"}
         )
+        guild, _, plugin = await _install(session, definition=definition)
+        headers = _headers(guild, plugin)
 
-        assert response.status_code == 202, response.text
-        assert await _kept(session, guild.id) == [
-            {
-                "install_id": plugin.id,
-                "event_type": ORDER_CREATED,
-                "initiative_id": None,
-                "payload": {"order_id": "1001"},
-            }
-        ]
-
-    @pytest.mark.parametrize(
-        ("case", "event", "status", "detail"),
-        [
+        for case, event, status, detail in (
             (
                 "an event type the plug-in never declared",
                 {"event_type": "plugin.tests.shop.never_declared", "payload": {}},
+                400,
+                PluginChannelMessages.UNKNOWN_EVENT_TYPE,
+            ),
+            (
+                "another plug-in's namespace, though declared",
+                {"event_type": "plugin.tests.other.order_created", "payload": {}},
                 400,
                 PluginChannelMessages.UNKNOWN_EVENT_TYPE,
             ),
@@ -548,48 +463,27 @@ class TestEvents:
                 403,
                 PluginChannelMessages.INITIATIVE_NOT_PLACED,
             ),
-        ],
-        ids=lambda v: v if isinstance(v, str) and " " in v else "",
-    )
-    async def test_an_event_the_route_will_not_carry_is_refused(
-        self,
-        client: AsyncClient,
-        session: AsyncSession,
-        case: str,
-        event: dict,
-        status: int,
-        detail: str,
-    ):
-        await _register(session)
-        guild, _, plugin = await _install(session)
-
-        response = await client.post(
-            f"{BASE}/events", headers=_headers(guild, plugin), json=event
-        )
-
-        assert response.status_code == status, response.text
-        assert response.json()["detail"] == detail
+        ):
+            response = await client.post(f"{BASE}/events", headers=headers, json=event)
+            assert response.status_code == status, (case, response.text)
+            assert response.json()["detail"] == detail, case
         assert await _kept(session, guild.id) == []
-
-    async def test_another_plugins_namespace_is_refused(
-        self, client: AsyncClient, session: AsyncSession
-    ):
-        await _register(session)
-        definition = _definition()
-        definition["endpoints"] = [
-            {"id": "plugin.tests.other.order_created", "direction": "emit"}
-        ]
-        guild, _, plugin = await _install(session, definition=definition)
 
         response = await client.post(
             f"{BASE}/events",
-            headers=_headers(guild, plugin),
-            json={"event_type": "plugin.tests.other.order_created", "payload": {}},
+            headers=headers,
+            json={"event_type": ORDER_CREATED, "payload": {"order_id": "1001"}},
         )
 
-        assert response.status_code == 400
-        assert response.json()["detail"] == PluginChannelMessages.UNKNOWN_EVENT_TYPE
-        assert await _kept(session, guild.id) == []
+        assert response.status_code == 202, response.text
+        assert await _kept(session, guild.id) == [
+            {
+                "install_id": plugin.id,
+                "event_type": ORDER_CREATED,
+                "initiative_id": None,
+                "payload": {"order_id": "1001"},
+            }
+        ]
 
 
 # ---------------------------------------------------------------------------
@@ -667,85 +561,23 @@ async def _stored(session: AsyncSession, guild_id: int) -> list[MetadataValue]:
 
 
 class TestMetadata:
-    async def test_values_are_written_read_and_removed_with_the_read_scope(
+    async def test_values_are_kept_read_found_and_removed_with_the_read_scope(
         self, client: AsyncClient, session: AsyncSession, acting_user, role_session
     ):
         """Keeping values changes nothing on the item, so the tool's read
-        scope is enough to write them."""
-        installed, task_id = await _with_task(
-            client, session, acting_user, role_session
-        )
-        headers = install_headers(installed, ["projects:read"])
+        scope is enough to write them.
 
-        written = await client.put(
-            f"{BASE}/metadata",
-            headers=headers,
-            json={
-                "entity_type": "task",
-                "entity_id": task_id,
-                "values": {
-                    "labels": [["bug"], [], {"p": 1}],
-                    "github.issue": 123,
-                    "repo": "acme/web",
-                    "state": {"open": True},
-                },
-            },
-        )
-        assert written.status_code == 200, written.text
-        labels = [["bug"], [], {"p": 1}]
-        assert written.json() == {
-            "values": {
-                "labels": labels,
-                "github.issue": 123,
-                "repo": "acme/web",
-                "state": {"open": True},
-            }
-        }
+        A list field keeps its elements by ref: an upsert adds an element for a
+        ref the list does not hold, and merges into the one it does, property
+        by property and its state facet by facet; a remove takes the refs it
+        holds and passes over the rest; a set replaces the whole list, and a
+        null clears it. Every answer, read and look-up gives the list as an
+        array, newest first, and an element is a shown row of its own, found by
+        its ref.
 
-        removed = await client.put(
-            f"{BASE}/metadata",
-            headers=headers,
-            json={
-                "entity_type": "task",
-                "entity_id": task_id,
-                "values": {"state": None},
-            },
-        )
-        kept = {"labels": labels, "github.issue": 123, "repo": "acme/web"}
-        assert removed.json() == {"values": kept}
-
-        read = await client.get(
-            f"{BASE}/metadata",
-            headers=headers,
-            params={"entity_type": "task", "entity_ids": [task_id, 987654]},
-        )
-        assert read.status_code == 200, read.text
-        item = {"entity_type": "task", "entity_id": task_id, "values": kept}
-        assert read.json() == {"items": [item]}
-
-        # An item is found by a value.
-        async def find(key: str, value: str) -> list:
-            response = await client.get(
-                f"{BASE}/metadata/lookup",
-                headers=headers,
-                params={"key": key, "value": value},
-            )
-            assert response.status_code == 200, response.text
-            return response.json()["items"]
-
-        assert await find("github.issue", "123") == [item]
-        assert [i["entity_id"] for i in await find("repo", "acme/web")] == [task_id]
-        assert await find("github.issue", "124") == []
-
-    async def test_a_list_field_keeps_its_elements_by_ref(
-        self, client: AsyncClient, session: AsyncSession, acting_user, role_session
-    ):
-        """An upsert adds an element for a ref the list does not hold, and
-        merges into the one it does, property by property and its state facet
-        by facet; a remove takes the refs it holds and passes over the rest; a
-        set replaces the whole list, and a null clears it. Every answer, read
-        and look-up gives the list as an array, newest first, and an element
-        is a shown row of its own, found by its ref."""
+        Purging the item takes its values. The install keeps values of its own,
+        on itself, with no scope and on a token narrowed to an initiative too,
+        and they go with the install."""
         installed, task_id = await _with_task(
             client, session, acting_user, role_session
         )
@@ -809,167 +641,199 @@ class TestMetadata:
         assert await change(values={PULLS: None}) == []
         assert await _stored(session, installed.guild.id) == []
 
-    @pytest.mark.parametrize(
-        ("body", "status", "detail"),
-        [
+        written = await client.put(
+            f"{BASE}/metadata",
+            headers=headers,
+            json={
+                "entity_type": "task",
+                "entity_id": task_id,
+                "values": {
+                    "labels": [["bug"], [], {"p": 1}],
+                    "github.issue": 123,
+                    "repo": "acme/web",
+                    "state": {"open": True},
+                },
+            },
+        )
+        assert written.status_code == 200, written.text
+        labels = [["bug"], [], {"p": 1}]
+        assert written.json() == {
+            "values": {
+                "labels": labels,
+                "github.issue": 123,
+                "repo": "acme/web",
+                "state": {"open": True},
+            }
+        }
+
+        removed = await client.put(
+            f"{BASE}/metadata",
+            headers=headers,
+            json={
+                "entity_type": "task",
+                "entity_id": task_id,
+                "values": {"state": None},
+            },
+        )
+        kept = {"labels": labels, "github.issue": 123, "repo": "acme/web"}
+        assert removed.json() == {"values": kept}
+
+        read = await client.get(
+            f"{BASE}/metadata",
+            headers=headers,
+            params={"entity_type": "task", "entity_ids": [task_id, 987654]},
+        )
+        assert read.status_code == 200, read.text
+        item = {"entity_type": "task", "entity_id": task_id, "values": kept}
+        assert read.json() == {"items": [item]}
+
+        # An item is found by a value.
+        async def find(key: str, value: str) -> list:
+            response = await client.get(
+                f"{BASE}/metadata/lookup",
+                headers=headers,
+                params={"key": key, "value": value},
+            )
+            assert response.status_code == 200, response.text
+            return response.json()["items"]
+
+        assert await find("github.issue", "123") == [item]
+        assert [i["entity_id"] for i in await find("repo", "acme/web")] == [task_id]
+        assert await find("github.issue", "124") == []
+
+        seat = installed.seat
+        trashed = await client.delete(seat.g(f"/tasks/{task_id}"), headers=seat.headers)
+        assert trashed.status_code == 204, trashed.text
+        assert {
+            row.definition.key for row in await _stored(session, installed.guild.id)
+        } == set(kept)
+        purged = await client.delete(
+            seat.g(f"/trash/task/{task_id}/purge"), headers=seat.headers
+        )
+        assert purged.status_code == 204, purged.text
+        assert await _stored(session, installed.guild.id) == []
+
+        own = install_headers(installed, [], initiative_id=installed.placed.id)
+        written = await client.put(
+            f"{BASE}/metadata",
+            headers=own,
+            json={"entity_type": "plugin", "values": {"sync.cursor": "abc"}},
+        )
+        assert written.status_code == 200, written.text
+        read = await client.get(
+            f"{BASE}/metadata", headers=own, params={"entity_type": "plugin"}
+        )
+        assert read.json() == {
+            "items": [
+                {
+                    "entity_type": "plugin",
+                    "entity_id": installed.plugin.id,
+                    "values": {"sync.cursor": "abc"},
+                }
+            ]
+        }
+
+        await route_session_to_guild(session, installed.guild.id)
+        await session.delete(await session.get(GuildPlugin, installed.plugin.id))
+        await session.commit()
+        assert await _stored(session, installed.guild.id) == []
+
+    async def test_a_write_past_the_caps_or_out_of_reach_is_refused(
+        self, client: AsyncClient, session: AsyncSession, acting_user, role_session
+    ):
+        """Each value, and each element of a list, is measured alone; a list
+        counts as one key, and its elements' bytes add up. A write that
+        replaces a full item is measured after. An item in an initiative the
+        install is not placed in, and an item of a tool whose scope the token
+        does not carry, is refused and left out."""
+        installed, task_id = await _with_task(
+            client, session, acting_user, role_session
+        )
+
+        async def put(task: int, scopes: list[str], **body):
+            return await client.put(
+                f"{BASE}/metadata",
+                headers=install_headers(installed, scopes),
+                json={"entity_type": "task", "entity_id": task, **body},
+            )
+
+        invalid_key = (400, PluginChannelMessages.METADATA_KEY_INVALID)
+        too_large = (413, PluginChannelMessages.METADATA_VALUE_TOO_LARGE)
+        limit = (409, PluginChannelMessages.METADATA_LIMIT_REACHED)
+        invalid = (400, PluginChannelMessages.INVALID_PAYLOAD)
+        mismatch = (400, PluginChannelMessages.METADATA_LIST_MISMATCH)
+        for case, body, want in (
+            ("uppercase", {"values": {"Github": 1}}, invalid_key),
+            ("leading-digit", {"values": {"1st": 1}}, invalid_key),
+            ("dash", {"values": {"a-b": 1}}, invalid_key),
+            ("long-key", {"values": {"a" * 65: 1}}, invalid_key),
+            ("large-value", {"values": {"note": "x" * 8200}}, too_large),
+            ("too-many-keys", {"values": {f"k{i}": i for i in range(33)}}, limit),
             (
-                {"values": {"Github": 1}},
-                400,
-                PluginChannelMessages.METADATA_KEY_INVALID,
-            ),
-            ({"values": {"1st": 1}}, 400, PluginChannelMessages.METADATA_KEY_INVALID),
-            ({"values": {"a-b": 1}}, 400, PluginChannelMessages.METADATA_KEY_INVALID),
-            (
-                {"values": {"a" * 65: 1}},
-                400,
-                PluginChannelMessages.METADATA_KEY_INVALID,
-            ),
-            (
-                {"values": {"note": "x" * 8200}},
-                413,
-                PluginChannelMessages.METADATA_VALUE_TOO_LARGE,
-            ),
-            (
-                {"values": {f"k{i}": i for i in range(33)}},
-                409,
-                PluginChannelMessages.METADATA_LIMIT_REACHED,
-            ),
-            (
+                "too-many-bytes",
                 {"values": {f"k{i}": "x" * 8000 for i in range(9)}},
-                409,
-                PluginChannelMessages.METADATA_LIMIT_REACHED,
+                limit,
             ),
-            ({}, 400, PluginChannelMessages.INVALID_PAYLOAD),
+            ("no-change", {}, invalid),
             (
+                "a-key-changed-twice",
                 {"values": {PULLS: None}, "remove": {PULLS: ["812"]}},
-                400,
-                PluginChannelMessages.INVALID_PAYLOAD,
+                invalid,
             ),
             (
+                "elements-of-a-key-not-a-list",
                 {"upsert": {"state": [{"ref": "812"}]}},
-                400,
-                PluginChannelMessages.METADATA_LIST_MISMATCH,
+                mismatch,
             ),
+            ("a-list-set-to-one-value", {"values": {PULLS: {"ref": "812"}}}, mismatch),
             (
-                {"values": {PULLS: {"ref": "812"}}},
-                400,
-                PluginChannelMessages.METADATA_LIST_MISMATCH,
-            ),
-            (
+                "an-element-without-a-ref",
                 {"upsert": {PULLS: [{"url": "https://github.test/pull/812"}]}},
-                400,
-                PluginChannelMessages.INVALID_PAYLOAD,
+                invalid,
             ),
             (
+                "a-large-element",
                 {"upsert": {PULLS: [{"ref": "812", "text": "x" * 8200}]}},
-                413,
-                PluginChannelMessages.METADATA_VALUE_TOO_LARGE,
+                too_large,
             ),
             (
+                "a-list-past-the-item",
                 {
                     "values": {
                         PULLS: [{"ref": f"{i}", "text": "x" * 8000} for i in range(9)]
                     }
                 },
-                409,
-                PluginChannelMessages.METADATA_LIMIT_REACHED,
+                limit,
             ),
-        ],
-        ids=[
-            "uppercase",
-            "leading-digit",
-            "dash",
-            "long-key",
-            "large-value",
-            "too-many-keys",
-            "too-many-bytes",
-            "no-change",
-            "a-key-changed-twice",
-            "elements-of-a-key-not-a-list",
-            "a-list-set-to-one-value",
-            "an-element-without-a-ref",
-            "a-large-element",
-            "a-list-past-the-item",
-        ],
-    )
-    async def test_a_write_past_the_caps_is_refused(
-        self,
-        client: AsyncClient,
-        session: AsyncSession,
-        acting_user,
-        role_session,
-        body: dict,
-        status: int,
-        detail: str,
-    ):
-        """Each value, and each element of a list, is measured alone; a list
-        counts as one key, and its elements' bytes add up."""
-        installed, task_id = await _with_task(
-            client, session, acting_user, role_session
-        )
+        ):
+            response = await put(task_id, ["projects:read"], **body)
+            got = (response.status_code, response.json()["detail"])
+            assert got == want, (case, response.text)
 
-        response = await client.put(
-            f"{BASE}/metadata",
-            headers=install_headers(installed, ["projects:read"]),
-            json={"entity_type": "task", "entity_id": task_id, **body},
-        )
-
-        assert response.status_code == status, response.text
-        assert response.json()["detail"] == detail
-        assert await _stored(session, installed.guild.id) == []
-
-    async def test_a_write_that_replaces_a_full_item_is_measured_after(
-        self, client: AsyncClient, session: AsyncSession, acting_user, role_session
-    ):
-        installed, task_id = await _with_task(
-            client, session, acting_user, role_session
-        )
-        headers = install_headers(installed, ["projects:read"])
-        full = {f"k{i}": i for i in range(32)}
-
-        async def put(values: dict):
-            return await client.put(
-                f"{BASE}/metadata",
-                headers=headers,
-                json={"entity_type": "task", "entity_id": task_id, "values": values},
-            )
-
-        assert (await put(full)).status_code == 200
-        replaced = await put({**dict.fromkeys(full), "fresh": 1})
-
-        assert replaced.status_code == 200, replaced.text
-        assert replaced.json()["values"] == {"fresh": 1}
-
-    async def test_an_item_out_of_reach_is_refused_and_left_out(
-        self, client: AsyncClient, session: AsyncSession, acting_user, role_session
-    ):
-        """An item in an initiative the install is not placed in, and an item
-        of a tool whose scope the token does not carry."""
-        installed, task_id = await _with_task(
-            client, session, acting_user, role_session
-        )
         project = await create_project(session, installed.unplaced, installed.seat.user)
         elsewhere = await create_task(session, project)
-
-        async def put(task: int, scopes: list[str]):
-            return await client.put(
-                f"{BASE}/metadata",
-                headers=install_headers(installed, scopes),
-                json={"entity_type": "task", "entity_id": task, "values": {"k": 1}},
-            )
-
-        unplaced = await put(elsewhere.id, ["projects:read"])
+        unplaced = await put(elsewhere.id, ["projects:read"], values={"k": 1})
         assert unplaced.status_code == 404, unplaced.text
         assert (
             unplaced.json()["detail"] == PluginChannelMessages.METADATA_ITEM_NOT_FOUND
         )
-        unscoped = await put(task_id, [])
+        unscoped = await put(task_id, [], values={"k": 1})
         assert unscoped.status_code == 403, unscoped.text
         assert unscoped.json()["detail"] == PluginMessages.SCOPE_REQUIRED
         assert await _stored(session, installed.guild.id) == []
 
+        full = {f"k{i}": i for i in range(32)}
+        assert (await put(task_id, ["projects:read"], values=full)).status_code == 200
+        replaced = await put(
+            task_id, ["projects:read"], values={**dict.fromkeys(full), "fresh": 1}
+        )
+        assert replaced.status_code == 200, replaced.text
+        assert replaced.json()["values"] == {"fresh": 1}
+
         # Kept while the scope was held, and out of sight without it.
-        assert (await put(task_id, ["projects:read"])).status_code == 200
+        assert (
+            await put(task_id, ["projects:read"], values={"k": 1})
+        ).status_code == 200
         read = await client.get(
             f"{BASE}/metadata",
             headers=install_headers(installed, []),
@@ -1039,60 +903,6 @@ class TestMetadata:
             for row in await _stored(session, installed.guild.id)
             if row.definition.install_id == other.id
         ] == [("k", 1)]
-
-    async def test_the_install_keeps_values_of_its_own(
-        self, client: AsyncClient, session: AsyncSession, acting_user, role_session
-    ):
-        """On the install itself, with no scope, on a token narrowed to an
-        initiative too; and gone with the install."""
-        installed = await install_plugin(session, acting_user, role_session, granted=[])
-        headers = install_headers(installed, [], initiative_id=installed.placed.id)
-
-        written = await client.put(
-            f"{BASE}/metadata",
-            headers=headers,
-            json={"entity_type": "plugin", "values": {"sync.cursor": "abc"}},
-        )
-        assert written.status_code == 200, written.text
-        read = await client.get(
-            f"{BASE}/metadata", headers=headers, params={"entity_type": "plugin"}
-        )
-        assert read.json() == {
-            "items": [
-                {
-                    "entity_type": "plugin",
-                    "entity_id": installed.plugin.id,
-                    "values": {"sync.cursor": "abc"},
-                }
-            ]
-        }
-
-        await route_session_to_guild(session, installed.guild.id)
-        await session.delete(await session.get(GuildPlugin, installed.plugin.id))
-        await session.commit()
-        assert await _stored(session, installed.guild.id) == []
-
-    async def test_purging_an_item_takes_its_values(
-        self, client: AsyncClient, session: AsyncSession, acting_user, role_session
-    ):
-        installed, task_id = await _with_task(
-            client, session, acting_user, role_session
-        )
-        await client.put(
-            f"{BASE}/metadata",
-            headers=install_headers(installed, ["projects:read"]),
-            json={"entity_type": "task", "entity_id": task_id, "values": {"k": 1}},
-        )
-        seat = installed.seat
-
-        trashed = await client.delete(seat.g(f"/tasks/{task_id}"), headers=seat.headers)
-        assert trashed.status_code == 204, trashed.text
-        assert len(await _stored(session, installed.guild.id)) == 1
-        purged = await client.delete(
-            seat.g(f"/trash/task/{task_id}/purge"), headers=seat.headers
-        )
-        assert purged.status_code == 204, purged.text
-        assert await _stored(session, installed.guild.id) == []
 
 
 #: A field on tasks, one on events only, and a list on tasks.
@@ -1195,12 +1005,20 @@ def _drawn(values: list[dict]) -> list[tuple]:
 
 
 class TestShownValues:
-    async def test_a_value_is_shown_where_its_key_is_a_field_on_the_kind(
+    async def test_a_value_is_shown_where_declared_to_whom_the_plugins_actions_reach(
         self, client: AsyncClient, session: AsyncSession, acting_user, role_session
     ):
-        """On every write, and again when the install moves to a version that
-        declares other fields; the install's own values never."""
-        installed, _member, _task = await _shown_board(
+        """A value is shown where its key is a field on the item's kind: on
+        every write, and again when the install moves to a version that
+        declares other fields; the install's own values never.
+
+        It reaches whom the plug-in's actions would: the install on, placed in
+        the task's initiative, the reader's role given its ``use`` (or the
+        reader a manager there, or its admin), and the reader old enough.
+        Through the task's read and its list, and through the table's policies:
+        a member reads the shown row alone, and a member of another initiative
+        reads none."""
+        installed, member, task = await _shown_board(
             client, session, acting_user, role_session
         )
         await client.put(
@@ -1218,45 +1036,6 @@ class TestShownValues:
             "github.issue": False
         }
 
-        # The new version is read from the install, as it stands when no
-        # write is between reading the old one and committing.
-        await route_session_to_guild(session, installed.guild.id)
-        await session.exec(
-            update(GuildPlugin)
-            .where(GuildPlugin.id == installed.plugin.id)
-            .values(
-                definition={
-                    **installed.plugin.definition,
-                    "fields": [
-                        {**_FIELDS["fields"][1], "key": "sync.etag", "on": ["task"]},
-                        {**_FIELDS["fields"][1], "on": ["calendar_event", "task"]},
-                    ],
-                }
-            )
-        )
-        await session.commit()
-        await metadata_service.sync_definitions(installed.guild.id, installed.plugin.id)
-        stored = await _stored(session, installed.guild.id)
-        assert _shown([r for r in stored if r.entity_type == "task"]) == {
-            "github.issue": False,
-            "lane": True,
-            "sync.etag": True,
-        }
-        assert _shown([r for r in stored if r.entity_type == "plugin"]) == {
-            "github.issue": False
-        }
-
-    async def test_values_reach_whom_the_plugins_actions_would(
-        self, client: AsyncClient, session: AsyncSession, acting_user, role_session
-    ):
-        """The install on, placed in the task's initiative, the reader's role
-        given its ``use`` (or the reader a manager there, or its admin), and
-        the reader old enough. Through the task's read and its list, and
-        through the table's policies: a member reads the shown row alone, and a
-        member of another initiative reads none."""
-        installed, member, task = await _shown_board(
-            client, session, acting_user, role_session
-        )
         manager = await acting_user(
             guild_role=CommunityRole.member,
             guild=installed.guild,
@@ -1327,60 +1106,73 @@ class TestShownValues:
         await session.commit()
         assert await drawn() == [], "an install not placed there"
 
-    async def test_whoever_reads_an_event_reads_its_shown_values(
-        self, client: AsyncClient, session: AsyncSession, acting_user, role_session
-    ):
-        """As on a task: the event's read carries the values of the fields the
-        install declares on events, and none of its private ones."""
-        installed = await install_plugin(
-            session,
-            acting_user,
-            role_session,
-            granted=["calendars:read"],
-            declares={
+        # The new version is read from the install, as it stands when no
+        # write is between reading the old one and committing.
+        await change(
+            definition={
+                **installed.plugin.definition,
                 "fields": [
-                    {
-                        "key": "venue.room",
-                        "name": {"en": "Room"},
-                        "kind": "text",
-                        "on": ["calendar_event"],
-                    }
-                ]
-            },
+                    {**_FIELDS["fields"][1], "key": "sync.etag", "on": ["task"]},
+                    {**_FIELDS["fields"][1], "on": ["calendar_event", "task"]},
+                ],
+            }
         )
-        seat = installed.seat
-        calendar = await create_calendar(session, installed.placed, seat.user)
-        event = await create_calendar_event(session, calendar, seat.user)
-        written = await client.put(
-            f"{BASE}/metadata",
-            headers=install_headers(installed, ["calendars:read"]),
-            json={
-                "entity_type": "calendar_event",
-                "entity_id": event.id,
-                "values": {"venue.room": "B2", "sync.etag": "x"},
-            },
-        )
-        assert written.status_code == 200, written.text
+        await metadata_service.sync_definitions(installed.guild.id, installed.plugin.id)
+        stored = await _stored(session, installed.guild.id)
+        assert _shown([r for r in stored if r.entity_type == "task"]) == {
+            "github.issue": False,
+            "lane": True,
+            "sync.etag": True,
+        }
+        assert _shown([r for r in stored if r.entity_type == "plugin"]) == {
+            "github.issue": False
+        }
 
-        read = await client.get(
-            seat.g(f"/calendar-events/{event.id}"), headers=seat.headers
-        )
-        assert read.status_code == 200, read.text
-        assert _drawn(read.json()["properties"]) == [
-            (installed.plugin.id, "venue.room", "B2")
-        ]
-
-    async def test_a_task_list_filters_by_a_field_where_it_is_drawn(
+    async def test_only_a_shown_value_is_heard_and_a_task_list_filters_by_it(
         self, client: AsyncClient, session: AsyncSession, acting_user, role_session
     ):
-        """By the value's number, and by whether there is one; by any element
-        of a list, and by the key an element names for a facet of the field's
-        states. For a reader not drawn the field, and by a facet the field does
-        not declare, the filter matches nothing, as one on a property the
-        reader cannot see does."""
+        """Only a shown value is heard as a change to the task. A task list
+        filters by a field where it is drawn: by the value's number, and by
+        whether there is one; by any element of a list, and by the key an
+        element names for a facet of the field's states. For a reader not
+        drawn the field, and by a facet the field does not declare, the filter
+        matches nothing, as one on a property the reader cannot see does."""
         installed, member, task = await _shown_board(
             client, session, acting_user, role_session
         )
+        headers = install_headers(installed, ["projects:read"])
+
+        async def heard() -> list:
+            await route_session_to_guild(session, installed.guild.id)
+            session.expunge_all()
+            rows = await session.exec(
+                select(EventOutbox).where(
+                    literal("plugin_values") == any_(EventOutbox.changed)
+                )
+            )
+            return [
+                (e.resource_type, e.resource_id, e.action, e.actor_install_id)
+                for e in rows
+            ]
+
+        async def write(**body) -> None:
+            response = await client.put(
+                f"{BASE}/metadata",
+                headers=headers,
+                json={"entity_type": "task", "entity_id": task.id, **body},
+            )
+            assert response.status_code == 200, response.text
+
+        event = ("tasks", task.id, "updated", installed.plugin.id)
+        # Of the board's three keys, one is shown.
+        assert await heard() == [event]
+        await write(values={"sync.etag": "y", "lane": None})
+        assert await heard() == [event]
+        await write(values={"github.issue": 124})
+        assert await heard() == [event, event]
+        await write(values={"github.issue": 123})
+        assert await heard() == [event, event, event]
+
         pulls = [
             {"ref": "812", "url": "https://github.test/pull/812"},
             {
@@ -1389,16 +1181,7 @@ class TestShownValues:
                 "state": {"status": "merged"},
             },
         ]
-        written = await client.put(
-            f"{BASE}/metadata",
-            headers=install_headers(installed, ["projects:read"]),
-            json={
-                "entity_type": "task",
-                "entity_id": task.id,
-                "upsert": {PULLS: pulls},
-            },
-        )
-        assert written.status_code == 200, written.text
+        await write(upsert={PULLS: pulls})
         read = await client.get(member.g(f"/tasks/{task.id}"), headers=member.headers)
         assert (installed.plugin.id, PULLS, pulls) in _drawn(read.json()["properties"])
         await route_session_to_guild(session, installed.guild.id)
@@ -1473,7 +1256,9 @@ class TestShownValues:
         """Each declared kind in its column, a scale out of its ``max`` as a
         figure out of 100, a value beside its state with the state kept apart,
         and a value that is not one of its kind's refused. A select's options
-        and money's currency come with the values a reader is shown."""
+        and money's currency come with the values a reader is shown. On an
+        event as on a task: whoever reads it reads the values of the fields the
+        install declares on events, and none of its private ones."""
         kinds = {"when": "date", "health": "badge", "done": "scale", "count": "number"}
         stage = {
             "key": "stage",
@@ -1508,11 +1293,17 @@ class TestShownValues:
             "list": True,
             "on": ["task"],
         }
+        room = {
+            "key": "venue.room",
+            "name": {"en": "Room"},
+            "kind": "text",
+            "on": ["calendar_event"],
+        }
         installed = await install_plugin(
             session,
             acting_user,
             role_session,
-            granted=["projects:read"],
+            granted=["projects:read", "calendars:read"],
             declares={
                 "fields": [
                     *(
@@ -1523,10 +1314,12 @@ class TestShownValues:
                     price,
                     owner,
                     reviewers,
+                    room,
                 ]
             },
         )
-        project = await create_project(session, installed.placed, installed.seat.user)
+        seat = installed.seat
+        project = await create_project(session, installed.placed, seat.user)
         await create_resource_grant(session, project, all_initiative_members=True)
         task = await create_task(session, project)
 
@@ -1571,7 +1364,7 @@ class TestShownValues:
         seat_ref = await plugin_refs.ensure_plugin_ref(
             guild_id=installed.guild.id,
             public_id=CLIENT,
-            user_id=installed.seat.user.id,
+            user_id=seat.user.id,
         )
         chosen = await put({"stage": "won", "price": 12.5, "owner": seat_ref})
         assert chosen.status_code == 200, chosen.text
@@ -1604,14 +1397,10 @@ class TestShownValues:
 
         async def shown_to(locale: str) -> dict:
             await session.exec(
-                update(User)
-                .where(User.id == installed.seat.user.id)
-                .values(locale=locale)
+                update(User).where(User.id == seat.user.id).values(locale=locale)
             )
             await session.commit()
-            read = await client.get(
-                installed.seat.g(f"/tasks/{task.id}"), headers=installed.seat.headers
-            )
+            read = await client.get(seat.g(f"/tasks/{task.id}"), headers=seat.headers)
             return {v["key"]: v for v in read.json()["properties"] if v["install_id"]}
 
         shown = await shown_to("en")
@@ -1621,8 +1410,8 @@ class TestShownValues:
         )
         assert (shown["price"]["value"], shown["price"]["currency"]) == (12.5, "EUR")
         # A person reads the person a plug-in names as a property's is read.
-        assert shown["owner"]["value"]["id"] == installed.seat.user.id
-        assert shown["owner"]["value"]["username"] == installed.seat.user.username
+        assert shown["owner"]["value"]["id"] == seat.user.id
+        assert shown["owner"]["value"]["username"] == seat.user.username
         # The same value, read by somebody reading German.
         assert (await shown_to("de"))["stage"]["options"] == [
             {"value": "won", "label": "Gewonnen", "color": "#22aa55"}
@@ -1640,38 +1429,22 @@ class TestShownValues:
                 == PluginChannelMessages.METADATA_VALUE_INVALID
             )
 
-    async def test_only_a_shown_value_is_heard_as_a_change_to_the_task(
-        self, client: AsyncClient, session: AsyncSession, acting_user, role_session
-    ):
-        installed, _member, task = await _shown_board(
-            client, session, acting_user, role_session
+        calendar = await create_calendar(session, installed.placed, seat.user)
+        event = await create_calendar_event(session, calendar, seat.user)
+        written = await client.put(
+            f"{BASE}/metadata",
+            headers=install_headers(installed, ["calendars:read"]),
+            json={
+                "entity_type": "calendar_event",
+                "entity_id": event.id,
+                "values": {"venue.room": "B2", "sync.etag": "x"},
+            },
         )
-
-        async def heard() -> list:
-            await route_session_to_guild(session, installed.guild.id)
-            session.expunge_all()
-            rows = await session.exec(
-                select(EventOutbox).where(
-                    literal("plugin_values") == any_(EventOutbox.changed)
-                )
-            )
-            return [
-                (e.resource_type, e.resource_id, e.action, e.actor_install_id)
-                for e in rows
-            ]
-
-        async def write(values: dict) -> None:
-            response = await client.put(
-                f"{BASE}/metadata",
-                headers=install_headers(installed, ["projects:read"]),
-                json={"entity_type": "task", "entity_id": task.id, "values": values},
-            )
-            assert response.status_code == 200, response.text
-
-        event = ("tasks", task.id, "updated", installed.plugin.id)
-        # Of the board's three keys, one is shown.
-        assert await heard() == [event]
-        await write({"sync.etag": "y", "lane": None})
-        assert await heard() == [event]
-        await write({"github.issue": 124})
-        assert await heard() == [event, event]
+        assert written.status_code == 200, written.text
+        read = await client.get(
+            seat.g(f"/calendar-events/{event.id}"), headers=seat.headers
+        )
+        assert read.status_code == 200, read.text
+        assert _drawn(read.json()["properties"]) == [
+            (installed.plugin.id, "venue.room", "B2")
+        ]

@@ -3,43 +3,18 @@
 The point of the channel is that a tab learns its account changed even when
 its owner did nothing — so most of these are about somebody *else's* action
 reaching a socket.
+
+Most of these run with the suite's bus down, as it is unless a test brings
+one up: the bus is additive and its absence must change nothing, and the local
+path is what they test.
 """
 
-import pytest
-
+from app.db import post_commit
 from app.models.platform.guild import CommunityJoinPolicy, CommunityRole
 from app.services.platform import guilds as guilds_service
-from app.services.platform import rules, user_stream
+from app.services.platform import rules
 from app.testing import create_guild, create_guild_membership, create_user
 from app.testing.sockets import settle
-
-
-@pytest.fixture
-def published_remotely(monkeypatch):
-    """The ids this worker handed to the bus for the other workers to deliver."""
-    seen: list[int] = []
-
-    async def _record(user_ids: list[int], _frame) -> None:
-        seen.extend(user_ids)
-
-    monkeypatch.setattr(user_stream, "_publish_remote", _record)
-    return seen
-
-
-@pytest.fixture(autouse=True)
-def bus_off(monkeypatch):
-    """No cross-process half in these tests.
-
-    The bus is additive and its absence must change nothing, which is also what
-    makes it safe to leave out here — the local path is what is under test.
-    """
-
-    async def _unavailable(_channel: str, _payload: str) -> None:
-        raise RuntimeError("bus not connected")
-
-    from app.services.platform import notify_bus
-
-    monkeypatch.setattr(notify_bus, "notify", _unavailable)
 
 
 async def test_being_added_to_a_guild_pokes_the_arrival(
@@ -84,7 +59,7 @@ async def test_re_adding_an_existing_member_pokes_nobody(
 
 
 async def test_listing_a_community_pokes_every_member(
-    session, account_socket, published_remotely
+    session, account_socket, bus
 ) -> None:
     """The fan-out: nobody in the guild did anything, and it changes them all.
 
@@ -94,6 +69,7 @@ async def test_listing_a_community_pokes_every_member(
     roster narrowed by local sockets first would be deciding, from one
     process, that everybody else is absent.
     """
+    await bus.come_up()
     here = await create_user(session)
     away = await create_user(session)
     guild = await create_guild(session)
@@ -122,14 +98,18 @@ async def test_listing_a_community_pokes_every_member(
         has_adult_content_provided=True,
     )
     await session.commit()
+    await post_commit.settle(session)
     await settle()
 
     assert [frame["resource"] for frame in tab.sent] == ["account"]
     # And the one this worker holds nothing for: published, for whichever
     # worker does hold them. Without it their tab would sit on the old answer
     # until they navigated.
-    assert away.id in published_remotely
-    assert here.id in published_remotely
+    published = {
+        user_id for notice in bus.heard for user_id in notice["user_ids"] or ()
+    }
+    assert away.id in published
+    assert here.id in published
 
 
 async def test_changing_a_communitys_plan_pokes_every_member(

@@ -4,7 +4,6 @@ wherever a filter is kept."""
 import json
 from typing import Any
 
-import pytest
 from sqlalchemy import cast, literal, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -25,9 +24,9 @@ LARGE = {"property_id": SIZE, "op": "gt", "value": 10}
 DELETED = property_remap({SERVICE: None})
 
 
-@pytest.mark.parametrize(
-    ("kept", "left"),
-    [
+def test_a_deleted_or_merged_propertys_conditions_leave_a_filter():
+    """A merged property's conditions name what it was merged into."""
+    cases: list[tuple[dict[str, Any], dict[str, Any]]] = [
         # The other conditions stay, in their order, with the rest of it.
         (
             {"priorities": ["high"], "properties": [LASER, DUE, LARGE]},
@@ -56,15 +55,11 @@ DELETED = property_remap({SERVICE: None})
             {"properties": [{"op": "eq"}, "x", DUE], "property_filters": "not json"},
             {"properties": [{"op": "eq"}, "x"], "property_filters": "not json"},
         ),
-    ],
-)
-def test_a_deleted_propertys_conditions_leave_a_filter(
-    kept: dict[str, Any], left: dict[str, Any]
-):
-    assert remapped_property_filters(kept, DELETED) == left
+    ]
+    for kept, left in cases:
+        got = remapped_property_filters(kept, DELETED)
+        assert got == left, (kept, got)
 
-
-def test_a_merged_propertys_conditions_name_what_it_was_merged_into():
     merged = property_remap({SERVICE: 9})
     assert remapped_property_filters(
         {"properties": [DUE], "property_filters": json.dumps([LASER, DUE])}, merged
@@ -76,7 +71,9 @@ def test_a_merged_propertys_conditions_name_what_it_was_merged_into():
     }
 
 
-def test_only_an_embedded_task_lists_filters_are_rewritten_at_any_depth():
+def test_an_embedded_task_list_and_a_view_are_rewritten_and_counted():
+    """Only an embedded task list's filters are rewritten, at any depth; a
+    view counts once however many of its parts change."""
     embed = {
         "type": "reference-embed",
         "entityType": "task",
@@ -101,8 +98,6 @@ def test_only_an_embedded_task_lists_filters_are_rewritten_at_any_depth():
     }
     assert _moved_body(moved, DELETED) == (moved, 0)
 
-
-def test_a_view_counts_once_however_many_of_its_parts_change():
     view = {
         "layout": "board",
         "parts": {
@@ -111,9 +106,9 @@ def test_a_view_counts_once_however_many_of_its_parts_change():
             "gantt": {"filters": {"property_filters": json.dumps([DUE])}},
         },
     }
-    moved, parts = _moved_view(view, DELETED)
+    moved_view, parts = _moved_view(view, DELETED)
     assert parts == 2
-    assert moved == {
+    assert moved_view == {
         "layout": "board",
         "parts": {
             "board": {"filters": {"properties": []}, "sorting": []},
@@ -124,9 +119,8 @@ def test_a_view_counts_once_however_many_of_its_parts_change():
     assert _moved_view({"layout": "table"}, DELETED) == ({"layout": "table"}, 0)
 
 
-@pytest.mark.parametrize(
-    ("stored", "ids", "as_fields", "names"),
-    [
+async def test_a_column_names_a_property_in_either_spelling(session: AsyncSession):
+    cases: list[tuple[dict[str, Any], list[int], bool, bool]] = [
         ({"properties": [DUE]}, [SERVICE], False, True),
         ({"properties": [LARGE]}, [DEVICE], False, False),
         ({"properties": [LASER]}, [SIZE], False, False),
@@ -136,17 +130,13 @@ def test_a_view_counts_once_however_many_of_its_parts_change():
         ({"columns": [f"property:{SERVICE}"]}, [SERVICE], False, False),
         ({"columns": [f"property:{SERVICE}"]}, [SERVICE], True, True),
         ({"columns": [f"property:{SIZE}"]}, [DEVICE], True, False),
-    ],
-)
-async def test_a_column_names_a_property_in_either_spelling(
-    session: AsyncSession,
-    stored: dict[str, Any],
-    ids: list[int],
-    as_fields: bool,
-    names: bool,
-):
-    column = cast(literal(json.dumps(stored)), JSONB)
-    answer = await session.scalar(
-        select(naming_properties(column, ids, as_fields=as_fields))
-    )
-    assert answer is names
+    ]
+    wrong = []
+    for stored, ids, as_fields, names in cases:
+        column = cast(literal(json.dumps(stored)), JSONB)
+        answer = await session.scalar(
+            select(naming_properties(column, ids, as_fields=as_fields))
+        )
+        if answer is not names:
+            wrong.append((stored, ids, as_fields, answer))
+    assert not wrong, wrong

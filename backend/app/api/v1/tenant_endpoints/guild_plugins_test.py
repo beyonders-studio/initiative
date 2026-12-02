@@ -95,330 +95,161 @@ def _artifact_id(plugin: dict, artifact_type: str = "calendar") -> int:
     return matching[0]
 
 
-class TestInstall:
-    async def test_installing_mounts_a_guild_level_calendar(
-        self, client: AsyncClient, acting_user, session: AsyncSession, calendar_plugin
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a, name="Club nights")
+async def test_a_calendar_plugin_mounts_a_guild_calendar_every_member_reads(
+    client: AsyncClient, acting_user, session: AsyncSession, calendar_plugin
+):
+    """Installing creates a calendar with no initiative, which a member in no
+    initiative reads. The detail names the listing and has no
+    ``update_version`` on the newest version. A second install in the same
+    guild is 409; another guild installs its own, in its own schema, so the
+    calendar ids are not compared."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _install(client, a, name="Club nights")
+    assert plugin["name"] == "Club nights"
+    assert plugin["auto_update"] is True
+    assert plugin["plugin_kind"] == "tool_instance"
+    assert plugin["tool"] == "calendar"
+    assert plugin["listing_version"] == "1.0.0"
+    assert plugin["enabled"] is True
+    calendar = await _read_calendar(session, a.guild.id, _artifact_id(plugin))
+    assert calendar is not None
+    assert calendar.name == "Club nights"
+    assert calendar.initiative_id is None
 
-        assert plugin["name"] == "Club nights"
-        assert plugin["auto_update"] is True
-        assert plugin["plugin_kind"] == "tool_instance"
-        assert plugin["tool"] == "calendar"
-        assert plugin["listing_version"] == "1.0.0"
-        assert plugin["enabled"] is True
+    response = await client.get(a.g(f"/plugins/{plugin['id']}"), headers=a.headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["listing"] == {
+        "id": calendar_plugin.id,
+        "source": "builtin",
+        "publisher": "Tests",
+        "first_party": True,
+    }
+    assert response.json()["update_version"] is None
 
-        calendar = await _read_calendar(session, a.guild.id, _artifact_id(plugin))
-        assert calendar is not None
-        assert calendar.name == "Club nights"
-        # Belongs to the guild, not to any initiative — which is what a plug-in is.
-        assert calendar.initiative_id is None
+    again = await client.post(
+        a.g("/plugins/"), headers=a.headers, json={"listing_uid": CALENDAR_PLUGIN_UID}
+    )
+    assert again.status_code == 409
+    assert again.json()["detail"] == GuildPluginMessages.ALREADY_INSTALLED
 
-    async def test_the_detail_names_the_listing_behind_the_install(
-        self, client: AsyncClient, acting_user, calendar_plugin
-    ):
-        """The plug-in's page says who made it and offers a report, so the
-        detail read carries the listing's source, publisher and id; an install
-        on the newest version comes back with no ``update_version``, which is
-        what draws the Update button."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a)
+    # A member lists the installs, each with its listing's picture.
+    member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    response = await client.get(
+        member.g(f"/calendars/{_artifact_id(plugin)}"), headers=member.headers
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["initiative_id"] is None
+    response = await client.get(member.g("/plugins/"), headers=member.headers)
+    assert response.status_code == 200
+    (item,) = response.json()["items"]
+    assert item["tool"] == "calendar"
+    assert item["avatar_url"] == "/marketplace/test.svg"
 
-        response = await client.get(a.g(f"/plugins/{plugin['id']}"), headers=a.headers)
-        assert response.status_code == 200, response.text
-        assert response.json()["listing"] == {
-            "id": calendar_plugin.id,
-            "source": "builtin",
-            "publisher": "Tests",
-            "first_party": True,
-        }
-        assert response.json()["update_version"] is None
-
-    async def test_a_listing_that_is_not_a_plugin_is_a_404(
-        self, client: AsyncClient, acting_user, session
-    ):
-        # A dashboard listing installs through the dashboards endpoint; asking
-        # the plug-ins endpoint for one is asking for something that isn't there.
-        await create_marketplace_listing(
-            session, uid=marketplace_uid("dashnotapp"), public_id="tests.dash"
-        )
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        response = await client.post(
-            a.g("/plugins/"),
-            headers=a.headers,
-            json={"listing_uid": marketplace_uid("dashnotapp")},
-        )
-        assert response.status_code == 404
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
-
-    async def test_installing_twice_is_refused(
-        self, client: AsyncClient, acting_user, calendar_plugin
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        await _install(client, a)
-        again = await client.post(
-            a.g("/plugins/"),
-            headers=a.headers,
-            json={"listing_uid": CALENDAR_PLUGIN_UID},
-        )
-        assert again.status_code == 409
-        assert again.json()["detail"] == GuildPluginMessages.ALREADY_INSTALLED
-
-    async def test_each_guild_installs_its_own(
-        self, client: AsyncClient, acting_user, session: AsyncSession, calendar_plugin
-    ):
-        """One install per listing is per *guild* — the catalog is shared, the
-        installs are not.
-
-        Not asserted on the ids: each guild has its own schema, so both
-        calendars are legitimately id 1. What matters is that each guild has a
-        calendar of its own, in its own schema.
-        """
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        b = await acting_user(guild_role=CommunityRole.superadmin)
-        first = await _install(client, a)
-        second = await _install(client, b)
-
-        for actor, plugin in ((a, first), (b, second)):
-            calendar = await _read_calendar(
-                session, actor.guild.id, _artifact_id(plugin)
-            )
-            assert calendar is not None
+    b = await acting_user(guild_role=CommunityRole.superadmin)
+    assert (await client.get(b.g("/plugins/"), headers=b.headers)).json()["items"] == []
+    theirs = await _install(client, b)
+    assert await _read_calendar(session, b.guild.id, _artifact_id(theirs)) is not None
 
 
-class TestVisibility:
-    async def test_a_member_in_no_initiative_can_read_the_calendar(
-        self, client: AsyncClient, acting_user, calendar_plugin
-    ):
-        """The point of guild scope: a member who belongs to no initiative still
-        reaches the guild's own calendar, because it belongs to no initiative
-        either."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
-        response = await client.get(
-            member.g(f"/calendars/{_artifact_id(plugin)}"),
-            headers=member.headers,
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["initiative_id"] is None
-
-    async def test_a_member_lists_the_plugins_and_another_guild_sees_none(
-        self, client: AsyncClient, acting_user, calendar_plugin
-    ):
-        """The sidebar has to know what is installed, which is not privileged,
-        and draws each install from its listing's picture, so the list payload
-        carries it."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        await _install(client, a)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        stranger = await acting_user(guild_role=CommunityRole.superadmin)
-
-        response = await client.get(member.g("/plugins/"), headers=member.headers)
-        assert response.status_code == 200
-        (item,) = response.json()["items"]
-        assert item["tool"] == "calendar"
-        assert item["avatar_url"] == "/marketplace/test.svg"
-
-        response = await client.get(stranger.g("/plugins/"), headers=stranger.headers)
-        assert response.json()["items"] == []
-
-
-class TestManage:
-    async def test_renaming_and_disabling_leaves_the_content_alone(
-        self, client: AsyncClient, acting_user, calendar_plugin
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a)
-
-        response = await client.patch(
-            a.g(f"/plugins/{plugin['id']}"),
-            headers=a.headers,
-            json={"name": "Renamed", "enabled": False},
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["name"] == "Renamed"
-        assert response.json()["enabled"] is False
-        # Turning a plug-in off hides it; it does not throw anything away.
-        response = await client.get(
-            a.g(f"/calendars/{_artifact_id(plugin)}"), headers=a.headers
-        )
-        assert response.status_code == 200
-
-    async def test_an_admin_can_switch_to_manual_updates(
-        self, client: AsyncClient, acting_user, calendar_plugin
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a)
-
-        response = await client.patch(
-            a.g(f"/plugins/{plugin['id']}"),
-            headers=a.headers,
-            json={"auto_update": False},
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["auto_update"] is False
-
-        # And it is what the next reader sees, not just what the write echoed.
-        (listed,) = (await client.get(a.g("/plugins/"), headers=a.headers)).json()[
-            "items"
-        ]
-        assert listed["auto_update"] is False
-
-    @pytest.mark.parametrize("role", [CommunityRole.admin, CommunityRole.member])
-    async def test_only_the_seat_may_manage(
-        self, client: AsyncClient, acting_user, calendar_plugin, role: CommunityRole
-    ):
-        """What the community hands a plug-in is the seat's, so running the
-        community is not enough on its own."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a)
+async def test_only_the_seat_manages_a_plugin_and_removal_trashes_its_calendars(
+    client: AsyncClient, acting_user, session: AsyncSession, calendar_plugin
+):
+    """Only the seat changes or removes a plug-in; an admin or member gets 403.
+    Removal trashes every calendar in it, one added after the install
+    included, and the listing installs again afterwards. Renaming and
+    disabling leave its calendar readable."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _install(client, a)
+    mounted_id = _artifact_id(plugin)
+    for role in (CommunityRole.admin, CommunityRole.member):
         other = await acting_user(guild_role=role, guild=a.guild)
-
         patched = await client.patch(
             other.g(f"/plugins/{plugin['id']}"),
             headers=other.headers,
             json={"name": "no"},
         )
-        assert patched.status_code == 403
+        assert patched.status_code == 403, role
         removed = await client.delete(
             other.g(f"/plugins/{plugin['id']}"), headers=other.headers
         )
-        assert removed.status_code == 403
+        assert removed.status_code == 403, role
 
+    response = await client.patch(
+        a.g(f"/plugins/{plugin['id']}"), headers=a.headers, json={"auto_update": False}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["auto_update"] is False
+    # And it is what the next reader sees, not just what the write echoed.
+    (listed,) = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+    assert listed["auto_update"] is False
 
-class TestUninstall:
-    async def test_removing_a_plugin_trashes_what_it_made(
-        self, client: AsyncClient, acting_user, session: AsyncSession, calendar_plugin
-    ):
-        """Trashed, not deleted: whatever the guild put in that calendar should
-        survive an admin removing the plug-in."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a)
-        calendar_id = _artifact_id(plugin)
-
-        response = await client.delete(
-            a.g(f"/plugins/{plugin['id']}"), headers=a.headers
-        )
-        assert response.status_code == 204
-
-        assert (await client.get(a.g("/plugins/"), headers=a.headers)).json()[
-            "items"
-        ] == []
-        calendar = await _read_calendar(
+    added = await client.post(
+        a.g("/calendars/"), headers=a.headers, json={"name": "Holidays"}
+    )
+    assert added.status_code == 201, added.text
+    response = await client.delete(a.g(f"/plugins/{plugin['id']}"), headers=a.headers)
+    assert response.status_code == 204
+    assert (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"] == []
+    for calendar_id in (mounted_id, added.json()["id"]):
+        trashed = await _read_calendar(
             session, a.guild.id, calendar_id, include_deleted=True
         )
-        assert calendar is not None
-        assert calendar.deleted_at is not None
-        # And gone from the ordinary view, like anything else in the trash.
+        assert trashed is not None and trashed.deleted_at is not None, calendar_id
         assert await _read_calendar(session, a.guild.id, calendar_id) is None
-        # The one-install rule is about what is currently mounted, not a
-        # permanent claim on the listing.
-        again = await _install(client, a)
-        assert _artifact_id(again) != calendar_id
 
-    async def test_removal_trashes_a_calendar_added_after_the_install(
-        self, client: AsyncClient, acting_user, session: AsyncSession, calendar_plugin
-    ):
-        """A plug-in is answerable for everything made inside it, not only for what
-        it created on the way in. Removal reads that list under the same lock a
-        create takes, so a calendar added later goes to the trash with the rest
-        rather than staying live with nothing that reaches it."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a)
-        mounted_id = _artifact_id(plugin)
-
-        added = await client.post(
-            a.g("/calendars/"), headers=a.headers, json={"name": "Holidays"}
-        )
-        assert added.status_code == 201, added.text
-        added_id = added.json()["id"]
-
-        response = await client.delete(
-            a.g(f"/plugins/{plugin['id']}"), headers=a.headers
-        )
-        assert response.status_code == 204
-
-        for calendar_id in (mounted_id, added_id):
-            trashed = await _read_calendar(
-                session, a.guild.id, calendar_id, include_deleted=True
-            )
-            assert trashed is not None and trashed.deleted_at is not None, calendar_id
-            assert await _read_calendar(session, a.guild.id, calendar_id) is None
+    again = await _install(client, a)
+    assert _artifact_id(again) != mounted_id
+    response = await client.patch(
+        a.g(f"/plugins/{again['id']}"),
+        headers=a.headers,
+        json={"name": "Renamed", "enabled": False},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Renamed"
+    assert response.json()["enabled"] is False
+    response = await client.get(
+        a.g(f"/calendars/{_artifact_id(again)}"), headers=a.headers
+    )
+    assert response.status_code == 200
 
 
-class TestKindsThisBuildCanMount:
-    """Every kind the catalog may hold is one a guild can install.
-
-    A ``service`` plug-in is the one whose install produces nothing locally: it
-    brings connections rather than content, and what it offers is served by the
-    container the operator registered. So the assertion that matters is that
-    installing one records the row and creates no artifact — quietly mounting
-    something would be the bug.
-
-    Which is also why one can only be installed where its service is
-    registered: with no registration there is no container, and the install
-    would be a row standing for nothing.
-    """
-
-    SERVICE_UID = marketplace_uid("servicekind")
-
-    @pytest.fixture
-    async def service_listing(self, session: AsyncSession):
-        return await create_marketplace_listing(
-            session,
-            uid=self.SERVICE_UID,
-            public_id="tests.service-kind",
-            kind="plugin",
-            name="A service plug-in",
-            definition={
-                "plugin_kind": "service",
-                "service": {"public_id": "tests.service-kind"},
-                "features": [],
-            },
-        )
-
-    async def test_a_service_plugin_installs_and_creates_no_artifact(
-        self, client: AsyncClient, acting_user, session: AsyncSession, service_listing
-    ):
-        # Wired up: the operator has said this deployment runs the plug-in. Whether
-        # its container is up yet is not asked.
-        await create_plugin_service_registration(
-            session, public_id="tests.service-kind"
-        )
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-
+async def test_a_service_plugin_installs_only_where_its_service_is_registered(
+    client: AsyncClient, acting_user, session: AsyncSession
+):
+    """A listing that is not a plug-in, and a service plug-in with no
+    registration, are 404. Once registered, the service plug-in installs and
+    creates no artifact."""
+    service_uid = marketplace_uid("servicekind")
+    await create_marketplace_listing(
+        session,
+        uid=service_uid,
+        public_id="tests.service-kind",
+        kind="plugin",
+        name="A service plug-in",
+        definition={
+            "plugin_kind": "service",
+            "service": {"public_id": "tests.service-kind"},
+            "features": [],
+        },
+    )
+    await create_marketplace_listing(
+        session, uid=marketplace_uid("dashnotapp"), public_id="tests.dash"
+    )
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    for uid in (marketplace_uid("dashnotapp"), service_uid):
         response = await client.post(
-            a.g("/plugins/"),
-            headers=a.headers,
-            json={"listing_uid": self.SERVICE_UID},
+            a.g("/plugins/"), headers=a.headers, json={"listing_uid": uid}
         )
-
-        assert response.status_code == 201, response.text
-        body = response.json()
-        assert body["plugin_kind"] == "service"
-        assert body["artifacts"] == []
-        assert body["available"] is True
-        assert body["mandatory"] is False
-
-    async def test_a_service_nobody_registered_is_not_installable(
-        self, client: AsyncClient, acting_user, service_listing
-    ):
-        """The same answer the marketplace gives by leaving it out.
-
-        The catalog is published to every deployment; running the service is
-        what makes one carry the plug-in. Until an operator has wired it up, the
-        uid names nothing this deployment installs.
-        """
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-
-        response = await client.post(
-            a.g("/plugins/"),
-            headers=a.headers,
-            json={"listing_uid": self.SERVICE_UID},
-        )
-
-        assert response.status_code == 404, response.text
+        assert response.status_code == 404, (uid, response.text)
         assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+
+    await create_plugin_service_registration(session, public_id="tests.service-kind")
+    response = await client.post(
+        a.g("/plugins/"), headers=a.headers, json={"listing_uid": service_uid}
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["plugin_kind"] == "service"
+    assert body["artifacts"] == []
+    assert body["available"] is True
+    assert body["mandatory"] is False

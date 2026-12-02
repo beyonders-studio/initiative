@@ -42,21 +42,59 @@ def _api_access(guild_id: int, user_id: int) -> str:
     return f"/api/v1/communities/{guild_id}/members/{user_id}/api-access"
 
 
-# --- The setting ------------------------------------------------------------
-
-
-async def test_the_seat_sets_a_members_api_access_and_the_roster_reads_it(
-    client: AsyncClient, session: AsyncSession, capfd
+async def test_the_seat_turns_a_members_api_access_off_everywhere_a_key_reaches(
+    client: AsyncClient, session: AsyncSession, capfd, tmp_path, monkeypatch
 ):
-    """Each change is recorded against the member; a restatement is not."""
+    """Each change is recorded against the member; a restatement is not. Only
+    the seat sees or sets it, and off is a rule that needs the
+    ``restrictions`` option, while on only ever admits more.
+
+    The answer is decided when a key is used, not when it was made, and
+    applies while the guild holds the option it needs: no key is minted into
+    a guild that declines the member, a key minted before stops reaching it,
+    and a calendar subscription link is a key too. ``/uploads`` reaches its
+    guild through the same seam as REST, so it declines the key there as well.
+    The same account's own sign-in still reaches everything, so what is
+    refused is the credential rather than the membership. A grantee reaches a
+    community signed in, and never with a personal API key, whatever its
+    options."""
+    from app.core.config import settings
+    from app.models.tenant.upload import Upload
+    from app.services.storage import get_guild_storage
+
+    monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path / "uploads"))
     seat = await create_user(session)
+    admin = await create_user(session)
     member = await create_user(session)
     guild = await create_guild(session, creator=seat)
     await create_guild_membership(
         session, user=seat, guild=guild, role=CommunityRole.superadmin
     )
+    await create_guild_membership(
+        session, user=admin, guild=guild, role=CommunityRole.admin
+    )
     await create_guild_membership(session, user=member, guild=guild)
-    headers = get_auth_headers(seat)
+    await guild_administration(session, guild, auth_options=["restrictions"])
+    initiative = await create_initiative(session, guild, seat)
+    await create_initiative_member(session, initiative, member)
+    calendar = await create_calendar(session, initiative, seat)
+    get_guild_storage(guild.id).write("note.txt", b"hello")
+    await route_session_to_guild(session, guild.id)
+    session.add(
+        Upload(
+            filename="note.txt",
+            created_by=seat.id,
+            created_by_kind=ActorKind.member,
+            size_bytes=5,
+            content_type="text/plain",
+        )
+    )
+    await session.commit()
+    seat_headers = get_auth_headers(seat)
+    headers = get_auth_headers(member)
+    initiatives = f"/api/v1/c/{guild.id}/initiatives/"
+    upload = f"/uploads/{guild.id}/note.txt"
+    roster = f"/api/v1/c/{guild.id}/users/"
 
     def allowed(response) -> bool:
         return next(
@@ -65,182 +103,25 @@ async def test_the_seat_sets_a_members_api_access_and_the_roster_reads_it(
             if m["id"] == member.id
         )
 
-    roster = f"/api/v1/c/{guild.id}/users/"
-    assert allowed(await client.get(roster, headers=headers)) is True
+    async def use_api() -> bool:
+        """What the member's community list says, which Subscribe reads."""
+        listed = await client.get("/api/v1/communities/", headers=headers)
+        return next(c for c in listed.json() if c["id"] == guild.id)["can"]["use_api"]
 
-    capfd.readouterr()
-    off = await client.put(
-        _api_access(guild.id, member.id),
-        headers=headers,
-        json={"api_keys_allowed": False},
-    )
-    assert off.status_code == 204, off.text
-    assert allowed(await client.get(roster, headers=headers)) is False
-    (row,) = emitted(capfd, AuditEventType.GUILD_MEMBER_API_ACCESS_CHANGED)
-    assert (row["actor_user_id"], row["target_user_id"], row["guild_id"]) == (
-        seat.id,
-        member.id,
-        guild.id,
-    )
-    assert row["target"] == {"type": "guild", "id": guild.id}
-    assert row["detail"] == {"api_keys_allowed": False}
-
-    again = await client.put(
-        _api_access(guild.id, member.id),
-        headers=headers,
-        json={"api_keys_allowed": False},
-    )
-    assert again.status_code == 204, again.text
-    assert emitted(capfd, AuditEventType.GUILD_MEMBER_API_ACCESS_CHANGED) == []
-
-    on = await client.put(
-        _api_access(guild.id, member.id),
-        headers=headers,
-        json={"api_keys_allowed": True},
-    )
-    assert on.status_code == 204, on.text
-    assert allowed(await client.get(roster, headers=headers)) is True
-
-
-async def test_only_the_seat_sees_or_sets_api_access(
-    client: AsyncClient, session: AsyncSession
-):
-    admin = await create_user(session)
-    member = await create_user(session)
-    guild = await create_guild(session, creator=admin)
-    await create_guild_membership(
-        session, user=admin, guild=guild, role=CommunityRole.admin
-    )
-    await create_guild_membership(session, user=member, guild=guild)
-    headers = get_auth_headers(admin)
-
-    roster = await client.get(f"/api/v1/c/{guild.id}/users/", headers=headers)
-    assert {m["api_keys_allowed"] for m in roster.json()["items"]} == {None}
-
+    admin_headers = get_auth_headers(admin)
+    admins_roster = await client.get(roster, headers=admin_headers)
+    assert {m["api_keys_allowed"] for m in admins_roster.json()["items"]} == {None}
     refused = await client.put(
         _api_access(guild.id, member.id),
-        headers=headers,
+        headers=admin_headers,
         json={"api_keys_allowed": False},
     )
     assert refused.status_code == 403
 
-
-async def test_turning_api_access_off_needs_restrictions(
-    client: AsyncClient, session: AsyncSession
-):
-    """Off is a rule and needs the option; on only ever admits more."""
-    seat = await create_user(session)
-    member = await create_user(session)
-    guild = await create_guild(session, creator=seat, auth_options=[])
-    await create_guild_membership(
-        session, user=seat, guild=guild, role=CommunityRole.superadmin
-    )
-    await create_guild_membership(
-        session, user=member, guild=guild, api_keys_allowed=False
-    )
-    headers = get_auth_headers(seat)
-
-    off = await client.put(
-        _api_access(guild.id, member.id),
-        headers=headers,
-        json={"api_keys_allowed": False},
-    )
-    assert off.status_code == 404
-
-    on = await client.put(
-        _api_access(guild.id, member.id),
-        headers=headers,
-        json={"api_keys_allowed": True},
-    )
-    assert on.status_code == 204, on.text
-
-
-# --- The mint ---------------------------------------------------------------
-
-
-async def test_no_key_is_minted_into_a_guild_that_declines_the_member(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await create_user(session)
-    guild = await create_guild(session, creator=user)
-    await create_guild_membership(
-        session,
-        user=user,
-        guild=guild,
-        role=CommunityRole.member,
-        api_keys_allowed=False,
-    )
-
-    response = await client.post(
-        "/api/v1/me/api-keys",
-        headers=get_auth_headers(user),
-        json={"name": "no", "community_id": guild.id},
-    )
-    assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_API_KEYS_REFUSED"
-
-
-# --- The guild ---------------------------------------------------------------
-
-
-async def test_a_key_minted_before_access_is_revoked_stops_reaching_the_guild(
-    client: AsyncClient, session: AsyncSession
-):
-    """The answer is decided when the key is used, not when it was made, and
-    applies while the guild holds the ``restrictions`` option it needs."""
-    seat = await create_user(session)
-    member = await create_user(session)
-    guild = await create_guild(session, creator=seat)
-    await create_guild_membership(
-        session, user=seat, guild=guild, role=CommunityRole.superadmin
-    )
-    await create_guild_membership(session, user=member, guild=guild)
-    headers = get_auth_headers(member)
     key_headers = await _key_headers(client, headers, community_id=guild.id)
-
-    before = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=key_headers)
-    assert before.status_code == 200
-
-    revoked = await client.put(
-        _api_access(guild.id, member.id),
-        headers=get_auth_headers(seat),
-        json={"api_keys_allowed": False},
-    )
-    assert revoked.status_code == 204, revoked.text
-
-    after = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=key_headers)
-    assert after.status_code == 403
-    assert after.json()["detail"] == "COMMUNITY_API_KEYS_REFUSED"
-
-    await guild_administration(session, guild, auth_options=[])
-    lapsed = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=key_headers)
-    assert lapsed.status_code == 200
-    await guild_administration(session, guild, auth_options=["restrictions"])
-
-    # The same account's own sign-in still reaches it, so what was refused was
-    # the credential rather than the membership.
-    assert (
-        await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=headers)
-    ).status_code == 200
-
-
-async def test_a_calendar_feed_is_refused_to_a_member_whose_api_access_is_off(
-    client: AsyncClient, session: AsyncSession
-):
-    """A subscription link is a key, so the community's answer reaches it at
-    the mint and on every fetch."""
-    seat = await create_user(session)
-    member = await create_user(session)
-    guild = await create_guild(session, creator=seat)
-    await create_guild_membership(
-        session, user=seat, guild=guild, role=CommunityRole.superadmin
-    )
-    await create_guild_membership(session, user=member, guild=guild)
-    await guild_administration(session, guild, auth_options=["restrictions"])
-    initiative = await create_initiative(session, guild, seat)
-    await create_initiative_member(session, initiative, member)
-    calendar = await create_calendar(session, initiative, seat)
-    headers = get_auth_headers(member)
+    assert (await client.get(initiatives, headers=key_headers)).status_code == 200
+    seat_key = await _key_headers(client, seat_headers)
+    assert (await client.get(upload, headers=seat_key)).status_code == 200
     link = {
         "name": "k",
         "community_id": guild.id,
@@ -254,235 +135,154 @@ async def test_a_calendar_feed_is_refused_to_a_member_whose_api_access_is_off(
         f"?token={created.json()['secret']}"
     )
     assert (await client.get(feed)).status_code == 200
-
-    async def use_api() -> bool:
-        """What the member's community list says, which Subscribe reads."""
-        listed = await client.get("/api/v1/communities/", headers=headers)
-        return next(c for c in listed.json() if c["id"] == guild.id)["can"]["use_api"]
-
     assert await use_api() is True
+    assert allowed(await client.get(roster, headers=seat_headers)) is True
 
-    revoked = await client.put(
+    capfd.readouterr()
+    off = await client.put(
         _api_access(guild.id, member.id),
-        headers=get_auth_headers(seat),
+        headers=seat_headers,
         json={"api_keys_allowed": False},
     )
-    assert revoked.status_code == 204, revoked.text
+    assert off.status_code == 204, off.text
+    assert allowed(await client.get(roster, headers=seat_headers)) is False
+    (row,) = emitted(capfd, AuditEventType.GUILD_MEMBER_API_ACCESS_CHANGED)
+    assert (row["actor_user_id"], row["target_user_id"], row["guild_id"]) == (
+        seat.id,
+        member.id,
+        guild.id,
+    )
+    assert row["target"] == {"type": "guild", "id": guild.id}
+    assert row["detail"] == {"api_keys_allowed": False}
+
+    again = await client.put(
+        _api_access(guild.id, member.id),
+        headers=seat_headers,
+        json={"api_keys_allowed": False},
+    )
+    assert again.status_code == 204, again.text
+    assert emitted(capfd, AuditEventType.GUILD_MEMBER_API_ACCESS_CHANGED) == []
+
+    for what, response in (
+        ("a key minted before", await client.get(initiatives, headers=key_headers)),
+        ("the calendar feed", await client.get(feed)),
+        (
+            "a new key",
+            await client.post(
+                "/api/v1/me/api-keys",
+                headers=headers,
+                json={"name": "no", "community_id": guild.id},
+            ),
+        ),
+        (
+            "a new calendar link",
+            await client.post("/api/v1/me/api-keys", headers=headers, json=link),
+        ),
+    ):
+        got = (response.status_code, response.json()["detail"])
+        assert got == (403, "COMMUNITY_API_KEYS_REFUSED"), (what, got)
     assert await use_api() is False
-    refused = await client.get(feed)
+    assert (await client.get(initiatives, headers=headers)).status_code == 200
+
+    await create_guild_membership(
+        session,
+        user=seat,
+        guild=guild,
+        role=CommunityRole.superadmin,
+        api_keys_allowed=False,
+    )
+    refused = await client.get(upload, headers=seat_key)
     assert refused.status_code == 403
     assert refused.json()["detail"] == "COMMUNITY_API_KEYS_REFUSED"
-    minted = await client.post("/api/v1/me/api-keys", headers=headers, json=link)
-    assert minted.status_code == 403
-    assert minted.json()["detail"] == "COMMUNITY_API_KEYS_REFUSED"
+    assert (await client.get(upload, headers=seat_headers)).status_code == 200
 
+    await guild_administration(session, guild, auth_options=[])
+    lapsed = await client.get(initiatives, headers=key_headers)
+    assert lapsed.status_code == 200
+    off = await client.put(
+        _api_access(guild.id, member.id),
+        headers=seat_headers,
+        json={"api_keys_allowed": False},
+    )
+    assert off.status_code == 404
+    on = await client.put(
+        _api_access(guild.id, member.id),
+        headers=seat_headers,
+        json={"api_keys_allowed": True},
+    )
+    assert on.status_code == 204, on.text
 
-async def test_a_grant_is_never_reached_with_a_key(
-    client: AsyncClient, session: AsyncSession
-):
-    """Whatever the community's options: a grantee reaches it signed in, and
-    not with a personal API key."""
     support = await create_user(session, role=UserRole.support)
-    guild = await create_guild(session, auth_options=[])
     await create_access_grant(
         session, user=support, guild=guild, access_level="read_write"
     )
-    headers = get_auth_headers(support)
-    key_headers = await _key_headers(client, headers)
-    path = f"/api/v1/c/{guild.id}/initiatives/"
-
-    assert (await client.get(path, headers=headers)).status_code == 200
-
-    refused = await client.get(path, headers=key_headers)
+    support_headers = get_auth_headers(support)
+    support_key = await _key_headers(client, support_headers)
+    assert (await client.get(initiatives, headers=support_headers)).status_code == 200
+    refused = await client.get(initiatives, headers=support_key)
     assert refused.status_code == 403
     assert refused.json()["detail"] == "COMMUNITY_API_KEYS_REFUSED"
 
+    await guild_administration(session, guild, auth_options=["restrictions"])
+    assert allowed(await client.get(roster, headers=seat_headers)) is True
 
-async def test_an_unpinned_key_does_not_reach_a_guild_that_declines_the_member(
+
+async def test_a_key_addresses_only_the_guilds_that_take_it(
     client: AsyncClient, session: AsyncSession
 ):
     """A key pinned to no guild addresses every one the account belongs to, so
-    the guild's answer cannot rest on what the key names."""
+    the guild's answer cannot rest on what the key names. ``/me/*`` visits each
+    guild itself rather than through the guild path, so it drops a guild that
+    declines the member rather than being the way around the refusal, and a
+    key limited to one guild visits that one and no other. A key is shown the
+    communities it can address: listing one that would refuse it offers a door
+    that does not open."""
     user = await create_user(session)
-    open_guild = await create_guild(session, creator=user)
-    closed = await create_guild(session, creator=user)
-    for guild in (open_guild, closed):
+    names = {}
+    guilds = {}
+    for name in ("Open", "Other", "Closed"):
+        guild = guilds[name] = await create_guild(session, creator=user, name=name)
         await create_guild_membership(
             session,
             user=user,
             guild=guild,
             role=CommunityRole.member,
-            api_keys_allowed=guild is open_guild,
+            api_keys_allowed=name != "Closed",
         )
-    key_headers = await _key_headers(client, get_auth_headers(user))
+        initiative = await create_initiative(session, guild, user)
+        project = await create_project(session, initiative, user)
+        names[name] = project.name
+    open_id, closed = guilds["Open"].id, guilds["Closed"]
 
-    reached = await client.get(
-        f"/api/v1/c/{open_guild.id}/initiatives/", headers=key_headers
-    )
+    headers = get_auth_headers(user)
+    key_headers = await _key_headers(client, headers)
+    pinned_headers = await _key_headers(client, headers, community_id=open_id)
+
+    reached = await client.get(f"/api/v1/c/{open_id}/initiatives/", headers=key_headers)
     assert reached.status_code == 200
-
     refused = await client.get(
         f"/api/v1/c/{closed.id}/initiatives/", headers=key_headers
     )
     assert refused.status_code == 403
     assert refused.json()["detail"] == "COMMUNITY_API_KEYS_REFUSED"
 
+    async def projects(credential: dict) -> set[str]:
+        listed = await client.get("/api/v1/me/projects", headers=credential)
+        assert listed.status_code == 200, listed.text
+        return {p["name"] for p in listed.json()["items"]}
 
-async def test_an_upload_is_not_served_to_a_key_the_guild_declines(
-    client: AsyncClient, session: AsyncSession, tmp_path, monkeypatch
-):
-    """``/uploads`` reaches its guild through the same seam as REST, so a
-    member whose keys are declined is declined there too."""
-    from app.core.config import settings
-    from app.models.tenant.upload import Upload
-    from app.services.storage import get_guild_storage
+    async def communities(credential: dict) -> list[str]:
+        listed = await client.get("/api/v1/communities/", headers=credential)
+        return [c["name"] for c in listed.json()]
 
-    monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path / "uploads"))
+    assert await projects(headers) == set(names.values())
+    assert await projects(key_headers) == {names["Open"], names["Other"]}
+    assert await projects(pinned_headers) == {names["Open"]}
 
-    admin = await create_user(session)
-    guild = await create_guild(session, creator=admin)
-    await create_guild_membership(
-        session, user=admin, guild=guild, role=CommunityRole.superadmin
-    )
-    get_guild_storage(guild.id).write("note.txt", b"hello")
-    await route_session_to_guild(session, guild.id)
-    session.add(
-        Upload(
-            filename="note.txt",
-            created_by=admin.id,
-            created_by_kind=ActorKind.member,
-            size_bytes=5,
-            content_type="text/plain",
-        )
-    )
-    await session.commit()
-
-    headers = get_auth_headers(admin)
-    key_headers = await _key_headers(client, headers)
-    path = f"/uploads/{guild.id}/note.txt"
-
-    assert (await client.get(path, headers=key_headers)).status_code == 200
-
-    await create_guild_membership(
-        session,
-        user=admin,
-        guild=guild,
-        role=CommunityRole.superadmin,
-        api_keys_allowed=False,
-    )
-
-    refused = await client.get(path, headers=key_headers)
-    assert refused.status_code == 403
-    assert refused.json()["detail"] == "COMMUNITY_API_KEYS_REFUSED"
-
-    # The same account's own sign-in still gets the file.
-    assert (await client.get(path, headers=headers)).status_code == 200
-
-
-async def test_the_cross_guild_aggregate_leaves_out_a_guild_that_declines_the_member(
-    client: AsyncClient, session: AsyncSession
-):
-    """``/me/*`` visits each guild itself rather than through the guild path, so
-    it drops such a guild rather than being the way around the refusal."""
-    user = await create_user(session)
-    open_guild = await create_guild(session, creator=user)
-    closed = await create_guild(session, creator=user)
-    names = {}
-    for guild in (open_guild, closed):
-        await create_guild_membership(
-            session,
-            user=user,
-            guild=guild,
-            role=CommunityRole.member,
-            api_keys_allowed=guild is open_guild,
-        )
-        initiative = await create_initiative(session, guild, user)
-        project = await create_project(session, initiative, user)
-        names[guild.id] = project.name
-
-    headers = get_auth_headers(user)
-    key_headers = await _key_headers(client, headers)
-
-    by_session = await client.get("/api/v1/me/projects", headers=headers)
-    assert {p["name"] for p in by_session.json()["items"]} == set(names.values())
-
-    by_key = await client.get("/api/v1/me/projects", headers=key_headers)
-    assert {p["name"] for p in by_key.json()["items"]} == {names[open_guild.id]}
+    assert set(await communities(headers)) == {"Open", "Other", "Closed"}
+    assert set(await communities(key_headers)) == {"Open", "Other"}
+    assert await communities(pinned_headers) == ["Open"]
 
     # Without the ``restrictions`` option the setting needs, it declines nothing.
     await guild_administration(session, closed, auth_options=[])
-    by_key = await client.get("/api/v1/me/projects", headers=key_headers)
-    assert {p["name"] for p in by_key.json()["items"]} == set(names.values())
-
-
-async def test_a_key_limited_to_one_guild_reads_only_that_guild_across_guilds(
-    client: AsyncClient, session: AsyncSession
-):
-    """``/me/*`` visits each guild the account belongs to; a key limited to
-    one guild visits that one and no other."""
-    user = await create_user(session)
-    pinned = await create_guild(session, creator=user)
-    other = await create_guild(session, creator=user)
-    names = {}
-    for guild in (pinned, other):
-        await create_guild_membership(
-            session, user=user, guild=guild, role=CommunityRole.member
-        )
-        initiative = await create_initiative(session, guild, user)
-        project = await create_project(session, initiative, user)
-        names[guild.id] = project.name
-    pinned_id = pinned.id
-
-    headers = get_auth_headers(user)
-    key_headers = await _key_headers(client, headers, community_id=pinned_id)
-
-    by_key = await client.get("/api/v1/me/projects", headers=key_headers)
-    assert by_key.status_code == 200, by_key.text
-    assert {p["name"] for p in by_key.json()["items"]} == {names[pinned_id]}
-
-
-async def test_the_community_list_leaves_out_a_guild_that_declines_the_member(
-    client: AsyncClient, session: AsyncSession
-):
-    """A key is shown the communities it can address: listing one that would
-    refuse it offers a door that does not open."""
-    user = await create_user(session)
-    open_guild = await create_guild(session, creator=user, name="Open")
-    closed = await create_guild(session, creator=user, name="Closed")
-    for guild in (open_guild, closed):
-        await create_guild_membership(
-            session,
-            user=user,
-            guild=guild,
-            role=CommunityRole.member,
-            api_keys_allowed=guild is open_guild,
-        )
-    headers = get_auth_headers(user)
-    key_headers = await _key_headers(client, headers)
-
-    by_session = await client.get("/api/v1/communities/", headers=headers)
-    assert {c["name"] for c in by_session.json()} == {"Open", "Closed"}
-
-    by_key = await client.get("/api/v1/communities/", headers=key_headers)
-    assert {c["name"] for c in by_key.json()} == {"Open"}
-
-
-async def test_a_key_limited_to_one_guild_lists_only_that_guild(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await create_user(session)
-    pinned = await create_guild(session, creator=user, name="Pinned")
-    other = await create_guild(session, creator=user, name="Other")
-    for guild in (pinned, other):
-        await create_guild_membership(
-            session, user=user, guild=guild, role=CommunityRole.member
-        )
-    headers = get_auth_headers(user)
-    key_headers = await _key_headers(client, headers, community_id=pinned.id)
-    unpinned_headers = await _key_headers(client, headers)
-
-    by_key = await client.get("/api/v1/communities/", headers=key_headers)
-    assert [c["name"] for c in by_key.json()] == ["Pinned"]
-
-    by_unpinned = await client.get("/api/v1/communities/", headers=unpinned_headers)
-    assert {c["name"] for c in by_unpinned.json()} == {"Pinned", "Other"}
+    assert await projects(key_headers) == set(names.values())

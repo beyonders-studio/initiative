@@ -133,57 +133,54 @@ async def test_an_installation_token_reads_through_the_routed_session(
     assert elsewhere.json()["files"] == ["Shared"]
 
 
-@pytest.mark.parametrize(
-    ("granted", "scopes", "status"),
-    [
-        pytest.param(["files:write"], ["files:write"], 200, id="write-covers-read"),
-        pytest.param(
-            ["files:read", "comments:read"], ["comments:read"], 403, id="no-scope"
-        ),
-    ],
-)
-async def test_a_token_is_held_to_the_routes_scope(
-    client, session, acting_user, role_session, granted, scopes, status
+async def test_a_token_is_held_to_the_routes_scope_and_to_a_live_install(
+    client, session, acting_user, role_session
 ):
+    """A write scope covers the route's read; a token without the route's
+    scope is refused. A tampered or expired token, a plug-in's own token, or
+    one sealed for a community the install is not in is unauthorized."""
     installed = await install_plugin(
-        session, acting_user, role_session, granted=granted
+        session,
+        acting_user,
+        role_session,
+        granted=["files:read", "files:write", "comments:read"],
     )
 
-    response = await client.get(
+    covered = await client.get(
         _url(installed.guild.id),
-        headers=_bearer(_install_token(installed, scopes)),
+        headers=_bearer(_install_token(installed, ["files:write"])),
     )
-
-    assert response.status_code == status, response.text
-    if status == 403:
-        assert response.json()["detail"] == PluginMessages.SCOPE_REQUIRED
-
-
-@pytest.mark.parametrize("shape", ["tampered", "expired", "plugin-token", "not-live"])
-async def test_a_token_that_is_not_a_live_install_is_unauthorized(
-    client, session, acting_user, role_session, shape
-):
-    installed = await install_plugin(
-        session, acting_user, role_session, granted=["files:read"]
+    assert covered.status_code == 200, covered.text
+    refused = await client.get(
+        _url(installed.guild.id),
+        headers=_bearer(_install_token(installed, ["comments:read"])),
     )
-    if shape == "tampered":
-        good = _install_token(installed, ["files:read"])
-        flipped = "A" if good[-5] != "A" else "B"
-        token = good[:-5] + flipped + good[-4:]
-    elif shape == "expired":
-        token = _install_token(installed, ["files:read"], now=time.time() - 700)
-    elif shape == "plugin-token":
-        token, _exp = seal_plugin_token(client_id=CLIENT)
-    else:
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+
+    good = _install_token(installed, ["files:read"])
+    flipped = "A" if good[-5] != "A" else "B"
+    plugin_token, _exp = seal_plugin_token(client_id=CLIENT)
+    for shape, token in (
+        ("tampered", good[:-5] + flipped + good[-4:]),
+        (
+            "expired",
+            _install_token(installed, ["files:read"], now=time.time() - 700),
+        ),
+        ("plugin-token", plugin_token),
         # Sealed correctly, for a community the install is not in.
-        token = _install_token(
-            installed, ["files:read"], guild_id=installed.guild.id + 100_000
-        )
-
-    response = await client.get(_url(installed.guild.id), headers=_bearer(token))
-
-    assert response.status_code == 401
-    assert response.json()["detail"] == AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS
+        (
+            "not-live",
+            _install_token(
+                installed, ["files:read"], guild_id=installed.guild.id + 100_000
+            ),
+        ),
+    ):
+        response = await client.get(_url(installed.guild.id), headers=_bearer(token))
+        assert response.status_code == 401, shape
+        assert (
+            response.json()["detail"] == AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS
+        ), shape
 
 
 # ---------------------------------------------------------------------------

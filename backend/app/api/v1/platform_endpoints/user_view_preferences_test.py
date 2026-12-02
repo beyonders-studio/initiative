@@ -9,11 +9,13 @@ from app.models.platform.user_view_preference import MAX_VALUE_JSON_BYTES
 from app.testing.factories import create_user, get_auth_headers
 
 
-async def test_put_overwrites_and_reads_back_only_your_own(
+async def test_an_account_keeps_its_own_views_under_a_bounded_key(
     client: AsyncClient, session: AsyncSession
 ):
     """A PUT overwrites what was kept under its key, and user A's PUT does not
-    surface in user B's GET."""
+    surface in user B's GET. A key outside the allowed pattern, a value over
+    the size cap, and a community's view (which is kept in the community) are
+    refused."""
     user_a = await create_user(session, email="a@example.com")
     user_b = await create_user(session, email="b@example.com")
     headers = get_auth_headers(user_a)
@@ -39,12 +41,6 @@ async def test_put_overwrites_and_reads_back_only_your_own(
     assert a_get.json() == {"items": {"project:42:tasks": kept}}
     assert b_get.json() == {"items": {}}
 
-
-async def test_scope_key_pattern_rejects_invalid(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await create_user(session)
-    headers = get_auth_headers(user)
     # URL-safe characters that fall outside our allowed pattern. (Slashes
     # would short-circuit at the routing layer with a 405 — also fine,
     # but tested separately by routing itself.)
@@ -67,12 +63,6 @@ async def test_scope_key_pattern_rejects_invalid(
             f"expected 422 for key={key!r}, got {resp.status_code}"
         )
 
-
-async def test_a_communitys_view_is_not_kept_with_the_account(
-    client: AsyncClient, session: AsyncSession
-):
-    user = await create_user(session)
-    headers = get_auth_headers(user)
     refused = await client.put(
         "/api/v1/user-view-preferences/view:5:project:12",
         headers=headers,
@@ -80,17 +70,12 @@ async def test_a_communitys_view_is_not_kept_with_the_account(
     )
     assert refused.status_code == 400
     assert refused.json()["detail"] == "VIEW_KEPT_IN_THE_COMMUNITY"
-    kept = await client.put(
+    mine = await client.put(
         "/api/v1/user-view-preferences/view:me:tasks",
         headers=headers,
         json={"value": {}},
     )
-    assert kept.status_code == 204
-
-
-async def test_value_size_cap(client: AsyncClient, session: AsyncSession):
-    user = await create_user(session)
-    headers = get_auth_headers(user)
+    assert mine.status_code == 204
 
     # Just under the cap should pass.
     big_but_ok = {"data": "a" * (MAX_VALUE_JSON_BYTES - 64)}

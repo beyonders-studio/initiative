@@ -187,24 +187,25 @@ CASES: list[tuple[str, str, Capability, Callable[[AsyncSession], Awaitable[Probe
 ]
 
 
-@pytest.mark.parametrize("table, name, capability, probe", CASES)
-@pytest.mark.parametrize("tier", list(UserRole))
-async def test_a_tier_is_admitted_as_the_capability_says(
-    session, role_session, table, name, capability, probe, tier
-):
-    kind, sql, params = await probe(session)
-    actor = await create_user(session, role=tier)
-
-    s = await role_session("app_user")
-    await set_rls_context(s, Platform(user_id=actor.id, tier=tier.value))
-    try:
-        result = await s.exec(text(sql), params=params)
-        admitted = bool(result.all()) if kind == "select" else result.rowcount == 1
-    except DBAPIError:
-        # The tier holds no privilege on the table at all.
-        await s.rollback()
-        admitted = False
-
-    assert admitted is (tier in roles_with_capability(capability)), (
-        f"{table}.{name} as platform_{tier.value}"
-    )
+async def test_a_tier_is_admitted_as_the_capability_says(session, role_session):
+    probes = [(case, await case[3](session)) for case in CASES]
+    wrong = []
+    for tier in UserRole:
+        actor = await create_user(session, role=tier)
+        s = await role_session("app_user")
+        await set_rls_context(s, Platform(user_id=actor.id, tier=tier.value))
+        for (table, name, capability, _probe), (kind, sql, params) in probes:
+            try:
+                result = await s.exec(text(sql), params=params)
+                admitted = (
+                    bool(result.all()) if kind == "select" else result.rowcount == 1
+                )
+            except DBAPIError:
+                # The tier holds no privilege on the table at all.
+                admitted = False
+            # Undo an admitted update; the routing replays on the next
+            # transaction.
+            await s.rollback()
+            if admitted is not (tier in roles_with_capability(capability)):
+                wrong.append(f"{table}.{name} as platform_{tier.value}: {admitted}")
+    assert not wrong, wrong

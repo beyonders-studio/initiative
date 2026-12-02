@@ -79,149 +79,100 @@ async def _install(client: AsyncClient, actor) -> dict:
     return response.json()
 
 
-class TestInstalling:
-    async def test_an_install_records_its_listing_and_how_it_arrived(
-        self, client: AsyncClient, acting_user, calendar_plugin, capfd
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
+async def test_an_install_reaches_the_audit_log_without_what_was_typed(
+    client: AsyncClient, session: AsyncSession, acting_user, calendar_plugin, capfd
+):
+    """An install records its listing and how it arrived; a rename which fields
+    moved, a string named and stopped there, a flag copied because its type
+    rules out anything else; configuration the field names and none of the
+    values; removal what went with it, including whether the community asked
+    for the plug-in's data to be erased. A request refused at the seat, or a
+    patch that moves nothing, records nothing."""
+    a = await acting_user(guild_role=CommunityRole.superadmin)
+    member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    capfd.readouterr()
+
+    response = await client.post(
+        member.g("/plugins/"),
+        headers=member.headers,
+        json={"listing_uid": CALENDAR_PLUGIN_UID},
+    )
+    assert response.status_code == 403
+    assert emitted(capfd, AuditEventType.PLUGIN_INSTALLED) == []
+
+    plugin = await _install(client, a)
+    (row,) = emitted(capfd, AuditEventType.PLUGIN_INSTALLED)
+    assert row["actor_user_id"] == a.user.id
+    assert row["target_user_id"] is None
+    assert row["guild_id"] == a.guild.id
+    assert row["target"] == {"type": "plugin", "id": plugin["id"]}
+    assert row["detail"] == {
+        "listing_uid": CALENDAR_PLUGIN_UID,
+        "version": "1.0.0",
+        "via": "install",
+        "granted_scopes": [],
+    }
+
+    renamed = {"name": "Club nights", "auto_update": False}
+    response = await client.patch(
+        a.g(f"/plugins/{plugin['id']}"), headers=a.headers, json=renamed
+    )
+    assert response.status_code == 200, response.text
+    (row,) = emitted(capfd, AuditEventType.PLUGIN_UPDATED)
+    assert row["actor_user_id"] == a.user.id
+    assert row["guild_id"] == a.guild.id
+    assert row["target"] == {"type": "plugin", "id": plugin["id"]}
+    detail = row["detail"]
+    assert detail["area"] == "settings"
+    assert detail["changed"] == ["auto_update", "name"]
+    assert detail["values"] == {"auto_update": {"from": True, "to": False}}
+    assert "Club nights" not in json.dumps(row)
+
+    response = await client.patch(
+        a.g(f"/plugins/{plugin['id']}"), headers=a.headers, json=renamed
+    )
+    assert response.status_code == 200, response.text
+    assert emitted(capfd, AuditEventType.PLUGIN_UPDATED) == []
+
+    await create_plugin_service_registration(
+        session,
+        public_id="tests.auditshop",
+        base_url="https://auditshop.example.test",
+    )
+    service = await create_guild_plugin(
+        session, a.guild, a.user, definition=SERVICE_DEFINITION
+    )
+    capfd.readouterr()
+    response = await client.put(
+        a.g(f"/plugins/{service.id}/config"),
+        headers=a.headers,
+        json={
+            "values": {"admin": {"shop_domain": "example.test", "admin_token": SECRET}}
+        },
+    )
+    assert response.status_code == 200, response.text
+    (row,) = emitted(capfd, AuditEventType.PLUGIN_UPDATED)
+    assert row["actor_user_id"] == a.user.id
+    assert row["guild_id"] == a.guild.id
+    assert row["target"] == {"type": "plugin", "id": service.id}
+    detail = row["detail"]
+    assert detail["area"] == "config"
+    assert sorted(detail["changed"]) == ["admin.admin_token", "admin.shop_domain"]
+    assert detail["connection_ids"] == ["admin"]
+    # The whole envelope, not just the key somebody remembered to leave out.
+    assert SECRET not in json.dumps(row)
+    assert "example.test" not in json.dumps(row)
+
+    for erase in (False, True):
+        if erase:
+            plugin = await _install(client, a)
         capfd.readouterr()
-        plugin = await _install(client, a)
-
-        (row,) = emitted(capfd, AuditEventType.PLUGIN_INSTALLED)
-        assert row["actor_user_id"] == a.user.id
-        assert row["target_user_id"] is None
-        assert row["guild_id"] == a.guild.id
-        assert row["target"] == {"type": "plugin", "id": plugin["id"]}
-        assert row["detail"] == {
-            "listing_uid": CALENDAR_PLUGIN_UID,
-            "version": "1.0.0",
-            "via": "install",
-            "granted_scopes": [],
-        }
-
-    async def test_a_refused_install_records_nothing(
-        self, client: AsyncClient, acting_user, calendar_plugin, capfd
-    ):
-        """The seat is the gate, and a request that never got past it did not
-        install anything to write down."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-        capfd.readouterr()
-
-        response = await client.post(
-            member.g("/plugins/"),
-            headers=member.headers,
-            json={"listing_uid": CALENDAR_PLUGIN_UID},
-        )
-        assert response.status_code == 403
-
-        assert emitted(capfd, AuditEventType.PLUGIN_INSTALLED) == []
-
-
-class TestManaging:
-    async def test_a_rename_records_which_fields_moved(
-        self, client: AsyncClient, acting_user, calendar_plugin, capfd
-    ):
-        """A name is a string, so the record says it moved and stops there;
-        a flag is copied, because its type rules out anything else."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a)
-        capfd.readouterr()
-
-        response = await client.patch(
-            a.g(f"/plugins/{plugin['id']}"),
-            headers=a.headers,
-            json={"name": "Club nights", "auto_update": False},
-        )
-        assert response.status_code == 200, response.text
-
-        (row,) = emitted(capfd, AuditEventType.PLUGIN_UPDATED)
-        assert row["actor_user_id"] == a.user.id
-        assert row["guild_id"] == a.guild.id
-        assert row["target"] == {"type": "plugin", "id": plugin["id"]}
-        detail = row["detail"]
-        assert detail["area"] == "settings"
-        assert detail["changed"] == ["auto_update", "name"]
-        assert detail["values"] == {"auto_update": {"from": True, "to": False}}
-        assert "Club nights" not in json.dumps(row)
-
-    async def test_a_patch_that_moves_nothing_records_nothing(
-        self, client: AsyncClient, acting_user, calendar_plugin, capfd
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a)
-        capfd.readouterr()
-
-        response = await client.patch(
-            a.g(f"/plugins/{plugin['id']}"),
-            headers=a.headers,
-            json={"name": plugin["name"], "auto_update": plugin["auto_update"]},
-        )
-        assert response.status_code == 200, response.text
-
-        assert emitted(capfd, AuditEventType.PLUGIN_UPDATED) == []
-
-
-class TestConfiguring:
-    @pytest.fixture(autouse=True)
-    async def wired(self, session: AsyncSession):
-        return await create_plugin_service_registration(
-            session,
-            public_id="tests.auditshop",
-            base_url="https://auditshop.example.test",
-        )
-
-    async def test_config_records_the_field_names_and_none_of_the_values(
-        self, client: AsyncClient, session: AsyncSession, acting_user, capfd
-    ):
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await create_guild_plugin(
-            session, a.guild, a.user, definition=SERVICE_DEFINITION
-        )
-        capfd.readouterr()
-
-        response = await client.put(
-            a.g(f"/plugins/{plugin.id}/config"),
-            headers=a.headers,
-            json={
-                "values": {
-                    "admin": {"shop_domain": "example.test", "admin_token": SECRET}
-                }
-            },
-        )
-        assert response.status_code == 200, response.text
-
-        (row,) = emitted(capfd, AuditEventType.PLUGIN_UPDATED)
-        assert row["actor_user_id"] == a.user.id
-        assert row["guild_id"] == a.guild.id
-        assert row["target"] == {"type": "plugin", "id": plugin.id}
-        detail = row["detail"]
-        assert detail["area"] == "config"
-        assert sorted(detail["changed"]) == ["admin.admin_token", "admin.shop_domain"]
-        assert detail["connection_ids"] == ["admin"]
-        # The whole envelope, not just the key somebody remembered to leave out.
-        assert SECRET not in json.dumps(row)
-        assert "example.test" not in json.dumps(row)
-
-
-class TestUninstalling:
-    @pytest.mark.parametrize("erase", [False, True])
-    async def test_removal_records_what_went_with_it(
-        self, client: AsyncClient, acting_user, calendar_plugin, capfd, erase
-    ):
-        """Including whether the community asked for the plug-in's data to be
-        erased with it."""
-        a = await acting_user(guild_role=CommunityRole.superadmin)
-        plugin = await _install(client, a)
-        capfd.readouterr()
-
         response = await client.delete(
             a.g(f"/plugins/{plugin['id']}"),
             headers=a.headers,
             params={"erase": "true"} if erase else {},
         )
         assert response.status_code == 204, response.text
-
         (row,) = emitted(capfd, AuditEventType.PLUGIN_UNINSTALLED)
         assert row["actor_user_id"] == a.user.id
         assert row["guild_id"] == a.guild.id
