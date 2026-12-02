@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An empty scene node: its message, centred and muted. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/phone_widget_empty"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center"
+    android:padding="8dp"
+    android:textColor="@color/phone_widget_muted"
+    android:textSize="14sp" />

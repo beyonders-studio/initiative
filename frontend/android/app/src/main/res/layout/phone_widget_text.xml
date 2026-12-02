@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A text scene node; a heading or caption changes its size in code. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/phone_widget_text"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:ellipsize="end"
+    android:maxLines="4"
+    android:padding="4dp"
+    android:textColor="@color/phone_widget_foreground"
+    android:textSize="14sp" />

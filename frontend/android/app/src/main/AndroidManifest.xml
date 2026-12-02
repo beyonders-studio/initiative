@@ -81,6 +81,37 @@
             </intent-filter>
         </activity>
 
+        <!-- The home-screen widget: one of the person's Home widgets, drawn from the scene
+             the server returns for it (PhoneWidgetProvider). -->
+        <receiver
+            android:name=".PhoneWidgetProvider"
+            android:exported="false"
+            android:label="@string/phone_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/phone_widget_info" />
+        </receiver>
+        <service
+            android:name=".PhoneWidgetListService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <!-- Chooses which Home widget a placed widget shows. A task of its own, so
+             opening it never brings the app's task forward. -->
+        <activity
+            android:name=".PhoneWidgetConfigureActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/phone_widget_choose"
+            android:taskAffinity=""
+            android:theme="@style/PhoneWidgetPicker">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

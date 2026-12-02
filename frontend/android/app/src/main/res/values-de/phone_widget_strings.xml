@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_widget_description">Eines deiner Startseiten-Widgets</string>
+    <string name="phone_widget_sign_in">Öffne Initiative, um dich anzumelden</string>
+    <string name="phone_widget_set_up">Öffne Initiative, um die Widgets fertig einzurichten</string>
+    <string name="phone_widget_removed">Dieses Widget wurde von der Startseite entfernt</string>
+    <string name="phone_widget_choose">Wähle ein Startseiten-Widget</string>
+    <string name="phone_widget_open_app">Initiative öffnen</string>
+    <plurals name="phone_widget_more">
+        <item quantity="one">%d weiterer</item>
+        <item quantity="other">%d weitere</item>
+    </plurals>
+</resources>

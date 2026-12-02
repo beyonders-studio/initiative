@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home-screen widget's words. values-de, values-es and values-fr translate them. -->
+<resources>
+    <string name="phone_widget_label" translatable="false">Initiative</string>
+    <string name="phone_widget_description">One of your Home widgets</string>
+    <string name="phone_widget_sign_in">Open Initiative to sign in</string>
+    <string name="phone_widget_set_up">Open Initiative to finish setting up widgets</string>
+    <string name="phone_widget_removed">This widget was removed from Home</string>
+    <string name="phone_widget_choose">Choose a Home widget</string>
+    <string name="phone_widget_open_app">Open Initiative</string>
+    <!-- A Home widget in the picker: its title, then the Home view it is on. -->
+    <string name="phone_widget_entry" translatable="false">%1$s · %2$s</string>
+    <!-- A list's last row: how many more items the list holds than the widget shows. -->
+    <plurals name="phone_widget_more">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
+</resources>
