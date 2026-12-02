@@ -152,14 +152,11 @@ describe("a cell's history", () => {
     expect(screen.queryByRole("menuitem", { name: "Cell history" })).not.toBeInTheDocument();
   });
 
-  it("tints a version's cells by what changed in them", async () => {
-    await renderSheet({}, { readOnly: true, marks: { s1: { "1:0": "changed" } } });
+  it("tints a version's changed cells in the colour each is given", async () => {
+    const tint = "rgba(217, 119, 6, 0.2)";
+    await renderSheet({}, { readOnly: true, marks: { s1: { "1:0": tint } } });
 
-    expect(screen.getByText("Test2").parentElement).toHaveStyle({
-      backgroundColor: "rgba(217, 119, 6, 0.2)",
-    });
-    expect(screen.getByText("Test3").parentElement).not.toHaveStyle({
-      backgroundColor: "rgba(217, 119, 6, 0.2)",
-    });
+    expect(screen.getByText("Test2").parentElement).toHaveStyle({ backgroundColor: tint });
+    expect(screen.getByText("Test3").parentElement).not.toHaveStyle({ backgroundColor: tint });
   });
 });
