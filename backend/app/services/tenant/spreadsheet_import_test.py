@@ -55,7 +55,7 @@ def test_csv_and_text_read_as_what_they_say() -> None:
             b"TRUE,false,Maybe\n",
             {"0:0": True, "0:1": False, "0:2": "Maybe"},
         ),
-        # The rule lives twice — here and in ``coerceScalar`` on the client —
+        # The rule lives twice — here and in ``parseCellInput`` on the client —
         # so this is the check that the two still say the same thing.
         (
             "clipboard-rule",

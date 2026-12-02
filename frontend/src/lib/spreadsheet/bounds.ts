@@ -147,8 +147,18 @@ export const sheetGrid = (shape: SheetShape): SheetGrid => {
     const [r1, c1] = parseKey(key) as [number, number];
     return { r1, c1, r2: r1 + span.rows - 1, c2: c1 + span.cols - 1 };
   });
-  const blockAt = (row: number, col: number): CellRange | null =>
-    blocks.find((block) => rangeContains(block, row, col)) ?? null;
+  // Each row's blocks, found the first time the row is asked about: a range
+  // visits every cell of a row, and the grid draws a row at a time.
+  const byRow = new Map<number, CellRange[]>();
+  const blockAt = (row: number, col: number): CellRange | null => {
+    if (blocks.length === 0) return null;
+    let inRow = byRow.get(row);
+    if (!inRow) {
+      inRow = blocks.filter((block) => block.r1 <= row && row <= block.r2);
+      byRow.set(row, inRow);
+    }
+    return inRow.find((block) => rangeContains(block, row, col)) ?? null;
+  };
 
   const clampCell = ({ row, col }: CellPos): CellPos => ({
     row: clampIndex(row, bounds.rows),

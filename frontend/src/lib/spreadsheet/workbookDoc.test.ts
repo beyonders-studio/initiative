@@ -208,6 +208,11 @@ describe("rows and columns by id", () => {
     expect(view(doc).merges).toEqual({ "0:0": { rows: 4, cols: 2 } });
     deleteLines(doc, "s1", "row", 3, 1, STRUCTURE);
     expect(view(doc).merges).toEqual({ "0:0": { rows: 3, cols: 2 } });
+    // Its top row gone, it is still the block on screen, and unmerges.
+    deleteLines(doc, "s1", "row", 0, 1, STRUCTURE);
+    expect(view(doc).merges).toEqual({ "0:0": { rows: 2, cols: 2 } });
+    writeMerge(doc, "s1", { r1: 0, c1: 0, r2: 1, c2: 1 }, false, EDIT);
+    expect(view(doc).merges).toEqual({});
   });
 });
 

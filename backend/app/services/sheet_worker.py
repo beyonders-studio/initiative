@@ -602,7 +602,13 @@ def _xlsx_sheet(
     )
     merges: dict[str, Any] = {}
     for block in parser.merged_cells.mergeCell if parser.merged_cells else ():
+        budget -= 1
+        if budget < 0:
+            raise _TooLarge
         left, top, last_col, last_row = range_boundaries(block.ref)
+        # One reaching past the grid, as across a whole row, isn't kept.
+        if last_row > rows or last_col > cols:
+            continue
         merges[f"{top - 1}:{left - 1}"] = {
             "rows": last_row - top + 1,
             "cols": last_col - left + 1,
