@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from secrets import token_urlsafe
 
-from sqlalchemy import ColumnElement, and_, func, or_
+from sqlalchemy import ColumnElement, and_, exists, func, or_
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -196,19 +196,11 @@ async def authenticate_api_key(
         # out each end its widgets with it.
         if (
             api_key.install_id is not None
-            and (
+            and not (
                 await system_session.exec(
-                    select(AuthSession.id)
-                    .where(
-                        AuthSession.user_id == api_key.user_id,
-                        AuthSession.install_id == api_key.install_id,
-                        AuthSession.revoked_at.is_(None),  # type: ignore[union-attr]
-                        AuthSession.expires_at > now,
-                    )
-                    .limit(1)
+                    select(_signed_in(api_key.user_id, api_key.install_id, now))
                 )
-            ).first()
-            is None
+            ).one()
         ):
             return None
 
@@ -228,6 +220,41 @@ async def authenticate_api_key(
             await system_session.commit()
 
     return user, api_key
+
+
+def _signed_in(
+    user_id: int, install_id: uuid.UUID, now: datetime
+) -> ColumnElement[bool]:
+    """The install holds a live sign-in for the account."""
+    return exists().where(
+        AuthSession.user_id == user_id,
+        AuthSession.install_id == install_id,
+        AuthSession.revoked_at.is_(None),  # type: ignore[union-attr]
+        AuthSession.expires_at > now,
+    )
+
+
+async def drop_lapsed_device_key(
+    session: AsyncSession, *, user_id: int, install_id: uuid.UUID
+) -> None:
+    """Delete the key an install's widgets read with once its sign-in has
+    ended, so a later sign-in there starts without one and the app makes its
+    widgets a new key. Called as the install signs in, before the session it
+    continues is revoked. Does not commit."""
+    key = (
+        await session.exec(
+            select(UserApiKey).where(
+                UserApiKey.user_id == user_id,
+                UserApiKey.install_id == install_id,
+                ~_signed_in(user_id, install_id, datetime.now(UTC)),
+            )
+        )
+    ).one_or_none()
+    if key is not None:
+        await _record_key_event(
+            session, AuditEventType.API_KEY_DELETED, user_id=user_id, api_key=key
+        )
+        await session.delete(key)
 
 
 async def delete_resource_keys(*, user_id: int, guild_id: int) -> None:

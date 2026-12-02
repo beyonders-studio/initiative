@@ -68,6 +68,7 @@ from app.services.auth import subject as subject_service
 from app.services.auth import totp as totp_service
 from app.services.auth.assurance import SECOND_FACTOR_AMR
 from app.services.content_sockets import sockets as content_sockets
+from app.services.platform import api_keys as api_keys_service
 from app.services.platform import auth_posture, user_tokens
 
 logger = logging.getLogger(__name__)
@@ -639,6 +640,11 @@ async def issue_session(
         # first rather than meeting it in the one-live-session index.
         await advisory_lock(
             system_session, LockNamespace.APP_INSTALL, f"{user_id}:{install}"
+        )
+        # A key the install's widgets held through a sign-in that has ended
+        # stays ended.
+        await api_keys_service.drop_lapsed_device_key(
+            system_session, user_id=user_id, install_id=install
         )
         if replaces is None:
             previous = await session_service.latest_of_install(
