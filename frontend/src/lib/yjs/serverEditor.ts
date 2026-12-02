@@ -47,6 +47,12 @@ import { readRange } from "@/lib/spreadsheet/range";
 import { documentExtension } from "@/ui/editor/document-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
 import { COLLAB_EXCLUDED_PROPERTIES } from "@/ui/editor/nodes/image-node";
+import {
+  holdsSuggestions,
+  type SerializedNode,
+  settled,
+  suggestionIn,
+} from "@/ui/editor/suggestions/settled";
 
 /** The id the browser's `CollaborationPlugin` binds under. */
 const ROOT_ID = "main";
@@ -155,11 +161,16 @@ function load(editor: LexicalEditor, doc: Doc, state: string) {
   editor.update(() => {}, { discrete: true });
 }
 
-/** The editor JSON a Yjs state reads as. Nothing it does is kept. */
-function render(state: string): string {
+/** The editor JSON a Yjs state reads as: as it stands, without the
+ *  suggestions in it, or, `withSuggestions`, as the live editor holds it.
+ *  Nothing it does is kept. */
+function render(state: string, withSuggestions: boolean): string {
   return withEditor(null, (editor, doc) => {
     load(editor, doc, state);
-    return JSON.stringify(editor.getEditorState().toJSON());
+    const json = editor.getEditorState().toJSON();
+    return JSON.stringify(
+      withSuggestions ? json : { ...json, root: settled(json.root as SerializedNode) }
+    );
   });
 }
 
@@ -247,11 +258,33 @@ function unchangedPairs(was: string[], next: string[]): Array<[number, number]> 
  * change kept stay as they are, wherever they now sit. Between them, a run
  * with as many children on each side is reconciled child by child, and any
  * other run is replaced.
+ *
+ * `units` groups `was` into what each item of `next` is matched against, as
+ * `wasKey` reads each group and `nextKey` each item: one child each, as its
+ * JSON, unless the caller says otherwise. `kept` is what becomes of a group
+ * matched to an item; by default it stays.
  */
-function $reconcileChildren(parent: ElementNode, was: Serialized[], next: Serialized[]) {
+function $reconcileChildren(
+  parent: ElementNode,
+  was: Serialized[],
+  next: Serialized[],
+  {
+    units = was.map((_, index) => [index]),
+    wasKey = (unit: number[]) => keyOf(was[unit[0]]),
+    nextKey = (node: Serialized) => keyOf(node),
+    kept = (_unit: number[], _item: number) => true,
+  }: {
+    units?: number[][];
+    wasKey?: (unit: number[]) => string;
+    nextKey?: (node: Serialized) => string;
+    /** Whether a group matched to an item stays as it is; else it is
+     *  replaced by the item. */
+    kept?: (unit: number[], item: number) => boolean;
+  } = {}
+) {
   const nodes = parent.getChildren();
-  const wasKeys = was.map((node) => keyOf(node));
-  const nextKeys = next.map((node) => keyOf(node));
+  const wasKeys = units.map(wasKey);
+  const nextKeys = next.map(nextKey);
   let previous: LexicalNode | null = null;
   const place = (node: LexicalNode) => {
     if (previous) previous.insertAfter(node);
@@ -262,27 +295,65 @@ function $reconcileChildren(parent: ElementNode, was: Serialized[], next: Serial
     }
     previous = node;
   };
+  // A parent this empties stays, the new children going into it next, even
+  // one Lexical removes once empty, as it does a list.
+  const replace = (unitsGone: number[][], items: Serialized[]) => {
+    for (const unit of unitsGone) for (const index of unit) nodes[index].remove(true);
+    for (const node of items) place($parseSerializedNode(node));
+  };
   const settle = (fromWas: number, toWas: number, fromNext: number, toNext: number) => {
-    if (toWas - fromWas === toNext - fromNext) {
-      for (let k = 0; k < toWas - fromWas; k++) {
-        previous = $reconcile(nodes[fromWas + k], was[fromWas + k], next[fromNext + k]);
-      }
+    const between = units.slice(fromWas, toWas);
+    if (toWas - fromWas === toNext - fromNext && between.every((unit) => unit.length === 1)) {
+      between.forEach(([index], k) => {
+        previous = $reconcile(nodes[index], was[index], next[fromNext + k]);
+      });
       return;
     }
-    // A parent this empties stays, the new children going into it next, even
-    // one Lexical removes once empty, as it does a list.
-    for (const node of nodes.slice(fromWas, toWas)) node.remove(true);
-    for (const node of next.slice(fromNext, toNext)) place($parseSerializedNode(node));
+    replace(between, next.slice(fromNext, toNext));
   };
   let i = 0;
   let j = 0;
   for (const [keptWas, keptNext] of unchangedPairs(wasKeys, nextKeys)) {
     settle(i, keptWas, j, keptNext);
-    previous = nodes[keptWas];
+    const unit = units[keptWas];
+    if (kept(unit, keptNext)) previous = nodes[unit[unit.length - 1]];
+    else replace([unit], [next[keptNext]]);
     i = keptWas + 1;
     j = keptNext + 1;
   }
-  settle(i, was.length, j, next.length);
+  settle(i, units.length, j, next.length);
+}
+
+/**
+ * Make the document's blocks, whose JSON is `was`, read as `next`, written
+ * by somebody who read the document as it stands (`render`): each block is
+ * matched as it stands, so one the write leaves alone keeps the suggestions
+ * in it, and one it changes takes the words as written. A block suggested as
+ * broken off the one before is matched with it, as the two stand as one.
+ */
+function $reconcileRoot(root: ElementNode, was: Serialized[], next: Serialized[]) {
+  if (!was.some((node) => holdsSuggestions(node as SerializedNode))) {
+    $reconcileChildren(root, was, next);
+    return;
+  }
+  const units: number[][] = [];
+  was.forEach((node, index) => {
+    if (units.length > 0 && suggestionIn(node as SerializedNode)?.kind === "split") {
+      units[units.length - 1].push(index);
+    } else units.push([index]);
+  });
+  const asItStands = (nodes: Serialized[]) =>
+    keyOf(settled({ type: "root", children: nodes } as SerializedNode) as Serialized);
+  $reconcileChildren(root, was, next, {
+    units,
+    wasKey: (unit) => asItStands(unit.map((index) => was[index])),
+    nextKey: (node) => asItStands([node]),
+    // A write that brings suggestions of its own, as a version put back from
+    // history does, is what the block reads as.
+    kept: (unit, item) =>
+      !holdsSuggestions(next[item] as SerializedNode) ||
+      (unit.length === 1 && keyOf(was[unit[0]]) === keyOf(next[item])),
+  });
 }
 
 /** Make `node`, whose JSON is `was`, read as `next`: an element of the same
@@ -331,7 +402,7 @@ function apply(state: string, json: string, clientId: number): string {
     const before = encodeStateVector(doc);
     const was = editor.getEditorState().toJSON().root as Serialized;
     const next = (JSON.parse(json) as { root: Serialized }).root;
-    editor.update(() => $reconcileChildren($getRoot(), was.children ?? [], next.children ?? []), {
+    editor.update(() => $reconcileRoot($getRoot(), was.children ?? [], next.children ?? []), {
       discrete: true,
     });
     return toHex(encodeStateAsUpdate(doc, before));

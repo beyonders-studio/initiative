@@ -311,5 +311,31 @@
     "clearEditor": "Editor leeren",
     "clearEditorConfirm": "Möchtest du den Editor wirklich leeren?",
     "treeView": "Baumansicht"
+  },
+  "suggestions": {
+    "mode": "Modus: {{mode}}",
+    "modes": {
+      "editing": "Bearbeiten",
+      "suggesting": "Vorschlagen",
+      "viewing": "Ansehen"
+    },
+    "hints": {
+      "editing": "Das Dokument direkt bearbeiten",
+      "suggesting": "Deine Änderungen werden zu Vorschlägen",
+      "viewing": "So lesen, wie es steht, ohne Vorschläge"
+    },
+    "needsLive": "Schalte die Live-Bearbeitung ein, um vorzuschlagen",
+    "acceptAll": "Alle annehmen",
+    "rejectAll": "Alle ablehnen",
+    "accept": "Annehmen",
+    "reject": "Ablehnen",
+    "add": "„{{words}}“ hinzufügen",
+    "delete": "„{{words}}“ löschen",
+    "replace": "„{{deleted}}“ durch „{{inserted}}“ ersetzen",
+    "formatOn": "Format: {{formats}}",
+    "formatOff": "Format entfernen: {{formats}}",
+    "newParagraph": "Neuer Absatz",
+    "joinParagraphs": "Absätze verbinden",
+    "margin": "Vorschläge"
   }
 }

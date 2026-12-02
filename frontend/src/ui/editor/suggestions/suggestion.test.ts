@@ -1,0 +1,235 @@
+import { buildEditorFromExtensions } from "@lexical/extension";
+import { ListExtension } from "@lexical/list";
+import { RichTextExtension } from "@lexical/rich-text";
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  $isElementNode,
+  $isLineBreakNode,
+  $isTextNode,
+  defineExtension,
+  type ElementNode,
+  type LexicalEditor,
+  type LexicalNode,
+  type TextNode,
+} from "lexical";
+import { describe, expect, it } from "vitest";
+
+import {
+  $listSuggestions,
+  $settle,
+  $suggestBreak,
+  $suggestDeletion,
+  $suggestFormat,
+  $suggestionOf,
+  $suggestText,
+} from "./suggestion";
+
+const ME = 7;
+const THEM = 9;
+
+function makeEditor(...paragraphs: string[]): LexicalEditor {
+  const editor = buildEditorFromExtensions(
+    defineExtension({
+      name: "@test/suggestions",
+      dependencies: [RichTextExtension, ListExtension],
+      onError: (error) => {
+        throw error;
+      },
+    })
+  );
+  update(editor, () => {
+    $getRoot()
+      .clear()
+      .append(
+        ...paragraphs.map((text) =>
+          $createParagraphNode().append(...(text ? [$createTextNode(text)] : []))
+        )
+      );
+  });
+  return editor;
+}
+
+function update(editor: LexicalEditor, fn: () => void) {
+  editor.update(fn, { discrete: true });
+}
+
+/** The `index`th paragraph's first text node. */
+const $text = (index: number) =>
+  ($getRoot().getChildAtIndex(index) as ElementNode).getFirstDescendant() as TextNode;
+
+/** Each paragraph with its marks: [+added], [-deleted], [~formatted], and ¶+
+ *  or ¶- before a block whose break is suggested. */
+function show(editor: LexicalEditor): string[] {
+  return editor.getEditorState().read(() =>
+    $getRoot()
+      .getChildren()
+      .map((block) => {
+        const mark = (node: LexicalNode, text: string) => {
+          const suggestion = $suggestionOf(node);
+          const sign = { insert: "+", delete: "-", format: "~" }[suggestion?.kind ?? ""];
+          return sign ? `[${sign}${text}]` : text;
+        };
+        const words = ($isElementNode(block) ? block.getChildren() : [])
+          .map((node) =>
+            $isLineBreakNode(node)
+              ? mark(node, "↵")
+              : $isTextNode(node)
+                ? mark(node, node.getTextContent())
+                : ""
+          )
+          .join("");
+        const brk = $suggestionOf(block)?.kind;
+        return `${brk === "split" ? "¶+" : brk === "join" ? "¶-" : ""}${words}`;
+      })
+  );
+}
+
+describe("suggesting", () => {
+  it("adds typed words as one suggestion that typing on extends", () => {
+    const editor = makeEditor("The cat sat");
+    update(editor, () => {
+      $text(0).select(3, 3);
+      $suggestText(" big", ME);
+      $suggestText(" fat", ME);
+    });
+    expect(show(editor)).toEqual(["The[+ big fat] cat sat"]);
+    expect(editor.getEditorState().read($listSuggestions)).toMatchObject([
+      { by: ME, inserted: " big fat", deleted: "" },
+    ]);
+  });
+
+  it("marks deleted words and grows the deletion as Backspace goes on", () => {
+    const editor = makeEditor("The cat sat");
+    update(editor, () => {
+      $text(0).select(7, 7);
+      $suggestDeletion(ME, true, "character");
+      $suggestDeletion(ME, true, "character");
+    });
+    expect(show(editor)).toEqual(["The c[-at] sat"]);
+    expect(editor.getEditorState().read($listSuggestions)).toHaveLength(1);
+  });
+
+  it("makes typing over a selection one replacement", () => {
+    const editor = makeEditor("The cat sat");
+    update(editor, () => {
+      $text(0).select(4, 7);
+      $suggestText("dog", ME);
+    });
+    expect(show(editor)).toEqual(["The [-cat][+dog] sat"]);
+    expect(editor.getEditorState().read($listSuggestions)).toMatchObject([
+      { inserted: "dog", deleted: "cat" },
+    ]);
+  });
+
+  it("takes your own suggested words away outright and moves past anybody else's", () => {
+    const editor = makeEditor("The cat");
+    update(editor, () => {
+      $text(0).select(7, 7);
+      $suggestText("s", ME);
+      $suggestDeletion(ME, true, "character");
+    });
+    expect(show(editor)).toEqual(["The cat"]);
+
+    update(editor, () => {
+      $text(0).select(4, 4);
+      $suggestText("x", THEM);
+    });
+    update(editor, () => {
+      // After their "x": the first Backspace steps over it, the second takes
+      // the space before it.
+      ($text(0).getNextSibling() as TextNode).select(1, 1);
+      $suggestDeletion(ME, true, "character");
+      $suggestDeletion(ME, true, "character");
+    });
+    expect(show(editor)).toEqual(["The[- ][+x]cat"]);
+  });
+
+  it("suggests a new paragraph and a paragraph joined", () => {
+    const editor = makeEditor("One two", "Three");
+    update(editor, () => {
+      $text(0).select(3, 3);
+      $suggestBreak(ME);
+    });
+    expect(show(editor)).toEqual(["One", "¶+ two", "Three"]);
+
+    update(editor, () => {
+      $text(2).select(0, 0);
+      $suggestDeletion(ME, true, "character");
+    });
+    expect(show(editor)).toEqual(["One", "¶+ two", "¶-Three"]);
+  });
+
+  it("suggests a format, keeping the format the words had", () => {
+    const editor = makeEditor("The cat sat");
+    update(editor, () => {
+      $text(0).select(4, 7);
+      $suggestFormat(ME, "italic");
+    });
+    expect(show(editor)).toEqual(["The [~cat] sat"]);
+    expect(editor.getEditorState().read($listSuggestions)).toMatchObject([
+      { formatsOn: ["italic"], formatsOff: [] },
+    ]);
+
+    // Turned back, it is no change at all.
+    update(editor, () => {
+      ($text(0).getNextSibling() as TextNode).select(0, 3);
+      $suggestFormat(ME, "italic");
+    });
+    expect(show(editor)).toEqual(["The cat sat"]);
+  });
+});
+
+describe("settling", () => {
+  function suggested() {
+    const editor = makeEditor("The cat sat", "On the mat");
+    update(editor, () => {
+      $text(0).select(4, 7);
+      $suggestText("dog", ME);
+    });
+    update(editor, () => {
+      $text(1).select(0, 0);
+      $suggestDeletion(THEM, true, "character");
+    });
+    update(editor, () => {
+      $text(0).select(0, 3);
+      $suggestFormat(ME, "bold");
+    });
+    return editor;
+  }
+
+  it("accepts every suggestion", () => {
+    const editor = suggested();
+    update(editor, () => $settle(true));
+    expect(show(editor)).toEqual(["The dog satOn the mat"]);
+    expect(editor.getEditorState().read(() => $text(0).hasFormat("bold"))).toBe(true);
+  });
+
+  it("rejects every suggestion", () => {
+    const editor = suggested();
+    update(editor, () => $settle(false));
+    expect(show(editor)).toEqual(["The cat sat", "On the mat"]);
+    expect(editor.getEditorState().read(() => $text(0).hasFormat("bold"))).toBe(false);
+  });
+
+  it("settles one suggestion and leaves the rest", () => {
+    const editor = suggested();
+    const replacement = editor
+      .getEditorState()
+      .read($listSuggestions)
+      .find((suggestion) => suggestion.inserted === "dog");
+    update(editor, () => $settle(false, replacement?.id));
+    expect(show(editor)).toEqual(["[~The] cat sat", "¶-On the mat"]);
+  });
+
+  it("merges a rejected paragraph break back", () => {
+    const editor = makeEditor("One two");
+    update(editor, () => {
+      $text(0).select(3, 3);
+      $suggestBreak(ME);
+    });
+    update(editor, () => $settle(false));
+    expect(show(editor)).toEqual(["One two"]);
+  });
+});

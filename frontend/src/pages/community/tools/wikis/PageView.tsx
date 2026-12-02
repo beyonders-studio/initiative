@@ -601,6 +601,7 @@ export const PageView = () => {
                         initiativeId={initiativeId}
                         subject={`wiki_page:${pageId}`}
                         supportsEntityMentions
+                        suggestable={{ subjectType: "wiki_page", subjectId: pageId }}
                         // Being read, the body has no sheet of its own and the
                         // reading column is its gutter. Being written, it is back
                         // inside a bordered editor, and words against that border

@@ -44,9 +44,10 @@ class BodyState(Protocol):
         writing anything into it does not, and the content is the body."""
         ...
 
-    async def render(self, state: bytes) -> dict | None:
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
         """The content ``state`` reads as, or ``None`` when it holds no body
-        to read."""
+        to read. A document reads as it stands, without the suggestions its
+        editors are making, unless ``suggestions`` asks for them."""
         ...
 
     async def apply(self, state: bytes, content: dict) -> bytes:
@@ -108,8 +109,8 @@ class _Lexical:
         # The editor reads any state as a document, an empty one included.
         return True
 
-    async def render(self, state: bytes) -> dict | None:
-        return await editor_engine.render(state)
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
+        return await editor_engine.render(state, suggestions=suggestions)
 
     async def apply(self, state: bytes, content: dict) -> bytes:
         return await editor_engine.apply(state, content)
@@ -184,7 +185,7 @@ class _Whiteboard:
         # this layout, so the room makes one from the content beside it.
         return _read(state).get(_SCENE_MAP, type=Map).get(_LAYOUT_KEY) == _LAYOUT
 
-    async def render(self, state: bytes) -> dict | None:
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
         doc = _read(state)
         meta = doc.get(_SCENE_MAP, type=Map)
         if meta.get(_LAYOUT_KEY) != _LAYOUT:
@@ -292,7 +293,7 @@ class _Spreadsheet:
     def holds_body(self, state: bytes) -> bool:
         return len(_read(state).get(_SHEETS, type=Map)) > 0
 
-    async def render(self, state: bytes) -> dict | None:
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
         from app.services.tenant.files import FileContentError
 
         doc = _read(state)

@@ -104,10 +104,15 @@ async def bootstrap(content: dict | None) -> bytes:
     return base64.b64decode(reply["state"])
 
 
-async def render(state: bytes) -> dict:
-    """The editor JSON a Yjs state reads as."""
+async def render(state: bytes, *, suggestions: bool = False) -> dict:
+    """The editor JSON a Yjs state reads as: as it stands, every suggestion in
+    it left out, or, with ``suggestions``, as the live editor holds it."""
     reply = await _ask(
-        {"op": "render", "state": base64.b64encode(state).decode("ascii")}
+        {
+            "op": "render",
+            "state": base64.b64encode(state).decode("ascii"),
+            "suggestions": suggestions,
+        }
     )
     return reply["content"]
 

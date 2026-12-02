@@ -38,6 +38,7 @@ import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shor
 import { StatusExtension } from "@/ui/editor/extensions/status-extension";
 import { TweetNode } from "@/ui/editor/nodes/embeds/tweet-node";
 import { YouTubeNode } from "@/ui/editor/nodes/embeds/youtube-node";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { editorTheme } from "@/ui/editor/themes/editor-theme";
 import { validateUrl } from "@/ui/editor/utils/url";
 
@@ -120,6 +121,7 @@ export function documentExtension({
       HeadingAnchorExtension,
       ListMaxIndentLevelExtension,
       MarkdownShortcutsExtension,
+      SuggestionsExtension,
       ...(extension ? [extension] : []),
     ],
   });

@@ -2,6 +2,7 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { TabIndentationPlugin } from "@lexical/react/LexicalTabIndentationPlugin";
 import { TablePlugin } from "@lexical/react/LexicalTablePlugin";
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -88,6 +89,12 @@ import {
   SubSuperMenuItems,
 } from "@/ui/editor/plugins/toolbar/toolbar-menu-items";
 import { ToolbarPlugin } from "@/ui/editor/plugins/toolbar/toolbar-plugin";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
+import {
+  type EditorSuggestions,
+  SuggestionModeMenu,
+  SuggestionsPlugin,
+} from "@/ui/editor/suggestions/suggestions-plugin";
 import type { EditorVariant } from "@/ui/editor/variant";
 import { cn } from "@/ui/lib/utils";
 import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
@@ -111,11 +118,18 @@ function DocumentToolbar({
   variant,
   insertActions,
   setIsLinkEditMode,
+  suggestions,
+  suggesting,
 }: {
   blockType: string;
   variant: EditorVariant;
   insertActions: readonly InsertAction[];
   setIsLinkEditMode: (value: boolean) => void;
+  /** Whether the page lets this document be suggested in: the toolbar then
+   *  leads with the switch between Editing, Suggesting and Viewing. */
+  suggestions: boolean;
+  /** While suggesting, only what a suggestion can carry is offered. */
+  suggesting: boolean;
 }) {
   const { t } = useTranslation("editor");
   // The typesetting half of the toolbar. A document is a place to typeset; a
@@ -134,7 +148,14 @@ function DocumentToolbar({
     },
   ];
 
-  if (blockType === "code") {
+  if (suggesting) {
+    items.splice(1, 1, {
+      id: "fontFormat",
+      startsGroup: true,
+      node: <FontFormatToolbarPlugin />,
+      menu: <FontFormatMenuItems />,
+    });
+  } else if (blockType === "code") {
     // Inside a code block there is nothing to typeset — only which language it
     // is written in.
     items.push({
@@ -224,6 +245,7 @@ function DocumentToolbar({
     <OverflowToolbar
       data-editor-toolbar
       items={items}
+      leading={suggestions ? <SuggestionModeMenu /> : undefined}
       label={t("format")}
       moreLabel={t("moreFormatting")}
       className="vertical-align-middle sticky top-0 z-10 gap-2 border-b bg-[color-mix(in_oklab,var(--muted)_20%,var(--background))] p-1"
@@ -245,6 +267,8 @@ export function Plugins({
   insertActions = [],
   selectionActions,
   readImport,
+  suggestions = null,
+  aside,
 }: {
   showToolbar?: boolean;
   readOnly?: boolean;
@@ -276,8 +300,16 @@ export function Plugins({
   /** Finds the editor state in a file of the host's own format, which the
    *  import button reads ahead of a `.lexical` file. */
   readImport?: ReadImport;
+  /** Who suggests here, where the page lets its document be suggested in. */
+  suggestions?: EditorSuggestions | null;
+  /** What sits beside the text, level with it: the host's margin. */
+  aside?: ReactNode;
 }) {
   const { t } = useTranslation("editor");
+  const suggesting = useExtensionSignalValue(SuggestionsExtension, "mode") === "suggesting";
+  // What edits the document's structure, closed while it is read or suggested
+  // in: a suggestion carries words, breaks and four formats.
+  const editing = !readOnly && !suggesting;
   const [editor] = useLexicalComposerContext();
   // The typesetting half of the toolbar. A document is a place to typeset; a
   // notice is a place to say something, so it gets the writing controls and
@@ -317,6 +349,8 @@ export function Plugins({
               variant={variant}
               insertActions={insertActions}
               setIsLinkEditMode={setIsLinkEditMode}
+              suggestions={suggestions !== null}
+              suggesting={suggesting}
             />
           )}
         </ToolbarPlugin>
@@ -331,18 +365,21 @@ export function Plugins({
               the guard — expected in 0.46. */}
           {/* The writing gutter. A body whose container already pads it —
               a post in a card on the board — takes none of its own. */}
-          <div className={cn(compact ? "px-0" : "px-8")} ref={onRef}>
-            <ContentEditable
-              placeholder={t("placeholder")}
-              className={cn(
-                "ContentEditable__root relative block focus:outline-none",
-                // A writing surface reserves a page to write on. A notice being
-                // *read* is only as tall as what it says — a floor would put an
-                // empty half-screen under every two-line post, on the board and
-                // on its own page alike.
-                variant === "post" && readOnly ? "py-2" : "min-h-72 pt-4 pb-14"
-              )}
-            />
+          <div className="flex">
+            <div className={cn("min-w-0 flex-1", compact ? "px-0" : "px-8")} ref={onRef}>
+              <ContentEditable
+                placeholder={t("placeholder")}
+                className={cn(
+                  "ContentEditable__root relative block focus:outline-none",
+                  // A writing surface reserves a page to write on. A notice being
+                  // *read* is only as tall as what it says — a floor would put an
+                  // empty half-screen under every two-line post, on the board and
+                  // on its own page alike.
+                  variant === "post" && readOnly ? "py-2" : "min-h-72 pt-4 pb-14"
+                )}
+              />
+            </div>
+            {aside}
           </div>
           {collaborative && <div ref={cursorsContainerRef} className="collaboration-cursors" />}
         </div>
@@ -354,26 +391,27 @@ export function Plugins({
             a board. Left mounted it was the largest thing a post cost to
             scroll past. What is NOT gated is what a reader needs: the nodes
             themselves and link sanitizing. The host gates its own plugins. */}
-        {!readOnly && <TableActionMenuPlugin anchorElem={floatingAnchorElem} readOnly={readOnly} />}
-        {!readOnly && <CalloutActionMenuPlugin anchorElem={floatingAnchorElem} />}
-        {!readOnly && <TabIndentationPlugin />}
+        {suggestions && <SuggestionsPlugin {...suggestions} readOnly={readOnly} />}
+        {editing && <TableActionMenuPlugin anchorElem={floatingAnchorElem} readOnly={readOnly} />}
+        {editing && <CalloutActionMenuPlugin anchorElem={floatingAnchorElem} />}
+        {editing && <TabIndentationPlugin />}
 
         {/* Ungated: a reader needs the diagram more than a writer does. */}
         <MermaidPreviewPlugin />
         {plugins?.(floatingAnchorElem)}
-        {!readOnly && <DraggableBlockPlugin anchorElem={floatingAnchorElem} />}
+        {editing && <DraggableBlockPlugin anchorElem={floatingAnchorElem} />}
 
         {/* Turns a pasted URL into an embed. The embed NODES render without
             it; this is the conversion, which only an editor does. */}
-        {!readOnly && <AutoEmbedPlugin />}
+        {editing && <AutoEmbedPlugin />}
         <TwitterPlugin />
         <YouTubePlugin />
 
-        {!readOnly && <CodeActionMenuPlugin anchorElem={floatingAnchorElem} />}
+        {editing && <CodeActionMenuPlugin anchorElem={floatingAnchorElem} />}
 
         {!readOnly && <TabFocusPlugin />}
 
-        {!readOnly && (
+        {editing && (
           <ComponentPickerMenuPlugin
             baseOptions={[
               ParagraphPickerPlugin(t),
@@ -405,19 +443,21 @@ export function Plugins({
           />
         )}
 
-        {!readOnly && <ContextMenuPlugin />}
-        {!readOnly && <DragDropPastePlugin />}
-        {!readOnly && <EmojiPickerPlugin />}
+        {editing && <ContextMenuPlugin />}
+        {editing && <DragDropPastePlugin />}
+        {editing && <EmojiPickerPlugin />}
 
-        <FloatingLinkEditorPlugin
-          anchorElem={floatingAnchorElem}
-          isLinkEditMode={isLinkEditMode}
-          setIsLinkEditMode={setIsLinkEditMode}
-        />
+        {!suggesting && (
+          <FloatingLinkEditorPlugin
+            anchorElem={floatingAnchorElem}
+            isLinkEditMode={isLinkEditMode}
+            setIsLinkEditMode={setIsLinkEditMode}
+          />
+        )}
         <FloatingTextFormatToolbarPlugin
           anchorElem={floatingAnchorElem}
           setIsLinkEditMode={setIsLinkEditMode}
-          actions={selectionActions}
+          actions={suggesting ? undefined : selectionActions}
         />
       </div>
       {showToolbar && (
@@ -439,7 +479,7 @@ export function Plugins({
                   toggling to Markdown source, switching to read-only and
                   clearing the whole body are document tools — on a board they
                   are five buttons under a paragraph nobody asked to typeset. */}
-              {rich && (
+              {rich && !suggesting && (
                 <>
                   <SpeechToTextPlugin />
                   <ImportExportPlugin readImport={readImport} />
