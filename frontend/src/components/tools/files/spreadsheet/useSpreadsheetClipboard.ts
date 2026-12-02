@@ -24,6 +24,7 @@ import { type Evaluator, isFormula } from "@/lib/spreadsheet/formula";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId, SheetMeta } from "@/lib/spreadsheet/sheets";
 import type { CellFmt } from "@/lib/spreadsheet/styles";
+import { followMovedCells, writeFormats } from "@/lib/spreadsheet/workbookDoc";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
@@ -149,15 +150,25 @@ export const useSpreadsheetClipboard = ({
          *  its own look, so whatever the target wore is cleared first. */
         styles?: { range: CellRange; values: Record<string, CellFmt> };
       },
-      clear?: { sheetId: SheetId; keys: string[] }
+      move?: { sheetId: SheetId; keys: string[]; from: CellRange; to: CellPos }
     ) => {
       const { kept, dropped } = clipToCeiling(block.cells, CEILING);
       const styles = block.styles;
       doc.transact(() => {
-        if (clear) {
-          bulkUpdateOn(clear.sheetId, (draft) => {
-            for (const key of clear.keys) draft.delete(key);
+        // A cut is a move: the source loses its values and its formatting,
+        // and every formula reading the moved cells follows them.
+        if (move) {
+          bulkUpdateOn(move.sheetId, (draft) => {
+            for (const key of move.keys) draft.delete(key);
           });
+          writeFormats(
+            doc,
+            move.sheetId,
+            "cellStyles",
+            move.keys,
+            () => undefined,
+            SPREADSHEET_ORIGINS.PASTE
+          );
         }
         bulkUpdate((draft) => {
           for (const [key, value] of Object.entries(kept)) {
@@ -165,6 +176,13 @@ export const useSpreadsheetClipboard = ({
             else draft.set(key, value);
           }
         });
+        if (move && activeSheet) {
+          followMovedCells(
+            doc,
+            { sheetId: move.sheetId, range: move.from },
+            { sheetId: activeSheet.id, ...move.to }
+          );
+        }
         if (styles) {
           grid.forEachCell(grid.clampRange(styles.range), (r, c) =>
             formatting.updateCell(r, c, null)
@@ -178,7 +196,7 @@ export const useSpreadsheetClipboard = ({
       }, SPREADSHEET_ORIGINS.PASTE);
       if (dropped > 0) toast.info(t("spreadsheet.pasteClipped", { count: dropped }));
     },
-    [doc, bulkUpdate, bulkUpdateOn, formatting, grid, t]
+    [doc, activeSheet, bulkUpdate, bulkUpdateOn, formatting, grid, t]
   );
 
   const paste = useCallback(
@@ -195,7 +213,9 @@ export const useSpreadsheetClipboard = ({
         const placed = placeClip(clip, { sheetId: activeSheet.id, row, col });
         writeBlock(
           { cells: placed.cells, styles: { range: placed.target, values: placed.styles } },
-          placed.clear.length > 0 ? { sheetId: clip.sheetId, keys: placed.clear } : undefined
+          placed.clear.length > 0
+            ? { sheetId: clip.sheetId, keys: placed.clear, from: clip.origin, to: { row, col } }
+            : undefined
         );
         const target = grid.clampRange(placed.target);
         setSel({

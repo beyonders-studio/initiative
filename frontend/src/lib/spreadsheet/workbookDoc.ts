@@ -48,7 +48,13 @@ import {
   type SpreadsheetSheetContent,
 } from "./content";
 import { type CellRange, type CellValue, parseKey } from "./coords";
-import { type FormulaSheets, isFormula, showFormula, storeFormula } from "./formula-refs";
+import {
+  type FormulaSheets,
+  isFormula,
+  moveStoredReferences,
+  showFormula,
+  storeFormula,
+} from "./formula-refs";
 import { SPREADSHEET_SEED_ORIGINS } from "./origins";
 import { type SheetId, type SheetMeta, sheetNameKey, uniqueSheetName } from "./sheets";
 import {
@@ -844,4 +850,39 @@ export const writeSheetMeta = (
   // storing a negative in every saved workbook.
   if (fields.hidden === true) meta.set(META_HIDDEN, true);
   else if (fields.hidden === false && meta.has(META_HIDDEN)) meta.delete(META_HIDDEN);
+};
+
+/** After a cut block lands at ``to``, point every formula in the workbook
+ *  that read one of its cells at where that cell went — the moved formulas
+ *  among them, which read each other at their new places. Must run inside the
+ *  paste's transaction, after the block is written. */
+export const followMovedCells = (
+  doc: Y.Doc,
+  from: { sheetId: SheetId; range: CellRange },
+  to: { sheetId: SheetId; row: number; col: number }
+): void => {
+  const source = axesOf(sheetContainer(doc, from.sheetId));
+  const target = axesOf(sheetContainer(doc, to.sheetId));
+  const lines = (axis: "rows" | "cols", start: number, end: number, at: number) =>
+    new Map(
+      Array.from({ length: end - start + 1 }, (_, i) => [
+        source[axis].idAt(start + i),
+        target[axis].idAt(at + i),
+      ])
+    );
+  const rows = lines("rows", from.range.r1, from.range.r2, to.row);
+  const cols = lines("cols", from.range.c1, from.range.c2, to.col);
+  const moved = (sheet: SheetId, row: string, col: string) => {
+    const r = rows.get(row);
+    const c = cols.get(col);
+    return sheet === from.sheetId && r && c ? { sheet: to.sheetId, row: r, col: c } : null;
+  };
+  sheetsRoot(doc).forEach((container, sheetId) => {
+    const cells = sheetPart(container as SheetContainer, SHEET_CELLS);
+    cells?.forEach((value, key) => {
+      if (typeof value !== "string" || !isFormula(value)) return;
+      const next = moveStoredReferences(value, sheetId, moved);
+      if (next !== value) cells.set(key, next);
+    });
+  });
 };

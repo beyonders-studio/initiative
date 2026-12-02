@@ -337,6 +337,46 @@ export const showFormula = (stored: string, sheets: FormulaSheets): string => {
   return `=${parts.map((part, n) => (n % 2 === 0 ? show(part) : part)).join('"')}`;
 };
 
+/** Where a moved cell went: its sheet, row id and column id. */
+export interface MovedCell {
+  sheet: SheetId;
+  row: string;
+  col: string;
+}
+
+/**
+ * Point a stored formula's references at cells that moved, as a cut and
+ * paste moves them: ``moved`` gives a cell's new place, or ``null`` for one
+ * that stayed. A range follows only when both its corners do, as in Excel;
+ * whole columns and rows stay where they are. ``own`` is the sheet the
+ * formula lives on, which a reference that names none means.
+ */
+export const moveStoredReferences = (
+  stored: string,
+  own: SheetId,
+  moved: (sheet: SheetId, row: string, col: string) => MovedCell | null
+): string => {
+  if (!isFormula(stored)) return stored;
+  const ref = new RegExp(`${STORED_REF.source.slice(1)}(?::${STORED_REF.source.slice(1)})?`, "g");
+  const parts = stored.slice(1).split('"');
+  return `=${parts
+    .map((part, n) =>
+      n % 2 === 1
+        ? part
+        : part.replace(ref, (whole, sheet, rAbs, row, cAbs, col, _s2, r2Abs, row2, c2Abs, col2) => {
+            const from = sheet ?? own;
+            if (!row || !col || (row2 !== undefined && (!row2 || !col2))) return whole;
+            const a = moved(from, row, col);
+            const b = row2 === undefined ? a : moved(from, row2, col2);
+            if (!a || !b || a.sheet !== b.sheet) return whole;
+            const qualifier = sheet || a.sheet !== own ? `${a.sheet}!` : "";
+            const first = `\`${qualifier}${rAbs}${a.row}.${cAbs}${a.col}\``;
+            return row2 === undefined ? first : `${first}:\`${r2Abs}${b.row}.${c2Abs}${b.col}\``;
+          })
+    )
+    .join('"')}`;
+};
+
 // ---------------------------------------------------------------------------
 // Reference extraction (read-only) for the formula editor's live highlights.
 // ---------------------------------------------------------------------------

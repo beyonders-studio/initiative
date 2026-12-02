@@ -215,6 +215,8 @@ describe("useSpreadsheetSheets — a workbook with no room", () => {
       rows: {},
       cellStyles: {},
       frozen: { rows: 0, cols: 0 },
+      merges: {},
+      cached: {},
     }));
 
     let outcome = { added: [] as string[], skipped: 0 };

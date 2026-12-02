@@ -9,6 +9,7 @@ import {
   deleteLines,
   ensureSheetContainer,
   ensureWorkbook,
+  followMovedCells,
   insertLines,
   META_NAME,
   readSheetOrder,
@@ -207,6 +208,40 @@ describe("rows and columns by id", () => {
     expect(view(doc).merges).toEqual({ "0:0": { rows: 4, cols: 2 } });
     deleteLines(doc, "s1", "row", 3, 1, STRUCTURE);
     expect(view(doc).merges).toEqual({ "0:0": { rows: 3, cols: 2 } });
+  });
+});
+
+describe("followMovedCells", () => {
+  it("points every formula that read a cut block at where it landed", () => {
+    const doc = seeded([
+      { id: "s1", name: "Data", cells: { "0:0": 1, "1:0": "=A1*2" } },
+      { id: "s2", name: "Report", cells: { "0:0": "=Data!A2+SUM(Data!A1:A2)+Data!A3" } },
+    ]);
+    // A1:A2 cut and pasted at C5, as the paste writes it.
+    doc.transact(() => {
+      writeCells(
+        doc,
+        "s1",
+        [
+          ["0:0", null],
+          ["1:0", null],
+          ["4:2", 1],
+          ["5:2", "=A1*2"],
+        ],
+        EDIT
+      );
+      followMovedCells(
+        doc,
+        { sheetId: "s1", range: { r1: 0, c1: 0, r2: 1, c2: 0 } },
+        {
+          sheetId: "s1",
+          row: 4,
+          col: 2,
+        }
+      );
+    });
+    expect(cells(doc)).toEqual({ "4:2": 1, "5:2": "=C5*2" });
+    expect(cells(doc, "s2")).toEqual({ "0:0": "=Data!C6+SUM(Data!C5:C6)+Data!A3" });
   });
 });
 
