@@ -40,6 +40,7 @@ import {
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { Skeleton } from "@/ui/skeleton";
 
 /** Where an unset color's picker opens. */
 const START_COLOR = "#808080";
@@ -48,8 +49,9 @@ const UPLOADED = "uploaded";
 const FONT_FILES = ".woff2,.woff,.ttf,.otf";
 
 export const CommunityBrandPanel = ({ community }: { community: CommunityRead }) => {
-  const { t } = useTranslation(["communities", "ui"]);
-  const brand = useReadCommunityBrand(community.id).data;
+  const { t } = useTranslation(["communities", "ui", "common"]);
+  const brandQuery = useReadCommunityBrand(community.id);
+  const brand = brandQuery.data;
   const entitlements = useReadCommunityEntitlements(community.id);
   const mayBrand = entitlements.data?.branding_enabled ?? true;
   const colors = brand?.colors ?? {};
@@ -111,6 +113,26 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
       <X />
     </Button>
   );
+
+  // Every save sends the whole brand, so nothing is offered until it is known.
+  if (!brand) {
+    return (
+      <SettingsSection title={t("communities:settings.brand.title")} contentClassName="space-y-3">
+        {brandQuery.isError ? (
+          <>
+            <p className="text-muted-foreground text-sm">
+              {t("communities:settings.brand.loadFailed")}
+            </p>
+            <Button type="button" variant="outline" onClick={() => brandQuery.refetch()}>
+              {t("common:tryAgain")}
+            </Button>
+          </>
+        ) : (
+          <Skeleton className="h-24 w-full" />
+        )}
+      </SettingsSection>
+    );
+  }
 
   if (!mayBrand) {
     return (

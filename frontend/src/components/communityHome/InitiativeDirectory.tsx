@@ -245,7 +245,10 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
           <div className="min-w-0 space-y-0.5">
             <div className="flex min-w-0 items-center gap-2.5">
               <InitiativeColorDot color={entry.color} className="shrink-0" />
-              <CardTitle className="wrap-break-word min-w-0 text-lg leading-tight">
+              <CardTitle
+                className="wrap-break-word min-w-0 text-lg leading-tight"
+                style={{ fontFamily: brandFamily("heading") }}
+              >
                 {/* The title is the way in for a card you can enter; one you
                     can't stays plain text rather than a dead link. */}
                 {canEnter(entry) ? (

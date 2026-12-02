@@ -8,21 +8,32 @@ released once nothing shows it.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from functools import partial
 from typing import get_args
 
 from sqlmodel import select
 
+from app.db import post_commit
 from app.models.tenant.guild_setting import GuildSetting
 from app.schemas.tenant.brand import Brand, BrandColorRole, BrandFont, BrandFontRole
-from app.services.tenant.attachments import claim_uploads, release_uploads
+from app.services.tenant.attachments import (
+    claim_uploads,
+    delete_blobs,
+    release_uploads,
+)
 
 #: The largest font file kept: every member downloads it on entering.
 MAX_FONT_BYTES = 2 * 1024 * 1024
 
 
-async def settings_row(session) -> GuildSetting:
-    """The community's settings row, which every community is made with."""
-    return (await session.exec(select(GuildSetting))).first() or GuildSetting()
+async def settings_row(session, *, lock: bool = False) -> GuildSetting:
+    """The community's settings row, which every community is made with;
+    ``lock`` holds it until the transaction ends, for a write that reads the
+    brand it replaces."""
+    statement = select(GuildSetting).execution_options(populate_existing=True)
+    if lock:
+        statement = statement.with_for_update()
+    return (await session.exec(statement)).first() or GuildSetting()
 
 
 def read(settings: GuildSetting) -> Brand:
@@ -70,16 +81,19 @@ def keeps_files(old: Brand, new: Brand) -> bool:
     )
 
 
-async def write(session, settings: GuildSetting, brand: Brand) -> set[str]:
-    """Store ``brand`` and claim its fonts for the community. Returns the
-    stored names of the fonts it let go, released, whose blobs the caller
-    deletes after its commit."""
+async def write(
+    session, settings: GuildSetting, brand: Brand, *, guild_id: int
+) -> None:
+    """Store ``brand`` and claim its fonts for the community. The fonts it
+    lets go are released, and their files deleted once the write commits."""
     old = read(settings)
     settings.brand = brand.model_dump(mode="json", exclude_none=True)
     settings.updated_at = datetime.now(UTC)
     session.add(settings)
     await claim_uploads(session, settings)
     shown = {font.url for font in brand.fonts.values()}
-    return await release_uploads(
+    released = await release_uploads(
         session, [font.url for font in old.fonts.values() if font.url not in shown]
     )
+    if released:
+        post_commit.after_commit(session, partial(delete_blobs, guild_id, released))

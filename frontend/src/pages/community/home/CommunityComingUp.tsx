@@ -215,7 +215,12 @@ export const CommunityComingUp = () => {
                     <div className="flex min-w-0 items-center gap-2.5">
                       <ToolIconTile tool={item.tool} active={today} />
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-sm">{item.title}</p>
+                        <p
+                          className="truncate font-semibold text-sm"
+                          style={{ fontFamily: brandFamily("heading") }}
+                        >
+                          {item.title}
+                        </p>
                         {where.length > 0 ? (
                           <p className="truncate text-muted-foreground text-xs">
                             {where.join(" · ")}

@@ -11,8 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from app.api.deps import (
-    GuildContextDep,
-    RLSSessionDep,
+    SettingsContextDep,
     SettingsRLSSessionDep,
     require_surface,
 )
@@ -26,7 +25,6 @@ from app.services.platform import rules
 from app.services.tenant import brand as brand_service
 from app.services.tenant.attachments import (
     FileTooLargeError,
-    delete_blobs,
     enforce_storage_quota,
     new_upload_filename,
     read_upload_bounded,
@@ -58,9 +56,10 @@ async def _require_branding(session, guild_id: int) -> None:
 
 @router.get("/", response_model=Brand)
 async def read_community_brand(
-    session: RLSSessionDep, guild_context: GuildContextDep
+    session: SettingsRLSSessionDep, guild_context: SettingsContextDep
 ) -> Brand:
-    """The community's brand colors and fonts, by role."""
+    """The community's brand colors and fonts, by role. Read on the
+    configuration surface, so whoever may change it can always see it."""
     return brand_service.read(await brand_service.settings_row(session))
 
 
@@ -71,15 +70,16 @@ async def set_community_brand(
     """Replace the community's brand. A font file arrives by upload
     (``PUT /fonts/{role}``); here a font names one the role already has, or
     one the font menu offers by its name alone."""
-    settings = await brand_service.settings_row(session)
+    settings = await brand_service.settings_row(session, lock=True)
     old = brand_service.read(settings)
     if not brand_service.keeps_files(old, brand_in):
         raise _font_invalid()
     if brand_service.adds(old, brand_in):
         await _require_branding(session, guild_context.guild_id)
-    released = await brand_service.write(session, settings, brand_in)
+    await brand_service.write(
+        session, settings, brand_in, guild_id=guild_context.guild_id
+    )
     await session.commit()
-    delete_blobs(guild_context.guild_id, released)
     return brand_service.read(settings)
 
 
@@ -119,10 +119,9 @@ async def set_community_brand_font(
         data=contents,
         content_type=content_type,
     )
-    settings = await brand_service.settings_row(session)
+    settings = await brand_service.settings_row(session, lock=True)
     brand = brand_service.read(settings)
     brand.fonts[role] = font
-    released = await brand_service.write(session, settings, brand)
+    await brand_service.write(session, settings, brand, guild_id=guild_id)
     await session.commit()
-    delete_blobs(guild_id, released)
     return brand_service.read(settings)

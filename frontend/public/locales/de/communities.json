@@ -175,7 +175,8 @@
       "fontName": "Name der Schrift für {{role}}",
       "notIncluded": "Branding ist im Tarif dieser Community nicht enthalten. Du kannst die vorhandenen Farben und Schriften entfernen.",
       "saved": "Marke gespeichert",
-      "failed": "Die Marke konnte nicht gespeichert werden."
+      "failed": "Die Marke konnte nicht gespeichert werden.",
+      "loadFailed": "Die Marke konnte nicht geladen werden."
     }
   },
   "users": {

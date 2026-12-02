@@ -175,7 +175,8 @@
       "fontName": "{{role}} font name",
       "notIncluded": "Branding isn't included on this community's plan. You can remove the colors and fonts it already has.",
       "saved": "Brand saved",
-      "failed": "Couldn't save the brand."
+      "failed": "Couldn't save the brand.",
+      "loadFailed": "Couldn't load the brand."
     }
   },
   "users": {

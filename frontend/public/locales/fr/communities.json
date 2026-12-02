@@ -175,7 +175,8 @@
       "fontName": "Nom de la police {{role}}",
       "notIncluded": "L'image de marque n'est pas incluse dans la formule de cette communauté. Tu peux retirer les couleurs et polices qu'elle a déjà.",
       "saved": "Image de marque enregistrée",
-      "failed": "Impossible d'enregistrer l'image de marque."
+      "failed": "Impossible d'enregistrer l'image de marque.",
+      "loadFailed": "Impossible de charger l'image de marque."
     }
   },
   "users": {

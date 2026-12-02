@@ -175,7 +175,9 @@ export function HomePage() {
         }
       />
 
-      <div className="relative z-10 space-y-6">
+      {/* Everything on the home below the banner reads in the community's Body
+          font, and each title in its Heading font. */}
+      <div className="relative z-10 space-y-6" style={{ fontFamily: brandFamily("body") }}>
         {hasNoInitiatives ? (
           <CommunityHomeEmptyState
             entries={directoryEntries}

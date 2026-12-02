@@ -175,7 +175,8 @@
       "fontName": "Nombre de la fuente de {{role}}",
       "notIncluded": "La marca no está incluida en el plan de esta comunidad. Puedes quitar los colores y fuentes que ya tiene.",
       "saved": "Marca guardada",
-      "failed": "No se pudo guardar la marca."
+      "failed": "No se pudo guardar la marca.",
+      "loadFailed": "No se pudo cargar la marca."
     }
   },
   "users": {

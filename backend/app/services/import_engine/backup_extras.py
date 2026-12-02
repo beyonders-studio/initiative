@@ -667,8 +667,8 @@ async def _apply_settings(
         if brand is not None and await rules.community_value(
             session, guild_id, "branding"
         ):
-            settings = await brand_service.settings_row(session)
-            await brand_service.write(session, settings, brand)
+            settings = await brand_service.settings_row(session, lock=True)
+            await brand_service.write(session, settings, brand, guild_id=guild_id)
         await session.flush()
     finally:
         await establish_guild_access(session, user, guild_id, on_behalf=True)

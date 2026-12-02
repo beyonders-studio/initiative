@@ -551,9 +551,7 @@ class ToolExportAdapter:
             # must not straddle midnight into disagreeing dates.
             now=datetime.now(resolve_zone(params.get("tz"))),
             filters=self.filters_of(params.get("filters")),
-            brand_fonts=await brand_service.font_names(session)
-            if format in ("docx", "xlsx")
-            else {},
+            brand_fonts=await brand_service.font_names(session),
         )
         ctx = replace(ctx, prepared=await self.prepare(session, entities, ctx))
         batch = self.batch(entities, ctx)
