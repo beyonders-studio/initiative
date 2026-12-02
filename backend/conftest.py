@@ -46,7 +46,6 @@ from app.db.guild_migrations import GUILD_SCHEMA_REGEX
 from app.db.kind_codes import apply_kind_codes_if_changed
 from app.db.schema_provisioning import guild_schema_name
 from app.db.session import (
-    clear_rls_context,
     get_session,
     get_system_session,
     prepare_query_engine,
@@ -56,7 +55,6 @@ from app.db.tenancy import SHARED_TABLES
 from app.main import app
 from app.models.platform.plugin_kind_code import FIRST_PLUGIN_KIND_CODE, PluginKindCode
 from app.testing import guild_pool
-from app.testing.schema_harness import clear_search_path_pin
 from app.testing.server import in_request_tasks
 
 # Quarantined tests and a shuffled order (the nightly run).
@@ -1122,10 +1120,6 @@ async def client(session: AsyncSession) -> AsyncGenerator[AsyncClient]:
             fresh = async_sessionmaker(
                 bind=conn, class_=AsyncSession, expire_on_commit=False, autoflush=False
             )()
-            if login == "app_user":
-                cohorts.mark_request_session(fresh)
-            else:
-                cohorts.mark_system_session(fresh)
             served[key] = (fresh, conn, pool_engine)
         return served[key][0]
 
@@ -1159,14 +1153,19 @@ async def client(session: AsyncSession) -> AsyncGenerator[AsyncClient]:
     ) -> AsyncGenerator[AsyncSession]:
         await _publish_setup_state()
         reused = await _served_session(login, served_guild_id(connection))
-        # Production gets a FRESH session (empty info) per request; this reused
-        # session must drop the previous request's stored context or the next
-        # transaction would replay it (stale user/guild) — including any
-        # harness pin the before_flush net recorded during the previous
-        # request's tenant writes. The DB side needs no reset:
+        # Production gets a FRESH session per request, whose info holds only
+        # the mark ``get_session`` / ``get_system_session`` put on it. This
+        # reused session starts each request from that same info: what the
+        # previous request left there (its stored context, which the next
+        # transaction would replay, the harness pin the before_flush net
+        # recorded for its tenant writes, ``include_deleted``, the standings
+        # it gathered across communities) goes. The DB side needs no reset:
         # transaction-local context died with the request's rollback.
-        clear_rls_context(reused)
-        clear_search_path_pin(reused)
+        reused.info.clear()
+        if login == "app_user":
+            cohorts.mark_request_session(reused)
+        else:
+            cohorts.mark_system_session(reused)
         # A fresh session also starts with an empty identity map: a row an
         # earlier request loaded would otherwise come back as that request saw
         # it, not as the database now holds it.
