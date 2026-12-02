@@ -49,8 +49,7 @@ def test_a_markdown_mention_crosses_as_its_handle():
     assert detached == "Ask @sam#0042 and @sam#0042, not @Gone nor @[]()"
     assert named == ["sam#0042"]
 
-
-def test_markdown_with_no_mentions_is_left_alone():
+    # Markdown with no mentions is left alone.
     assert detach_markdown_mentions(None, {1: "a#0001"}) == (None, [])
     assert detach_markdown_mentions("plain", {1: "a#0001"}) == ("plain", [])
 
@@ -77,8 +76,7 @@ def test_an_editor_mention_carries_a_handle_instead_of_an_account():
     # The loaded row's column is never edited in place.
     assert content == before
 
-
-def test_an_exported_mention_is_placed_or_left_a_name():
+    # An exported mention is placed, or left a name.
     detached, _ = detach_editor_mentions(
         _editor(_mention("Sam Bee", 42), _mention("Ann", 9)),
         {42: "sam#0042", 9: "ann#0009"},
@@ -95,16 +93,12 @@ def test_an_exported_mention_is_placed_or_left_a_name():
     assert ann["mentionUserId"] is None and MENTION_HANDLE not in ann
     assert ann["mentionName"] == "Ann"
 
-
-def test_a_mention_written_before_handles_crossed_is_left_as_it_was():
-    """An envelope from an older export still names an account; placing has
-    nothing to say about it."""
+    # An envelope from an older export still names an account; placing has
+    # nothing to say about it.
     content = _editor(_mention("Sam Bee", 42))
-
     assert place_editor_mentions(content, lambda _handle: 5) == content
 
-
-def test_every_listed_handle_is_found_at_any_depth():
+    # Every listed handle is found at any depth.
     envelope = {
         "tasks": [
             {

@@ -39,7 +39,7 @@ def _reset_storage_config_cache():
     storage_config.reset_for_tests()
 
 
-def test_delete(tmp_path):
+def test_the_local_backend_keeps_its_blobs_inside_its_directory(tmp_path):
     storage = LocalFilesystemStorage(base_dir=str(tmp_path))
     storage.write("x.bin", b"data")
     assert storage.delete("x.bin") is True
@@ -47,9 +47,6 @@ def test_delete(tmp_path):
     # Deleting a missing key is a no-op, reported as False.
     assert storage.delete("x.bin") is False
 
-
-def test_copy(tmp_path):
-    storage = LocalFilesystemStorage(base_dir=str(tmp_path))
     storage.write("src.bin", b"payload")
     assert storage.copy("src.bin", "dst.bin") is True
     resolved = storage.resolve_readable("dst.bin")
@@ -57,23 +54,27 @@ def test_copy(tmp_path):
     # Copying a missing source fails cleanly.
     assert storage.copy("missing.bin", "dst2.bin") is False
 
+    with pytest.raises(ValueError):
+        storage.write("", b"data")
+    assert storage.resolve_readable("") is None
 
-def test_path_traversal_is_contained(tmp_path):
     base = tmp_path / "uploads"
-    storage = LocalFilesystemStorage(base_dir=str(base))
+    contained = LocalFilesystemStorage(base_dir=str(base))
     # A sentinel that lives OUTSIDE the base dir must stay unreachable.
     outside = tmp_path / "secret.txt"
     outside.write_bytes(b"secret")
     # Keys are reduced to a basename, so a traversal attempt can never escape.
-    assert storage.resolve_readable("../secret.txt") is None
-    assert storage.exists("../secret.txt") is False
+    assert contained.resolve_readable("../secret.txt") is None
+    assert contained.exists("../secret.txt") is False
 
-
-def test_empty_key_is_rejected(tmp_path):
-    storage = LocalFilesystemStorage(base_dir=str(tmp_path))
-    with pytest.raises(ValueError):
-        storage.write("", b"data")
-    assert storage.resolve_readable("") is None
+    prefixed = LocalFilesystemStorage(base_dir=str(tmp_path), prefix="guild_3/")
+    prefixed.write("img.png", b"data")
+    assert (tmp_path / "guild_3" / "img.png").read_bytes() == b"data"
+    # Round-trips through the prefixed namespace, with metadata consistent with S3.
+    blob = prefixed.open_readable("img.png")
+    assert blob.path == tmp_path / "guild_3" / "img.png"
+    assert blob.content_type == "image/png"  # derived from extension
+    assert blob.content_length == 4
 
 
 # --- S3Storage (in-memory fake boto3 client) ---------------------------------
@@ -212,7 +213,7 @@ def _s3(prefix="guild_7/"):
     return client, S3Storage(bucket="bucket", client=client, prefix=prefix)
 
 
-def test_s3_write_applies_guild_prefix_and_content_type():
+def test_s3_keeps_objects_under_the_community_prefix():
     client, storage = _s3()
     storage.write("abc.png", b"img", content_type="image/png")
     # Keyed under the resolver-supplied guild prefix.
@@ -222,16 +223,10 @@ def test_s3_write_applies_guild_prefix_and_content_type():
         "ContentType": "image/png"
     }
 
-
-def test_s3_key_reduces_to_basename():
     # A traversal-style key can never escape the guild prefix.
-    client, storage = _s3()
     storage.write("../../etc/passwd", b"x")
     assert ("bucket", "guild_7/passwd") in client.objects
 
-
-def test_s3_exists_and_delete():
-    _client, storage = _s3()
     assert storage.exists("a.txt") is False
     storage.write("a.txt", b"hi")
     assert storage.exists("a.txt") is True
@@ -240,18 +235,22 @@ def test_s3_exists_and_delete():
     # Deleting a missing key reports False (parity with the local backend).
     assert storage.delete("a.txt") is False
 
-
-def test_s3_copy_same_namespace():
-    client, storage = _s3()
     storage.write("src.bin", b"payload")
     assert storage.copy("src.bin", "dst.bin") is True
     assert client.objects[("bucket", "guild_7/dst.bin")]["extra"] == {}
     # Copying a missing source fails cleanly.
     assert storage.copy("missing.bin", "dst2.bin") is False
 
+    url = storage.presign_get("file.zip", ttl=90, filename="report.zip")
+    assert "guild_7/file.zip" in url
+    op, params, ttl = client.presigned[0]
+    assert op == "get_object"
+    assert ttl == 90
+    assert "report.zip" in params["ResponseContentDisposition"]
 
-def test_s3_open_readable_round_trip():
-    _, storage = _s3()
+
+def test_s3_reads_an_object_whole_by_range_or_seekably():
+    client, storage = _s3()
     storage.write("doc.pdf", b"hello world", content_type="application/pdf")
     blob = storage.open_readable("doc.pdf")
     assert blob is not None
@@ -260,6 +259,30 @@ def test_s3_open_readable_round_trip():
     assert blob.content_length == len(b"hello world")
     assert b"".join(blob.stream) == b"hello world"
     assert storage.open_readable("nope.bin") is None
+
+    storage.write("clip.mp4", b"hello world", content_type="video/mp4")
+    part = storage.open_readable("clip.mp4", byte_range="bytes=6-")
+    assert b"".join(part.stream) == b"world"
+    assert (part.content_length, part.content_range) == (5, "bytes 6-10/11")
+    # A range past the end is answered with the whole object.
+    whole = storage.open_readable("clip.mp4", byte_range="bytes=50-")
+    assert b"".join(whole.stream) == b"hello world"
+    assert whole.content_range is None
+
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as package:
+        package.writestr("AndroidManifest.xml", "x" * 300_000)
+    storage.write("app.zip", packed.getvalue())
+    reads = []
+    get_object = client.get_object
+    client.get_object = lambda **params: reads.append(params) or get_object(**params)
+
+    source = open_seekable(storage, "app.zip", len(packed.getvalue()))
+    assert source is not None
+    assert zipfile.ZipFile(source).namelist() == ["AndroidManifest.xml"]
+
+    assert all("Range" in params for params in reads)
+    assert open_seekable(storage, "nope.zip", 10) is None
 
 
 def test_s3_stages_a_file_in_parts_with_a_tail_between_requests():
@@ -279,58 +302,33 @@ def test_s3_stages_a_file_in_parts_with_a_tail_between_requests():
     assert ("bucket", "guild_7/resumable-a-tail") not in client.objects
     assert state["stored"] == 14
 
-
-def test_s3_reads_back_only_the_tail_that_was_recorded():
-    """A tail written by a request whose record did not land starts with the
-    one recorded before it."""
-    _, storage = _s3()
+    # A tail written by a request whose record did not land starts with the one
+    # recorded before it.
     state = storage.start_parts("resumable-c", part_bytes=8)
     recorded = storage.keep_tail("resumable-c", state, b"abc")
     storage.keep_tail("resumable-c", recorded, b"abcdef")
-
     tail, _ = storage.take_tail("resumable-c", recorded)
-
     assert tail == b"abc"
 
-
-def test_s3_finishing_twice_finds_the_object_there():
+    # Finishing twice finds the object there.
     _, storage = _s3()
     state = storage.start_parts("resumable-d", part_bytes=8)
     state = storage.add_part("resumable-d", state, b"whole")
     storage.finish_parts("resumable-d", state)
-
     storage.finish_parts("resumable-d", state)
-
     assert b"".join(storage.open_readable("resumable-d").stream) == b"whole"
 
-
-def test_s3_drops_a_staged_file_whole():
+    # A staged file is dropped whole.
     client, storage = _s3()
     state = storage.start_parts("resumable-b", part_bytes=8)
     state = storage.keep_tail("resumable-b", state, b"abc")
-
     storage.drop_parts("resumable-b", state)
-
     assert client.multipart_open is False
     assert not client.objects
 
 
-def test_s3_open_readable_reads_the_range_asked_for():
-    _, storage = _s3()
-    storage.write("clip.mp4", b"hello world", content_type="video/mp4")
-
-    part = storage.open_readable("clip.mp4", byte_range="bytes=6-")
-    assert b"".join(part.stream) == b"world"
-    assert (part.content_length, part.content_range) == (5, "bytes 6-10/11")
-    # A range past the end is answered with the whole object.
-    whole = storage.open_readable("clip.mp4", byte_range="bytes=50-")
-    assert b"".join(whole.stream) == b"hello world"
-    assert whole.content_range is None
-
-
-@pytest.mark.parametrize(
-    ("header", "kept"),
-    [
+def test_one_range_of_bytes_is_honoured():
+    cases = [
         ("bytes=0-499", True),
         ("bytes=500-", True),
         ("bytes=-500", True),
@@ -341,13 +339,13 @@ def test_s3_open_readable_reads_the_range_asked_for():
         ("bytes=٠-1", False),
         ("bytes=" + "9" * 4301 + "-9", False),
         (None, False),
-    ],
-)
-def test_one_range_of_bytes_is_honoured(header, kept):
-    assert requested_range(header) == (header if kept else None)
+    ]
+    for header, kept in cases:
+        got = requested_range(header)
+        assert got == (header if kept else None), (header, got)
 
 
-def test_build_upload_response_stream_answers_a_range_partially():
+def test_build_upload_response_streams_with_its_headers():
     blob = ReadableBlob(
         stream=iter([b"world"]),
         content_type="video/mp4",
@@ -359,36 +357,6 @@ def test_build_upload_response_stream_answers_a_range_partially():
     assert resp.headers["Content-Range"] == "bytes 6-10/11"
     assert resp.headers["Accept-Ranges"] == "bytes"
 
-
-def test_s3_open_seekable_reads_a_zips_list_without_the_whole_object():
-    client, storage = _s3()
-    packed = io.BytesIO()
-    with zipfile.ZipFile(packed, "w") as package:
-        package.writestr("AndroidManifest.xml", "x" * 300_000)
-    storage.write("app.zip", packed.getvalue())
-    reads = []
-    get_object = client.get_object
-    client.get_object = lambda **params: reads.append(params) or get_object(**params)
-
-    source = open_seekable(storage, "app.zip", len(packed.getvalue()))
-    assert source is not None
-    assert zipfile.ZipFile(source).namelist() == ["AndroidManifest.xml"]
-
-    assert all("Range" in params for params in reads)
-    assert open_seekable(storage, "nope.zip", 10) is None
-
-
-def test_s3_presign_get_includes_key_and_filename():
-    client, storage = _s3()
-    url = storage.presign_get("file.zip", ttl=90, filename="report.zip")
-    assert "guild_7/file.zip" in url
-    op, params, ttl = client.presigned[0]
-    assert op == "get_object"
-    assert ttl == 90
-    assert "report.zip" in params["ResponseContentDisposition"]
-
-
-def test_build_upload_response_stream_sets_type_and_length():
     blob = ReadableBlob(
         stream=iter([b"chunk"]), content_type="image/png", content_length=5
     )
@@ -397,15 +365,11 @@ def test_build_upload_response_stream_sets_type_and_length():
     assert resp.media_type == "image/png"
     assert resp.headers["Content-Length"] == "5"
 
-
-def test_build_upload_response_stream_attachment_disposition():
     blob = ReadableBlob(stream=iter([b"z"]), content_type="application/pdf")
     resp = build_upload_response(blob, filename="r.pdf")
     assert isinstance(resp, StreamingResponse)
     assert 'attachment; filename="r.pdf"' in resp.headers["Content-Disposition"]
 
-
-def test_build_upload_response_escapes_quote_in_filename():
     # A filename with a double-quote must not break out of the header value;
     # it falls back to RFC 5987 filename*= encoding.
     blob = ReadableBlob(stream=iter([b"z"]), content_type="application/pdf")
@@ -415,7 +379,7 @@ def test_build_upload_response_escapes_quote_in_filename():
     assert '"final"' not in disposition  # the raw quote did not survive verbatim
 
 
-def test_resolver_namespaces_by_guild_for_s3(monkeypatch):
+def test_resolver_namespaces_by_guild_for_s3_and_needs_a_bucket(monkeypatch):
     monkeypatch.setattr(storage_module.settings, "STORAGE_BACKEND", "s3")
     monkeypatch.setattr(storage_module.settings, "S3_BUCKET", "bucket")
     monkeypatch.setattr(storage_module, "_get_s3_client", lambda: FakeS3Client())
@@ -425,18 +389,15 @@ def test_resolver_namespaces_by_guild_for_s3(monkeypatch):
     assert scoped._prefix == "guild_42/"
     assert scoped._bucket == "bucket"
 
-
-def test_resolver_requires_bucket_for_s3(monkeypatch):
-    monkeypatch.setattr(storage_module.settings, "STORAGE_BACKEND", "s3")
     monkeypatch.setattr(storage_module.settings, "S3_BUCKET", None)
     with pytest.raises(ValueError, match="S3_BUCKET"):
         get_guild_storage(1)
 
 
-# --- S3Storage.delete_prefix -------------------------------------------------
+# --- delete_prefix -----------------------------------------------------------
 
 
-def test_s3_delete_prefix_sweeps_namespace():
+def test_delete_prefix_sweeps_one_namespace(tmp_path, monkeypatch):
     client, storage = _s3()
     storage.write("a.bin", b"1")
     storage.write("b.bin", b"2")
@@ -452,41 +413,22 @@ def test_s3_delete_prefix_sweeps_namespace():
     assert ("bucket", "guild_8/c.bin") in client.objects  # untouched
     assert client.multipart_open is False
 
-
-def test_delete_prefix_refuses_empty_prefix(tmp_path):
-    for storage in (_s3(prefix="")[1], LocalFilesystemStorage(base_dir=str(tmp_path))):
-        with pytest.raises(ValueError, match="empty prefix"):
-            storage.delete_prefix()
-
-
-def test_s3_delete_prefix_counts_only_successful_deletes():
+    # Only the successful deletes are counted; a failed object remains.
     client, storage = _s3()
     storage.write("a.bin", b"1")
     storage.write("b.bin", b"2")
-    # Simulate S3 reporting one key as failed (object lock, perms, …).
     client.delete_errors.add("guild_7/b.bin")
-    removed = storage.delete_prefix()
-    # Only the successful delete is counted; the failed object remains.
-    assert removed == 1
+    assert storage.delete_prefix() == 1
     assert ("bucket", "guild_7/b.bin") in client.objects
     assert ("bucket", "guild_7/a.bin") not in client.objects
 
+    for unprefixed in (
+        _s3(prefix="")[1],
+        LocalFilesystemStorage(base_dir=str(tmp_path)),
+    ):
+        with pytest.raises(ValueError, match="empty prefix"):
+            unprefixed.delete_prefix()
 
-# --- LocalFilesystemStorage prefix + delete_prefix ---------------------------
-
-
-def test_local_prefix_writes_under_guild_dir(tmp_path):
-    storage = LocalFilesystemStorage(base_dir=str(tmp_path), prefix="guild_3/")
-    storage.write("img.png", b"data")
-    assert (tmp_path / "guild_3" / "img.png").read_bytes() == b"data"
-    # Round-trips through the prefixed namespace, with metadata consistent with S3.
-    blob = storage.open_readable("img.png")
-    assert blob.path == tmp_path / "guild_3" / "img.png"
-    assert blob.content_type == "image/png"  # derived from extension
-    assert blob.content_length == 4
-
-
-def test_purge_guild_blobs_local(tmp_path, monkeypatch):
     monkeypatch.setattr(storage_module.settings, "STORAGE_BACKEND", "local")
     monkeypatch.setattr(storage_module.settings, "UPLOADS_DIR", str(tmp_path))
     storage_module._local_backends.clear()
@@ -510,15 +452,12 @@ def _dual(tmp_path):
     return client, s3, local, DualReadStorage(primary=s3, fallback=local)
 
 
-def test_dualread_write_goes_to_primary_only(tmp_path):
-    client, _, _local, dual = _dual(tmp_path)
+def test_dualread_writes_to_s3_and_reads_from_either(tmp_path):
+    client, s3, local, dual = _dual(tmp_path)
     dual.write("x.png", b"data", content_type="image/png")
     assert ("bucket", "guild_7/x.png") in client.objects
     assert not (tmp_path / "guild_7" / "x.png").exists()
 
-
-def test_dualread_read_falls_back_to_local_then_prefers_s3(tmp_path):
-    _, s3, local, dual = _dual(tmp_path)
     # Un-backfilled blob: only on local -> served from local (path).
     local.write("old.png", b"local-bytes")
     blob = dual.open_readable("old.png")
@@ -530,13 +469,26 @@ def test_dualread_read_falls_back_to_local_then_prefers_s3(tmp_path):
     assert blob2 is not None and blob2.stream is not None
     assert b"".join(blob2.stream) == b"s3-bytes"
 
+    local.write("a", b"1")
+    s3.write("b", b"2")
+    assert dual.exists("a") is True
+    assert dual.exists("b") is True
+    assert dual.exists("missing") is False
 
-def test_dualread_read_falls_back_to_local_on_s3_error(tmp_path):
-    """During cutover (S3_LOCAL_FALLBACK on), an S3 read *error* — not just a
-    clean miss — must fall back to local rather than bubble up a 500. The blob
-    still exists locally, so the page keeps working while the S3 problem (auth,
-    signature, etc.) is fixed."""
-    _, s3, local, dual = _dual(tmp_path)
+    s3.write("d", b"1")
+    local.write("d", b"1")
+    assert dual.delete("d") is True
+    assert dual.exists("d") is False
+
+    # Source only on local (not yet backfilled): copy reads local, writes to S3.
+    local.write("src.png", b"payload")
+    assert dual.copy("src.png", "dst.png") is True
+    obj = client.objects[("bucket", "guild_7/dst.png")]
+    # Content-type recovered from the extension so it isn't served as octet-stream.
+    assert obj["extra"] == {"ContentType": "image/png"}
+
+    # During cutover an S3 read *error*, not just a clean miss, falls back to
+    # local rather than bubbling up a 500.
     local.write("doc.svg", b"local-bytes")
 
     def _boom(*, Bucket, Key):
@@ -552,33 +504,14 @@ def test_dualread_read_falls_back_to_local_on_s3_error(tmp_path):
     assert blob.path.read_bytes() == b"local-bytes"
 
 
-def test_dualread_exists_checks_both(tmp_path):
-    _, s3, local, dual = _dual(tmp_path)
-    local.write("a", b"1")
-    s3.write("b", b"2")
-    assert dual.exists("a") is True
-    assert dual.exists("b") is True
-    assert dual.exists("missing") is False
-
-
-def test_dualread_delete_removes_from_both(tmp_path):
-    _, s3, local, dual = _dual(tmp_path)
-    s3.write("d", b"1")
-    local.write("d", b"1")
-    assert dual.delete("d") is True
-    assert dual.exists("d") is False
-
-
-def test_dualread_delete_prefix_sums_both(tmp_path):
-    _, s3, local, dual = _dual(tmp_path)
+def test_dualread_sweeps_both_and_finishes_an_upload_where_it_was_started(tmp_path):
+    _, s3, local, dual = _dual(tmp_path / "sweep")
     s3.write("a", b"1")
     s3.write("b", b"2")
     local.write("c", b"3")
     assert dual.delete_prefix() == 3
 
-
-def test_dualread_finishes_an_upload_where_it_was_started(tmp_path):
-    client, s3, local, dual = _dual(tmp_path)
+    client, s3, local, dual = _dual(tmp_path / "parts")
     begun = local.start_parts("resumable-a", part_bytes=8)
 
     state = dual.add_part("resumable-a", begun, b"before the move")
@@ -590,20 +523,22 @@ def test_dualread_finishes_an_upload_where_it_was_started(tmp_path):
     assert s3.holds_parts(dual.start_parts("resumable-b", part_bytes=8))
 
 
-def test_dualread_copy_cross_store(tmp_path):
-    client, _, local, dual = _dual(tmp_path)
-    # Source only on local (not yet backfilled): copy reads local, writes to S3.
-    local.write("src.png", b"payload")
-    assert dual.copy("src.png", "dst.png") is True
-    obj = client.objects[("bucket", "guild_7/dst.png")]
-    # Content-type recovered from the extension so it isn't served as octet-stream.
-    assert obj["extra"] == {"ContentType": "image/png"}
-
-
 # --- copy_between_guilds -----------------------------------------------------
 
 
-def test_evidence_copies_between_communities_on_s3(monkeypatch):
+def test_only_evidence_copies_between_communities(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage_module.settings, "UPLOADS_DIR", str(tmp_path))
+    get_guild_storage(3).write("evidence-abc.iev", b"sealed")
+
+    assert storage_module.copy_between_guilds(3, 9, "evidence-abc.iev") is True
+    assert (tmp_path / "guild_9" / "evidence-abc.iev").read_bytes() == b"sealed"
+
+    for key in ["photo.png", "../evidence-x.iev", "dir/evidence-x"]:
+        with pytest.raises(ValueError):
+            storage_module.copy_between_guilds(3, 9, key)
+    with pytest.raises(ValueError):
+        storage_module.copy_between_guilds(3, 3, "evidence-abc.iev")
+
     client = FakeS3Client()
     monkeypatch.setattr(storage_module.settings, "STORAGE_BACKEND", "s3")
     monkeypatch.setattr(storage_module.settings, "S3_BUCKET", "bucket")
@@ -614,22 +549,3 @@ def test_evidence_copies_between_communities_on_s3(monkeypatch):
     # A server-side copy into the other community's namespace, bytes as they were.
     assert client.objects[("bucket", "guild_9/evidence-abc.iev")]["Body"] == b"sealed"
     assert storage_module.copy_between_guilds(3, 9, "evidence-gone.iev") is False
-
-
-def test_evidence_copies_between_communities_locally(tmp_path, monkeypatch):
-    monkeypatch.setattr(storage_module.settings, "UPLOADS_DIR", str(tmp_path))
-    get_guild_storage(3).write("evidence-abc.iev", b"sealed")
-
-    assert storage_module.copy_between_guilds(3, 9, "evidence-abc.iev") is True
-    assert (tmp_path / "guild_9" / "evidence-abc.iev").read_bytes() == b"sealed"
-
-
-@pytest.mark.parametrize("key", ["photo.png", "../evidence-x.iev", "dir/evidence-x"])
-def test_nothing_but_evidence_crosses(key):
-    with pytest.raises(ValueError):
-        storage_module.copy_between_guilds(3, 9, key)
-
-
-def test_evidence_does_not_copy_onto_itself():
-    with pytest.raises(ValueError):
-        storage_module.copy_between_guilds(3, 3, "evidence-abc.iev")

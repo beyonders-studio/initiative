@@ -43,33 +43,29 @@ class _UnderstatedArchive:
         return _Counting(b"x" * self.size)
 
 
-def test_a_member_is_read_whole_within_its_cap():
+def test_a_member_is_read_whole_within_its_cap_and_never_past_it():
     archive = zipfile.ZipFile(io.BytesIO(_zip(**{"a.txt": b"hello"})))
     assert zip_bounds.read_member(archive, "a.txt", max_bytes=5) == b"hello"
 
-
-def test_a_member_declaring_more_than_its_cap_is_refused():
-    archive = zipfile.ZipFile(io.BytesIO(_zip(**{"a.txt": b"hello"})))
+    # A member declaring more than its cap is refused.
     with pytest.raises(ImportEngineError) as caught:
         zip_bounds.read_member(archive, "a.txt", max_bytes=4)
     assert caught.value.code == "IMPORT_TOO_LARGE"
 
-
-def test_reading_stops_once_a_member_passes_its_cap():
-    archive = _UnderstatedArchive(size=50 * 1024 * 1024)
+    # Reading stops once a member passes its cap, whatever it declared.
+    understated = _UnderstatedArchive(size=50 * 1024 * 1024)
     with pytest.raises(ImportEngineError) as caught:
         zip_bounds.read_member(
-            archive,
+            understated,
             "big.bin",
             max_bytes=100,
             code="IMPORT_QUOTA_EXCEEDED",
         )
     assert caught.value.code == "IMPORT_QUOTA_EXCEEDED"
     # Read up to the cap and one byte past it, and no further.
-    assert archive.read_so_far == 101
+    assert understated.read_so_far == 101
 
-
-def test_a_json_member_parses_or_says_what_is_wrong():
+    # A JSON member parses, or says what is wrong.
     archive = zipfile.ZipFile(
         io.BytesIO(
             _zip(**{"ok.json": json.dumps({"type": "x"}).encode(), "bad.json": b"{"})
@@ -90,22 +86,20 @@ def test_a_json_member_parses_or_says_what_is_wrong():
         zip_bounds.read_json_member(archive, "absent.json", max_bytes=100)
 
 
-@pytest.mark.parametrize("name", ["../up.txt", "/root.txt", "a/../../b.txt"])
-def test_a_name_outside_the_zip_is_refused(name):
+def test_a_zip_is_opened_only_within_its_bounds(monkeypatch):
+    # A name outside the zip is refused.
+    for name in ("../up.txt", "/root.txt", "a/../../b.txt"):
+        with pytest.raises(ImportEngineError) as caught:
+            zip_bounds.open_zip(_zip(**{name: b"x"}))
+        assert caught.value.code == "IMPORT_ZIP_INVALID", name
+
     with pytest.raises(ImportEngineError) as caught:
-        zip_bounds.open_zip(_zip(**{name: b"x"}))
+        zip_bounds.open_zip(b"not a zip")
     assert caught.value.code == "IMPORT_ZIP_INVALID"
 
-
-def test_declared_sizes_past_the_bound_are_refused(monkeypatch):
+    # Declared sizes past the bound are refused.
     monkeypatch.setattr(import_limits, "IMPORT_MAX_ZIP_UNCOMPRESSED_BYTES", 8)
     with pytest.raises(ImportEngineError) as caught:
         zip_bounds.open_zip(_zip(**{"a.txt": b"12345", "b.txt": b"12345"}))
     assert caught.value.code == "IMPORT_TOO_LARGE"
     assert len(zip_bounds.open_zip(_zip(**{"a.txt": b"12345"})).infolist()) == 1
-
-
-def test_bytes_that_are_not_a_zip_are_refused():
-    with pytest.raises(ImportEngineError) as caught:
-        zip_bounds.open_zip(b"not a zip")
-    assert caught.value.code == "IMPORT_ZIP_INVALID"

@@ -91,8 +91,34 @@ async def test_pictures_render_from_their_upload_and_other_files_wait_to_be_file
     assert (budget.bytes_left, budget.files_left) == (9_970, 97)
     assert ca.file_ref(pdf) == f"entry:assets/{pdf.storage_key}"
 
+    # A picture the page never shows becomes a file.
+    media, _report, _budget = await _download(
+        [
+            attachment("1", "shown.png", "image/png"),
+            attachment("2", "hidden.png", "image/png"),
+            attachment("3", "spec.pdf", "application/pdf"),
+        ]
+    )
+    assert [s.filename for s in media.uploads(["shown.png"])] == ["shown.png"]
+    assert [s.filename for s in media.as_files(["shown.png"])] == [
+        "spec.pdf",
+        "hidden.png",
+    ]
 
-async def test_what_does_not_fit_is_counted_not_fetched():
+    # Without files, only the pictures come.
+    media, report, _budget = await _download(
+        [
+            attachment("1", "chart.png", "image/png"),
+            attachment("2", "spec.pdf", "application/pdf"),
+        ],
+        files_allowed=False,
+    )
+    assert list(media.stored_images) == ["chart.png"]
+    assert media.files == {}
+    assert report.blocked == 1
+
+
+async def test_what_does_not_fit_or_will_not_come_is_counted_not_fetched():
     media, report, _budget = await _download(
         [
             attachment("1", "huge.png", "image/png", ca.MAX_IMAGE_BYTES + 1),
@@ -104,8 +130,7 @@ async def test_what_does_not_fit_is_counted_not_fetched():
     assert media.files == {} and media.stored_images == {}
     assert (report.oversize, report.refused) == (2, 1)
 
-
-async def test_the_budget_counts_files_as_well_as_bytes():
+    # The budget counts files as well as bytes.
     media, report, _budget = await _download(
         [
             attachment("1", "a.pdf", "application/pdf"),
@@ -116,8 +141,7 @@ async def test_the_budget_counts_files_as_well_as_bytes():
     assert list(media.files) == ["a.pdf"]
     assert report.oversize == 1
 
-
-async def test_a_file_that_will_not_come_is_counted_and_throttling_stops_the_fetch():
+    # A file that will not come is counted, and throttling stops the fetch.
     media, report, _budget = await _download(
         [
             attachment("1", "gone.pdf", "application/pdf"),
@@ -137,31 +161,3 @@ async def test_a_file_that_will_not_come_is_counted_and_throttling_stops_the_fet
             [attachment("1", "a.pdf", "application/pdf")],
             failures={"1": ImportEngineMessages.IMPORT_SOURCE_RATE_LIMITED},
         )
-
-
-async def test_without_files_only_the_pictures_come():
-    media, report, _budget = await _download(
-        [
-            attachment("1", "chart.png", "image/png"),
-            attachment("2", "spec.pdf", "application/pdf"),
-        ],
-        files_allowed=False,
-    )
-    assert list(media.stored_images) == ["chart.png"]
-    assert media.files == {}
-    assert report.blocked == 1
-
-
-async def test_a_picture_the_page_never_shows_becomes_a_file():
-    media, _report, _budget = await _download(
-        [
-            attachment("1", "shown.png", "image/png"),
-            attachment("2", "hidden.png", "image/png"),
-            attachment("3", "spec.pdf", "application/pdf"),
-        ]
-    )
-    assert [s.filename for s in media.uploads(["shown.png"])] == ["shown.png"]
-    assert [s.filename for s in media.as_files(["shown.png"])] == [
-        "spec.pdf",
-        "hidden.png",
-    ]
