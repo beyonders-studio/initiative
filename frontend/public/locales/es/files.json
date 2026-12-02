@@ -166,6 +166,7 @@
     "editLineRemoved": "Se eliminó la fila o columna que estabas editando, así que tu cambio no se guardó.",
     "maxRowsReached": "Insertar aquí empujaría celdas más allá de la última fila posible.",
     "maxColumnsReached": "Insertar aquí empujaría celdas más allá de la última columna posible.",
+    "sortMergedBlocked": "Separa las celdas combinadas que abarcan más de una fila antes de ordenar.",
     "formula": {
       "menu": "Funciones",
       "menuLabel": "Insertar función",

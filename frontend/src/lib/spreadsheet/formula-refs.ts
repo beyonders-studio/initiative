@@ -312,11 +312,15 @@ export const showFormula = (stored: string, sheets: FormulaSheets): string => {
   // A lone reference needs its own line; a range spans what lies between its
   // ends now, in either order (a sort can swap them), narrowed where an end
   // is gone. An endpoint without the part (a whole column's row) spans all.
-  const lines = (axis: Axis, start: string, end: string | undefined): [number, number] | null => {
-    if (!start) return [0, 0];
+  const lines = (
+    axis: Axis,
+    start: string,
+    end: string | undefined
+  ): [number, number, boolean] | null => {
+    if (!start) return [0, 0, false];
     if (end === undefined) {
       const pos = axis.positionOf(start);
-      return pos === null ? null : [pos, pos];
+      return pos === null ? null : [pos, pos, false];
     }
     return axis.span(start, end);
   };
@@ -341,13 +345,18 @@ export const showFormula = (stored: string, sheets: FormulaSheets): string => {
         continue;
       }
       const prefix = first[1] ? formatSheetPrefix(target.name) : "";
-      out += (second ? [first, second] : [first])
-        .map(
-          (m, n) =>
-            `${n === 0 ? prefix : ""}${m[5] ? `${m[4]}${colIndexToLetter(cols[n])}` : ""}${
-              m[3] ? `${m[2]}${rows[n] + 1}` : ""
-            }`
-        )
+      const ends = second ? [first, second] : [first];
+      const [rowFrom, rowTo, rowsSwapped] = rows;
+      const [colFrom, colTo, colsSwapped] = cols;
+      out += ends
+        .map((m, n) => {
+          // Each end's ``$`` stays with its line, wherever that now lies.
+          const rowAbs = ends[rowsSwapped ? 1 - n : n][2];
+          const colAbs = ends[colsSwapped ? 1 - n : n][4];
+          const col = colIndexToLetter(n === 0 ? colFrom : colTo);
+          const row = (n === 0 ? rowFrom : rowTo) + 1;
+          return `${n === 0 ? prefix : ""}${m[5] ? `${colAbs}${col}` : ""}${m[3] ? `${rowAbs}${row}` : ""}`;
+        })
         .join(":");
     }
     return out;

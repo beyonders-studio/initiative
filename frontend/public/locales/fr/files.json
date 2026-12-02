@@ -166,6 +166,7 @@
     "editLineRemoved": "La ligne ou la colonne que vous modifiiez a été supprimée, votre saisie n’a donc pas été enregistrée.",
     "maxRowsReached": "Insérer ici pousserait des cellules au-delà de la dernière ligne possible.",
     "maxColumnsReached": "Insérer ici pousserait des cellules au-delà de la dernière colonne possible.",
+    "sortMergedBlocked": "Annulez la fusion des cellules qui couvrent plusieurs lignes avant de trier.",
     "formula": {
       "menu": "Fonctions",
       "menuLabel": "Insérer une fonction",

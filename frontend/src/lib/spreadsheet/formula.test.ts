@@ -275,14 +275,22 @@ describe("a value another app computed", () => {
           cells: new Map<string, CellValue>([
             ["0:0", "=NOSUCHFUNCTION(1)"],
             ["0:1", "=A1+1"],
+            ["1:0", "=NOSUCHFUNCTION(2)"],
+            ["1:1", "=IFERROR(A2,0)"],
           ]),
-          cached: new Map([["0:0", 10]]),
+          cached: new Map<string, CellValue>([
+            ["0:0", 10],
+            ["1:0", "#N/A"],
+          ]),
         },
       ],
       activeSheetId: "s1",
     });
     expect(e.evaluate(0, 0)).toEqual({ value: 10, error: null });
     expect(e.evaluate(0, 1)).toEqual({ value: 11, error: null });
+    // An error it saved is an error here too.
+    expect(e.evaluate(1, 0)).toEqual({ value: null, error: "#N/A" });
+    expect(e.evaluate(1, 1)).toEqual({ value: 0, error: null });
   });
 });
 
