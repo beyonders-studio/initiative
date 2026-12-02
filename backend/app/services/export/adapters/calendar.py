@@ -67,6 +67,7 @@ class _Events:
 
 class CalendarAdapter(ToolExportAdapter):
     tool = Tool.calendar
+    listing_keeps_dates = True
     content_filters: ClassVar[dict[str, type[BaseModel]]] = {"events": EventWindow}
 
     async def count(

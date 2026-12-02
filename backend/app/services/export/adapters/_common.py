@@ -315,6 +315,12 @@ class ToolExportAdapter:
     #: data generated from the queries' shapes, because its results are the
     #: publisher's community, not something they made for the listing.
     example_is_generated: bool = False
+    #: Whether a marketplace listing of this tool keeps its dates as they are.
+    #: Most tools plan by distances (a project's tasks from its kickoff), so
+    #: their listings hold dates as offsets that an install moves to the day
+    #: the installer picks. A calendar's events are on the days they are on,
+    #: a holiday on its date.
+    listing_keeps_dates: bool = False
     #: Filters on what one entity holds rather than on which entities, by the
     #: key they take in the tool's export filters (``app.services.export.filters``).
     content_filters: ClassVar[dict[str, type[BaseModel]]] = {}

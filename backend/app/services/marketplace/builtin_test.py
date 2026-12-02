@@ -24,6 +24,7 @@ from sqlmodel import col, select
 
 from app.models.platform.guild import CommunityRole
 from app.models.platform.marketplace import MarketplaceListing
+from app.models.tenant.calendar_event import CalendarEvent
 from app.models.tenant.metadata import (
     MetadataDefinition,
     MetadataType,
@@ -140,6 +141,29 @@ async def _installed_layouts(session, project_id: int):
     return sorted(
         (kind, None if task_type_id is None else types[task_type_id])
         for kind, task_type_id in rows.all()
+    )
+
+
+def _listed_events(envelope: dict) -> list[tuple[str, str, bool]]:
+    """Each event a calendar listing ships: its title, the day it starts and
+    whether it lasts all day."""
+    return sorted(
+        (event["title"], event["start_at"][:10], event.get("all_day", False))
+        for event in envelope["events"]
+    )
+
+
+async def _installed_events(session, guild_id: int, calendar_id: int):
+    """The same of the events an install created."""
+    await route_session_to_guild(session, guild_id)
+    events = (
+        await session.exec(
+            select(CalendarEvent).where(CalendarEvent.calendar_id == calendar_id)
+        )
+    ).all()
+    return sorted(
+        (event.title, event.start_at.date().isoformat(), event.all_day)
+        for event in events
     )
 
 
@@ -334,6 +358,13 @@ class TestShippedManifests:
                     assert await _installed_layouts(
                         session, project_id
                     ) == _listed_layouts(shipped), (manifest["public_id"], start_from)
+                if manifest["kind"] == "calendar":
+                    # A calendar keeps its dates: every event lands on the day
+                    # the listing names, whatever day it was installed on.
+                    calendar_id = response.json()["result"]["entity_id"]
+                    assert await _installed_events(
+                        session, actor.guild.id, calendar_id
+                    ) == _listed_events(manifest["definition"]), manifest["public_id"]
         # A ready-made project's fields are its own properties: installing
         # every one adds nothing to the initiative's metadata.
         assert await _initiative_metadata(session, actor.initiative.id) == []
