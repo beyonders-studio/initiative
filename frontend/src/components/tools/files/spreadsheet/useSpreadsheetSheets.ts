@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type * as Y from "yjs";
 
-import { MAX_COLS, MAX_ROWS } from "@/lib/spreadsheet/bounds";
-import {
-  SPREADSHEET_SCHEMA_VERSION,
-  type SpreadsheetContent,
-  type SpreadsheetSheetContent,
-} from "@/lib/spreadsheet/content";
+import type { SpreadsheetContent, SpreadsheetSheetContent } from "@/lib/spreadsheet/content";
 import type { CellValue } from "@/lib/spreadsheet/coords";
-import { isFormula, renameSheetReferences } from "@/lib/spreadsheet/formula-refs";
+import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import {
   MAX_SHEETS,
   newSheetId,
@@ -19,65 +14,49 @@ import {
   sheetNameKey,
   uniqueSheetName,
 } from "@/lib/spreadsheet/sheets";
-import type { CellFmt, ColumnFmt, RowFmt } from "@/lib/spreadsheet/styles";
-
-import { SPREADSHEET_ORIGINS } from "./origins";
 import {
+  copySheet,
   ensureSheetContainer,
   ensureWorkbook,
-  META_COLS,
-  META_FROZEN_COLS,
-  META_FROZEN_ROWS,
-  META_HIDDEN,
-  META_NAME,
-  META_ORDER,
-  META_ROWS,
+  extentOf,
+  readCellAt,
   readSheetOrder,
-  SHEET_CELLS,
-  SHEET_CELLSTYLES,
-  SHEET_COLUMNS,
-  SHEET_META,
-  SHEET_ROWS,
-  type SheetContainer,
-  seedSheet,
-  sheetContainer,
-  sheetPart,
+  readSheetView,
+  renderContent,
+  type SheetView,
   sheetsRoot,
-} from "./workbookDoc";
+  workbookFormulas,
+  writeSheetMeta,
+  writeWorkbook,
+} from "@/lib/spreadsheet/workbookDoc";
 
 /**
  * The workbook level of a spreadsheet file: which sheets exist, what
  * they're called, what order the tabs sit in — and, because a formula can
- * reach across sheets, every sheet's cell map at once.
+ * reach across sheets, every sheet's view at once (by position, formulas in
+ * A1; ``workbookDoc.ts``).
  *
- * The per-sheet stores (``useSpreadsheetCells`` /
- * ``useSpreadsheetFormatting``) hang off whichever sheet is on screen; this
- * hook is the only one that sees all of them. That's what
- * {@link SpreadsheetSheetsStore.cellsBySheet} is for — the evaluator needs
- * the whole workbook to resolve ``=Sheet2!A1`` — and what
- * {@link SpreadsheetSheetsStore.snapshot} is for: the JSON the autosave
- * PATCH persists covers every sheet, not just the visible one.
- *
- * Change tracking is deliberately per-sheet. A deep observer would make
- * every keystroke rebuild every sheet's map; instead each event's path
- * names the sheet it touched, so only that one is rebuilt and the rest keep
- * their identity (and the memos that depend on them).
+ * The views are kept up to date as the document changes, as cheaply as each
+ * change allows: a cell edit patches the cells it touched, a format change
+ * re-reads that sheet's formats, and only a change to which lines exist or
+ * what sheets are called re-reads every sheet (their formulas show positions
+ * and names).
  */
 export interface SpreadsheetSheetsStore {
   /** Sheets in tab order. Never empty once the doc is bootstrapped. */
   sheets: SheetMeta[];
+  /** Every sheet's view, keyed by sheet id. */
+  views: Map<SheetId, SheetView>;
   /** Every sheet's cells, keyed by sheet id — the evaluator's workbook. */
   cellsBySheet: Map<SheetId, Map<string, CellValue>>;
-  /** Bumped on any change anywhere in the workbook, including ones that
-   *  don't alter the sheet list (a cell edit on an off-screen sheet still
-   *  has to reach the autosave snapshot). */
+  /** Bumped on any change anywhere in the workbook. */
   version: number;
   /** Append a sheet after ``afterId`` (or at the end) and return its id.
    *  Returns ``null`` at {@link MAX_SHEETS}. */
   addSheet: (afterId?: SheetId) => SheetId | null;
-  /** Rename a sheet, rewriting every formula in the workbook that named it
-   *  so cross-sheet references survive. Returns the name actually applied
-   *  (sanitized and de-duplicated), or ``null`` if nothing changed. */
+  /** Rename a sheet. Formulas keep pointing at it: they name sheets by id.
+   *  Returns the name actually applied (sanitized and de-duplicated), or
+   *  ``null`` if nothing changed. */
   renameSheet: (id: SheetId, name: string) => string | null;
   /** Delete a sheet. Refuses to remove the last one. */
   deleteSheet: (id: SheetId) => boolean;
@@ -96,40 +75,22 @@ export interface SpreadsheetSheetsStore {
     added: SheetId[];
     skipped: number;
   };
-  /** The whole workbook as the persisted v3 JSON snapshot. */
+  /** The whole workbook as saved content. */
   snapshot: () => SpreadsheetContent;
 }
 
-const readScalarMap = (map: Y.Map<unknown> | null): Map<string, CellValue> => {
-  const out = new Map<string, CellValue>();
-  map?.forEach((value, key) => {
-    if (
-      typeof value === "string" ||
-      typeof value === "number" ||
-      typeof value === "boolean" ||
-      value === null
-    ) {
-      out.set(key, value as CellValue);
-    }
+/** Rewrite ``order`` so the tabs are 0..n-1 in ``ids`` order. Must run
+ *  inside a transaction. */
+const renumber = (doc: Y.Doc, ids: SheetId[]): void => {
+  ids.forEach((id, index) => {
+    writeSheetMeta(doc, id, { order: index });
   });
-  return out;
 };
 
-const readObjectMap = <T>(map: Y.Map<unknown> | null): Record<string, T> => {
-  const out: Record<string, T> = {};
-  map?.forEach((value, key) => {
-    if (value && typeof value === "object") out[key] = value as T;
-  });
-  return out;
+const readViews = (doc: Y.Doc, order: SheetMeta[]): Map<SheetId, SheetView> => {
+  const formulas = workbookFormulas(doc, order);
+  return new Map(order.map((s) => [s.id, readSheetView(doc, s.id, formulas(s.id))]));
 };
-
-const readInt = (map: Y.Map<unknown> | null, key: string, fallback: number): number => {
-  const value = map?.get(key);
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
-};
-
-const readCells = (doc: Y.Doc | null, id: SheetId): Map<string, CellValue> =>
-  readScalarMap(sheetPart(sheetContainer(doc, id), SHEET_CELLS));
 
 const sameSheets = (a: SheetMeta[], b: SheetMeta[]): boolean =>
   a.length === b.length &&
@@ -137,27 +98,13 @@ const sameSheets = (a: SheetMeta[], b: SheetMeta[]): boolean =>
     (s, i) => s.id === b[i].id && s.name === b[i].name && Boolean(s.hidden) === Boolean(b[i].hidden)
   );
 
-/** Rewrite ``order`` so the tabs are 0..n-1 in ``ids`` order. Must run
- *  inside a transaction. */
-const renumber = (doc: Y.Doc, ids: SheetId[]): void => {
-  ids.forEach((id, index) => {
-    const meta = sheetPart(sheetContainer(doc, id), SHEET_META);
-    if (meta && meta.get(META_ORDER) !== index) meta.set(META_ORDER, index);
-  });
-};
-
-const copyInto = (source: Y.Map<unknown> | null, target: Y.Map<unknown> | null): void => {
-  if (!source || !target) return;
-  source.forEach((value, key) => {
-    // Formatting entries are plain JSON objects replaced wholesale, so a
-    // shallow copy is a real copy — there are no nested Y types to clone.
-    target.set(key, value);
-  });
-};
+/** Meta fields that reach other sheets: formulas show sheet names, and the
+ *  tab strip shows all three. */
+const WORKBOOK_META = ["name", "order", "hidden"];
 
 interface UseSpreadsheetSheetsArgs {
   yDoc: Y.Doc | null;
-  /** Parsed v3 content, used only to seed a doc that has no workbook yet. */
+  /** Parsed content, used only to seed a doc that has no workbook yet. */
   initialContent: SpreadsheetContent;
   /** Gate for the one-shot seed. A collaborative doc must not be seeded
    *  before the provider's initial sync completes: the doc looks empty
@@ -176,64 +123,117 @@ export const useSpreadsheetSheets = ({
   seedAllowed = true,
 }: UseSpreadsheetSheetsArgs): SpreadsheetSheetsStore => {
   // Seeding runs during render, not in an effect, because the per-sheet
-  // hooks called after this one resolve their Y.Maps during *their* render
-  // — an effect would leave them pointed at nothing for the first frame.
-  // ``ensureWorkbook`` returns immediately when the doc already has sheets,
-  // so a re-render (or StrictMode's double invoke) costs nothing.
+  // hooks called after this one read the views during *their* render — an
+  // effect would leave them pointed at nothing for the first frame.
+  // ``ensureWorkbook`` returns immediately once the doc is current, so a
+  // re-render (or StrictMode's double invoke) costs nothing.
   useMemo(() => {
     if (seedAllowed) ensureWorkbook(yDoc, initialContent);
   }, [yDoc, initialContent, seedAllowed]);
 
   const [sheets, setSheets] = useState<SheetMeta[]>(() => readSheetOrder(yDoc));
-  const [cellsBySheet, setCellsBySheet] = useState<Map<SheetId, Map<string, CellValue>>>(() => {
-    const out = new Map<SheetId, Map<string, CellValue>>();
-    for (const sheet of readSheetOrder(yDoc)) out.set(sheet.id, readCells(yDoc, sheet.id));
-    return out;
-  });
+  const [views, setViews] = useState<Map<SheetId, SheetView>>(() =>
+    yDoc ? readViews(yDoc, readSheetOrder(yDoc)) : new Map()
+  );
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (!yDoc) return;
     const root = sheetsRoot(yDoc);
-    // ``dirty === null`` means "rebuild everything" — used when adopting a
-    // doc, where nothing about the previous mirror can be trusted.
-    const sync = (dirty: Set<SheetId> | null) => {
-      const next = readSheetOrder(yDoc);
-      setSheets((prev) => (sameSheets(prev, next) ? prev : next));
-      setCellsBySheet((prev) => {
-        const out = new Map(prev);
-        const live = new Set(next.map((s) => s.id));
-        for (const id of Array.from(out.keys())) if (!live.has(id)) out.delete(id);
-        for (const id of live) {
-          if (!dirty || dirty.has(id) || !out.has(id)) out.set(id, readCells(yDoc, id));
-        }
-        return out;
-      });
+    const reread = () => {
+      const order = readSheetOrder(yDoc);
+      setSheets((prev) => (sameSheets(prev, order) ? prev : order));
+      setViews(readViews(yDoc, order));
     };
 
     const handler = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
-      // ``path`` is relative to the observed root, so its first element is
-      // the sheet id — except for a change to the root itself (a sheet
-      // added or removed), where it's empty and every sheet is suspect.
-      let structural = false;
-      const dirty = new Set<SheetId>();
+      // ``path`` is relative to the root: the sheet id, then the map. Which
+      // lines exist and what sheets are called shape every formula, so a
+      // change to either re-reads everything; the rest stays in its sheet.
+      const cellKeys = new Map<SheetId, Set<string>>();
+      const formats = new Set<SheetId>();
+      let everything = false;
       for (const event of events) {
-        const [id] = event.path;
-        if (typeof id === "string") dirty.add(id);
-        else structural = true;
+        const [id, part] = event.path as [SheetId | undefined, string | undefined];
+        if (id === undefined || part === undefined || part === "rowOrder" || part === "colOrder") {
+          everything = true;
+        } else if (part === "cells") {
+          const keys = cellKeys.get(id) ?? new Set<string>();
+          for (const key of event.keys.keys()) keys.add(key);
+          cellKeys.set(id, keys);
+        } else if (part === "meta" && WORKBOOK_META.some((key) => event.keys.has(key))) {
+          everything = true;
+        } else {
+          formats.add(id);
+        }
       }
-      sync(structural ? null : dirty);
       // Only real changes bump the version. Adoption must not, or opening a
       // file would arm the autosave timer with no user interaction.
       setVersion((v) => v + 1);
+      if (everything) {
+        reread();
+        return;
+      }
+      setViews((prev) => {
+        const formulas = workbookFormulas(yDoc);
+        const next = new Map(prev);
+        for (const id of formats) {
+          const was = prev.get(id);
+          const view = readSheetView(yDoc, id, formulas(id));
+          // Lines and cells didn't change: keep them, so whatever follows
+          // their identity (the evaluator, the cursor) is left alone.
+          next.set(
+            id,
+            was
+              ? {
+                  ...view,
+                  rowAxis: was.rowAxis,
+                  colAxis: was.colAxis,
+                  cells: was.cells,
+                  extent: was.extent,
+                }
+              : view
+          );
+        }
+        for (const [id, keys] of cellKeys) {
+          const view = next.get(id);
+          if (!view) continue;
+          const cells = new Map(view.cells);
+          const added: string[] = [];
+          for (const key of keys) {
+            const cell = readCellAt(yDoc, id, key, view, formulas(id));
+            if (!cell) continue;
+            if (cell.value === null) cells.delete(cell.at);
+            else {
+              cells.set(cell.at, cell.value);
+              added.push(cell.at);
+            }
+          }
+          // The extent only grows here; a full re-read settles a shrink.
+          next.set(id, { ...view, cells, extent: extentOf(added, view.extent) });
+        }
+        return next;
+      });
     };
 
+    // The layout's version changes once, when a document from before ids is
+    // converted: every formula reads differently after it.
+    const layout = yDoc.getMap("workbook");
     root.observeDeep(handler);
+    layout.observe(reread);
     // A doc swap (provider reconnect) hands us a different, already-seeded
     // tree; adopt it rather than waiting for the first edit.
-    sync(null);
-    return () => root.unobserveDeep(handler);
+    reread();
+    return () => {
+      root.unobserveDeep(handler);
+      layout.unobserve(reread);
+    };
   }, [yDoc]);
+
+  const cellsBySheet = useMemo(
+    () => new Map(Array.from(views, ([id, view]) => [id, view.cells])),
+    [views]
+  );
 
   const addSheet = useCallback(
     (afterId?: SheetId): SheetId | null => {
@@ -246,18 +246,13 @@ export const useSpreadsheetSheets = ({
       const ids = current.map((s) => s.id);
       ids.splice(at < 0 ? ids.length : at + 1, 0, id);
       yDoc.transact(() => {
-        const container = ensureSheetContainer(yDoc, id);
-        const meta = sheetPart(container, SHEET_META);
-        meta?.set(META_NAME, name);
-        meta?.set(META_ROWS, initialContent.sheets[0]?.dimensions.rows ?? 100);
-        meta?.set(META_COLS, initialContent.sheets[0]?.dimensions.cols ?? 26);
-        meta?.set(META_FROZEN_ROWS, 0);
-        meta?.set(META_FROZEN_COLS, 0);
+        ensureSheetContainer(yDoc, id);
+        writeSheetMeta(yDoc, id, { name });
         renumber(yDoc, ids);
       }, SPREADSHEET_ORIGINS.SHEET_ADD);
       return id;
     },
-    [yDoc, initialContent]
+    [yDoc]
   );
 
   const renameSheet = useCallback(
@@ -271,22 +266,7 @@ export const useSpreadsheetSheets = ({
       const others = current.filter((s) => s.id !== id).map((s) => s.name);
       const name = uniqueSheetName(cleaned, others);
       if (sheetNameKey(name) === sheetNameKey(target.name) && name === target.name) return null;
-      yDoc.transact(() => {
-        sheetPart(sheetContainer(yDoc, id), SHEET_META)?.set(META_NAME, name);
-        // Every formula in the workbook that spelled the old name has to be
-        // re-spelled, or it would resolve to a sheet that no longer exists.
-        for (const sheet of current) {
-          const cells = sheetPart(sheetContainer(yDoc, sheet.id), SHEET_CELLS);
-          if (!cells) continue;
-          const rewrites: [string, string][] = [];
-          cells.forEach((value, key) => {
-            if (typeof value !== "string" || !isFormula(value)) return;
-            const next = renameSheetReferences(value, target.name, name);
-            if (next !== value) rewrites.push([key, next]);
-          });
-          for (const [key, value] of rewrites) cells.set(key, value);
-        }
-      }, SPREADSHEET_ORIGINS.SHEET_RENAME);
+      yDoc.transact(() => writeSheetMeta(yDoc, id, { name }), SPREADSHEET_ORIGINS.SHEET_RENAME);
       return name;
     },
     [yDoc]
@@ -316,13 +296,7 @@ export const useSpreadsheetSheets = ({
       if (!current.some((s) => s.id === id)) return false;
       const visibleAfter = current.filter((s) => (s.id === id ? !hidden : !s.hidden));
       if (visibleAfter.length === 0) return false;
-      yDoc.transact(() => {
-        const meta = sheetPart(sheetContainer(yDoc, id), SHEET_META);
-        // Absence is the default, so showing a sheet clears the flag
-        // instead of storing a negative in every saved workbook.
-        if (hidden) meta?.set(META_HIDDEN, true);
-        else meta?.delete(META_HIDDEN);
-      }, SPREADSHEET_ORIGINS.SHEET_HIDDEN);
+      yDoc.transact(() => writeSheetMeta(yDoc, id, { hidden }), SPREADSHEET_ORIGINS.SHEET_HIDDEN);
       return true;
     },
     [yDoc]
@@ -350,25 +324,29 @@ export const useSpreadsheetSheets = ({
       const skipped = Math.max(incoming.length - room, 0);
       if (room <= 0) return { added: [], skipped };
 
+      // Ids are minted here rather than taken from the file, so an imported
+      // sheet can never land on top of one already open; a name already
+      // taken gets a free variant. The file's formulas keep meaning the
+      // file's own sheets, under whatever names they had to take.
       const taken = current.map((s) => s.name);
-      const ids = current.map((s) => s.id);
-      const added: SheetId[] = [];
+      const names = new Map<string, SheetId>();
+      const sheets = incoming.slice(0, room).map((sheet) => {
+        const id = newSheetId();
+        const name = uniqueSheetName(sheet.name, taken);
+        taken.push(name);
+        names.set(sheetNameKey(sheet.name), id);
+        return { ...sheet, id, name };
+      });
       // One transaction for the whole file: peers receive the import as a
       // single change, and it is one thing to undo however many tabs it
-      // brought. Ids are minted here rather than taken from the file, so an
-      // imported sheet can never land on top of one already open.
-      yDoc.transact(() => {
-        for (const sheet of incoming.slice(0, room)) {
-          const id = newSheetId();
-          const name = uniqueSheetName(sheet.name, taken);
-          taken.push(name);
-          ids.push(id);
-          added.push(id);
-          seedSheet(yDoc, { ...sheet, id, name }, ids.length - 1);
-        }
-        renumber(yDoc, ids);
-      }, SPREADSHEET_ORIGINS.IMPORT);
-      return { added, skipped };
+      // brought.
+      writeWorkbook(yDoc, sheets, {
+        replace: false,
+        firstOrder: current.length,
+        names,
+        origin: SPREADSHEET_ORIGINS.IMPORT,
+      });
+      return { added: sheets.map((s) => s.id), skipped };
     },
     [yDoc]
   );
@@ -378,9 +356,8 @@ export const useSpreadsheetSheets = ({
       if (!yDoc) return null;
       const current = readSheetOrder(yDoc);
       if (current.length >= MAX_SHEETS) return null;
-      const source = sheetContainer(yDoc, id);
       const original = current.find((s) => s.id === id);
-      if (!source || !original) return null;
+      if (!original) return null;
       const copyId = newSheetId();
       const name = uniqueSheetName(
         `${original.name} copy`,
@@ -389,20 +366,8 @@ export const useSpreadsheetSheets = ({
       const ids = current.map((s) => s.id);
       ids.splice(ids.indexOf(id) + 1, 0, copyId);
       yDoc.transact(() => {
-        const target = ensureSheetContainer(yDoc, copyId);
-        // Formulas copy verbatim: an unqualified reference now points at the
-        // copy's own cells, and a qualified one still points across — the
-        // same thing Excel's "Move or Copy" does.
-        for (const part of [SHEET_CELLS, SHEET_COLUMNS, SHEET_ROWS, SHEET_CELLSTYLES]) {
-          copyInto(sheetPart(source, part), sheetPart(target, part));
-        }
-        const sourceMeta = sheetPart(source, SHEET_META);
-        const meta = sheetPart(target, SHEET_META);
-        meta?.set(META_NAME, name);
-        meta?.set(META_ROWS, readInt(sourceMeta, META_ROWS, 100));
-        meta?.set(META_COLS, readInt(sourceMeta, META_COLS, 26));
-        meta?.set(META_FROZEN_ROWS, readInt(sourceMeta, META_FROZEN_ROWS, 0));
-        meta?.set(META_FROZEN_COLS, readInt(sourceMeta, META_FROZEN_COLS, 0));
+        copySheet(yDoc, id, copyId);
+        writeSheetMeta(yDoc, copyId, { name, hidden: false });
         renumber(yDoc, ids);
       }, SPREADSHEET_ORIGINS.SHEET_DUPLICATE);
       return copyId;
@@ -410,42 +375,15 @@ export const useSpreadsheetSheets = ({
     [yDoc]
   );
 
-  const snapshot = useCallback((): SpreadsheetContent => {
-    const order = readSheetOrder(yDoc);
-    const sheetContents: SpreadsheetSheetContent[] = order.map((meta) => {
-      const container = sheetContainer(yDoc, meta.id) as SheetContainer | null;
-      const metaMap = sheetPart(container, SHEET_META);
-      const cells: Record<string, CellValue> = {};
-      for (const [key, value] of readScalarMap(sheetPart(container, SHEET_CELLS))) {
-        cells[key] = value;
-      }
-      return {
-        id: meta.id,
-        name: meta.name,
-        ...(meta.hidden ? { hidden: true as const } : {}),
-        dimensions: {
-          rows: Math.min(readInt(metaMap, META_ROWS, 100), MAX_ROWS),
-          cols: Math.min(readInt(metaMap, META_COLS, 26), MAX_COLS),
-        },
-        cells,
-        columns: readObjectMap<ColumnFmt>(sheetPart(container, SHEET_COLUMNS)),
-        rows: readObjectMap<RowFmt>(sheetPart(container, SHEET_ROWS)),
-        cellStyles: readObjectMap<CellFmt>(sheetPart(container, SHEET_CELLSTYLES)),
-        frozen: {
-          rows: readInt(metaMap, META_FROZEN_ROWS, 0),
-          cols: readInt(metaMap, META_FROZEN_COLS, 0),
-        },
-      };
-    });
-    return {
-      schema_version: SPREADSHEET_SCHEMA_VERSION,
-      kind: "spreadsheet",
-      sheets: sheetContents,
-    };
-  }, [yDoc]);
+  const snapshot = useCallback(
+    (): SpreadsheetContent =>
+      yDoc ? renderContent(yDoc) : { schema_version: 3, kind: "spreadsheet", sheets: [] },
+    [yDoc]
+  );
 
   return {
     sheets,
+    views,
     cellsBySheet,
     version,
     addSheet,

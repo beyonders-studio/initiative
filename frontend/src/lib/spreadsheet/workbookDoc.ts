@@ -1,0 +1,871 @@
+/**
+ * The Yjs layout of a multi-sheet spreadsheet, and everything that reads or
+ * writes it: the editor in the browser and the server's renderer alike.
+ *
+ * Everything hangs off a single top-level ``Y.Map`` named ``"sheets"``,
+ * keyed by sheet id. Each value is a container ``Y.Map``:
+ *
+ * ```
+ * sheets
+ *   └── <sheetId>            Y.Map
+ *         ├── meta           Y.Map  name, order, rows, cols, frozenRows, frozenCols, hidden
+ *         ├── rowOrder       Y.Map  rowId -> LineEntry   (only lines added, moved or deleted)
+ *         ├── colOrder       Y.Map  colId -> LineEntry
+ *         ├── cells          Y.Map  "rowId:colId" -> scalar (formulas by id)
+ *         ├── columns        Y.Map  colId -> ColumnFmt
+ *         ├── rows           Y.Map  rowId -> RowFmt
+ *         ├── cellStyles     Y.Map  "rowId:colId" -> CellFmt
+ *         ├── merges         Y.Map  "rowId:colId" -> "rowId:colId" (top-left -> bottom-right)
+ *         └── cached         Y.Map  "rowId:colId" -> scalar
+ * ```
+ *
+ * Rows and columns are ids (``axis.ts``), so an edit writes only its own
+ * entries: an insert adds one id, a sort rewrites order keys, and a
+ * collaborator's typing never lands in the wrong row. Formulas store their
+ * references by id too (``formula-refs.ts``), so no structural change
+ * rewrites one. ``frozenRows``/``frozenCols`` name the last frozen line, so a
+ * line inserted inside the band grows it.
+ *
+ * Everything outside the live document — saved content, the API, exports —
+ * is by position with A1 formulas. {@link readSheetView} and
+ * {@link renderContent} turn the document into that; {@link writeWorkbook}
+ * writes it back, keeping the ids the document already has.
+ *
+ * One top-level type means undo/redo needs a single scope entry: a
+ * ``Y.UndoManager`` tracks any nested type whose parent chain reaches a
+ * scoped one, so sheets added later are covered without re-registering. The
+ * layout's version sits in a map of its own, outside undo's reach.
+ */
+
+import * as Y from "yjs";
+
+import { Axis, type LineAxis, newLineId, reorderEntries } from "./axis";
+import { DEFAULT_COLS, DEFAULT_ROWS, MAX_COLS, MAX_ROWS } from "./bounds";
+import {
+  type CellSpan,
+  SPREADSHEET_SCHEMA_VERSION,
+  type SpreadsheetContent,
+  type SpreadsheetSheetContent,
+  separateMerges,
+} from "./content";
+import { type CellRange, type CellValue, parseKey, rangeContains } from "./coords";
+import {
+  type FormulaSheets,
+  isFormula,
+  moveStoredReferences,
+  showFormula,
+  storeFormula,
+} from "./formula-refs";
+import { SPREADSHEET_SEED_ORIGINS } from "./origins";
+import { type SheetId, type SheetMeta, sheetNameKey, uniqueSheetName } from "./sheets";
+import {
+  type CellFmt,
+  type ColumnFmt,
+  MAX_FROZEN,
+  type RowFmt,
+  type SpreadsheetFormatting,
+  sanitizeCellFmt,
+  sanitizeColumnFmt,
+  sanitizeRowFmt,
+} from "./styles";
+
+export const Y_SHEETS_KEY = "sheets";
+/** Where the layout's version is kept. */
+const Y_WORKBOOK_KEY = "workbook";
+const FORMAT_KEY = "format";
+/** Rows and columns by id. A document without it is the positional layout
+ *  that came before, whose formulas are A1 text. */
+const FORMAT = 2;
+
+/** Keys of a sheet container. */
+export const SHEET_META = "meta";
+export const SHEET_CELLS = "cells";
+export const SHEET_COLUMNS = "columns";
+export const SHEET_ROWS = "rows";
+export const SHEET_CELLSTYLES = "cellStyles";
+const SHEET_ROW_ORDER = "rowOrder";
+const SHEET_COL_ORDER = "colOrder";
+const SHEET_MERGES = "merges";
+const SHEET_CACHED = "cached";
+
+/** Keys inside a sheet's ``meta`` map. */
+export const META_NAME = "name";
+const META_ORDER = "order";
+const META_ROWS = "rows";
+const META_COLS = "cols";
+const META_FROZEN_ROWS = "frozenRows";
+const META_FROZEN_COLS = "frozenCols";
+const META_HIDDEN = "hidden";
+
+/** The maps every sheet container carries, in creation order. */
+const SHEET_PARTS = [
+  SHEET_META,
+  SHEET_ROW_ORDER,
+  SHEET_COL_ORDER,
+  SHEET_CELLS,
+  SHEET_COLUMNS,
+  SHEET_ROWS,
+  SHEET_CELLSTYLES,
+  SHEET_MERGES,
+  SHEET_CACHED,
+] as const;
+
+export type SheetContainer = Y.Map<unknown>;
+
+export const sheetsRoot = (doc: Y.Doc): Y.Map<unknown> => doc.getMap(Y_SHEETS_KEY);
+
+export const sheetContainer = (doc: Y.Doc | null, id: SheetId | null): SheetContainer | null => {
+  if (!doc || !id) return null;
+  const container = sheetsRoot(doc).get(id);
+  return container instanceof Y.Map ? (container as SheetContainer) : null;
+};
+
+/** One of a container's maps, or ``null`` when the sheet (or the doc) isn't
+ *  there — the caller renders nothing rather than creating structure as a
+ *  side effect of reading. */
+export const sheetPart = (container: SheetContainer | null, key: string): Y.Map<unknown> | null => {
+  if (!container) return null;
+  const part = container.get(key);
+  return part instanceof Y.Map ? (part as Y.Map<unknown>) : null;
+};
+
+/**
+ * Create (or complete) the container for one sheet. Must run inside a
+ * ``doc.transact``. Idempotent: an existing container keeps its data and
+ * only gains any map it was missing, so two peers racing to add the same
+ * sheet id converge instead of clobbering each other.
+ */
+export const ensureSheetContainer = (doc: Y.Doc, id: SheetId): SheetContainer => {
+  const root = sheetsRoot(doc);
+  let container = root.get(id);
+  if (!(container instanceof Y.Map)) {
+    container = new Y.Map();
+    root.set(id, container);
+  }
+  const typed = container as SheetContainer;
+  for (const part of SHEET_PARTS) {
+    if (!(typed.get(part) instanceof Y.Map)) typed.set(part, new Y.Map());
+  }
+  return typed;
+};
+
+const isCurrent = (doc: Y.Doc): boolean => doc.getMap(Y_WORKBOOK_KEY).get(FORMAT_KEY) === FORMAT;
+
+const isScalar = (value: unknown): value is CellValue =>
+  value === null || ["string", "number", "boolean"].includes(typeof value);
+
+const LINE_ID_RE = /^[A-Za-z0-9]{1,16}$/;
+
+const splitKey = (key: string): [string, string] | null => {
+  const colon = key.indexOf(":");
+  const row = key.slice(0, colon);
+  const col = key.slice(colon + 1);
+  return colon > 0 && LINE_ID_RE.test(row) && LINE_ID_RE.test(col) ? [row, col] : null;
+};
+
+const readNumber = (map: Y.Map<unknown> | null, key: string, fallback: number, max: number) => {
+  const value = map?.get(key);
+  return typeof value === "number" && Number.isInteger(value) && value > 0
+    ? Math.min(value, max)
+    : fallback;
+};
+
+/** The workbook's sheets in tab order. Ties on ``order`` (concurrent adds)
+ *  break by id so every peer lists them the same way, and so does a name two
+ *  people chose at once: the later sheet reads as a free variant of it. */
+export const readSheetOrder = (doc: Y.Doc | null): SheetMeta[] => {
+  if (!doc) return [];
+  const out: (SheetMeta & { order: number })[] = [];
+  sheetsRoot(doc).forEach((value, id) => {
+    if (!(value instanceof Y.Map)) return;
+    const meta = sheetPart(value as SheetContainer, SHEET_META);
+    const name = meta?.get(META_NAME);
+    const order = meta?.get(META_ORDER);
+    out.push({
+      id,
+      name: typeof name === "string" && name ? name : id,
+      hidden: meta?.get(META_HIDDEN) === true,
+      order: typeof order === "number" && Number.isFinite(order) ? order : Number.MAX_SAFE_INTEGER,
+    });
+  });
+  out.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const taken: string[] = [];
+  // ``hidden`` is absent rather than false when a sheet is shown, so a
+  // sheet's identity stays the two fields it has always been.
+  return out.map(({ id, name, hidden }) => {
+    const unique = uniqueSheetName(name, taken);
+    taken.push(unique);
+    return hidden ? { id, name: unique, hidden } : { id, name: unique };
+  });
+};
+
+const axesOf = (container: SheetContainer | null): { rows: Axis; cols: Axis } => ({
+  rows: new Axis(sheetPart(container, SHEET_ROW_ORDER)?.entries() ?? []),
+  cols: new Axis(sheetPart(container, SHEET_COL_ORDER)?.entries() ?? []),
+});
+
+/** How the formulas of a workbook find their sheets, for each sheet a
+ *  formula can live on. Axes are read once, when first asked for. */
+export const workbookFormulas = (
+  doc: Y.Doc,
+  order: SheetMeta[] = readSheetOrder(doc)
+): ((own: SheetId) => FormulaSheets) => {
+  const byName = new Map(order.map((s) => [sheetNameKey(s.name), s.id]));
+  const byId = new Map(order.map((s) => [s.id, s.name]));
+  const axes = new Map<SheetId, { rows: Axis; cols: Axis }>();
+  const sheet = (id: SheetId) => {
+    const name = byId.get(id);
+    if (name === undefined) return undefined;
+    let found = axes.get(id);
+    if (!found) {
+      found = axesOf(sheetContainer(doc, id));
+      axes.set(id, found);
+    }
+    return { name, ...found };
+  };
+  return (own) => ({ own, idOf: (name) => byName.get(sheetNameKey(name)), sheet });
+};
+
+/** One sheet as everything but the document reads it: by position, formulas
+ *  in A1. */
+export interface SheetView {
+  rowAxis: Axis;
+  colAxis: Axis;
+  cells: Map<string, CellValue>;
+  cached: Map<string, CellValue>;
+  formatting: SpreadsheetFormatting;
+  merges: Record<string, CellSpan>;
+  dimensions: { rows: number; cols: number };
+  /** How far the cells reach: one past the furthest row and column holding
+   *  a value. */
+  extent: { rows: number; cols: number };
+}
+
+/** One past the furthest row and column of ``cells``. */
+export const extentOf = (
+  cells: Iterable<string>,
+  from = { rows: 0, cols: 0 }
+): { rows: number; cols: number } => {
+  let { rows, cols } = from;
+  for (const key of cells) {
+    const [r, c] = parseKey(key) as [number, number];
+    rows = Math.max(rows, r + 1);
+    cols = Math.max(cols, c + 1);
+  }
+  return { rows, cols };
+};
+
+/** Where the cell ``key`` (``rowId:colId``) is, as ``"r:c"``; ``null`` once
+ *  its row or column is gone, or past the ceiling. */
+const placeOf = (rows: Axis, cols: Axis, key: string): string | null => {
+  const ids = splitKey(key);
+  if (!ids) return null;
+  const r = rows.positionOf(ids[0]);
+  const c = cols.positionOf(ids[1]);
+  return r === null || c === null || r >= MAX_ROWS || c >= MAX_COLS ? null : `${r}:${c}`;
+};
+
+/** How many lines a frozen band covers: up to the line it names (a count, in
+ *  the layout before ids). Never more than {@link MAX_FROZEN}, whatever a
+ *  client wrote. */
+const frozenCount = (value: unknown, axis: Axis): number => {
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? Math.max(0, Math.min(value, MAX_FROZEN)) : 0;
+  }
+  if (typeof value !== "string") return 0;
+  const pos = axis.positionOf(value);
+  const count = pos !== null ? pos + 1 : (axis.slotOf(value) ?? 0);
+  return Math.min(count, MAX_FROZEN);
+};
+
+/** What a view shows for one stored value. */
+const shownValue = (value: CellValue, current: boolean, formulas: FormulaSheets): CellValue =>
+  current && isFormula(value) ? showFormula(value, formulas) : value;
+
+/** One sheet's cells by position. */
+export const readSheetCells = (
+  doc: Y.Doc,
+  id: SheetId,
+  formulas: FormulaSheets
+): Map<string, CellValue> => {
+  const container = sheetContainer(doc, id);
+  const { rows, cols } = axesOf(container);
+  const current = isCurrent(doc);
+  const out = new Map<string, CellValue>();
+  sheetPart(container, SHEET_CELLS)?.forEach((value, key) => {
+    if (!isScalar(value) || value === null || value === "") return;
+    const at = placeOf(rows, cols, key);
+    if (at) out.set(at, shownValue(value, current, formulas));
+  });
+  return out;
+};
+
+/** Where the cell ``key`` (``rowId:colId``) of sheet ``id`` is now, and what
+ *  a view shows for it: for patching a view after one cell changed. ``null``
+ *  where it isn't drawn. */
+export const readCellAt = (
+  doc: Y.Doc,
+  id: SheetId,
+  key: string,
+  view: SheetView,
+  formulas: FormulaSheets
+): { at: string; value: CellValue } | null => {
+  const at = placeOf(view.rowAxis, view.colAxis, key);
+  if (!at) return null;
+  const value = sheetPart(sheetContainer(doc, id), SHEET_CELLS)?.get(key);
+  return {
+    at,
+    value: isScalar(value) && value !== "" ? shownValue(value, isCurrent(doc), formulas) : null,
+  };
+};
+
+/** Where the merged block stored as ``key`` → ``value`` lies now. A block
+ *  whose end lines were deleted shrinks to what is left of it, like a range;
+ *  ``null`` once nothing is. */
+const blockOf = (rows: Axis, cols: Axis, key: string, value: unknown): CellRange | null => {
+  const start = splitKey(key);
+  const end = typeof value === "string" ? splitKey(value) : null;
+  const r = start && end ? rows.span(start[0], end[0]) : null;
+  const c = start && end ? cols.span(start[1], end[1]) : null;
+  return r && c ? { r1: r[0], r2: r[1], c1: c[0], c2: c[1] } : null;
+};
+
+/** Merged blocks by position. One left covering a single cell, or
+ *  overlapping one before it (two people merging at once), isn't merged. */
+const readMerges = (
+  container: SheetContainer | null,
+  rows: Axis,
+  cols: Axis
+): Record<string, CellSpan> => {
+  const blocks: CellRange[] = [];
+  sheetPart(container, SHEET_MERGES)?.forEach((value, key) => {
+    const b = blockOf(rows, cols, key, value);
+    if (!b || (b.r1 === b.r2 && b.c1 === b.c2) || b.r2 >= MAX_ROWS || b.c2 >= MAX_COLS) return;
+    blocks.push(b);
+  });
+  return separateMerges(blocks);
+};
+
+/** Read one sheet as a {@link SheetView}. Every value is bounded as it is
+ *  read: the document is written by browsers directly, so nothing in it is
+ *  trusted to have passed the normalizer. */
+export const readSheetView = (doc: Y.Doc, id: SheetId, formulas: FormulaSheets): SheetView => {
+  const container = sheetContainer(doc, id);
+  const meta = sheetPart(container, SHEET_META);
+  const { rows, cols } = axesOf(container);
+
+  const byLine = <T>(
+    key: string,
+    axis: Axis,
+    max: number,
+    sanitize: (v: unknown) => T | undefined
+  ) => {
+    const out: Record<string, T> = {};
+    sheetPart(container, key)?.forEach((value, lineId) => {
+      const pos = axis.positionOf(lineId);
+      const fmt = sanitize(value);
+      if (pos !== null && pos < max && fmt) out[String(pos)] = fmt;
+    });
+    return out;
+  };
+  const cellStyles: Record<string, CellFmt> = {};
+  sheetPart(container, SHEET_CELLSTYLES)?.forEach((value, key) => {
+    const at = placeOf(rows, cols, key);
+    const fmt = sanitizeCellFmt(value);
+    if (at && fmt) cellStyles[at] = fmt;
+  });
+  const cached = new Map<string, CellValue>();
+  sheetPart(container, SHEET_CACHED)?.forEach((value, key) => {
+    const at = isScalar(value) ? placeOf(rows, cols, key) : null;
+    if (at) cached.set(at, value as CellValue);
+  });
+
+  const cells = readSheetCells(doc, id, formulas);
+  return {
+    rowAxis: rows,
+    colAxis: cols,
+    cells,
+    extent: extentOf(cells.keys()),
+    cached,
+    formatting: {
+      columns: byLine<ColumnFmt>(SHEET_COLUMNS, cols, MAX_COLS, sanitizeColumnFmt),
+      rows: byLine<RowFmt>(SHEET_ROWS, rows, MAX_ROWS, sanitizeRowFmt),
+      cellStyles,
+      frozen: {
+        rows: frozenCount(meta?.get(META_FROZEN_ROWS), rows),
+        cols: frozenCount(meta?.get(META_FROZEN_COLS), cols),
+      },
+    },
+    merges: readMerges(container, rows, cols),
+    dimensions: {
+      rows: readNumber(meta, META_ROWS, DEFAULT_ROWS, MAX_ROWS),
+      cols: readNumber(meta, META_COLS, DEFAULT_COLS, MAX_COLS),
+    },
+  };
+};
+
+/** The whole workbook as saved content: by position, formulas in A1. */
+export const renderContent = (doc: Y.Doc): SpreadsheetContent => {
+  const order = readSheetOrder(doc);
+  const formulas = workbookFormulas(doc, order);
+  return {
+    schema_version: SPREADSHEET_SCHEMA_VERSION,
+    kind: "spreadsheet",
+    sheets: order.map((meta): SpreadsheetSheetContent => {
+      const view = readSheetView(doc, meta.id, formulas(meta.id));
+      // The canvas covers whatever is in it.
+      const { rows, cols } = extentOf(view.cells.keys(), view.dimensions);
+      return {
+        id: meta.id,
+        name: meta.name,
+        ...(meta.hidden ? { hidden: true as const } : {}),
+        dimensions: { rows, cols },
+        cells: Object.fromEntries(view.cells),
+        columns: view.formatting.columns,
+        rows: view.formatting.rows,
+        cellStyles: view.formatting.cellStyles,
+        frozen: view.formatting.frozen,
+        merges: view.merges,
+        cached: Object.fromEntries(
+          [...view.cached].filter(([key]) => isFormula(view.cells.get(key)))
+        ),
+      };
+    }),
+  };
+};
+
+/** Make ``target`` hold ``wanted``, writing only the entries that differ. */
+const sync = (target: Y.Map<unknown>, wanted: Map<string, unknown>): void => {
+  for (const key of Array.from(target.keys())) if (!wanted.has(key)) target.delete(key);
+  for (const [key, value] of wanted) {
+    const held = target.get(key);
+    const same =
+      typeof value === "object" && value !== null
+        ? JSON.stringify(held) === JSON.stringify(value)
+        : held === value;
+    if (!same) target.set(key, value);
+  }
+};
+
+/**
+ * Write saved content into the document, keeping the ids it already has: a
+ * position becomes whichever line is there now, and only entries that differ
+ * are written. Sheets the document has and the content doesn't are deleted
+ * when ``replace`` is set (the content is the whole workbook); otherwise the
+ * content's sheets are added beside them, from tab ``firstOrder`` on.
+ *
+ * A formula naming a sheet resolves against the content's own sheets first,
+ * then the document's, so sheets imported together keep pointing at each
+ * other whatever names they had to take. Leaves the document in the current
+ * layout. Runs under ``origin`` (seeding, by default, which undo never
+ * reaches).
+ */
+export const writeWorkbook = (
+  doc: Y.Doc,
+  sheets: readonly SpreadsheetSheetContent[],
+  {
+    replace,
+    firstOrder = 0,
+    names = new Map(sheets.map((s) => [sheetNameKey(s.name), s.id])),
+    origin = SPREADSHEET_SEED_ORIGINS.BOOTSTRAP,
+  }: {
+    replace: boolean;
+    firstOrder?: number;
+    /** What a sheet name in the content's formulas means, when the sheets
+     *  were renamed on their way in. */
+    names?: Map<string, SheetId>;
+    origin?: string;
+  }
+): void => {
+  doc.transact(() => {
+    const root = sheetsRoot(doc);
+    if (replace) {
+      const wanted = new Set(sheets.map((s) => s.id));
+      for (const id of Array.from(root.keys())) if (!wanted.has(id)) root.delete(id);
+    }
+    sheets.forEach((sheet, index) => {
+      ensureSheetContainer(doc, sheet.id);
+      // Names and order first: the formulas below resolve sheets by them.
+      writeSheetMeta(doc, sheet.id, { name: sheet.name, order: firstOrder + index });
+    });
+    const fromDoc = workbookFormulas(doc);
+    sheets.forEach((sheet) => {
+      const container = sheetContainer(doc, sheet.id) as SheetContainer;
+      const { rows, cols } = axesOf(container);
+      const own = fromDoc(sheet.id);
+      const formulas: FormulaSheets = {
+        ...own,
+        idOf: (name) => names.get(sheetNameKey(name)) ?? own.idOf(name),
+      };
+      const cellKey = (key: string) => cellKeyOf(rows, cols, key) as string;
+      const byCell = (entries: Record<string, unknown>, map = (v: unknown) => v) =>
+        new Map(Object.entries(entries).map(([key, value]) => [cellKey(key), map(value)]));
+      const byLine = (entries: Record<string, unknown>, axis: Axis) =>
+        new Map(Object.entries(entries).map(([pos, value]) => [axis.idAt(Number(pos)), value]));
+
+      const meta = sheetPart(container, SHEET_META) as Y.Map<unknown>;
+      const wantedMeta = new Map<string, unknown>([
+        [META_NAME, meta.get(META_NAME)],
+        [META_ORDER, meta.get(META_ORDER)],
+        [META_ROWS, sheet.dimensions.rows],
+        [META_COLS, sheet.dimensions.cols],
+      ]);
+      for (const [key, count, axis] of [
+        [META_FROZEN_ROWS, sheet.frozen.rows, rows],
+        [META_FROZEN_COLS, sheet.frozen.cols, cols],
+      ] as const) {
+        if (count > 0) wantedMeta.set(key, axis.idAt(Math.min(count, MAX_FROZEN) - 1));
+      }
+      // Absent rather than false for a shown sheet, matching how it is read.
+      if (sheet.hidden) wantedMeta.set(META_HIDDEN, true);
+      sync(meta, wantedMeta);
+
+      const part = (key: string) => sheetPart(container, key) as Y.Map<unknown>;
+      sync(
+        part(SHEET_CELLS),
+        byCell(sheet.cells, (v) =>
+          isFormula(v as CellValue) ? storeFormula(v as string, formulas) : v
+        )
+      );
+      sync(part(SHEET_COLUMNS), byLine(sheet.columns, cols));
+      sync(part(SHEET_ROWS), byLine(sheet.rows, rows));
+      sync(part(SHEET_CELLSTYLES), byCell(sheet.cellStyles));
+      sync(
+        part(SHEET_MERGES),
+        new Map(
+          Object.entries(sheet.merges).map(([key, span]) => {
+            const [r, c] = parseKey(key) as [number, number];
+            return [
+              cellKey(key),
+              cellKeyOf(rows, cols, `${r + span.rows - 1}:${c + span.cols - 1}`),
+            ];
+          })
+        )
+      );
+      sync(part(SHEET_CACHED), byCell(sheet.cached));
+    });
+    if (!isCurrent(doc)) doc.getMap(Y_WORKBOOK_KEY).set(FORMAT_KEY, FORMAT);
+  }, origin);
+};
+
+/**
+ * Make sure ``doc`` holds a workbook in the current layout: seeded from
+ * ``content`` when it has none, converted when it holds the layout from
+ * before ids. Safe to call on every render: it returns immediately once the
+ * doc is current.
+ *
+ * Two clients opening the same doc at once both run this, which is why the
+ * first sheet's id is fixed and the conversion deterministic: the two write
+ * the same values to the same keys, so Yjs converges on one workbook
+ * instead of two.
+ */
+export const ensureWorkbook = (doc: Y.Doc | null, content: SpreadsheetContent): void => {
+  if (!doc || isCurrent(doc)) return;
+  const held = sheetsRoot(doc).size > 0;
+  writeWorkbook(doc, held ? renderContent(doc).sheets : content.sheets, { replace: held });
+};
+
+// ---------------------------------------------------------------------------
+// Writes, by position. Each runs in one transaction under ``origin``.
+// ---------------------------------------------------------------------------
+
+const cellKeyOf = (rows: Axis, cols: Axis, at: string): string | null => {
+  const p = parseKey(at);
+  return p ? `${rows.idAt(p[0])}:${cols.idAt(p[1])}` : null;
+};
+
+/** Write cells of sheet ``id`` by position: ``null`` or ``""`` clears one,
+ *  and a formula is stored by id. Writing a cell drops the value another app
+ *  had computed for it. */
+export const writeCells = (
+  doc: Y.Doc,
+  id: SheetId,
+  writes: Iterable<[string, CellValue]>,
+  origin: string
+): void => {
+  const container = sheetContainer(doc, id);
+  const cells = sheetPart(container, SHEET_CELLS);
+  if (!cells) return;
+  const cached = sheetPart(container, SHEET_CACHED);
+  const { rows, cols } = axesOf(container);
+  const formulas = workbookFormulas(doc)(id);
+  doc.transact(() => {
+    for (const [at, value] of writes) {
+      const key = cellKeyOf(rows, cols, at);
+      if (!key) continue;
+      if (cached?.has(key)) cached.delete(key);
+      if (value === null || value === "") {
+        if (cells.has(key)) cells.delete(key);
+        continue;
+      }
+      const stored = isFormula(value) ? storeFormula(value, formulas) : value;
+      if (cells.get(key) !== stored) cells.set(key, stored);
+    }
+  }, origin);
+};
+
+export type FormatPart = "columns" | "rows" | "cellStyles";
+
+/** Rewrite formatting entries of sheet ``id``: columns or rows by index,
+ *  cells by ``"r:c"``. ``next`` gets what is stored and returns what should
+ *  be, ``undefined`` to clear it. */
+export const writeFormats = (
+  doc: Y.Doc,
+  id: SheetId,
+  part: FormatPart,
+  at: Iterable<string>,
+  next: (prev: unknown) => unknown,
+  origin: string
+): void => {
+  const container = sheetContainer(doc, id);
+  const map = sheetPart(container, part);
+  if (!map) return;
+  const { rows, cols } = axesOf(container);
+  doc.transact(() => {
+    for (const where of at) {
+      const key =
+        part === "cellStyles"
+          ? cellKeyOf(rows, cols, where)
+          : (part === "rows" ? rows : cols).idAt(Number(where));
+      if (!key) continue;
+      const value = next(map.get(key));
+      if (value !== undefined) map.set(key, value);
+      else if (map.has(key)) map.delete(key);
+    }
+  }, origin);
+};
+
+const orderPart = (container: SheetContainer | null, axis: LineAxis) =>
+  sheetPart(container, axis === "row" ? SHEET_ROW_ORDER : SHEET_COL_ORDER);
+
+/** The last line on ``axis`` that holds a cell, a format or a merge. */
+const lastUsed = (container: SheetContainer | null, axis: LineAxis): number => {
+  const line = axesOf(container)[axis === "row" ? "rows" : "cols"];
+  const side = axis === "row" ? 0 : 1;
+  let last = -1;
+  const see = (id: string | undefined) => {
+    const pos = id === undefined ? null : line.positionOf(id);
+    if (pos !== null && pos > last) last = pos;
+  };
+  for (const part of [SHEET_CELLS, SHEET_CELLSTYLES, SHEET_MERGES]) {
+    sheetPart(container, part)?.forEach((value, key) => {
+      see(splitKey(key)?.[side]);
+      if (typeof value === "string") see(splitKey(value)?.[side]);
+    });
+  }
+  sheetPart(container, axis === "row" ? SHEET_ROWS : SHEET_COLUMNS)?.forEach((_, key) => {
+    see(key);
+  });
+  return last;
+};
+
+/**
+ * Insert ``count`` lines before position ``at``. Each is one new entry; no
+ * other line, cell or formula is written. Refused (``false``) when it would
+ * push something past the ceiling, where nothing can show it.
+ */
+export const insertLines = (
+  doc: Y.Doc,
+  id: SheetId,
+  axis: LineAxis,
+  at: number,
+  count: number,
+  origin: string
+): boolean => {
+  const container = sheetContainer(doc, id);
+  const order = orderPart(container, axis);
+  const meta = sheetPart(container, SHEET_META);
+  const max = axis === "row" ? MAX_ROWS : MAX_COLS;
+  if (!order || !meta || count < 1 || Math.max(lastUsed(container, axis), at) + count >= max) {
+    return false;
+  }
+  const keys = axesOf(container)[axis === "row" ? "rows" : "cols"].keysAt(at, count);
+  const dimKey = axis === "row" ? META_ROWS : META_COLS;
+  doc.transact(() => {
+    for (const key of keys) order.set(newLineId(), { key });
+    const size = readNumber(meta, dimKey, axis === "row" ? DEFAULT_ROWS : DEFAULT_COLS, max);
+    meta.set(dimKey, Math.min(size + count, max));
+  }, origin);
+  return true;
+};
+
+/**
+ * Delete ``count`` lines from position ``at``, with their cells and formats.
+ * A deleted line keeps its entry, marked deleted, so a range that ended on it
+ * knows where it was and an undo puts it back.
+ */
+export const deleteLines = (
+  doc: Y.Doc,
+  id: SheetId,
+  axis: LineAxis,
+  at: number,
+  count: number,
+  origin: string
+): void => {
+  const container = sheetContainer(doc, id);
+  const order = orderPart(container, axis);
+  const meta = sheetPart(container, SHEET_META);
+  if (!order || !meta || count < 1) return;
+  const line = axesOf(container)[axis === "row" ? "rows" : "cols"];
+  const ids = new Set(Array.from({ length: count }, (_, i) => line.idAt(at + i)));
+  const side = axis === "row" ? 0 : 1;
+  const dimKey = axis === "row" ? META_ROWS : META_COLS;
+  const max = axis === "row" ? MAX_ROWS : MAX_COLS;
+  doc.transact(() => {
+    for (const lineId of ids) order.set(lineId, { key: line.keyOf(lineId), deleted: true });
+    for (const part of [SHEET_CELLS, SHEET_CELLSTYLES, SHEET_CACHED]) {
+      const map = sheetPart(container, part);
+      for (const key of Array.from(map?.keys() ?? [])) {
+        if (ids.has(splitKey(key)?.[side] ?? "")) map?.delete(key);
+      }
+    }
+    const lines = sheetPart(container, axis === "row" ? SHEET_ROWS : SHEET_COLUMNS);
+    for (const lineId of ids) if (lines?.has(lineId)) lines.delete(lineId);
+    const size = readNumber(meta, dimKey, axis === "row" ? DEFAULT_ROWS : DEFAULT_COLS, max);
+    meta.set(dimKey, Math.max(size - count, 1));
+  }, origin);
+};
+
+/** Put the lines now at ``positions`` in that order, into the slots they
+ *  occupy: a sort. Only their order keys change, so cells, formats and the
+ *  formulas that point at them all travel with their line. */
+export const reorderLines = (
+  doc: Y.Doc,
+  id: SheetId,
+  axis: LineAxis,
+  positions: readonly number[],
+  origin: string
+): void => {
+  const container = sheetContainer(doc, id);
+  const order = orderPart(container, axis);
+  if (!order || positions.length === 0) return;
+  const entries = reorderEntries(axesOf(container)[axis === "row" ? "rows" : "cols"], positions);
+  doc.transact(() => {
+    for (const [lineId, entry] of entries) {
+      if (entry) order.set(lineId, entry);
+      else order.delete(lineId);
+    }
+  }, origin);
+};
+
+/** Freeze the first ``rows`` rows and ``cols`` columns. The band is kept as
+ *  the last line in it, so inserting inside it grows it. */
+export const writeFrozen = (
+  doc: Y.Doc,
+  id: SheetId,
+  next: { rows: number; cols: number },
+  origin: string
+): void => {
+  const container = sheetContainer(doc, id);
+  const meta = sheetPart(container, SHEET_META);
+  if (!meta) return;
+  const { rows, cols } = axesOf(container);
+  doc.transact(() => {
+    for (const [key, count, axis] of [
+      [META_FROZEN_ROWS, next.rows, rows],
+      [META_FROZEN_COLS, next.cols, cols],
+    ] as const) {
+      const clamped = Math.max(0, Math.min(Math.trunc(count), MAX_FROZEN));
+      if (clamped > 0) meta.set(key, axis.idAt(clamped - 1));
+      else if (meta.has(key)) meta.delete(key);
+    }
+  }, origin);
+};
+
+/** Merge the cells of ``range`` into one, or (``merge: false``) unmerge every
+ *  block anchored inside it. */
+export const writeMerge = (
+  doc: Y.Doc,
+  id: SheetId,
+  range: CellRange,
+  merge: boolean,
+  origin: string
+): void => {
+  const container = sheetContainer(doc, id);
+  const merges = sheetPart(container, SHEET_MERGES);
+  if (!merges) return;
+  const { rows, cols } = axesOf(container);
+  doc.transact(() => {
+    for (const [key, value] of Array.from(merges.entries())) {
+      const b = blockOf(rows, cols, key, value);
+      if (b && rangeContains(range, b.r1, b.c1)) merges.delete(key);
+    }
+    if (merge && (range.r1 !== range.r2 || range.c1 !== range.c2)) {
+      merges.set(
+        `${rows.idAt(range.r1)}:${cols.idAt(range.c1)}`,
+        `${rows.idAt(range.r2)}:${cols.idAt(range.c2)}`
+      );
+    }
+  }, origin);
+};
+
+/** Copy every entry of one sheet into a new container ``copyId``: formulas
+ *  copy verbatim, so an unqualified reference now reads the copy's own cells
+ *  and a qualified one still reads across, as Excel's "Move or Copy" does. */
+export const copySheet = (doc: Y.Doc, sourceId: SheetId, copyId: SheetId): void => {
+  const source = sheetContainer(doc, sourceId);
+  const target = ensureSheetContainer(doc, copyId);
+  for (const part of SHEET_PARTS) {
+    const to = sheetPart(target, part);
+    // Entries are plain JSON replaced wholesale, so a shallow copy is a copy.
+    sheetPart(source, part)?.forEach((value, key) => {
+      to?.set(key, value);
+    });
+  }
+};
+
+/** Change a sheet's name, tab position or visibility. Must run inside a
+ *  ``doc.transact``. */
+export const writeSheetMeta = (
+  doc: Y.Doc,
+  id: SheetId,
+  fields: { name?: string; order?: number; hidden?: boolean }
+): void => {
+  const meta = sheetPart(sheetContainer(doc, id), SHEET_META);
+  if (!meta) return;
+  if (fields.name !== undefined && meta.get(META_NAME) !== fields.name) {
+    meta.set(META_NAME, fields.name);
+  }
+  if (fields.order !== undefined && meta.get(META_ORDER) !== fields.order) {
+    meta.set(META_ORDER, fields.order);
+  }
+  // Absence is the default, so showing a sheet clears the flag instead of
+  // storing a negative in every saved workbook.
+  if (fields.hidden === true) meta.set(META_HIDDEN, true);
+  else if (fields.hidden === false && meta.has(META_HIDDEN)) meta.delete(META_HIDDEN);
+};
+
+/** After a cut block lands at ``to``, point every formula in the workbook
+ *  that read one of its cells at where that cell went — the moved formulas
+ *  among them, which read each other at their new places. Must run inside the
+ *  paste's transaction, after the block is written. */
+export const followMovedCells = (
+  doc: Y.Doc,
+  from: { sheetId: SheetId; range: CellRange },
+  to: { sheetId: SheetId; row: number; col: number }
+): void => {
+  const source = axesOf(sheetContainer(doc, from.sheetId));
+  const target = axesOf(sheetContainer(doc, to.sheetId));
+  const lines = (axis: "rows" | "cols", start: number, end: number, at: number) =>
+    new Map(
+      Array.from({ length: end - start + 1 }, (_, i) => [
+        source[axis].idAt(start + i),
+        target[axis].idAt(at + i),
+      ])
+    );
+  const rows = lines("rows", from.range.r1, from.range.r2, to.row);
+  const cols = lines("cols", from.range.c1, from.range.c2, to.col);
+  const moved = (sheet: SheetId, row: string, col: string) => {
+    const r = rows.get(row);
+    const c = cols.get(col);
+    return sheet === from.sheetId && r && c ? { sheet: to.sheetId, row: r, col: c } : null;
+  };
+  sheetsRoot(doc).forEach((container, sheetId) => {
+    const cells = sheetPart(container as SheetContainer, SHEET_CELLS);
+    cells?.forEach((value, key) => {
+      if (typeof value !== "string" || !isFormula(value)) return;
+      const next = moveStoredReferences(value, sheetId, moved);
+      if (next !== value) cells.set(key, next);
+    });
+  });
+};

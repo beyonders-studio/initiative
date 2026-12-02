@@ -6,13 +6,13 @@ import {
   useState,
 } from "react";
 
+import type { LineAxis } from "@/lib/spreadsheet/axis";
 import {
   MAX_COL_WIDTH,
   MAX_ROW_HEIGHT,
   MIN_COL_WIDTH,
   MIN_ROW_HEIGHT,
 } from "@/lib/spreadsheet/styles";
-import type { LineAxis } from "@/lib/spreadsheet/transform";
 
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
 

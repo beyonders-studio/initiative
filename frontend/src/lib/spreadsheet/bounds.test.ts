@@ -100,21 +100,26 @@ describe("sheetGrid — step", () => {
   });
 });
 
-describe("sheetGrid — cellsInWindow", () => {
-  const size = { width: () => 100, height: () => 20 };
-  const lines = (indexes: number[], step: number) =>
-    indexes.map((index) => ({ index, start: index * step }));
+describe("sheetGrid — merged blocks", () => {
+  const merged = () =>
+    sheetGrid({ bounds: { rows: 20, cols: 10 }, merges: { "2:2": { rows: 2, cols: 3 } } });
 
-  it("places the cross product of the two axes", () => {
-    const placed = grid().cellsInWindow(lines([0, 1], 20), lines([0, 1], 100), size);
-    expect(placed).toHaveLength(4);
-    expect(placed[0]).toEqual({ row: 0, col: 0, left: 0, top: 0, width: 100, height: 20 });
-    expect(placed[3]).toEqual({ row: 1, col: 1, left: 100, top: 20, width: 100, height: 20 });
+  it("swallows a block a selection only partly covers", () => {
+    expect(merged().normalizeSelection({ row: 0, col: 0 }, { row: 2, col: 2 })).toEqual({
+      r1: 0,
+      c1: 0,
+      r2: 3,
+      c2: 4,
+    });
   });
 
-  it("leaves out hidden lines", () => {
-    const g = grid({ isRowHidden: (r) => r === 0 });
-    const placed = g.cellsInWindow(lines([0, 1], 20), lines([0], 100), size);
-    expect(placed.map((p) => p.row)).toEqual([1]);
+  it("steps over a block, landing on its top-left, and visits it once", () => {
+    const g = merged();
+    expect(g.step({ row: 1, col: 3 }, 1, 0)).toEqual({ row: 2, col: 2 });
+    expect(g.step({ row: 2, col: 2 }, 1, 0)).toEqual({ row: 4, col: 2 });
+    expect(g.step({ row: 2, col: 2 }, 0, 1)).toEqual({ row: 2, col: 5 });
+    const seen: string[] = [];
+    g.forEachCell({ r1: 2, c1: 2, r2: 3, c2: 5 }, (r, c) => seen.push(`${r}:${c}`));
+    expect(seen).toEqual(["2:2", "2:5", "3:5"]);
   });
 });

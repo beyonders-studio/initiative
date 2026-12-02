@@ -21,12 +21,10 @@
 export const SPREADSHEET_ORIGINS = {
   EDIT: "spreadsheet-edit",
   BULK: "spreadsheet-bulk",
-  REPLACE_ALL: "spreadsheet-replace-all",
   PASTE: "spreadsheet-paste",
   IMPORT: "spreadsheet-import",
   FMT_EDIT: "spreadsheet-fmt-edit",
   FMT_BATCH: "spreadsheet-fmt-batch",
-  FMT_REPLACE_ALL: "spreadsheet-fmt-replace-all",
   SORT: "spreadsheet-sort",
   STRUCTURE: "spreadsheet-structure",
   SHEET_ADD: "spreadsheet-sheet-add",

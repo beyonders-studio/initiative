@@ -43,7 +43,9 @@ import {
 } from "yjs";
 
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
+import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
 import { readRange } from "@/lib/spreadsheet/range";
+import { renderContent, sheetsRoot, writeWorkbook } from "@/lib/spreadsheet/workbookDoc";
 import { documentExtension } from "@/ui/editor/document-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
 import { COLLAB_EXCLUDED_PROPERTIES } from "@/ui/editor/nodes/image-node";
@@ -425,6 +427,27 @@ function fromMarkdown(text: string, plain: boolean): string {
   });
 }
 
+/** A spreadsheet's Yjs state written as a Yjs client of its own, starting from
+ *  `state` (none: an empty document) and made to read as the saved content
+ *  `json`: the state itself, or with `state`, the update that does it. Only
+ *  the entries that differ are written (`lib/spreadsheet/workbookDoc.ts`). */
+function sheetWrite(state: string | null, json: string, clientId: number): string {
+  const doc = new Doc();
+  doc.clientID = clientId;
+  if (state !== null) applyUpdate(doc, fromHex(state));
+  const before = encodeStateVector(doc);
+  writeWorkbook(doc, parseSpreadsheetContent(JSON.parse(json)).sheets, { replace: true });
+  return toHex(state === null ? encodeStateAsUpdate(doc) : encodeStateAsUpdate(doc, before));
+}
+
+/** The saved content a spreadsheet's Yjs state reads as, or `null` when it
+ *  holds no workbook. */
+function sheetRender(state: string): string {
+  const doc = new Doc();
+  applyUpdate(doc, fromHex(state));
+  return JSON.stringify(sheetsRoot(doc).size > 0 ? renderContent(doc) : null);
+}
+
 /** A range of a spreadsheet's stored content, as a dashboard statement reads
  *  it (`lib/spreadsheet/range.ts`). */
 function sheetRange(content: string, range: string | null): string {
@@ -437,4 +460,6 @@ function sheetRange(content: string, range: string | null): string {
   fromMarkdown,
   render,
   sheetRange,
+  sheetRender,
+  sheetWrite,
 };

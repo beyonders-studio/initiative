@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Cut and paste moves cells.** Formulas that pointed at the cut cells follow them, and so does the cells' formatting.
 - **Activity says what an edit changed.** An activity card names the fields edited, such as **Due date** or **Text**, and on an item you can edit, **See changes** opens it with its version history beside it.
 - **Catch me up says what changed.** It names the fields people edited, and on items you can edit, what each went from and to, such as a task's status or due date.
 - **The sidebar lists an initiative's pins rather than every project.** Every project was pinned when you updated, so the sidebar lists what it did, and an initiative's editors now choose what stays there. Pinning a project is theirs too, rather than the project owner's.
@@ -67,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Spreadsheets keep everyone's edits while rows and columns move.** Typing while someone else inserts, deletes or sorts rows lands in the row you meant, two people inserting at once both keep their rows, and undo takes back only your own change. Formulas follow the rows, columns and sheets they point at, whatever moves or is renamed.
 - **Pictures opened full size, dialogs and side panels stay below the desktop app's title bar.** They used to cover it, and the window's own buttons hid their close buttons. Full-screen views, such as a document or a drawing, start below it too, and you can still drag the window by the bar while one is open.
 - **A document rewritten by an AI assistant keeps its lists.** When an AI assistant, a plug-in or a script rewrites a document or wiki page, a list whose items all changed is saved as written; before, it disappeared.
 - **A change to metadata is reported as `metadata`, not `properties`.** Webhooks and plug-ins hear a project's or a collection's metadata changing on the task or file it is on, and a project's or a collection's metadata fields changing on that project or collection, as `metadata`. A form response's answers report the same way. `properties` is only ever the initiative's properties.
