@@ -780,9 +780,13 @@ class _WorkerEngines:
 
 @pytest.fixture(scope="session")
 def _worker_engines() -> _WorkerEngines:
+    # A connection keeps what it read about every community schema it touched
+    # for as long as it lives; replacing it every two minutes keeps a worker's
+    # Postgres memory from growing with the whole run (CI's pooler does the
+    # same, backend/scripts/ci/pgbouncer.ini).
     def _make(role: str) -> AsyncEngine:
         return create_async_engine(
-            _test_url_for_role(role), echo=False, pool_pre_ping=True
+            _test_url_for_role(role), echo=False, pool_pre_ping=True, pool_recycle=120
         )
 
     engines = _WorkerEngines(
