@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CellValue } from "./coords";
-import { coerceScalar } from "./csv";
+import { parseCellInput } from "./csv";
 import { findInCells, replaceAllInCells, replaceInValue } from "./find";
 
 const sheet = (obj: Record<string, CellValue>) => new Map(Object.entries(obj));
@@ -54,6 +54,11 @@ describe("replaceInValue", () => {
     ["Total total", "total", "sum", loose, "sum sum"],
     ["cost of goods", "COST OF GOODS", "x", { matchCase: false, wholeCell: true }, "x"],
     ["=SUM(A1:A9)", "A1", "B1", loose, "=SUM(B1:A9)"],
+    // A letter whose lower case is longer than itself is cut out whole, and
+    // what follows it stays where it was.
+    ["İzmir", "zmir", "stanbul", loose, "İstanbul"],
+    ["İzmir İnci", "i", "_", loose, "_zm_r _nc_"],
+    ["İzmir", "İZMIR", "x", { matchCase: false, wholeCell: true }, "x"],
   ])("replaces in %j: %j for %j", (value, query, replacement, options, expected) => {
     expect(replaceInValue(value, query, replacement, options)).toBe(expected);
   });
@@ -61,18 +66,19 @@ describe("replaceInValue", () => {
 
 describe("replaceAllInCells", () => {
   it("writes only the cells that changed, re-coerced, and nothing for an empty query", () => {
-    const cells = sheet({ "0:0": "cost", "0:1": "other", "1:0": "cost centre" });
-    expect(replaceAllInCells(cells, "cost", "price", loose, coerceScalar)).toEqual({
-      "0:0": "price",
-      "1:0": "price centre",
+    const cells = sheet({ "0:0": "cost", "0:1": "other", "1:0": "cost USD 5" });
+    expect(replaceAllInCells(cells, "cost", "price", loose, parseCellInput)).toEqual({
+      "0:0": { value: "price" },
+      "1:0": { value: "price USD 5" },
     });
-    expect(replaceAllInCells(sheet({ "0:0": "12x" }), "x", "", loose, coerceScalar)["0:0"]).toBe(
-      12
-    );
+    // Re-read as typing reads it, a format and all.
+    expect(replaceAllInCells(cells, "cost USD ", "$", loose, parseCellInput)).toEqual({
+      "1:0": { value: 5, format: { type: "currency", currency: "USD", decimals: 0 } },
+    });
     // Replaced down to nothing clears the cell.
     expect(
-      replaceAllInCells(sheet({ "0:0": "x" }), "x", "", loose, coerceScalar)["0:0"]
+      replaceAllInCells(sheet({ "0:0": "x" }), "x", "", loose, parseCellInput)["0:0"]
     ).toBeNull();
-    expect(replaceAllInCells(sheet({ "0:0": "a" }), "", "b", loose, coerceScalar)).toEqual({});
+    expect(replaceAllInCells(sheet({ "0:0": "a" }), "", "b", loose, parseCellInput)).toEqual({});
   });
 });
