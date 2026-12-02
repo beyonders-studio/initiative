@@ -149,8 +149,36 @@
   },
   "colorPicker": {
     "pick": "Choisir une couleur",
-    "mode": "Mode",
-    "brandColor": "{{role}}, {{color}}"
+    "brandColor": "{{role}}, {{color}}",
+    "swatches": "Nuancier",
+    "custom": "Personnalisé",
+    "colors": "Couleurs",
+    "recent": "Récentes",
+    "none": "Aucune couleur",
+    "field": "Saturation et luminosité",
+    "fieldValue": "Saturation {{saturation}} %, luminosité {{brightness}} %",
+    "hue": "Teinte",
+    "alpha": "Opacité",
+    "value": "Valeur de la couleur",
+    "format": "Format de la valeur",
+    "eyedropper": "Prélever une couleur à l’écran",
+    "presets": {
+      "red": "Rouge",
+      "orange": "Orange",
+      "yellow": "Jaune",
+      "green": "Vert",
+      "blue": "Bleu",
+      "purple": "Violet",
+      "pink": "Rose",
+      "gray": "Gris",
+      "teal": "Sarcelle",
+      "indigo": "Indigo",
+      "brown": "Marron",
+      "amber": "Ambre",
+      "lime": "Citron vert",
+      "cyan": "Cyan",
+      "rose": "Framboise"
+    }
   },
   "iconPicker": {
     "search": "Rechercher une icône…",

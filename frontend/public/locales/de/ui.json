@@ -149,8 +149,36 @@
   },
   "colorPicker": {
     "pick": "Farbe auswählen",
-    "mode": "Modus",
-    "brandColor": "{{role}}, {{color}}"
+    "brandColor": "{{role}}, {{color}}",
+    "swatches": "Farbfelder",
+    "custom": "Eigene",
+    "colors": "Farben",
+    "recent": "Zuletzt verwendet",
+    "none": "Keine Farbe",
+    "field": "Sättigung und Helligkeit",
+    "fieldValue": "Sättigung {{saturation}} %, Helligkeit {{brightness}} %",
+    "hue": "Farbton",
+    "alpha": "Deckkraft",
+    "value": "Farbwert",
+    "format": "Format des Werts",
+    "eyedropper": "Farbe vom Bildschirm aufnehmen",
+    "presets": {
+      "red": "Rot",
+      "orange": "Orange",
+      "yellow": "Gelb",
+      "green": "Grün",
+      "blue": "Blau",
+      "purple": "Lila",
+      "pink": "Rosa",
+      "gray": "Grau",
+      "teal": "Blaugrün",
+      "indigo": "Indigo",
+      "brown": "Braun",
+      "amber": "Bernstein",
+      "lime": "Limettengrün",
+      "cyan": "Cyan",
+      "rose": "Rosenrot"
+    }
   },
   "iconPicker": {
     "search": "Nach einem Symbol suchen…",

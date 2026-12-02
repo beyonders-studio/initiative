@@ -2,12 +2,14 @@ import { useEffect } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
-import { DEFAULT_THEME, resolveThemeChoice, type ThemeColors } from "@/lib/themes";
+import { contrastRatio } from "@/lib/oklch";
+import { type ColorToken, DEFAULT_THEME, resolveThemeChoice } from "@/lib/themes";
 
 /**
- * Maps ThemeColors properties to CSS variable names.
+ * Maps a palette's colors to CSS variable names; its presets are
+ * `--preset-<name>`, with the text that reads on each as `--preset-<name>-ink`.
  */
-const CSS_VAR_MAP: Record<keyof ThemeColors, string> = {
+const CSS_VAR_MAP: Record<ColorToken, string> = {
   background: "--background",
   foreground: "--foreground",
   card: "--card",
@@ -39,6 +41,10 @@ const CSS_VAR_MAP: Record<keyof ThemeColors, string> = {
   sidebarRing: "--sidebar-ring",
 };
 
+/** Black or white, whichever reads better on a token by WCAG contrast. */
+const inkOn = (token: string): string =>
+  contrastRatio("1 0 0", token) >= contrastRatio("0 0 0", token) ? "1 0 0" : "0 0 0";
+
 /**
  * A color theme's tokens as CSS custom properties (`--background` →
  * `oklch(…)`), for one resolved mode. What {@link useColorTheme} applies to
@@ -55,7 +61,11 @@ export const themeCssVariables = (
   const colors = resolvedTheme === "dark" ? choice.dark : choice.light;
   const variables: Record<string, string> = {};
   for (const [key, cssVar] of Object.entries(CSS_VAR_MAP)) {
-    variables[cssVar] = `oklch(${colors[key as keyof ThemeColors]})`;
+    variables[cssVar] = `oklch(${colors[key as ColorToken]})`;
+  }
+  for (const [name, token] of Object.entries(colors.presets)) {
+    variables[`--preset-${name}`] = `oklch(${token})`;
+    variables[`--preset-${name}-ink`] = `oklch(${inkOn(token)})`;
   }
   if (choice.theme.finish) variables["--metal"] = `oklch(${colors.ring})`;
   return variables;

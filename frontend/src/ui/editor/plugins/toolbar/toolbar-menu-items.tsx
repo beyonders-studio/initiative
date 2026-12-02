@@ -12,13 +12,14 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { type ColorSwatch, useColorSwatches } from "@/ui/color-picker-popover";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
 import { useCurrentAlignment } from "@/ui/editor/plugins/toolbar/element-format-toolbar-plugin";
 import {
   BLOCK_FORMAT_ORDER,
   type BlockFormatType,
+  colorStyle,
   type EditorAction,
-  type EditorSwatch,
   FONT_SIZE_PRESETS,
   type InsertAction,
   useAlignmentActions,
@@ -28,7 +29,6 @@ import {
   useBlockInsertActions,
   useClearFormatting,
   useCodeLanguageActions,
-  useColorSwatches,
   useHistoryActions,
   useIndentActions,
   useSubSuperActions,
@@ -52,26 +52,34 @@ const ActionItem = ({ action }: { action: EditorAction }) => (
   </OverflowMenuItem>
 );
 
+/** The color pickers' swatches as menu lines, for text color or highlight. */
 const SwatchItems = ({
+  property,
   swatches,
-  onPick,
 }: {
-  swatches: EditorSwatch[];
-  onPick: (value: string) => void;
-}) => (
-  <>
-    {swatches.map((swatch) => (
-      <OverflowMenuItem key={swatch.label + swatch.value} onSelect={() => onPick(swatch.value)}>
-        <span
-          aria-hidden
-          className="size-4 rounded border"
-          style={{ backgroundColor: swatch.value || "transparent" }}
-        />
-        <span>{swatch.label}</span>
-      </OverflowMenuItem>
-    ))}
-  </>
-);
+  property: "color" | "background-color";
+  swatches: ColorSwatch[];
+}) => {
+  const applyStyle = useApplyStyle();
+  const highlight = property === "background-color";
+  return (
+    <>
+      {swatches.map((swatch) => (
+        <OverflowMenuItem
+          key={swatch.label}
+          onSelect={() => applyStyle(property, colorStyle(swatch.value, highlight))}
+        >
+          <span
+            aria-hidden
+            className="size-4 rounded border"
+            style={{ backgroundColor: colorStyle(swatch.value, highlight) }}
+          />
+          <span>{swatch.label}</span>
+        </OverflowMenuItem>
+      ))}
+    </>
+  );
+};
 
 export const HistoryMenuItems = () => {
   const { undo, redo, canUndo, canRedo } = useHistoryActions();
@@ -227,8 +235,7 @@ export const ClearFormattingMenuItem = () => {
 };
 
 export const FontColorMenuItems = () => {
-  const { text } = useColorSwatches();
-  const applyStyle = useApplyStyle();
+  const swatches = useColorSwatches();
   const { t } = useTranslation("editor");
 
   return (
@@ -237,14 +244,13 @@ export const FontColorMenuItems = () => {
       id="textColor"
       label={t("textColor")}
     >
-      <SwatchItems swatches={text} onPick={(value) => applyStyle("color", value)} />
+      <SwatchItems property="color" swatches={swatches} />
     </OverflowSubmenu>
   );
 };
 
 export const FontBackgroundMenuItems = () => {
-  const { background } = useColorSwatches();
-  const applyStyle = useApplyStyle();
+  const swatches = useColorSwatches();
   const { t } = useTranslation("editor");
 
   return (
@@ -253,10 +259,7 @@ export const FontBackgroundMenuItems = () => {
       id="background"
       label={t("background")}
     >
-      <SwatchItems
-        swatches={background}
-        onPick={(value) => applyStyle("background-color", value)}
-      />
+      <SwatchItems property="background-color" swatches={swatches} />
     </OverflowSubmenu>
   );
 };

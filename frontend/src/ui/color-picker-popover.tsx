@@ -1,62 +1,240 @@
-import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
+import { CheckIcon } from "lucide-react";
+import {
+  type KeyboardEvent,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { useFieldControl } from "@/ui/field";
-import { useBrand } from "@/ui/host";
+import { host, useBrand } from "@/ui/host";
 import { fieldClass } from "@/ui/input";
+import { colorCss, colorHex, colorInk, isPresetColor } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 
-// The picker's field and sliders load when one first opens.
+// The Custom tab's field and sliders load when it first opens.
 const ColorPickerPanel = lazy(() =>
   import("@/ui/shadcn-io/color-picker").then((module) => ({ default: module.ColorPickerPanel }))
 );
 
-const rgbaToHex = (rgba: number[]) => {
-  const clamp = (value: number) => Math.max(0, Math.min(255, Math.round(value)));
-  // The picker reports [r, g, b, alpha] where alpha is 0–1.
-  const [r = 0, g = 0, b = 0, a = 1] = rgba;
-  const hexRgb = [clamp(r), clamp(g), clamp(b)]
-    .map((channel) => channel.toString(16).padStart(2, "0"))
-    .join("")
-    .toUpperCase();
-  // Keep fully-opaque colors in the shorter #RRGGBB form so existing callers
-  // that only handle 7-char hex don't suddenly see 9 chars. Append the alpha
-  // byte only when the user has actually used the alpha slider.
-  if (a >= 0.999) {
-    return `#${hexRgb}`;
+/** The Colors grid: two full rows of eight, No color first. */
+const GRID_PLACES = 16;
+/** Recent colors: one row, newest first. */
+const RECENT_PLACES = 8;
+const RECENT_KEY = "initiative.recentColors";
+
+/** One color a picker offers, as it is kept, and what it is called. */
+export interface ColorSwatch {
+  value: string;
+  label: string;
+}
+
+const sameColor = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The colors picked here before, newest first, kept on this device. */
+const readRecent = (): string[] => {
+  try {
+    const kept: unknown = JSON.parse(host.storage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(kept)
+      ? kept.filter((value): value is string => typeof value === "string" && value !== "")
+      : [];
+  } catch {
+    return [];
   }
-  const hexAlpha = clamp(a * 255)
-    .toString(16)
-    .padStart(2, "0")
-    .toUpperCase();
-  return `#${hexRgb}${hexAlpha}`;
+};
+
+const remember = (value: string) => {
+  if (!value) return;
+  const recent = [value, ...readRecent().filter((kept) => !sameColor(kept, value))];
+  try {
+    host.storage.setItem(RECENT_KEY, JSON.stringify(recent.slice(0, RECENT_PLACES)));
+  } catch {
+    // A browser that refuses storage still picks the color.
+  }
+};
+
+/** What the pickers call a kept color: No color, a preset's name, the brand
+ *  color it is, or its hex. */
+const useColorLabel = () => {
+  const { t } = useTranslation("ui");
+  const brand = useBrand();
+  return useCallback(
+    (value: string): string => {
+      if (!value) return t("colorPicker.none");
+      if (isPresetColor(value)) {
+        return t(`colorPicker.presets.${value}` as never, { defaultValue: value }) as string;
+      }
+      const role = brand?.colors.find((color) => sameColor(color.value, value))?.role;
+      return role
+        ? t("colorPicker.brandColor", { role: t(`brandRole.${role}`), color: value.toUpperCase() })
+        : value.toUpperCase();
+    },
+    [t, brand]
+  );
+};
+
+/**
+ * The colors every picker offers, in its order: No color, the community's
+ * brand colors, then as many presets as fill two rows of eight. The presets
+ * the brand leaves room for are the most wanted (`host.presets.colors` is in
+ * that order), shown in `host.presets.order`.
+ */
+export const useColorSwatches = (): ColorSwatch[] => {
+  const { t } = useTranslation("ui");
+  const brand = useBrand();
+  const label = useColorLabel();
+  return useMemo(() => {
+    const brandColors = brand?.colors ?? [];
+    const { colors, order } = host.presets;
+    const presets = colors
+      .slice(0, Math.max(0, GRID_PLACES - 1 - brandColors.length))
+      .map((preset) => preset.name)
+      .sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    return [
+      { value: "", label: label("") },
+      // Each by its own role, though two roles share a color.
+      ...brandColors.map(({ role, value }) => ({
+        value,
+        label: t("colorPicker.brandColor", {
+          role: t(`brandRole.${role}`),
+          color: value.toUpperCase(),
+        }),
+      })),
+      ...presets.map((name) => ({ value: name, label: label(name) })),
+    ];
+  }, [t, brand, label]);
+};
+
+/** A kept color as a swatch draws it; No color is a square crossed through. */
+const ColorChip = ({ value, className }: { value: string; className?: string }) => (
+  <span
+    aria-hidden="true"
+    className={cn(
+      "relative inline-block shrink-0 overflow-hidden rounded-md border border-foreground/15",
+      !value && "bg-background",
+      className
+    )}
+    style={{ backgroundColor: colorCss(value) }}
+  >
+    {value ? null : (
+      <span className="absolute -inset-y-1 left-1/2 w-0.5 -translate-x-1/2 rotate-45 bg-destructive" />
+    )}
+  </span>
+);
+
+/** The arrow keys move through a set of swatches, round from either end. */
+const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/**
+ * A set of swatches as a radio group: one Tab stop, the arrow keys moving
+ * through it and choosing as they go, a check on the current one. A click
+ * picks a color and closes the picker.
+ */
+const SwatchGroup = ({
+  label,
+  swatches,
+  current,
+  onChoose,
+  onPick,
+}: {
+  label: string;
+  swatches: ColorSwatch[];
+  current: string;
+  onChoose: (value: string) => void;
+  onPick: (value: string) => void;
+}) => {
+  const labelId = useId();
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const checked = swatches.findIndex((swatch) => sameColor(swatch.value, current));
+  const tabStop = Math.max(0, checked);
+
+  const handleKeyDown = (event: KeyboardEvent, index: number) => {
+    const step = STEPS[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = (index + step + swatches.length) % swatches.length;
+    buttons.current[next]?.focus();
+    onChoose(swatches[next].value);
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div id={labelId} className="font-medium text-muted-foreground text-xs">
+        {label}
+      </div>
+      <div role="radiogroup" aria-labelledby={labelId} className="grid grid-cols-8 gap-1.5">
+        {swatches.map((swatch, index) => (
+          <button
+            key={swatch.label}
+            ref={(button) => {
+              buttons.current[index] = button;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={index === checked}
+            aria-label={swatch.label}
+            title={swatch.label}
+            tabIndex={index === tabStop ? 0 : -1}
+            className="relative grid aspect-square w-full place-items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover"
+            onClick={() => onPick(swatch.value)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
+          >
+            <ColorChip value={swatch.value} className="absolute inset-0" />
+            {index === checked ? (
+              <CheckIcon
+                aria-hidden="true"
+                className="relative size-4"
+                strokeWidth={3}
+                style={{ color: colorInk(swatch.value) ?? "var(--foreground)" }}
+              />
+            ) : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 };
 
 interface ColorPickerPopoverProps {
   id?: string;
+  /** The color, as it is kept: empty for none, a preset's name, or a hex. */
   value: string;
-  /** Each colour as the person moves through them, for a live preview. */
+  /** Each color as the person moves through them, as it is kept, for a live
+   *  preview. */
   onChange?: (value: string) => void;
-  /** The colour they settled on, once, when the picker closes. */
+  /** The color they settled on, once, when the picker closes. */
   onChangeComplete?: (value: string) => void;
   disabled?: boolean;
-  /** What the control that opens the picker is called. */
+  /** What the control that opens the picker is called. In a `Field`, its
+   *  label names the picker's own control without this. */
   triggerLabel?: string;
   className?: string;
   /** A control of the caller's own that opens the picker, such as a toolbar
-   *  button, in place of the swatch and value; it is named by `triggerLabel`. */
+   *  button, in place of the swatch and its name; it is named by `triggerLabel`. */
   children?: ReactNode;
-  /** Told when the picker opens and closes, after the colour is committed. */
+  /** Told when the picker opens and closes, after the color is committed. */
   onOpenChange?: (open: boolean) => void;
   /** Keeps the rest of the page inert while the picker is open. */
   modal?: boolean;
-  /** Without transparency: every colour is #RRGGBB. */
-  opaque?: boolean;
+  /** With transparency: an opacity slider, and `#RRGGBBAA` where it is used. */
+  alpha?: boolean;
 }
 
-/** The app's one colour picker: a swatch, or a control of the caller's own,
- *  opening the full picker. */
+/**
+ * The app's one color picker: a swatch and its name, or a control of the
+ * caller's own, opening two tabs. Swatches offers No color, the community's
+ * brand colors and the presets, then the colors picked recently; Custom, the
+ * field, the hue and the value in HEX, RGB or HSL. A preset is kept as its
+ * name, a brand color and a custom one as their hex.
+ */
 export const ColorPickerPopover = ({
   id,
   value,
@@ -68,87 +246,110 @@ export const ColorPickerPopover = ({
   children,
   onOpenChange,
   modal,
-  opaque,
+  alpha = false,
 }: ColorPickerPopoverProps) => {
   const { t } = useTranslation("ui");
-  const brand = useBrand();
   const field = useFieldControl({ id });
+  const valueId = useId();
+  const label = useColorLabel();
+  const swatches = useColorSwatches();
   const [open, setOpen] = useState(false);
-  const [draftColor, setDraftColor] = useState(value);
-  // What the picker opened on: the colour a commit is measured against. Not
+  const [draft, setDraft] = useState(value);
+  const [recent, setRecent] = useState<string[]>([]);
+  // What the picker opened on: the color a commit is measured against. Not
   // `value` at closing time, because a caller previewing live has moved its
   // own value with every change by then.
   const opened = useRef(value);
 
-  const handleOpenChange = (nextOpen: boolean, committed = draftColor) => {
+  const handleOpenChange = (nextOpen: boolean, committed = draft) => {
     if (nextOpen) {
       opened.current = value;
-      setDraftColor(value);
+      setDraft(value);
+      setRecent(readRecent());
     } else if (committed !== opened.current) {
       opened.current = committed;
+      remember(committed);
       onChangeComplete?.(committed);
     }
     setOpen(nextOpen);
     onOpenChange?.(nextOpen);
   };
 
-  // A brand colour is a finished pick: previewed, committed and closed at once.
-  const pickBrandColor = (color: string) => {
-    setDraftColor(color);
-    onChange?.(color);
-    handleOpenChange(false, color);
+  // A color moved to: shown, and previewed by a caller that previews.
+  const choose = (next: string) => {
+    if (next === draft) return;
+    setDraft(next);
+    onChange?.(next);
   };
 
-  const handleColorChange = (rgba: number[]) => {
-    const nextColor = rgbaToHex(rgba);
-    setDraftColor(nextColor);
-    onChange?.(nextColor);
+  // A swatch clicked is a finished pick: previewed, committed and closed.
+  const pick = (next: string) => {
+    choose(next);
+    handleOpenChange(false, next);
   };
 
-  // Closed, it shows the caller's colour; open, the one being chosen.
-  const shown = open ? draftColor : value;
+  const recentSwatches = recent
+    .filter((kept) => colorCss(kept) && (alpha || kept.length !== 9))
+    .slice(0, RECENT_PLACES)
+    .map((kept) => ({ value: kept, label: label(kept) }));
+
+  // Closed, it shows the caller's color; open, the one being chosen.
+  const shown = open ? draft : value;
+  const shownLabel = label(shown);
+  // In a field, its label names the control; elsewhere, this does.
+  const name = triggerLabel ?? (children || !field.id ? t("colorPicker.pick") : undefined);
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange} modal={modal}>
-      <PopoverTrigger asChild aria-label={triggerLabel ?? t("colorPicker.pick")}>
+      <PopoverTrigger asChild aria-label={name}>
         {children ?? (
           <button
             type="button"
             {...field}
-            className={cn(fieldClass, "items-center gap-2 font-mono uppercase", className)}
+            aria-describedby={[field["aria-describedby"], valueId].filter(Boolean).join(" ")}
+            className={cn(fieldClass, "items-center gap-2", className)}
             disabled={disabled}
           >
+            <ColorChip value={shown} className="size-6" />
             <span
-              aria-hidden="true"
-              className="h-6 w-6 shrink-0 rounded-md border"
-              style={{ backgroundColor: shown }}
-            />
-            {shown}
+              id={valueId}
+              className={cn("truncate", shownLabel.startsWith("#") && "font-mono")}
+            >
+              {shownLabel}
+            </span>
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent className="w-80 space-y-3" align="start">
-        {brand?.colors.length ? (
-          <div className="flex flex-wrap gap-2">
-            {brand.colors.map(({ role, value: color }) => {
-              const name = t("colorPicker.brandColor", { role: t(`brandRole.${role}`), color });
-              return (
-                <button
-                  key={role}
-                  type="button"
-                  aria-label={name}
-                  title={name}
-                  className="size-8 rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  style={{ backgroundColor: color }}
-                  onClick={() => pickBrandColor(color)}
-                />
-              );
-            })}
-          </div>
-        ) : null}
-        <Suspense fallback={<div className="h-[280px] w-full" />}>
-          <ColorPickerPanel value={draftColor} opaque={opaque} onChange={handleColorChange} />
-        </Suspense>
+      <PopoverContent className="w-80" align="start">
+        <Tabs defaultValue="swatches">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="swatches">{t("colorPicker.swatches")}</TabsTrigger>
+            <TabsTrigger value="custom">{t("colorPicker.custom")}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="swatches" className="mt-3 space-y-3">
+            <SwatchGroup
+              label={t("colorPicker.colors")}
+              swatches={swatches}
+              current={draft}
+              onChoose={choose}
+              onPick={pick}
+            />
+            {recentSwatches.length ? (
+              <SwatchGroup
+                label={t("colorPicker.recent")}
+                swatches={recentSwatches}
+                current={draft}
+                onChoose={choose}
+                onPick={pick}
+              />
+            ) : null}
+          </TabsContent>
+          <TabsContent value="custom" className="mt-3">
+            <Suspense fallback={<div className="h-64 w-full" />}>
+              <ColorPickerPanel value={colorHex(draft) ?? ""} alpha={alpha} onChange={choose} />
+            </Suspense>
+          </TabsContent>
+        </Tabs>
       </PopoverContent>
     </Popover>
   );

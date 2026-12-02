@@ -14,17 +14,18 @@ import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
+import { colorOfStyle, colorStyle } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 
 export function FontColorToolbarPlugin() {
   const { t } = useTranslation("editor");
   const { activeEditor } = useToolbarContext();
 
-  const [fontColor, setFontColor] = useState("#000");
+  const [fontColor, setFontColor] = useState("");
   const savedSelectionRef = useRef<RangeSelection | null>(null);
 
   const $updateToolbar = (selection: BaseSelection) => {
     if ($isRangeSelection(selection)) {
-      setFontColor($getSelectionStyleValueForProperty(selection, "color", "#000") || "#000");
+      setFontColor(colorOfStyle($getSelectionStyleValueForProperty(selection, "color", "")));
     }
   };
 
@@ -47,7 +48,7 @@ export function FontColorToolbarPlugin() {
         $setSelection(savedSelectionRef.current!.clone());
         const selection = $getSelection();
         if (selection !== null) {
-          $patchStyleText(selection, { color });
+          $patchStyleText(selection, { color: colorStyle(color) || null });
         }
       });
     },

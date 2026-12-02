@@ -18,7 +18,8 @@ import type { ItemRef } from "@/ui/scene/sceneSpec";
  * is set once, at boot, with `setHost`: how to show a notice, take a picture,
  * link to a page or an item, hold a move away from one, open another site, keep a
  * preference, find the emoji data, load the spelling dictionary, recognise the
- * app's own origin, draw a person a field names and preview a repeat's dates.
+ * app's own origin, draw a person a field names, preview a repeat's dates and
+ * name the colors the color pickers offer.
  */
 
 export type TimeFormatPreference = "system" | "12" | "24";
@@ -60,6 +61,15 @@ export interface HostLinkProps {
   /** False where the link sits on something dragged, which carries the drag. */
   draggable?: boolean;
   children?: ReactNode;
+}
+
+/** One of the named colors the color pickers offer: its name, which is how a
+ *  color picked from it is kept, and its color on a light page, which is what
+ *  the name means away from one (an export, an email). On the page it is
+ *  drawn from the stylesheet's `--preset-<name>`, which each color theme sets. */
+export interface PresetColor {
+  name: string;
+  light: string;
 }
 
 /** A move to another of the app's pages, held while the page asks whether to
@@ -108,6 +118,11 @@ export interface Host {
   /** The next starts of a repeat, from the engine the app's calendar uses;
    *  the editor shows none when unset. */
   previewRecurrence?: (request: RecurrencePreviewRequest) => Promise<RecurrencePreview>;
+  /** The named colors the color pickers offer, most wanted first (a
+   *  community's brand colors take their places from the end), and the order
+   *  a picker shows them in. None when unset: the pickers then offer the
+   *  brand's colors and custom ones alone. */
+  presets: { colors: readonly PresetColor[]; order: readonly string[] };
 }
 
 const kept = new Map<string, string>();
@@ -134,6 +149,7 @@ export const host: Host = {
     }
   },
   member: ({ id }) => ({ id, name: `#${id}`, initials: "?" }),
+  presets: { colors: [], order: [] },
 };
 
 /** Hand the kit what it needs from the app. Called at boot, before rendering. */

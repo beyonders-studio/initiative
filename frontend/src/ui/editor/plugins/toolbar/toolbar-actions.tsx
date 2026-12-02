@@ -63,7 +63,7 @@ import {
   Tag,
   UnderlineIcon,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
@@ -79,7 +79,7 @@ import { MERMAID_LANGUAGE } from "@/ui/editor/plugins/mermaid-preview-plugin";
 import { InsertTableDialog } from "@/ui/editor/plugins/table-plugin";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
-import { useBrand } from "@/ui/host";
+import { isPresetColor } from "@/ui/lib/colors";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
 
 /**
@@ -102,12 +102,6 @@ export interface EditorAction {
  *  the selection is in. */
 export interface InsertAction extends Omit<EditorAction, "run" | "active"> {
   run: (editor: LexicalEditor, showModal: ShowModal) => void;
-}
-
-/** A named colour a swatch list offers. An empty value clears the property. */
-export interface EditorSwatch {
-  label: string;
-  value: string;
 }
 
 /** The block types a body can be set to, in the order the picker offers them. */
@@ -426,45 +420,20 @@ export const useBlockInsertActions = ({
   return actions;
 };
 
-/** The swatches the menu offers for text colour and for highlight: the
- *  community's own colours first, then the editor's. */
-export const useColorSwatches = (): { text: EditorSwatch[]; background: EditorSwatch[] } => {
-  const { t } = useTranslation(["editor", "ui"]);
-  const brand = useBrand();
+/** What a kept color writes into a text's style: a preset as its variable,
+ *  so it follows the reader's theme, and its pale version for a highlight;
+ *  a hex as it is. */
+export const colorStyle = (value: string, highlight = false): string =>
+  isPresetColor(value) ? `var(--preset-${value}${highlight ? "-soft" : ""})` : value;
 
-  return useMemo(() => {
-    const brandSwatches = (brand?.colors ?? []).map(({ role, value }) => ({
-      label: t(`ui:brandRole.${role}`),
-      value,
-    }));
-    return {
-      text: [
-        ...brandSwatches,
-        { label: t("colorDefault"), value: "" },
-        { label: t("colorBlack"), value: "#000000" },
-        { label: t("colorGray"), value: "#6b7280" },
-        { label: t("colorRed"), value: "#ef4444" },
-        { label: t("colorOrange"), value: "#f97316" },
-        { label: t("colorYellow"), value: "#eab308" },
-        { label: t("colorGreen"), value: "#22c55e" },
-        { label: t("colorBlue"), value: "#3b82f6" },
-        { label: t("colorPurple"), value: "#a855f7" },
-        { label: t("colorPink"), value: "#ec4899" },
-      ],
-      background: [
-        ...brandSwatches,
-        { label: t("colorNone"), value: "" },
-        { label: t("colorGray"), value: "#f3f4f6" },
-        { label: t("colorRed"), value: "#fee2e2" },
-        { label: t("colorOrange"), value: "#ffedd5" },
-        { label: t("colorYellow"), value: "#fef9c3" },
-        { label: t("colorGreen"), value: "#dcfce7" },
-        { label: t("colorBlue"), value: "#dbeafe" },
-        { label: t("colorPurple"), value: "#f3e8ff" },
-        { label: t("colorPink"), value: "#fce7f3" },
-      ],
-    };
-  }, [t, brand]);
+/** The kept color a text's style reads back as: a preset's variable, or its
+ *  pale version, as the preset's name; anything else as it is. */
+export const colorOfStyle = (style: string): string => {
+  const prefix = "var(--preset-";
+  const inner =
+    style.startsWith(prefix) && style.endsWith(")") ? style.slice(prefix.length, -1) : "";
+  const name = inner.endsWith("-soft") ? inner.slice(0, -"-soft".length) : inner;
+  return isPresetColor(name) ? name : style;
 };
 
 /** Paint a style property across the selection, or clear it on an empty value. */
