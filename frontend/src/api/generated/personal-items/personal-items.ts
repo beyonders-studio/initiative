@@ -1056,8 +1056,8 @@ export const useClearTaskReminder = <TError = ErrorType<HTTPValidationError>, TC
   return useMutation(getClearTaskReminderMutationOptions(options), queryClient);
 };
 /**
- * The tools the reader opened or bookmarked in every community they are in,
- * newest first. Opens are the tabs: as many as the reader keeps.
+ * The tools the reader opened or bookmarked in every community they may
+ * read, newest first. Opens are the tabs: as many as the reader keeps.
  * @summary List My Personal Items
  */
 export const listMyPersonalItems = (

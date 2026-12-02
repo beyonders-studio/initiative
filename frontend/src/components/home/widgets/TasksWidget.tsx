@@ -12,12 +12,14 @@ import { useCommunities } from "@/hooks/useCommunities";
 import { useFocusPreferences } from "@/hooks/useFocusSummary";
 import { MY_TASKS_VIEW, useGlobalTasksTable } from "@/hooks/useGlobalTasksTable";
 import { LAYOUT_NAMESPACES } from "@/hooks/useLayoutEnv";
-import { useListView } from "@/hooks/useListView";
+import { keptView, LIST, partOf, useListView } from "@/hooks/useListView";
 import { useMyToolRows } from "@/hooks/useMyTools";
 import { useProperties } from "@/hooks/useProperties";
 import { useTaskListName } from "@/hooks/useTaskListName";
 import { communityPath } from "@/lib/communityUrl";
+import { taskSortFields, taskSpecConditions } from "@/lib/filters/taskFilters";
 import type { HomeTaskList } from "@/lib/home/firstHome";
+import type { HomeWidgetOptions } from "@/lib/home/layout";
 import { taskFields } from "@/lib/layouts/tasks";
 import { entityRefRoute, taskRoute } from "@/lib/tools";
 import type { TranslateFn } from "@/types/i18n";
@@ -31,7 +33,7 @@ import { SkeletonRegion, TableSkeleton } from "@/ui/page-skeletons";
 import { StatusMessage } from "@/ui/status-message";
 
 import { QuickAddTask } from "./QuickAddTask";
-import type { HomeWidgetProps, HomeWidgetSettingsProps } from "./types";
+import type { HomeWidgetProps, HomeWidgetSettingsProps, PhoneWidgetQuery } from "./types";
 
 /**
  * The reader's tasks from every community, as a table: what the My Tasks page
@@ -366,4 +368,21 @@ export const TasksSettings = ({ options, onChange }: HomeWidgetSettingsProps) =>
       ) : null}
     </Field>
   );
+};
+
+/** On a phone, the widget's filters, or My Tasks' where it kept none, in My
+ *  Tasks' order. The due window is sent as the setting, counted from the day
+ *  it is asked. */
+export const tasksPhone = (
+  options: HomeWidgetOptions,
+  preferences: Record<string, unknown>
+): PhoneWidgetQuery => {
+  const myTasks = partOf(keptView(preferences, MY_TASKS_VIEW).view, LIST, MY_TASKS_VIEW);
+  const filters =
+    options.filters !== undefined ? MY_TASKS_VIEW.read(options.filters) : myTasks.filters;
+  return {
+    conditions: JSON.stringify(taskSpecConditions({ ...filters, due: null })),
+    sorting: JSON.stringify(taskSortFields(myTasks.sorting)),
+    ...(filters.due ? { due: filters.due } : {}),
+  };
 };

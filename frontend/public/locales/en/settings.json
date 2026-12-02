@@ -176,6 +176,7 @@
     "signOutConfirm": "Sign out",
     "removeDevice": "Remove device",
     "notSignedIn": "not signed in",
+    "phoneWidgets": "home-screen widgets on",
     "removeDeviceDialogTitle": "Remove this device?",
     "removeDeviceDialogDescription": "<bold>{{deviceName}}</bold> is signed out and nothing more is sent to it. If it is ever signed in again, the messages only it held are deleted from it.",
     "removeDeviceConfirm": "Remove device",
@@ -2245,8 +2246,8 @@
     "error": "Could not save notification settings",
     "push": {
       "label": "Phone and desktop notifications",
-      "onHelp": "Notifications reach phones through Apple and Google, and the desktop app directly.",
-      "offHelp": "This server sends nothing to a phone or the desktop app, and stores no device registrations."
+      "onHelp": "Notifications reach phones through Apple and Google, and the desktop app directly. Phone widgets show what people choose from their Home.",
+      "offHelp": "This server sends nothing to a phone or the desktop app, stores no device registrations, and phone widgets show nothing."
     },
     "email": {
       "label": "Email notifications",
@@ -2255,7 +2256,7 @@
     },
     "redact": {
       "label": "Hide notification details",
-      "onHelp": "A notification that leaves the app says the kind of thing that happened — “You were mentioned in a comment”. The app itself shows all of it.",
+      "onHelp": "A notification that leaves the app says the kind of thing that happened — “You were mentioned in a comment”. The app itself shows all of it. Phone widgets show nothing.",
       "offHelp": "A notification that leaves the app names what it is about: who acted, and on what."
     }
   },
@@ -2266,8 +2267,8 @@
     "error": "Could not save that setting",
     "push": {
       "label": "Phone and desktop notifications",
-      "onHelp": "This community's notifications reach members' phones and desktop apps.",
-      "offHelp": "Nothing about this community is sent to a phone or the desktop app. Members still get the bell, and email if it is on.",
+      "onHelp": "This community's notifications reach members' phones and desktop apps, and its content shows in their phone widgets.",
+      "offHelp": "Nothing about this community is sent to a phone or the desktop app, or shown in a phone widget. Members still get the bell, and email if it is on.",
       "platformHelp": "your server sends nothing to phones or the desktop app"
     },
     "email": {
@@ -2278,7 +2279,7 @@
     },
     "redact": {
       "label": "Hide notification details",
-      "onHelp": "Notifications about this community say the kind of thing that happened once they leave the app. Members see all of it here.",
+      "onHelp": "Notifications about this community say the kind of thing that happened once they leave the app, and phone widgets show nothing of it. Members see all of it here.",
       "offHelp": "Notifications about this community name what they are about once they leave the app.",
       "platformHelp": "your server hides notification details everywhere"
     },

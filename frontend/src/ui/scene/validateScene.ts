@@ -17,6 +17,7 @@
 import {
   type BoardCard,
   type BoardColumn,
+  type ItemRef,
   type MatrixCell,
   NUMBER_FORMATS,
   type NumberFormat,
@@ -272,7 +273,29 @@ const parseCard = (raw: unknown, budget: CardBudget): BoardCard => {
     progress: optNum(raw.progress),
     caption: optText(raw.caption),
     tone: optTone(raw.tone),
+    open: parseItemRef(raw.open),
   });
+};
+
+/** The item a card opens. Present but malformed is the widget's error to see:
+ *  a reference half right would open the wrong item. A kind is at most 32
+ *  characters, as Initiative stores one. */
+const parseItemRef = (raw: unknown): ItemRef | undefined => {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isPlainObject(raw)) fail(SceneErrorCode.NODE_INVALID);
+  const { community_id: communityId, kind, id } = raw;
+  if (
+    !Number.isSafeInteger(communityId) ||
+    (communityId as number) < 1 ||
+    !Number.isSafeInteger(id) ||
+    (id as number) < 1 ||
+    typeof kind !== "string" ||
+    kind.length === 0 ||
+    kind.length > 32
+  ) {
+    fail(SceneErrorCode.NODE_INVALID);
+  }
+  return { community_id: communityId as number, kind, id: id as number };
 };
 
 /** A column and its cards. Cards draw from one budget shared by the whole
@@ -412,6 +435,15 @@ const parseNode = (raw: unknown, depth: number, budget: Budget): SceneNode => {
         columns: arrayOf(node.columns, SCENE_LIMITS.maxBoardColumns).map((column) =>
           parseBoardColumn(column, cards)
         ),
+      });
+    }
+
+    case "list": {
+      const cards: CardBudget = { cards: 0 };
+      return compact({
+        kind: "list" as const,
+        items: asList(node.items).map((card) => parseCard(card, cards)),
+        total: optNum(node.total),
       });
     }
 

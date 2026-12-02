@@ -107,15 +107,6 @@
     "data": "Daten",
     "add": "{{widget}} hinzufügen"
   },
-  "timeline": {
-    "collapse": "{{name}} zuklappen",
-    "expand": "{{name}} aufklappen",
-    "label": "Zeitachse",
-    "quarter": "Q{{quarter}}"
-  },
-  "matrix": {
-    "label": "Aktivitäts-Heatmap"
-  },
   "provenance": {
     "title": "Woher diese Daten stammen",
     "source": "Quelle",
@@ -199,20 +190,6 @@
     "lifecycleExclude": "Ausblenden",
     "lifecycleInclude": "Einbeziehen",
     "lifecycleOnly": "Nur diese"
-  },
-  "tableView": {
-    "empty": "Nichts zu tabellieren",
-    "series": "Reihe",
-    "category": "Kategorie",
-    "value": "Wert",
-    "lane": "Zeile",
-    "start": "Beginn",
-    "end": "Ende",
-    "progress": "Fortschritt",
-    "stage": "Stufe",
-    "label": "Bezeichnung",
-    "column": "Spalte",
-    "card": "Karte"
   },
   "slot": {
     "label": "Bezeichnung",

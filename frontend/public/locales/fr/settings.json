@@ -176,6 +176,7 @@
     "signOutConfirm": "Déconnecter",
     "removeDevice": "Retirer l'appareil",
     "notSignedIn": "non connecté",
+    "phoneWidgets": "widgets sur l'écran d'accueil",
     "removeDeviceDialogTitle": "Retirer cet appareil ?",
     "removeDeviceDialogDescription": "<bold>{{deviceName}}</bold> est déconnecté et plus rien ne lui est envoyé. S'il est un jour reconnecté, les messages qu'il était seul à avoir y sont supprimés.",
     "removeDeviceConfirm": "Retirer l'appareil",
@@ -2245,8 +2246,8 @@
     "error": "Impossible d'enregistrer les paramètres de notification",
     "push": {
       "label": "Notifications sur téléphone et ordinateur",
-      "onHelp": "Les notifications atteignent les téléphones via Apple et Google, et l'application de bureau directement.",
-      "offHelp": "Ce serveur n'envoie rien à un téléphone ni à l'application de bureau, et ne conserve aucun enregistrement d'appareil."
+      "onHelp": "Les notifications arrivent sur les téléphones via Apple et Google, et directement dans l'app de bureau. Les widgets du téléphone montrent ce que chacun choisit sur son accueil.",
+      "offHelp": "Ce serveur n'envoie rien aux téléphones ni à l'app de bureau, ne garde aucun enregistrement d'appareil, et les widgets du téléphone n'affichent rien."
     },
     "email": {
       "label": "Notifications par e-mail",
@@ -2255,7 +2256,7 @@
     },
     "redact": {
       "label": "Masquer les détails des notifications",
-      "onHelp": "Une notification qui quitte l'application indique le type d'événement — « Vous avez été mentionné dans un commentaire ». L'application montre le reste.",
+      "onHelp": "Une notification qui sort de l'app dit seulement ce qui s'est passé : « Vous avez été mentionné dans un commentaire ». L'app montre tout. Les widgets du téléphone n'affichent rien.",
       "offHelp": "Une notification qui quitte l'application indique de quoi il s'agit : qui a agi, et sur quoi."
     }
   },
@@ -2266,8 +2267,8 @@
     "error": "Impossible d'enregistrer ce paramètre",
     "push": {
       "label": "Notifications sur téléphone et ordinateur",
-      "onHelp": "Les notifications de cette communauté atteignent les téléphones et les applications de bureau des membres.",
-      "offHelp": "Rien de cette communauté n'est envoyé à un téléphone ni à l'application de bureau. Les membres gardent la cloche, et l'e-mail s'il est actif.",
+      "onHelp": "Les notifications de cette communauté arrivent sur les téléphones et les apps de bureau des membres, et son contenu apparaît dans les widgets de leur téléphone.",
+      "offHelp": "Rien de cette communauté n'est envoyé à un téléphone ni à l'app de bureau, ni affiché dans un widget du téléphone. Les membres gardent la cloche, et l'e-mail s'il est activé.",
       "platformHelp": "votre serveur n'envoie rien aux téléphones ni à l'application de bureau"
     },
     "email": {
@@ -2278,7 +2279,7 @@
     },
     "redact": {
       "label": "Masquer les détails des notifications",
-      "onHelp": "Les notifications concernant cette communauté indiquent le type d'événement une fois sorties de l'application. Ici, les membres voient tout.",
+      "onHelp": "Les notifications de cette communauté disent seulement ce qui s'est passé une fois hors de l'app, et les widgets du téléphone n'en affichent rien. Les membres voient tout ici.",
       "offHelp": "Les notifications concernant cette communauté indiquent de quoi il s'agit une fois sorties de l'application.",
       "platformHelp": "votre serveur masque les détails des notifications partout"
     },

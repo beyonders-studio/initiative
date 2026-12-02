@@ -92,6 +92,10 @@ class AuthContext:
     #: one. The guild-access gate refuses every other guild, and the
     #: cross-guild aggregates visit only this one.
     api_key_guild_id: int | None = None
+    #: Whether that key is a device's, the one its home-screen widgets read
+    #: with. The cross-guild aggregates leave out a community whose
+    #: notifications may not reach a phone or say what they are about.
+    device_key: bool = False
     #: The session JWT that authenticated this request, for every session JWT
     #: that names its row.
     session_credential: SessionCredential | None = None

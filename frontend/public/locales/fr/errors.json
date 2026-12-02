@@ -226,6 +226,8 @@
   "USER_API_KEY_COMMUNITY_FORBIDDEN": "Vous ne pouvez limiter une clé qu'à une communauté dont vous êtes membre.",
   "USER_API_KEY_RESOURCE_INVALID": "Seul un calendrier de la communauté à laquelle la clé est limitée peut avoir un lien d'abonnement.",
   "USER_API_KEY_RESOURCE_ONLY": "Cette clé est un lien d'abonnement. Elle ne fonctionne que pour le calendrier pour lequel elle a été créée.",
+  "USER_API_KEY_DEVICE_ONLY": "Seule l'app du téléphone peut créer une clé pour ses widgets.",
+  "USER_PHONE_WIDGETS_OFF": "Les widgets du téléphone sont désactivés sur ce serveur.",
   "USER_INVALID_WEEK_START": "Le début de semaine doit être compris entre 0 (dimanche) et 6 (samedi)",
   "USER_INVALID_TIME_FORMAT": "Le format de l'heure doit être system, 12 ou 24",
   "USER_INVALID_REMINDER_MINUTES": "Délai de rappel invalide",

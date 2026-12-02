@@ -228,6 +228,8 @@
   "USER_API_KEY_COMMUNITY_FORBIDDEN": "Du kannst einen Schlüssel nur auf eine Community beschränken, der du angehörst.",
   "USER_API_KEY_RESOURCE_INVALID": "Nur ein Kalender in der Community, auf die der Schlüssel beschränkt ist, kann einen Abo-Link haben.",
   "USER_API_KEY_RESOURCE_ONLY": "Dieser Schlüssel ist ein Abo-Link. Er funktioniert nur für den einen Kalender, für den er erstellt wurde.",
+  "USER_API_KEY_DEVICE_ONLY": "Nur die Handy-App kann einen Schlüssel für ihre Widgets erstellen.",
+  "USER_PHONE_WIDGETS_OFF": "Widgets fürs Handy sind auf diesem Server ausgeschaltet.",
   "USER_INVALID_WEEK_START": "Der Wochenstart muss zwischen 0 (Sonntag) und 6 (Samstag) liegen",
   "USER_INVALID_TIME_FORMAT": "Das Zeitformat muss system, 12 oder 24 sein",
   "USER_INVALID_REMINDER_MINUTES": "Ungültige Vorlaufzeit für die Erinnerung",

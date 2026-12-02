@@ -3963,7 +3963,8 @@ export function useListMyApiKeys<
 }
 
 /**
- * Create a new API key for the current user.
+ * Create a new API key for the current user, or with ``device`` the one
+ * the phone app's home-screen widgets read with, for the install asking.
  * @summary Create My Api Key
  */
 export const createMyApiKey = (

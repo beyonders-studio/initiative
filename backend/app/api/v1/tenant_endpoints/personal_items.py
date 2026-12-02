@@ -22,13 +22,13 @@ task takes it on.
 from __future__ import annotations
 
 from fastapi import APIRouter, status
-from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
 from app.api.deps import CurrentUser, GuildContextDep, RLSSessionDep, UserSessionDep
 from app.core.tools import Tool
 from app.db.session import require_guild_context
-from app.models.platform.guild import GuildMembership
+from app.models.platform.user import User
 from app.models.tenant.personal_item import ViewSource
 from app.schemas.kinds import require_kind
 from app.schemas.tenant.personal_item import (
@@ -38,7 +38,7 @@ from app.schemas.tenant.personal_item import (
     PersonalItemState,
     ReminderSet,
 )
-from app.services.cross_guild import gather_across_guilds
+from app.services.cross_guild import gather_across_guilds, member_guild_ids
 from app.services.tenant import personal_items as service
 from app.services.tenant.personal_items import Mark
 from app.services.tenant.tool_items import load_tool_items
@@ -315,23 +315,11 @@ async def unsubscribe_item(
     )
 
 
-@me_router.get("/personal-items", response_model=list[PersonalItemRead])
-async def list_my_personal_items(
-    mark: ListedMark,
-    session: UserSessionDep,
-    current_user: CurrentUser,
+async def list_my_marked(
+    session: AsyncSession, current_user: User, mark: ListedMark
 ) -> list[PersonalItemRead]:
-    """The tools the reader opened or bookmarked in every community they are in,
-    newest first. Opens are the tabs: as many as the reader keeps."""
-    member_guilds = list(
-        (
-            await session.exec(
-                select(GuildMembership.guild_id).where(
-                    GuildMembership.user_id == current_user.id
-                )
-            )
-        ).all()
-    )
+    """The tools the reader opened or bookmarked in every community they may
+    read, newest first. Opens are the tabs: as many as the reader keeps."""
     limit = (
         service.clamp_recent_limit(current_user.recent_tabs_limit)
         if mark is ListedMark.view
@@ -343,8 +331,21 @@ async def list_my_personal_items(
         return await _community_items(guild_session, current_user.id, mark, limit)
 
     items = await gather_across_guilds(
-        session, {current_user.id: member_guilds}, _fetch
+        session,
+        {current_user.id: await member_guild_ids(session, current_user.id)},
+        _fetch,
     )
     field = "viewed_at" if mark is ListedMark.view else "bookmarked_at"
     items.sort(key=lambda item: getattr(item, field), reverse=True)
     return items[:limit] if limit is not None else items
+
+
+@me_router.get("/personal-items", response_model=list[PersonalItemRead])
+async def list_my_personal_items(
+    mark: ListedMark,
+    session: UserSessionDep,
+    current_user: CurrentUser,
+) -> list[PersonalItemRead]:
+    """The tools the reader opened or bookmarked in every community they may
+    read, newest first. Opens are the tabs: as many as the reader keeps."""
+    return await list_my_marked(session, current_user, mark)

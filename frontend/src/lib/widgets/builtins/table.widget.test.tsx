@@ -1,13 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
-import { TableNode } from "@/components/tools/dashboards/scene/TableNode";
 import { dateTimeFormat } from "@/ui/lib/intl";
+import { TableNode } from "@/ui/scene/TableNode";
+import { validateScene } from "@/ui/scene/validateScene";
 
 import { normalizeQueryRows } from "../normalize";
 import { builtinWidgetSource } from "../registry";
 import { renderInSandbox } from "../runtime/sandbox";
-import { validateScene } from "../validateScene";
 
 it("renders SQL calendar dates without shifting timestamp presentation", async () => {
   const source = builtinWidgetSource("table");

@@ -176,6 +176,7 @@
     "signOutConfirm": "Abmelden",
     "removeDevice": "Gerät entfernen",
     "notSignedIn": "nicht angemeldet",
+    "phoneWidgets": "Widgets auf dem Startbildschirm an",
     "removeDeviceDialogTitle": "Dieses Gerät entfernen?",
     "removeDeviceDialogDescription": "<bold>{{deviceName}}</bold> wird abgemeldet und bekommt nichts mehr zugestellt. Wird es je wieder angemeldet, werden die Nachrichten, die nur es hatte, darauf gelöscht.",
     "removeDeviceConfirm": "Gerät entfernen",
@@ -2245,8 +2246,8 @@
     "error": "Benachrichtigungseinstellungen konnten nicht gespeichert werden",
     "push": {
       "label": "Benachrichtigungen auf Telefon und Desktop",
-      "onHelp": "Benachrichtigungen erreichen Telefone über Apple und Google und die Desktop-App direkt.",
-      "offHelp": "Dieser Server sendet nichts an ein Telefon oder die Desktop-App und speichert keine Geräteregistrierungen."
+      "onHelp": "Benachrichtigungen erreichen Handys über Apple und Google und die Desktop-App direkt. Widgets auf dem Handy zeigen, was jemand aus seiner Startseite wählt.",
+      "offHelp": "Dieser Server sendet nichts an Handys oder die Desktop-App, speichert keine Geräteregistrierungen, und Widgets auf dem Handy zeigen nichts."
     },
     "email": {
       "label": "E-Mail-Benachrichtigungen",
@@ -2255,7 +2256,7 @@
     },
     "redact": {
       "label": "Details in Benachrichtigungen ausblenden",
-      "onHelp": "Eine Benachrichtigung, die die App verlässt, nennt nur die Art des Ereignisses – „Du wurdest in einem Kommentar erwähnt“. In der App steht alles.",
+      "onHelp": "Eine Benachrichtigung außerhalb der App nennt nur die Art des Ereignisses – „Du wurdest in einem Kommentar erwähnt“. Die App selbst zeigt alles. Widgets auf dem Handy zeigen nichts.",
       "offHelp": "Eine Benachrichtigung, die die App verlässt, nennt, worum es geht: wer gehandelt hat und woran."
     }
   },
@@ -2266,8 +2267,8 @@
     "error": "Die Einstellung konnte nicht gespeichert werden",
     "push": {
       "label": "Benachrichtigungen auf Telefon und Desktop",
-      "onHelp": "Die Benachrichtigungen dieser Community erreichen die Telefone und Desktop-Apps der Mitglieder.",
-      "offHelp": "Zu dieser Community wird nichts an ein Telefon oder die Desktop-App gesendet. Die Glocke bleibt, und E-Mail ebenfalls, falls sie aktiv ist.",
+      "onHelp": "Benachrichtigungen dieser Community erreichen die Handys und Desktop-Apps der Mitglieder, und ihre Inhalte erscheinen in deren Widgets auf dem Handy.",
+      "offHelp": "Nichts über diese Community wird an ein Handy oder die Desktop-App gesendet oder in einem Widget auf dem Handy gezeigt. Mitglieder bekommen weiterhin die Glocke und E-Mails, wenn diese an sind.",
       "platformHelp": "dein Server sendet nichts an Telefone oder die Desktop-App"
     },
     "email": {
@@ -2278,7 +2279,7 @@
     },
     "redact": {
       "label": "Details in Benachrichtigungen ausblenden",
-      "onHelp": "Benachrichtigungen zu dieser Community nennen nur die Art des Ereignisses, sobald sie die App verlassen. Hier sehen Mitglieder alles.",
+      "onHelp": "Benachrichtigungen über diese Community nennen außerhalb der App nur die Art des Ereignisses, und Widgets auf dem Handy zeigen nichts davon. Mitglieder sehen hier alles.",
       "offHelp": "Benachrichtigungen zu dieser Community nennen, worum es geht, sobald sie die App verlassen.",
       "platformHelp": "dein Server blendet Benachrichtigungsdetails überall aus"
     },

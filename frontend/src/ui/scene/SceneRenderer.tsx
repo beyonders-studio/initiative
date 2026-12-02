@@ -14,18 +14,18 @@
 
 import { memo } from "react";
 
-import type { SceneNode } from "@/lib/widgets/sceneSpec";
-import { toneTextClass } from "@/lib/widgets/tone";
 import { cn } from "@/ui/lib/utils";
 
-import { BoardNode } from "./BoardNode";
+import { BoardNode, ListNode } from "./BoardNode";
 import { FunnelNode } from "./FunnelNode";
 import { MatrixNode } from "./MatrixNode";
 import { MetricNode } from "./MetricNode";
 import { ProgressNode } from "./ProgressNode";
 import { SeriesNode } from "./SeriesNode";
+import type { SceneNode } from "./sceneSpec";
 import { TableNode } from "./TableNode";
 import { TimelineNode } from "./TimelineNode";
+import { toneTextClass } from "./tone";
 
 export interface SceneNodeProps<T extends SceneNode = SceneNode> {
   node: T;
@@ -43,12 +43,7 @@ function StackNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "stack" }
       )}
     >
       {node.children.map((child, index) => (
-        <div
-          // biome-ignore lint/suspicious/noArrayIndexKey: scene nodes carry no identity of their own and a stack's children are positional, so the index is the identity rather than a stand-in for one
-          key={index}
-          className="min-h-0 min-w-0"
-          style={{ flex: node.weights?.[index] ?? 1 }}
-        >
+        <div key={index} className="min-h-0 min-w-0" style={{ flex: node.weights?.[index] ?? 1 }}>
           <SceneRenderer node={child} />
         </div>
       ))}
@@ -96,6 +91,8 @@ export const SceneRenderer = memo(function SceneRenderer({ node }: SceneNodeProp
       return <TableNode node={node} />;
     case "board":
       return <BoardNode node={node} />;
+    case "list":
+      return <ListNode node={node} />;
     case "text":
       return <TextNode node={node} />;
     case "empty":

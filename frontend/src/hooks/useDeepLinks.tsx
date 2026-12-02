@@ -12,6 +12,10 @@ import { takeBrowserAnswer } from "@/lib/passkeys";
 
 import { useServer } from "./useServer";
 
+/** A page of the app a home-screen widget opens: `initiative://open/<path>`. */
+const widgetPath = (url: URL): string | null =>
+  url.protocol === "initiative:" && url.host === "open" ? `${url.pathname}${url.search}` : null;
+
 /** Whether `url` is the address the app's sign-in comes back to. */
 const isSignInCallback = (url: URL) =>
   url.protocol === "initiative:" && url.host === "oidc" && url.pathname === "/callback";
@@ -19,7 +23,7 @@ const isSignInCallback = (url: URL) =>
 /**
  * Take the links the system browser hands back to the app: a passkey prompt's
  * answer, a sign-in the app began there, and a plug-in connection it began
- * (`useConnectFlow`).
+ * (`useConnectFlow`); and the pages a home-screen widget opens.
  *
  * Handles the link whether it wakes the running app or starts it: the phone
  * often closes the app while the browser is in front. Only a callback for a
@@ -40,6 +44,11 @@ export function useDeepLinks() {
       try {
         url = new URL(raw);
       } catch {
+        return;
+      }
+      const opened = widgetPath(url);
+      if (opened !== null) {
+        await router.navigate({ href: opened || "/" });
         return;
       }
       // A passkey sign-in the answer started the app for is finished here; a

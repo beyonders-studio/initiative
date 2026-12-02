@@ -2,8 +2,11 @@ import { ChevronRight } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { formatValue } from "@/lib/widgets/format";
-import type { SceneNode, TimelineSpan } from "@/lib/widgets/sceneSpec";
+import { dateTimeFormat } from "@/ui/lib/intl";
+import { cn } from "@/ui/lib/utils";
+
+import { formatValue } from "./format";
+import type { SceneNode, TimelineSpan } from "./sceneSpec";
 import {
   type AxisSegment,
   type AxisTick,
@@ -17,10 +20,8 @@ import {
   timelineWindow,
   weekendBands,
   weekStartDay,
-} from "@/lib/widgets/timelineAxis";
-import { toneColor } from "@/lib/widgets/tone";
-import { dateTimeFormat } from "@/ui/lib/intl";
-import { cn } from "@/ui/lib/utils";
+} from "./timelineAxis";
+import { toneColor } from "./tone";
 
 type Node = Extract<SceneNode, { kind: "timeline" }>;
 
@@ -52,7 +53,7 @@ const MIN_WIDTH_FOR_CAPTION = 8;
  * why "now" rides in on the node instead of being read from this side's clock.
  */
 export function TimelineNode({ node }: { node: Node }) {
-  const { t, i18n } = useTranslation(["dashboards", "common"]);
+  const { t, i18n } = useTranslation("ui");
   const locale = i18n.language;
 
   const weekStart = useMemo(() => weekStartDay(locale), [locale]);
@@ -155,7 +156,7 @@ export function TimelineNode({ node }: { node: Node }) {
       case "month":
         return dateTimeFormat(locale, { month: "short" }).format(when);
       case "quarter":
-        return t("timeline.quarter", { quarter: Math.floor(when.getMonth() / 3) + 1 });
+        return t("scene.timeline.quarter", { quarter: Math.floor(when.getMonth() / 3) + 1 });
       case "year":
         return dateTimeFormat(locale, { year: "numeric" }).format(when);
       default:
@@ -202,7 +203,7 @@ export function TimelineNode({ node }: { node: Node }) {
               className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap rounded-sm bg-primary px-1 font-medium text-3xs text-primary-foreground leading-4"
               style={{ left: `${nowAt}%` }}
             >
-              {t("common:calendar.today")}
+              {t("scene.today")}
             </div>
           )}
         </div>
@@ -248,7 +249,7 @@ export function TimelineNode({ node }: { node: Node }) {
             className="w-full table-fixed border-collapse"
             // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: a table is treegrid's documented host element, and the rows below carry the focus management the role implies
             role="treegrid"
-            aria-label={t("timeline.label")}
+            aria-label={t("scene.timeline.label")}
           >
             <tbody ref={body} onKeyDown={onKeyDown}>
               {rows.map((row, index) => (
@@ -283,7 +284,7 @@ interface LaneRowProps {
 function LaneRow({ row, range, onToggle, formatDate, focused, onFocus }: LaneRowProps) {
   // Its own hook rather than a `t` handed down: the namespace binding is what
   // types the keys, and it does not survive being passed as a prop.
-  const { t } = useTranslation("dashboards");
+  const { t } = useTranslation("ui");
   const { lane, depth, hasChildren, expanded } = row;
   const label = lane.label ?? "";
 
@@ -307,8 +308,8 @@ function LaneRow({ row, range, onToggle, formatDate, focused, onFocus }: LaneRow
               className="-m-0.5 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               aria-label={
                 expanded
-                  ? t("timeline.collapse", { name: label })
-                  : t("timeline.expand", { name: label })
+                  ? t("scene.timeline.collapse", { name: label })
+                  : t("scene.timeline.expand", { name: label })
               }
             >
               <ChevronRight
@@ -339,7 +340,6 @@ function LaneRow({ row, range, onToggle, formatDate, focused, onFocus }: LaneRow
       <td className="relative p-0">
         {lane.spans.map((span, index) => (
           <SpanMark
-            // biome-ignore lint/suspicious/noArrayIndexKey: two spans may share a start time, so position is the identity
             key={`${span.start}-${index}`}
             span={span}
             range={range}

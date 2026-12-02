@@ -19,6 +19,7 @@ import { ToolIconTile } from "@/components/initiatives/ToolSkeletons";
 import { useMyCalendarEntries } from "@/hooks/useCalendarEntries";
 import { useCommunities } from "@/hooks/useCommunities";
 import { communityPath } from "@/lib/communityUrl";
+import type { HomeWidgetOptions } from "@/lib/home/layout";
 import { entityRefRoute, taskRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
@@ -31,7 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/ui/skeleton";
 import { StatusMessage } from "@/ui/status-message";
 
-import type { HomeWidgetProps, HomeWidgetSettingsProps } from "./types";
+import type { HomeWidgetProps, HomeWidgetSettingsProps, PhoneWidgetQuery } from "./types";
 
 const DAY_CHOICES = [3, 7, 14, 30] as const;
 const DEFAULT_DAYS = 7;
@@ -251,3 +252,8 @@ export const ComingUpSettings = ({ options, onChange }: HomeWidgetSettingsProps)
     </Field>
   );
 };
+
+/** On a phone, the same window. */
+export const comingUpPhone = (options: HomeWidgetOptions): PhoneWidgetQuery => ({
+  days: String(daysOf(options)),
+});

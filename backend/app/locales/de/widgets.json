@@ -1,0 +1,35 @@
+{
+  "off": "Widgets fürs Handy sind auf diesem Server ausgeschaltet.",
+  "kind": {
+    "event": "Termin",
+    "starts": "Beginnt",
+    "due": "Fällig"
+  },
+  "comingUp": {
+    "empty_one": "Heute steht nichts an.",
+    "empty_other": "In den nächsten {{count}} Tagen steht nichts an."
+  },
+  "tasks": {
+    "empty": "Hier ist nichts."
+  },
+  "focus": {
+    "empty": "Gerade ist nichts zu tun."
+  },
+  "recent": {
+    "empty": "Hier ist noch nichts."
+  },
+  "bookmarks": {
+    "empty": "Noch keine Lesezeichen."
+  },
+  "activity": {
+    "empty": "Hier gibt es nichts Neues.",
+    "closed": "Die Aktivität dieser Community bleibt in der App."
+  },
+  "progress": {
+    "first": "Erledige deine erste Aufgabe, um eine Serie zu beginnen.",
+    "streak": "Serie",
+    "week": "Diese Woche",
+    "onTime": "Pünktlich",
+    "allTime": "Insgesamt"
+  }
+}

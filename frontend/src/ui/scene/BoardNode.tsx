@@ -1,6 +1,10 @@
-import { formatAxisValue } from "@/lib/widgets/format";
-import type { BoardCard, SceneNode } from "@/lib/widgets/sceneSpec";
-import { toneColor } from "@/lib/widgets/tone";
+import { useTranslation } from "react-i18next";
+
+import { host } from "@/ui/host";
+
+import { formatAxisValue } from "./format";
+import type { BoardCard, SceneNode } from "./sceneSpec";
+import { toneColor } from "./tone";
 
 type Node = Extract<SceneNode, { kind: "board" }>;
 
@@ -13,17 +17,13 @@ type Node = Extract<SceneNode, { kind: "board" }>;
  *
  * Read-only, and visibly so: a card is a `<div>`, not a drag handle. A
  * dashboard reads and never writes, so there is nothing to drop a card onto and
- * no affordance suggesting otherwise.
+ * no affordance suggesting otherwise. A card that names its item opens it.
  */
 export function BoardNode({ node }: { node: Node }) {
   return (
     <div className="flex h-full w-full gap-2 overflow-x-auto overflow-y-hidden pb-1">
       {node.columns.map((column, index) => (
-        <Column
-          // biome-ignore lint/suspicious/noArrayIndexKey: two columns can carry the same label (a board grouped by a property with duplicate option labels), so position is the only identity a column has
-          key={index}
-          column={column}
-        />
+        <Column key={index} column={column} />
       ))}
     </div>
   );
@@ -45,14 +45,28 @@ function Column({ column }: { column: Node["columns"][number] }) {
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1.5 pb-1.5">
         {column.cards.map((card, index) => (
-          <Card
-            // biome-ignore lint/suspicious/noArrayIndexKey: scene cards carry no id — the widget already fixed the order, so position is the card's identity
-            key={index}
-            card={card}
-          />
+          <Card key={index} card={card} />
         ))}
       </div>
     </section>
+  );
+}
+
+/** A board's cards one under another, with how many more there are. */
+export function ListNode({ node }: { node: Extract<SceneNode, { kind: "list" }> }) {
+  const { t } = useTranslation("ui");
+  const more = (node.total ?? node.items.length) - node.items.length;
+  return (
+    <div className="flex h-full w-full flex-col gap-1.5 overflow-y-auto">
+      {node.items.map((card, index) => (
+        <Card key={index} card={card} />
+      ))}
+      {more > 0 && (
+        <p className="shrink-0 text-3xs text-muted-foreground">
+          {t("scene.list.more", { count: more })}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -60,7 +74,8 @@ function Card({ card }: { card: BoardCard }) {
   // The edge is the only place a card's tone is painted: a whole tinted card
   // fights the theme's own surfaces, and a stripe reads at a glance.
   const edge = card.tone ? toneColor(card.tone) : undefined;
-  return (
+  const path = card.open && host.itemPath?.(card.open);
+  const article = (
     <article
       // `shrink-0` is load-bearing, not decoration. The column is a flex
       // column that scrolls, and a flex item's automatic minimum size is zero
@@ -68,7 +83,7 @@ function Card({ card }: { card: BoardCard }) {
       // title. Without it a column of any length shares its height out among
       // the cards instead of overflowing: at 170 cards each is a hairline with
       // its text spilling over the next, and there is nothing to scroll.
-      className="shrink-0 overflow-hidden rounded border border-border/60 bg-card"
+      className="shrink-0 overflow-hidden rounded border border-border/60 bg-card group-hover:bg-muted/60"
       style={edge ? { borderLeftColor: edge, borderLeftWidth: 3 } : undefined}
     >
       <div className="px-2 py-1.5">
@@ -77,7 +92,6 @@ function Card({ card }: { card: BoardCard }) {
           <div className="mt-1 flex flex-wrap gap-1">
             {card.chips.map((chip, index) => (
               <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: chips are plain strings a card may legitimately repeat, so position is their identity
                 key={index}
                 className="max-w-full truncate rounded-sm bg-muted px-1 py-px text-3xs text-muted-foreground"
               >
@@ -109,5 +123,12 @@ function Card({ card }: { card: BoardCard }) {
         </div>
       )}
     </article>
+  );
+  return path ? (
+    <host.Link to={path} className="group block shrink-0 rounded">
+      {article}
+    </host.Link>
+  ) : (
+    article
   );
 }

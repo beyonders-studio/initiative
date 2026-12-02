@@ -135,6 +135,9 @@ CREDENTIAL_SESSION = CredentialKind.session.value
 #: An installed plug-in's access token. Only a route that names a plug-in scope
 #: admits one (:func:`plugin_scope`).
 CREDENTIAL_INSTALL = "install"
+#: What a device's key names in place of a tool resource: the phone widget
+#: routes, which pass it to :func:`_admit`, and nothing else.
+WIDGET_ROUTES = "widgets"
 
 
 def _key_overreached(
@@ -161,15 +164,16 @@ def _key_overreached(
 def _admit(
     request: Request,
     authenticated: Authenticated,
-    resource: tuple[int, Tool, int] | None = None,
+    resource: tuple[int, Tool, int] | str | None = None,
 ) -> User:
     """Hand the request the account a credential named, and say which
     credential it was.
 
     ``read_only`` API keys may only issue safe (non-mutating) HTTP methods,
     and a key that names one tool resource is admitted only by the route that
-    serves that resource, which passes it as ``(guild_id, tool, id)``; those
-    are the parts
+    serves that resource, which passes it as ``(guild_id, tool, id)``, as a
+    device's key is only by the widget routes, which pass
+    :data:`WIDGET_ROUTES`; those are the parts
     of a key's scope that need the request itself. The guild a key is limited
     to was recorded where it was read, and the guild-access gate applies it.
     """
@@ -184,11 +188,11 @@ def _admit(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=UserMessages.API_KEY_READ_ONLY,
         )
-    names = (
-        None
-        if api_key is None or api_key.resource_type is None
-        else (api_key.guild_id, api_key.resource_type, api_key.resource_id)
-    )
+    names: tuple[int | None, Tool, int | None] | str | None = None
+    if api_key is not None and api_key.install_id is not None:
+        names = WIDGET_ROUTES
+    elif api_key is not None and api_key.resource_type is not None:
+        names = (api_key.guild_id, api_key.resource_type, api_key.resource_id)
     if names != resource:
         _key_overreached(request, authenticated, "resource")
         raise HTTPException(
@@ -208,7 +212,7 @@ async def _authenticate(
     request: Request,
     session: AsyncSession,
     identified: Identified | None,
-    resource: tuple[int, Tool, int] | None = None,
+    resource: tuple[int, Tool, int] | str | None = None,
 ) -> User:
     """The account the credential a request presented names, admitted."""
     # Nothing recorded until a credential is read, so a request that presents
@@ -2300,6 +2304,31 @@ async def refuse_closed_surface(session: AsyncSession, guild_id: int, key: str) 
             status_code=status.HTTP_403_FORBIDDEN,
             detail=GuildMessages.COMMUNITY_SURFACE_CLOSED,
         )
+
+
+async def get_widget_user(request: Request, session: SessionDep) -> User:
+    """The person whose device key a phone widget presents.
+
+    A device's key reaches the widget routes and nothing else, and nothing
+    else reaches them: :func:`_admit` holds the two to each other. Held to the
+    account's status and the deployment's second-factor rule as any request is.
+    """
+    user = await _active_user(
+        request, await _authenticate(request, session, identify(request), WIDGET_ROUTES)
+    )
+    await _require_platform_factor(request, session, user)
+    return user
+
+
+WidgetUser = Annotated[User, Depends(get_widget_user)]
+
+
+async def get_widget_session(session: SessionDep, user: WidgetUser) -> AsyncSession:
+    """The platform-path session a phone widget reads with, as its person."""
+    return await _apply_user_session_context(session, user)
+
+
+WidgetSessionDep = Annotated[AsyncSession, Depends(get_widget_session)]
 
 
 async def require_direct_messages_enabled(session: UserSessionDep) -> None:

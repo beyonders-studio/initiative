@@ -8,12 +8,13 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { BoardNode } from "@/ui/scene/sceneSpec";
+import { validateScene } from "@/ui/scene/validateScene";
+
 import type { CellValue, TabularData } from "../dataShapes";
 import { builtinWidgetSource } from "../registry";
 import { renderInSandbox } from "../runtime/sandbox";
 import { SAMPLE_NOW } from "../sampleData";
-import type { BoardNode } from "../sceneSpec";
-import { validateScene } from "../validateScene";
 
 const DAY = 86_400_000;
 const T0 = SAMPLE_NOW;

@@ -301,5 +301,36 @@
         "12": "Dezember"
       }
     }
+  },
+  "scene": {
+    "table": {
+      "empty": "Nichts zu tabellieren",
+      "series": "Reihe",
+      "category": "Kategorie",
+      "value": "Wert",
+      "lane": "Zeile",
+      "start": "Beginn",
+      "end": "Ende",
+      "progress": "Fortschritt",
+      "stage": "Stufe",
+      "label": "Bezeichnung",
+      "column": "Spalte",
+      "card": "Karte"
+    },
+    "matrix": {
+      "label": "Aktivitäts-Heatmap"
+    },
+    "timeline": {
+      "collapse": "{{name}} zuklappen",
+      "expand": "{{name}} aufklappen",
+      "label": "Zeitachse",
+      "quarter": "Q{{quarter}}"
+    },
+    "due": "Fällig",
+    "today": "Heute",
+    "list": {
+      "more_one": "{{count}} weiterer",
+      "more_other": "{{count}} weitere"
+    }
   }
 }

@@ -99,6 +99,7 @@ from app.api.v1.tenant_endpoints import (
     me_trash,
     moderation,
     personal_items,
+    phone_widgets,
     plugin_data,
     plugin_parts,
     plugin_tools,
@@ -486,6 +487,7 @@ me_router.include_router(tickets.me_router, tags=["tickets"])
 me_router.include_router(me_tools.me_router, tags=["my-tools"])
 me_router.include_router(personal_items.me_router, tags=["personal-items"])
 me_router.include_router(calendar_entries.me_router, tags=["calendar-entries"])
+me_router.include_router(phone_widgets.me_router, tags=["phone-widgets"])
 me_router.include_router(me_trash.me_router, tags=["trash"])
 me_router.include_router(notification_prefs.me_router, tags=["notifications"])
 me_router.include_router(people.me_router, tags=["people"])

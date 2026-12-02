@@ -8,8 +8,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { renderWithProviders } from "@/__tests__/helpers/render";
-import type { TimelineLane, TimelineNode as TimelineNodeSpec } from "@/lib/widgets/sceneSpec";
 
+import type { TimelineLane, TimelineNode as TimelineNodeSpec } from "./sceneSpec";
 import { TimelineNode } from "./TimelineNode";
 
 const at = (year: number, month: number, day: number): number =>

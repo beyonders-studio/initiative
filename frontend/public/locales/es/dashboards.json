@@ -107,15 +107,6 @@
     "data": "Datos",
     "add": "Añadir {{widget}}"
   },
-  "timeline": {
-    "collapse": "Plegar {{name}}",
-    "expand": "Desplegar {{name}}",
-    "label": "Línea de tiempo",
-    "quarter": "T{{quarter}}"
-  },
-  "matrix": {
-    "label": "Mapa de calor de actividad"
-  },
   "provenance": {
     "title": "De dónde viene esto",
     "source": "Fuente",
@@ -199,20 +190,6 @@
     "lifecycleExclude": "Excluir",
     "lifecycleInclude": "Incluir",
     "lifecycleOnly": "Solo estos"
-  },
-  "tableView": {
-    "empty": "Nada que tabular",
-    "series": "Serie",
-    "category": "Categoría",
-    "value": "Valor",
-    "lane": "Fila",
-    "start": "Empieza",
-    "end": "Termina",
-    "progress": "Progreso",
-    "stage": "Etapa",
-    "label": "Etiqueta",
-    "column": "Columna",
-    "card": "Tarjeta"
   },
   "slot": {
     "label": "Etiqueta",
