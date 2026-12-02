@@ -259,32 +259,37 @@ function unchangedPairs(was: string[], next: string[]): Array<[number, number]> 
  * with as many children on each side is reconciled child by child, and any
  * other run is replaced.
  *
- * `units` groups `was` into what each item of `next` is matched against, as
- * `wasKey` reads each group and `nextKey` each item: one child each, as its
- * JSON, unless the caller says otherwise. `kept` is what becomes of a group
- * matched to an item; by default it stays.
+ * `standing`: `next` was written by somebody who read the document as it
+ * stands (`render`), so each child is matched as it stands, at every depth.
+ * One the write leaves alone keeps the suggestions in it, and one it changes
+ * takes the words as written. A block suggested as broken off the one
+ * before is matched with it, as the two stand as one.
  */
 function $reconcileChildren(
   parent: ElementNode,
   was: Serialized[],
   next: Serialized[],
-  {
-    units = was.map((_, index) => [index]),
-    wasKey = (unit: number[]) => keyOf(was[unit[0]]),
-    nextKey = (node: Serialized) => keyOf(node),
-    kept = (_unit: number[], _item: number) => true,
-  }: {
-    units?: number[][];
-    wasKey?: (unit: number[]) => string;
-    nextKey?: (node: Serialized) => string;
-    /** Whether a group matched to an item stays as it is; else it is
-     *  replaced by the item. */
-    kept?: (unit: number[], item: number) => boolean;
-  } = {}
+  standing: boolean
 ) {
+  const asItStands = standing && was.some((node) => holdsSuggestions(node as SerializedNode));
+  const units: number[][] = [];
+  was.forEach((node, index) => {
+    if (asItStands && units.length > 0 && suggestionIn(node as SerializedNode)?.kind === "split") {
+      units[units.length - 1].push(index);
+    } else units.push([index]);
+  });
+  const standingKey = (nodes: Serialized[]) =>
+    keyOf(settled({ type: "root", children: nodes } as SerializedNode) as Serialized);
+  const wasKeys = units.map((unit) =>
+    asItStands ? standingKey(unit.map((index) => was[index])) : keyOf(was[unit[0]])
+  );
+  const nextKeys = next.map((node) => (asItStands ? standingKey([node]) : keyOf(node)));
+  // A write that brings suggestions of its own is what the child reads as.
+  const kept = (unit: number[], item: number) =>
+    !asItStands ||
+    !holdsSuggestions(next[item] as SerializedNode) ||
+    (unit.length === 1 && keyOf(was[unit[0]]) === keyOf(next[item]));
   const nodes = parent.getChildren();
-  const wasKeys = units.map(wasKey);
-  const nextKeys = next.map(nextKey);
   let previous: LexicalNode | null = null;
   const place = (node: LexicalNode) => {
     if (previous) previous.insertAfter(node);
@@ -305,7 +310,7 @@ function $reconcileChildren(
     const between = units.slice(fromWas, toWas);
     if (toWas - fromWas === toNext - fromNext && between.every((unit) => unit.length === 1)) {
       between.forEach(([index], k) => {
-        previous = $reconcile(nodes[index], was[index], next[fromNext + k]);
+        previous = $reconcile(nodes[index], was[index], next[fromNext + k], standing);
       });
       return;
     }
@@ -324,43 +329,16 @@ function $reconcileChildren(
   settle(i, units.length, j, next.length);
 }
 
-/**
- * Make the document's blocks, whose JSON is `was`, read as `next`, written
- * by somebody who read the document as it stands (`render`): each block is
- * matched as it stands, so one the write leaves alone keeps the suggestions
- * in it, and one it changes takes the words as written. A block suggested as
- * broken off the one before is matched with it, as the two stand as one.
- */
-function $reconcileRoot(root: ElementNode, was: Serialized[], next: Serialized[]) {
-  if (!was.some((node) => holdsSuggestions(node as SerializedNode))) {
-    $reconcileChildren(root, was, next);
-    return;
-  }
-  const units: number[][] = [];
-  was.forEach((node, index) => {
-    if (units.length > 0 && suggestionIn(node as SerializedNode)?.kind === "split") {
-      units[units.length - 1].push(index);
-    } else units.push([index]);
-  });
-  const asItStands = (nodes: Serialized[]) =>
-    keyOf(settled({ type: "root", children: nodes } as SerializedNode) as Serialized);
-  $reconcileChildren(root, was, next, {
-    units,
-    wasKey: (unit) => asItStands(unit.map((index) => was[index])),
-    nextKey: (node) => asItStands([node]),
-    // A write that brings suggestions of its own, as a version put back from
-    // history does, is what the block reads as.
-    kept: (unit, item) =>
-      !holdsSuggestions(next[item] as SerializedNode) ||
-      (unit.length === 1 && keyOf(was[unit[0]]) === keyOf(next[item])),
-  });
-}
-
 /** Make `node`, whose JSON is `was`, read as `next`: an element of the same
  *  kind keeps itself and reconciles its children, a text of the same kind has
  *  only its changed characters spliced, and anything else is replaced.
  *  Returns the node that now stands where `node` did. */
-function $reconcile(node: LexicalNode, was: Serialized, next: Serialized): LexicalNode {
+function $reconcile(
+  node: LexicalNode,
+  was: Serialized,
+  next: Serialized,
+  standing: boolean
+): LexicalNode {
   if (keyOf(was) === keyOf(next)) return node;
   if (
     $isElementNode(node) &&
@@ -368,7 +346,7 @@ function $reconcile(node: LexicalNode, was: Serialized, next: Serialized): Lexic
     Array.isArray(next.children) &&
     keyOf(was, "children") === keyOf(next, "children")
   ) {
-    $reconcileChildren(node, was.children, next.children);
+    $reconcileChildren(node, was.children, next.children, standing);
     return node;
   }
   if ($isTextNode(node) && keyOf(was, "text") === keyOf(next, "text")) {
@@ -404,10 +382,10 @@ function apply(state: string, json: string, clientId: number, replaces: boolean)
     const next = (JSON.parse(json) as { root: Serialized }).root;
     // A version put back from history is the document whole, its suggestions
     // with it.
-    const reconcile = replaces ? $reconcileChildren : $reconcileRoot;
-    editor.update(() => reconcile($getRoot(), was.children ?? [], next.children ?? []), {
-      discrete: true,
-    });
+    editor.update(
+      () => $reconcileChildren($getRoot(), was.children ?? [], next.children ?? [], !replaces),
+      { discrete: true }
+    );
     return toHex(encodeStateAsUpdate(doc, before));
   });
 }

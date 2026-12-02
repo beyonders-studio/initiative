@@ -319,19 +319,38 @@ async def test_content_reads_as_the_document_stands():
     ) == _without_defaults(SUGGESTED)
 
 
-async def test_a_write_keeps_the_suggestions_in_blocks_it_leaves_alone():
+def _listed() -> dict:
+    """SUGGESTED's words as the items of a list."""
+    listed = _list("", "")
+    for item, block in zip(listed["children"], SUGGESTED["root"]["children"]):
+        item["children"] = block["children"]
+    return _document(listed)
+
+
+@pytest.mark.parametrize(
+    ("document", "rewritten"),
+    [(SUGGESTED, (1,)), (_listed(), (0, 1))],
+    ids=["a block", "an item of a list"],
+)
+async def test_a_write_keeps_the_suggestions_in_blocks_it_leaves_alone(
+    document, rewritten
+):
     """A write made from the content changes the block it rewrites and
-    nothing else, the suggestions in the other block included."""
-    state = await editor_engine.bootstrap(SUGGESTED)
+    nothing else, the suggestions in the other block included, however deep
+    the block sits."""
+    state = await editor_engine.bootstrap(document)
     written = await editor_engine.render(state)
-    written["root"]["children"][1] = _paragraph(_text("stood up"))
+    expected = copy.deepcopy(document)
+    for root in (written, expected):
+        block = root["root"]
+        for index in rewritten:
+            block = block["children"][index]
+        block["children"] = [_text("stood up")]
 
     update = await editor_engine.apply(state, written)
 
     rendered = await editor_engine.render(_merged(state, update), suggestions=True)
-    assert _without_defaults(rendered) == _without_defaults(
-        _document(SUGGESTED["root"]["children"][0], _paragraph(_text("stood up")))
-    )
+    assert _without_defaults(rendered) == _without_defaults(expected)
 
 
 async def test_a_version_put_back_replaces_the_suggestions_too():
