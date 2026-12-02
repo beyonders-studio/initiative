@@ -113,6 +113,7 @@ public class PhoneWidgetProvider extends AppWidgetProvider {
             return;
         }
 
+        int asked = store.ask(widgetId);
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(sceneUrl(server, entry, rows(manager, widgetId))).openConnection();
@@ -126,7 +127,7 @@ public class PhoneWidgetProvider extends AppWidgetProvider {
             if (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN) {
                 store.refuse(widgetId, key);
             } else if (status == HttpURLConnection.HTTP_OK) {
-                store.putScene(widgetId, key, new JSONObject(body(connection)).getJSONObject("scene"));
+                store.putScene(widgetId, key, asked, new JSONObject(body(connection)).getJSONObject("scene"));
             } else {
                 return;
             }
