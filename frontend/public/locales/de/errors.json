@@ -378,6 +378,7 @@
   "AI_SPEND_LIMIT_REACHED": "Ein Ausgabelimit des Kontos beim KI-Anbieter ist erreicht. Es endet von selbst, oder wer hier die KI verwaltet, kann es beim Anbieter erhöhen.",
   "AI_RATE_LIMITED": "Der KI-Anbieter erhält gerade zu viele Anfragen. Versuche es gleich noch einmal.",
   "AI_SELECTION_TOO_LONG": "Diese Auswahl ist zu lang, um sie auf einmal zu bearbeiten. Versuche es mit einem kürzeren Teil.",
+  "AI_ANSWER_CUT_SHORT": "Die Antwort wurde abgeschnitten, bevor sie fertig war. Versuche es noch einmal.",
   "COMMUNITY_PLUGIN_REQUIRED": "Diese Community hat das Plug-in für ihre eigenen {{kinds}} nicht installiert, daher gibt es keinen Ort dafür",
   "CALENDAR_PLUGIN_INITIATIVE_REQUIRED": "Ein Plug-in erstellt einen Kalender in einer Initiative. Wähle die Initiative, zu der er gehört.",
   "CONTACT_PLUGIN_INITIATIVE_REQUIRED": "Ein Plug-in, das auf eine Initiative beschränkt ist, erstellt Kontakte dort. Wähle diese Initiative.",

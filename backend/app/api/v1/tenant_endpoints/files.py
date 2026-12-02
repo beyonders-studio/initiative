@@ -944,6 +944,7 @@ async def generate_summary(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
+    fresh: ai_generation.FreshDep,
 ) -> ai_generation.AIStreamResponse:
     """A summary of a file, streamed as it is written.
 
@@ -972,6 +973,7 @@ async def generate_summary(
             target_type="file",
             target_id=file.id,
             initiative_id=file.initiative_id,
+            fresh=fresh,
         )
     )
 

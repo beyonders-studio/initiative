@@ -26,7 +26,7 @@ const lines = (...events: object[]) =>
     { headers: { "Content-Type": "application/jsonl" } }
   );
 
-const answering = (reply: () => Response) =>
+const answering = (reply: (info: { request: Request }) => Response) =>
   server.use(
     communityHttp.get("/settings/ai/resolved", () =>
       HttpResponse.json({ enabled: true, source: "platform" })
@@ -54,8 +54,12 @@ const summarize = async () => {
 };
 
 describe("SummarySheet", () => {
-  it("writes the summary in as it arrives, and says how much it read", async () => {
-    answering(() => lines({ cut: { percent: 62 } }, { text: "The rota " }, { text: "is sorted." }));
+  it("writes the summary in as it arrives, says how much it read, and asks anew to regenerate", async () => {
+    const asked: (string | null)[] = [];
+    answering(({ request }) => {
+      asked.push(request.headers.get("Cache-Control"));
+      return lines({ cut: { percent: 62 } }, { text: "The rota " }, { text: "is sorted." });
+    });
 
     await summarize();
 
@@ -63,6 +67,9 @@ describe("SummarySheet", () => {
     expect(
       screen.getByText("Written from the first 62% of it. The rest did not fit.")
     ).toBeInTheDocument();
+    // A summary the server kept is fine the first time; Regenerate wants a new one.
+    await userEvent.click(screen.getByRole("button", { name: "Regenerate summary" }));
+    await expect.poll(() => asked).toEqual([null, "no-cache"]);
   });
 
   it("keeps what was written when the answer stops part-way", async () => {

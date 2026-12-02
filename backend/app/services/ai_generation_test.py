@@ -164,7 +164,7 @@ def _streaming(monkeypatch, *pieces: str, then: str | None = None) -> list[tuple
     return asked
 
 
-async def _summary(monkeypatch, markdown: str) -> list[dict]:
+async def _summary(monkeypatch, markdown: str, fresh: bool = False) -> list[dict]:
     monkeypatch.setattr(ai_generation, "editor_markdown", lambda *a, **k: markdown)
     lines = await ai_generation.summarize(
         None,
@@ -175,13 +175,15 @@ async def _summary(monkeypatch, markdown: str) -> list[dict]:
         target_type="file",
         target_id=5,
         initiative_id=2,
+        fresh=fresh,
     )
     return [json.loads(line) async for line in lines]
 
 
 async def test_a_summary_streams_as_it_is_written_and_is_kept(monkeypatch, recorded):
     """Asked again of the same document on the same connection, it is told
-    again with nothing sent or recorded; another connection is asked."""
+    again with nothing sent or recorded; asked fresh, or of another
+    connection or another server behind it, it is written again."""
     health = _resolving_to(monkeypatch)
     asked = _streaming(monkeypatch, "A ", "summary")
 
@@ -196,9 +198,12 @@ async def test_a_summary_streams_as_it_is_written_and_is_kept(monkeypatch, recor
     assert await _summary(monkeypatch, "The rota") == [{"text": "A summary"}]
     assert (len(asked), len(recorded), len(health)) == (1, 1, 1)
 
+    await _summary(monkeypatch, "The rota", fresh=True)
     _resolving_to(monkeypatch, connection_id=4)
     await _summary(monkeypatch, "The rota")
-    assert len(asked) == 2
+    _resolving_to(monkeypatch, connection_id=4, base_url="https://other.example/v1")
+    await _summary(monkeypatch, "The rota")
+    assert len(asked) == 4
 
 
 async def test_a_long_document_is_summarized_as_far_as_it_fits(monkeypatch):

@@ -512,6 +512,7 @@ async def summarize_wiki_page(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
     guild_context: GuildContextDep,
+    fresh: ai_generation.FreshDep,
 ) -> ai_generation.AIStreamResponse:
     """A summary of a page, streamed as it is written. Requires read access
     to the page."""
@@ -529,6 +530,7 @@ async def summarize_wiki_page(
             target_type="wiki_page",
             target_id=page.id,
             initiative_id=page.wiki.initiative_id,
+            fresh=fresh,
         )
     )
 

@@ -22,7 +22,7 @@ import json
 import logging
 from collections.abc import AsyncIterator, Callable, Generator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import Enum
 from typing import Any
@@ -623,8 +623,17 @@ async def complete_json[Answer: BaseModel](
     raise AssertionError("unreachable")
 
 
+@dataclass
+class _Read:
+    """What a streamed reply said beside its text: what it used, and whether
+    the provider stopped it short, out of room to write."""
+
+    used: Used = field(default_factory=dict)
+    cut: bool = False
+
+
 async def _anthropic_stream(
-    target: Target, job: Job, prompt: Prompt, used: Used
+    target: Target, job: Job, prompt: Prompt, read: _Read
 ) -> AsyncIterator[str]:
     async with (
         _anthropic_client(target, job.timeout) as client,
@@ -633,11 +642,13 @@ async def _anthropic_stream(
         # Only the text: a model that thinks first streams that apart.
         async for text in stream.text_stream:
             yield text
-        used.update(_anthropic_used((await stream.get_final_message()).usage))
+        final = await stream.get_final_message()
+        read.used.update(_anthropic_used(final.usage))
+        read.cut = final.stop_reason == "max_tokens"
 
 
 async def _responses_stream(
-    target: Target, job: Job, prompt: Prompt, used: Used
+    target: Target, job: Job, prompt: Prompt, read: _Read
 ) -> AsyncIterator[str]:
     async with _openai_client(target, job.timeout) as client:
         stream = await client.responses.create(
@@ -646,14 +657,16 @@ async def _responses_stream(
         async for event in stream:
             if event.type == "response.output_text.delta":
                 yield event.delta
-            elif event.type == "response.completed" and event.response.usage:
-                used.update(_responses_used(event.response.usage))
+            elif event.type in ("response.completed", "response.incomplete"):
+                read.cut = event.type == "response.incomplete"
+                if event.response.usage:
+                    read.used.update(_responses_used(event.response.usage))
             elif event.type in ("response.failed", "error"):
                 raise AIRequestError(AIMessages.PROVIDER_ERROR)
 
 
 async def _chat_stream(
-    target: Target, job: Job, prompt: Prompt, used: Used
+    target: Target, job: Job, prompt: Prompt, read: _Read
 ) -> AsyncIterator[str]:
     async with _openai_client(target, job.timeout) as client:
         stream = await client.chat.completions.create(
@@ -665,8 +678,10 @@ async def _chat_stream(
         async for chunk in stream:
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
+            if chunk.choices and chunk.choices[0].finish_reason == "length":
+                read.cut = True
             if chunk.usage:
-                used.update(_chat_used(chunk.usage))
+                read.used.update(_chat_used(chunk.usage))
 
 
 _STREAMERS: dict[Shape, Callable[..., AsyncIterator[str]]] = {
@@ -684,19 +699,21 @@ async def stream_text(
 
     A reader that stops before the provider's counts arrive is charged for
     what was sent and what was written by then, each at most its bytes, and
-    the output at most the job's ``max_tokens``.
+    the output at most the job's ``max_tokens``. An answer the provider cut
+    short, out of room, is charged as written and then ends in
+    ``ANSWER_CUT_SHORT``, so nothing takes it for a whole one.
     """
     _check(target)
     if not target.model:
         raise AIRequestError(AIMessages.MODEL_REQUIRED)
     stream = _STREAMERS[PRESETS[target.provider].shape]
-    used: Used = {}
+    read = _Read()
     written = 0
     failed = False
     with _slot(guild_id):
         spend = await _reserve(target, job, prompt, guild_id)
         try:
-            async for text in stream(target, job, prompt, used):
+            async for text in stream(target, job, prompt, read):
                 written += len(text.encode())
                 yield text
         except AIRequestError:
@@ -708,12 +725,15 @@ async def stream_text(
                 _failure_code(exc, target.provider, sent_key=bool(target.api_key))
             ) from exc
         finally:
+            used = read.used
             if failed:
                 used = {}
             elif not used:
                 used = _used(_sent_bytes(prompt, None), 0, min(written, job.max_tokens))
             await _settle(spend, used)
     _log_usage(target, job, guild_id, used)
+    if read.cut:
+        raise AIRequestError(AIMessages.ANSWER_CUT_SHORT)
 
 
 def _json_object(text: str) -> str:
