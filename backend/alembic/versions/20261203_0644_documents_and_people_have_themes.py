@@ -8,8 +8,8 @@ In ``public``, ``users.custom_themes``: the themes a person made, empty for
 everybody to start with, written by its holder alone through
 ``PATCH /users/me``.
 
-Revision ID: 20261203_0643
-Revises: 20261202_0642
+Revision ID: 20261203_0644
+Revises: 20261203_0643
 Create Date: 2026-12-03
 """
 
@@ -20,8 +20,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from app.core.config import settings
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261203_0643"
-down_revision = "20261202_0642"
+revision = "20261203_0644"
+down_revision = "20261203_0643"
 branch_labels = None
 depends_on = None
 
