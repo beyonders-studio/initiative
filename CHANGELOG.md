@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Pop out a Home widget without customizing.** In the desktop app, hover a widget and pick **Pop out** in its title bar. Popped-out widgets show on the taskbar as Initiative windows, so you can switch to one from there.
+
+### Fixed
+
+- **My tasks works when popped out** of Home in the desktop app, rather than saying it couldn't be shown.
+
 ## [0.81.1] - 2026-12-03
 
 ### Security

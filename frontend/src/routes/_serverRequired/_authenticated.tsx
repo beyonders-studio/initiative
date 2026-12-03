@@ -275,7 +275,6 @@ function AppLayout() {
       <ReportHost />
       <CreateTaskWizard />
       <CreateToolWizard tool={Tool.file} />
-      {Capacitor.getPlatform() === "electron" ? <HomePopOuts /> : null}
       {/* A real height rather than a minimum: `min-h-screen` leaves every
           descendant sizing to its own content, so a page cannot ask for the
           height of what it is in. Scrolling moves from the document into
@@ -317,6 +316,9 @@ function AppLayout() {
                 } as React.CSSProperties
               }
             >
+              {/* Inside the providers the pages have (tooltips among them), so
+                  a widget draws in its own window as it does on Home. */}
+              {Capacitor.getPlatform() === "electron" ? <HomePopOuts /> : null}
               <AppSidebar />
               <div className="flex min-h-0 min-w-0 flex-1 flex-col md:pl-0">
                 <div
