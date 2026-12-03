@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import unittest
 
-from upgrade_from_release import _divergence
+from upgrade_from_release import _divergence, _other_setup
 
 SHARED = {"public": {}, "guild_template": {}, "roles": {}}
 TASKS = {"relation tasks": "['r']", "column tasks.title": "['text']"}
@@ -114,6 +114,40 @@ class DivergenceTest(unittest.TestCase):
                 "    fresh: ['text']"
             ),
         )
+
+
+#: Billing's answer in each setup's ``public``: its body's digest, owner and
+#: privileges, as ``_snapshot`` records a function.
+ANSWER = "function public.billing_managed()"
+BY_BILLING = repr(["9f2d", "app_provisioner", ["app_provisioner=X/app_provisioner"]])
+BY_HAND = repr(["41c7", "app_provisioner", ["app_provisioner=X/app_provisioner"]])
+
+
+def other_setup(name: str, mine: str, theirs: str) -> list[str]:
+    """The cross-setup report for two fresh installs whose ``public`` differs
+    only in the function ``name``, ``mine`` against ``theirs``."""
+    community = {"guild_1": NO_TOOLS}
+    return _other_setup(
+        {**SHARED, "public": {name: mine}, **community},
+        {**SHARED, "public": {name: theirs}, **community},
+        "one DATABASE_URL",
+    )
+
+
+class OtherSetupTest(unittest.TestCase):
+    """One setup runs with billing and the other without, so billing's answer
+    is the one body allowed to differ between them."""
+
+    def test_billings_answer_may_differ_between_the_setups(self) -> None:
+        self.assertEqual(other_setup(ANSWER, BY_HAND, BY_BILLING), [])
+
+    def test_billings_answer_still_has_the_same_owner_in_both(self) -> None:
+        theirs = repr(["9f2d", "app_admin", ["app_admin=X/app_admin"]])
+        self.assertNotEqual(other_setup(ANSWER, BY_HAND, theirs), [])
+
+    def test_any_other_function_body_is_still_compared(self) -> None:
+        other = "function public.capture_change()"
+        self.assertNotEqual(other_setup(other, BY_HAND, BY_BILLING), [])
 
 
 if __name__ == "__main__":

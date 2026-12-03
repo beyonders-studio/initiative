@@ -70,17 +70,32 @@ and boots every release after it, less :data:`WITHDRAWN`.
 single ``DATABASE_URL`` naming the database owner, as ``docker-compose.example.yml``
 does: the app derives its three logins from it. Without it, each boot is given
 the three logins and the owner URL explicitly.
+
+``--billing`` runs the deployment as one whose plans its billing service sets:
+a portal and the keys billing signs with (:func:`_billing`), so
+``public.billing_managed()`` answers true and the database holds a community's
+plan and the deployment's rules to billing. The first release boots without it
+and is seeded, as a deployment's content is made before billing takes it over;
+it then boots again with billing, and every later release and the current
+tree boot with it, so each one's migrations run on a billing-managed database.
+CI runs explicit logins with billing and one URL without, as each is deployed.
+
+The seed also hands AI to the communities where a release still has a
+deployment-wide AI mode, so an upgrade carries that setting, not only the
+default.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import asyncio
 import contextlib
 import hashlib
 import json
 import os
 import re
+import secrets
 import socket
 import ssl
 import subprocess
@@ -152,6 +167,30 @@ WITHDRAWN = {
     "v0.75.1": "v0.75.2",
 }
 
+#: Releases a billing-managed deployment could not take, and the release that
+#: replaced them, stepped over only by a walk with ``--billing``: deployments
+#: without billing took them.
+WITHDRAWN_UNDER_BILLING = {
+    # "AI is a switch" (20261129_0623) gave every community a deployment row
+    # where AI was the communities' own, which only billing may write where it
+    # sets plans, and the upgrade stopped.
+    "v0.81.0": "v0.81.1",
+}
+
+#: Where a billing-managed boot is told its billing portal is: nowhere it can
+#: reach, as with :data:`OFFLINE_REGISTRY`. A boot calls nothing there; terms are
+#: read from it only when a request asks for them.
+BILLING_PORTAL = "https://127.0.0.1:9"
+
+#: The settings a billing-managed boot is given, and nothing else is.
+_BILLING_SETTINGS = "BILLING_"
+
+#: The one function whose body says how a deployment is run rather than what
+#: its database is: whether billing sets its plans (``app.db.billing_managed``).
+#: Explicit logins run with billing and one URL without, so this body is the
+#: difference between their fresh installs that is meant.
+_BILLING_ANSWER = "function public.billing_managed()"
+
 
 #: Every database setting a boot may be given; each boot gets only its own.
 _DATABASE_SETTINGS = (*LOGINS, "DATABASE_URL_BOOTSTRAP")
@@ -169,8 +208,13 @@ def _floor() -> str:
 
 def _environment(server: str, *, one_url: bool) -> dict[str, str]:
     """The app's database settings for ``server``: the owner's URL alone, or
-    the three logins and the owner explicitly."""
-    base = {k: v for k, v in os.environ.items() if k not in _DATABASE_SETTINGS}
+    the three logins and the owner explicitly. Billing's settings come only
+    from ``--billing`` (:func:`_billing`), never from the caller's environment."""
+    base = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in _DATABASE_SETTINGS and not k.startswith(_BILLING_SETTINGS)
+    }
     owner = server.replace("postgresql://", "postgresql+asyncpg://") + f"/{DATABASE}"
     if one_url:
         return {**base, "DATABASE_URL": owner}
@@ -181,6 +225,32 @@ def _environment(server: str, *, one_url: bool) -> dict[str, str]:
     }
     env["DATABASE_URL_BOOTSTRAP"] = owner
     return {**base, **env}
+
+
+def _billing() -> dict[str, str]:
+    """What a deployment whose plans billing sets is told: its portal, and the
+    keys billing signs its requests and its statements with, made for this run
+    and thrown away. Billing's statement key replaced its HMAC secret
+    (20261021_0532), so a release from before then is given that instead; each
+    release ignores the one it does not read."""
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    from cryptography.hazmat.primitives.serialization import (
+        Encoding,
+        PublicFormat,
+    )
+
+    def public_key() -> str:
+        key = ed25519.Ed25519PrivateKey.generate().public_key()
+        return key.public_bytes(
+            Encoding.PEM, PublicFormat.SubjectPublicKeyInfo
+        ).decode()
+
+    return {
+        "BILLING_URL": BILLING_PORTAL,
+        "BILLING_PUBLIC_KEY_PEM": public_key(),
+        "BILLING_STATEMENT_PUBLIC_KEY_PEM": public_key(),
+        "BILLING_HMAC_SECRET": secrets.token_hex(32),
+    }
 
 
 def _run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> None:
@@ -518,15 +588,31 @@ def _tool_plug_ins(shape: dict[str, str]) -> set[str]:
     }
 
 
+def _without_billing_answer(shape: dict[str, str]) -> dict[str, str]:
+    """``shape`` with the body of :data:`_BILLING_ANSWER` left out, and its
+    owner and privileges kept."""
+    if _BILLING_ANSWER not in shape:
+        return shape
+    _body, *rest = ast.literal_eval(shape[_BILLING_ANSWER])
+    return {**shape, _BILLING_ANSWER: repr(rest)}
+
+
 def _other_setup(
     mine: dict[str, dict[str, str]], theirs: dict[str, dict[str, str]], shape: str
 ) -> list[str]:
     """Where this fresh install differs from the other setup's: ``public``, the
-    template and the roles, and one community schema against one of theirs."""
+    template and the roles, and one community schema against one of theirs.
+    Billing's answer is compared without its body: the setups are run with and
+    without billing, and its owner and privileges must still match."""
     names = (shape, "other setup")
     lines: list[str] = []
     for name in ("public", "guild_template", "roles"):
-        lines += _differences(name, mine[name], theirs[name], names)
+        lines += _differences(
+            name,
+            _without_billing_answer(mine[name]),
+            _without_billing_answer(theirs[name]),
+            names,
+        )
     ours = sorted(name for name in mine if _COMMUNITY.fullmatch(name))
     others = sorted(name for name in theirs if _COMMUNITY.fullmatch(name))
     lines += _differences("community", mine[ours[0]], theirs[others[0]], names)
@@ -917,7 +1003,11 @@ def _boot(
     env = {**env, **given}
     image_env = (
         "SECRET_KEY",
-        *(k for k in env if k.startswith("DATABASE_URL") or k in given),
+        *(
+            k
+            for k in env
+            if k.startswith(("DATABASE_URL", _BILLING_SETTINGS)) or k in given
+        ),
     )
     # The image binds its port once its migrations have run; until then,
     # anything else answering there would read as this boot.
@@ -984,6 +1074,11 @@ def main() -> None:
         help="give every boot one owner DATABASE_URL, as the example compose file does",
     )
     parser.add_argument(
+        "--billing",
+        action="store_true",
+        help="boot every release and the current tree as a deployment billing sets plans for",
+    )
+    parser.add_argument(
         "--same-as",
         metavar="SERVER",
         help="owner URL of the other setup's fresh-install server, to match exactly",
@@ -1002,14 +1097,21 @@ def main() -> None:
     start = args.start or (floor if args.walk else tags[-1])
     if tags.index(start) < tags.index(floor):
         parser.error(f"{start} is older than {floor}, where the migrations start")
+    # A hop boots its release on an empty database, where nothing a release was
+    # withdrawn from billing-managed deployments for has anything to carry.
+    withdrawn = WITHDRAWN | (WITHDRAWN_UNDER_BILLING if args.billing else {})
     releases = (
-        [tag for tag in tags[tags.index(start) :] if tag not in WITHDRAWN]
+        [tag for tag in tags[tags.index(start) :] if tag not in withdrawn]
         if args.walk
         else [WITHDRAWN.get(start, start)]
     )
-    upgraded_env = _environment(args.server, one_url=args.one_url)
-    fresh_env = _environment(args.fresh_server, one_url=args.one_url)
+    billing = _billing() if args.billing else {}
+    before_billing = _environment(args.server, one_url=args.one_url)
+    upgraded_env = {**before_billing, **billing}
+    fresh_env = {**_environment(args.fresh_server, one_url=args.one_url), **billing}
     shape = "one DATABASE_URL" if args.one_url else "explicit logins"
+    if args.billing:
+        shape += ", billing-managed"
 
     asyncio.run(_recreate_database(args.server))
     asyncio.run(_recreate_database(args.fresh_server))
@@ -1019,7 +1121,7 @@ def main() -> None:
             tag,
             args.server,
             _release_image(tag),
-            upgraded_env,
+            before_billing if index == 0 else upgraded_env,
         )
         if index == 0:
             # The seed is written against the release's own test factories,
@@ -1027,7 +1129,7 @@ def main() -> None:
             with tempfile.TemporaryDirectory(prefix="upgrade-from-release-") as scratch:
                 checkout = Path(scratch) / "release"
                 release_env = {
-                    **upgraded_env,
+                    **before_billing,
                     "UV_PROJECT_ENVIRONMENT": f"{scratch}/venv",
                 }
                 _run(
@@ -1047,6 +1149,16 @@ def main() -> None:
                         ["git", "worktree", "remove", "--force", str(checkout)],
                         cwd=REPO,
                     )
+            if billing:
+                # Billing takes the deployment's plans over: this boot renders
+                # public.billing_managed() true, and each later boot migrates
+                # a billing-managed database.
+                _boot_keeping_rows(
+                    f"{tag} with billing",
+                    args.server,
+                    _release_image(tag),
+                    upgraded_env,
+                )
 
     with contextlib.ExitStack() as stack:
         if args.one_url:
