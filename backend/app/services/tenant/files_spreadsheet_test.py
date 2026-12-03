@@ -147,6 +147,22 @@ def test_a_font_is_kept_only_as_a_name_the_grid_can_quote() -> None:
     }
 
 
+def test_a_cell_keeps_a_style_by_name_and_its_theme_colors() -> None:
+    """A cell style is kept by a name the list has, and a theme color as its
+    role and step; anything else is dropped, as a bad color always is."""
+    kept = {"style": "good", "fill": "theme:accent-lighter-80"}
+    sheet = _sheet(
+        name="S",
+        cells={},
+        columns={
+            "0": {"width": 90, "style": kept},
+            "1": {"width": 90, "style": {"style": "shiny", "color": "theme:accent-10"}},
+        },
+    )
+    assert sheet["columns"]["0"]["style"] == kept
+    assert "style" not in sheet["columns"]["1"]
+
+
 def _sheet(**fields: Any) -> dict:
     """One sheet of a workbook built from ``fields``, normalized."""
     return normalize_spreadsheet_content(

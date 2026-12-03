@@ -46,6 +46,11 @@
 )
 #set text(font: "Outfit", size: 10pt)
 
+// A color of the document's theme, by role; a payload without a theme draws
+// in the text color. Its fonts are left to Outfit, the one font bundled.
+#let theme_colors = payload.at("theme", default: (:)).at("colors", default: (:))
+#let theme_color(role) = rgb(theme_colors.at(role, default: "#000000"))
+
 #let render_runs(runs) = {
   runs
     .map(r => {
@@ -157,8 +162,19 @@
     let level = calc.min(b.at("level", default: 1), 4)
     let sizes = (14pt, 12.5pt, 11.5pt, 10.5pt)
     v(6pt)
-    text(size: sizes.at(level - 1), weight: "bold", render_runs(b.at("runs", default: ())))
+    text(
+      size: sizes.at(level - 1),
+      weight: "bold",
+      fill: if level <= 2 { theme_color("primary") } else { black },
+      render_runs(b.at("runs", default: ())),
+    )
     v(2pt)
+  } else if btype == "title" {
+    v(6pt)
+    text(size: 22pt, fill: theme_color("primary"), render_runs(b.at("runs", default: ())))
+    v(2pt)
+  } else if btype == "subtitle" {
+    par(text(size: 13pt, fill: theme_color("secondary"), render_runs(b.at("runs", default: ()))))
   } else if btype == "quote" {
     pad(
       left: 8pt,

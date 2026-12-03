@@ -1570,6 +1570,10 @@ async def update_me(
         current_user.event_reminder_minutes_before = lead
     if "color_theme" in update_data:
         current_user.color_theme = update_data["color_theme"]
+    if "custom_themes" in update_data:
+        current_user.custom_themes = [
+            theme.model_dump() for theme in user_in.custom_themes or []
+        ]
     if "task_completion_visual_feedback" in update_data:
         candidate = update_data["task_completion_visual_feedback"]
         if candidate not in TASK_COMPLETION_VISUAL_FEEDBACK_VALUES:

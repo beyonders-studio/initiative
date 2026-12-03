@@ -4,6 +4,8 @@ import io
 import zipfile
 
 from app.core.palette import PRESET_HEX
+from app.schemas.color import theme_hex
+from app.schemas.tenant.brand import Theme
 from app.services.export.lexical import (
     blocks_from_editor_state,
     editor_markdown,
@@ -12,6 +14,13 @@ from app.services.export.lexical import (
 )
 
 GUILD = 7
+THEME = Theme.model_validate(
+    {
+        "name": "Classic",
+        "colors": {"primary": "#1f4e79", "secondary": "#7f6000", "accent": "#c55a11"},
+        "fonts": {"heading": "Acme Grotesk", "body": "Verdana"},
+    }
+)
 
 
 def _text(text, fmt=0):
@@ -581,15 +590,13 @@ def test_a_chosen_font_reaches_word():
     import docx
 
     serif = {**_text("Serif"), "style": 'font-family: "Times New Roman", Tinos, serif;'}
-    # A brand font by its role: the community's font, or none it has not set.
-    heading = {**_text("Brand"), "style": "font-family: var(--brand-heading);"}
-    body = {**_text("Unset"), "style": "font-family: var(--brand-body);"}
+    # A theme font by its role: the document's theme's.
+    heading = {**_text("Heading"), "style": "font-family: var(--brand-heading);"}
+    body = {**_text("Body"), "style": "font-family: var(--brand-body);"}
     state = _state(
         [{"type": "paragraph", "children": [serif, _text(" plain"), heading, body]}]
     )
-    blocks = blocks_from_editor_state(
-        state, guild_id=GUILD, brand_fonts={"heading": "Acme Grotesk"}
-    )[0]
+    blocks = blocks_from_editor_state(state, guild_id=GUILD, theme=THEME)[0]
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
     runs = {
         run.text: run.font.name
@@ -598,8 +605,8 @@ def test_a_chosen_font_reaches_word():
     }
     assert runs["Serif"] == "Times New Roman"
     assert runs[" plain"] is None
-    assert runs["Brand"] == "Acme Grotesk"
-    assert runs["Unset"] is None
+    assert runs["Heading"] == "Acme Grotesk"
+    assert runs["Body"] == "Verdana"
 
 
 def test_a_presets_color_reaches_word_as_its_hex():
@@ -623,6 +630,113 @@ def test_a_presets_color_reaches_word_as_its_hex():
     assert str(runs["Hex"].font.color.rgb) == "336699"
     shade = runs["Lit"]._r.rPr.find(qn("w:shd"))
     assert shade.get(qn("w:fill")) == "D0DFFE"
+
+
+def test_a_theme_color_reaches_word_as_its_hex_in_the_documents_theme():
+    import docx
+    from docx.oxml.ns import qn
+
+    primary = {**_text("Primary"), "style": "color: var(--theme-primary);"}
+    tint = {
+        **_text("Tint"),
+        "style": "background-color: var(--theme-accent-lighter-80);",
+    }
+    state = _state([{"type": "paragraph", "children": [primary, tint]}])
+    blocks = blocks_from_editor_state(state, guild_id=GUILD, theme=THEME)[0]
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    runs = {
+        run.text: run
+        for paragraph in docx.Document(io.BytesIO(out)).paragraphs
+        for run in paragraph.runs
+    }
+    assert str(runs["Primary"].font.color.rgb) == "1F4E79"
+    shade = runs["Tint"]._r.rPr.find(qn("w:shd"))
+    tinted = theme_hex("theme:accent-lighter-80", THEME.colors.model_dump())
+    assert tinted is not None
+    assert shade.get(qn("w:fill")) == tinted[1:].upper()
+
+
+def test_word_styles_the_title_subtitle_and_headings_from_the_theme():
+    import docx
+
+    state = _state(
+        [
+            {"type": "title", "children": [_text("Big")]},
+            {"type": "subtitle", "children": [_text("Small")]},
+            {"type": "heading", "tag": "h1", "children": [_text("One")]},
+            {"type": "heading", "tag": "h3", "children": [_text("Three")]},
+        ]
+    )
+    blocks = blocks_from_editor_state(state, guild_id=GUILD, theme=THEME)[0]
+    assert [block["type"] for block in blocks] == [
+        "title",
+        "subtitle",
+        "heading",
+        "heading",
+    ]
+    out = render_docx(
+        {"title": "", "blocks": blocks, "theme": THEME.model_dump(mode="json")},
+        lambda key: b"",
+    )
+    document = docx.Document(io.BytesIO(out))
+    assert [(p.text, p.style.name) for p in document.paragraphs] == [
+        ("Big", "Title"),
+        ("Small", "Subtitle"),
+        ("One", "Heading 1"),
+        ("Three", "Heading 3"),
+    ]
+    looks = {
+        name: (
+            document.styles[name].font.name,
+            str(document.styles[name].font.color.rgb),
+        )
+        for name in ("Normal", "Title", "Subtitle", "Heading 1", "Heading 3")
+    }
+    assert looks == {
+        "Normal": ("Verdana", "None"),
+        "Title": ("Acme Grotesk", "1F4E79"),
+        "Subtitle": ("Verdana", "7F6000"),
+        "Heading 1": ("Acme Grotesk", "1F4E79"),
+        "Heading 3": ("Acme Grotesk", "None"),
+    }
+
+
+def test_markdown_writes_a_title_as_a_heading_and_a_subtitle_as_a_line():
+    state = _state(
+        [
+            {"type": "title", "children": [_text("Big")]},
+            {"type": "subtitle", "children": [_text("Small")]},
+        ]
+    )
+    assert editor_markdown(state) == "# Big\n\nSmall"
+
+
+def test_a_table_cells_cell_style_reaches_word_in_the_theme():
+    """Heading 1 as picked, then recolored: its look in the theme, without
+    its name."""
+    edge = {"style": "thick", "color": "theme:primary"}
+    look = {
+        "style": "heading-1",
+        "fontFamily": "brand:heading",
+        "fontSize": 20,
+        "bold": True,
+        "color": "#ff0000",
+        "border": {"bottom": edge},
+    }
+    cell = {**_cell("Total"), "$": look}
+    state = _state([{"type": "table", "children": [_row(cell)]}])
+    (table,) = blocks_from_editor_state(state, guild_id=GUILD, theme=THEME)[0]
+    assert table["styles"] == [
+        [
+            {
+                "fontFamily": "Acme Grotesk",
+                "fontSize": 20,
+                "bold": True,
+                "color": "#ff0000",
+                "border": {"bottom": {"style": "thick", "color": "#1f4e79"}},
+            }
+        ]
+    ]
 
 
 CALLOUT = _state(

@@ -4,11 +4,14 @@ import {
   borderAfterPreset,
   type CellStyle,
   cssColorToHex,
+  pickCellStyle,
   portableStyle,
   sanitizeStyle,
   styleFromCss,
   styleToCss,
 } from "@/ui/cell-format";
+import { themeHex } from "@/ui/lib/theme-colors";
+import { BUILT_IN_THEMES } from "@/ui/theme";
 
 /** The inline style an element ends up with once `css` is set on it. */
 const inline = (css: string): CSSStyleDeclaration => {
@@ -133,6 +136,24 @@ describe("styleToCss", () => {
       borderRight: "3px double #0000ff",
       borderBottom: "3px solid #ff0000",
       borderLeft: "1px dashed #00ff00",
+    });
+  });
+
+  it("copies a cell style's look into the cells it is picked for", () => {
+    // In place of their own formatting, which a later change then edits.
+    expect(pickCellStyle("heading-1")).toEqual({
+      style: "heading-1",
+      fontFamily: "brand:heading",
+      fontSize: 20,
+      bold: true,
+      color: "theme:primary",
+      border: { bottom: { style: "thick", color: "theme:primary" } },
+    });
+    // Copied out of the app, the look is spelled out in the theme's hexes.
+    const [classic] = BUILT_IN_THEMES;
+    expect(portableStyle({ ...pickCellStyle("primary-20"), bold: true }, classic)).toEqual({
+      bold: true,
+      fill: themeHex("theme:primary-lighter-80", classic),
     });
   });
 });

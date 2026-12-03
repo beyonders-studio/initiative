@@ -871,6 +871,10 @@ async def update_file(
         file.is_template = bool(update_data["is_template"])
         updated = True
 
+    if "theme" in update_data:
+        file.theme = file_in.theme.model_dump() if file_in.theme else None
+        updated = True
+
     if "current_version_id" in update_data:
         if not is_stored(file.file_type):
             raise HTTPException(

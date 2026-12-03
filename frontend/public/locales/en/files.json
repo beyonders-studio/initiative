@@ -73,6 +73,29 @@
     "back": "Back",
     "noInitiatives": "No initiatives here you can add files to."
   },
+  "theme": {
+    "button": "Theme",
+    "brand": "Brand",
+    "custom": "Custom",
+    "builtIn": {
+      "classic": "Classic",
+      "modern": "Modern",
+      "friendly": "Friendly",
+      "typewriter": "Typewriter"
+    },
+    "yours": "Your themes",
+    "saveToMine": "Save to my themes",
+    "saved": "{{name}} is in your themes",
+    "saveFailed": "Your themes couldn't be saved.",
+    "changeFailed": "The theme couldn't be changed.",
+    "remove": "Remove {{name}} from your themes",
+    "customize": "Customize",
+    "customizeTitle": "Customize the theme",
+    "customizeDescription": "Changes apply to this file as you make them.",
+    "name": "Name",
+    "colors": "Colors",
+    "fonts": "Fonts"
+  },
   "detail": {
     "notFound": "File not found",
     "notFoundDescription": "This file may have been deleted or you may have followed a broken link.",

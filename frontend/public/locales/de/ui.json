@@ -145,9 +145,18 @@
     "heading": "Überschrift",
     "body": "Fließtext"
   },
+  "roleFont": "{{role}} ({{font}})",
   "colorPicker": {
     "pick": "Farbe auswählen",
     "brandColor": "{{role}}, {{color}}",
+    "theme": "Design",
+    "themeSteps": {
+      "lighter-80": "{{role}}, heller 80 %",
+      "lighter-60": "{{role}}, heller 60 %",
+      "lighter-40": "{{role}}, heller 40 %",
+      "darker-25": "{{role}}, dunkler 25 %",
+      "darker-50": "{{role}}, dunkler 50 %"
+    },
     "swatches": "Farbfelder",
     "custom": "Eigene",
     "colors": "Farben",
@@ -359,6 +368,36 @@
       "more_one": "{{count}} weiterer",
       "more_other": "{{count}} weitere"
     }
+  },
+  "cellStyles": {
+    "label": "Zellenformatvorlagen",
+    "groups": {
+      "good-bad-neutral": "Gut, schlecht und neutral",
+      "data-and-model": "Daten und Modell",
+      "titles-and-headings": "Titel und Überschriften",
+      "themed": "Zellenformatvorlagen mit Design"
+    },
+    "names": {
+      "normal": "Standard",
+      "good": "Gut",
+      "bad": "Schlecht",
+      "neutral": "Neutral",
+      "input": "Eingabe",
+      "output": "Ausgabe",
+      "calculation": "Berechnung",
+      "check-cell": "Zelle überprüfen",
+      "linked-cell": "Verknüpfte Zelle",
+      "note": "Notiz",
+      "warning-text": "Warnender Text",
+      "explanatory-text": "Erklärender Text",
+      "title": "Titel",
+      "heading-1": "Überschrift 1",
+      "heading-2": "Überschrift 2",
+      "heading-3": "Überschrift 3",
+      "heading-4": "Überschrift 4",
+      "total": "Ergebnis"
+    },
+    "themed": "{{percent}} % - {{role}}"
   },
   "cellFormat": {
     "colors": "Farben",

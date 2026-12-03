@@ -59,6 +59,14 @@ def _profile_url(user: User) -> str:
     return PROFILE_URL.format(handle=f"{user.username}{user.discriminator:04d}")
 
 
+#: A theme as a person keeps it, in the form the server writes it back.
+_THEME = {
+    "name": "Ours",
+    "colors": {"primary": "#112233", "secondary": "#445566", "accent": "#778899"},
+    "fonts": {"heading": "Georgia", "body": "Verdana"},
+}
+
+
 async def test_the_users_router_answers_only_to_the_standing_it_asks_for(
     client, session, acting_user, monkeypatch
 ):
@@ -163,6 +171,8 @@ async def test_an_account_reads_and_changes_its_own_settings(
         ("task_completion_haptic_feedback", True, (True, False)),
         # Reading a new task's title is on until the account turns it off.
         ("smart_task_titles", True, (True, False)),
+        # The themes a person made for documents and spreadsheets.
+        ("custom_themes", [], ([_THEME], [])),
     ]
 
     me = await client.get("/api/v1/me", headers=a.headers)

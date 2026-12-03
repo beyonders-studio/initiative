@@ -7,19 +7,47 @@ empty string arrives as it. A brand color and the platform's accent are hex
 alone (:data:`HexColorStr`): shades are worked out from them, and a name has no
 one value to work them out from.
 
+In a document's text and a spreadsheet's cells a color may also be one of its
+file's theme colors (:data:`THEME_COLORS`): ``theme:<role>``, or one of Office's
+lighter and darker steps of it, ``theme:<role>-lighter-80``. It is kept as its
+role and step, so it follows the theme; the file's theme gives the hex
+(:func:`theme_hex`).
+
 Each check is spelled out rather than matched against one pattern, so what a
 color may be reads as exactly that.
 """
 
 from __future__ import annotations
 
-from typing import Annotated
+import colorsys
+from collections.abc import Mapping
+from typing import Annotated, Literal, get_args
 
 from pydantic import AfterValidator
 
 from app.core.palette import PRESET_HEX
 
 _HEX_DIGITS = frozenset("0123456789abcdef")
+
+#: The roles a brand's colors and a theme's are kept under.
+ColorRole = Literal["primary", "secondary", "accent"]
+
+#: Office's steps of a theme color, each the share of the way its lightness
+#: moves toward white (lighter) or black (darker).
+THEME_STEPS: dict[str, float] = {
+    "lighter-80": 0.8,
+    "lighter-60": 0.6,
+    "lighter-40": 0.4,
+    "darker-25": -0.25,
+    "darker-50": -0.5,
+}
+THEME_PREFIX = "theme:"
+#: Every theme color as it is kept: each role, and each of its steps.
+THEME_COLORS: frozenset[str] = frozenset(
+    f"{THEME_PREFIX}{role}{suffix}"
+    for role in get_args(ColorRole)
+    for suffix in ("", *(f"-{step}" for step in THEME_STEPS))
+)
 
 
 def _is_hex(value: str, digits: int) -> bool:
@@ -38,14 +66,21 @@ def hex_color(value: str) -> str:
     return color
 
 
-def stored_color(value: str | None, *, alpha: bool = False) -> str | None:
+def stored_color(
+    value: str | None, *, alpha: bool = False, theme: bool = False
+) -> str | None:
     """``value`` as a color is kept: ``None`` for no color, else a preset's
-    name or ``#rrggbb`` (or ``#rrggbbaa`` with ``alpha``), in lower case.
-    Anything else raises."""
+    name or ``#rrggbb`` (or ``#rrggbbaa`` with ``alpha``, and a theme color
+    with ``theme``), in lower case. Anything else raises."""
     color = (value or "").strip().lower()
     if not color:
         return None
-    if color in PRESET_HEX or _is_hex(color, 6) or (alpha and _is_hex(color, 8)):
+    if (
+        color in PRESET_HEX
+        or _is_hex(color, 6)
+        or (alpha and _is_hex(color, 8))
+        or (theme and color in THEME_COLORS)
+    ):
         return color
     if alpha:
         raise ValueError("a color is a preset's name, #rrggbb or #rrggbbaa")
@@ -78,6 +113,30 @@ def hex_on_white(value: str | None) -> str | None:
     return "#" + "".join(
         f"{round(int(color[i : i + 2], 16) * opacity + 255 * (1 - opacity)):02x}"
         for i in (1, 3, 5)
+    )
+
+
+def theme_hex(value: str, colors: Mapping[str, str]) -> str | None:
+    """A theme color as ``#rrggbb``, worked out from the theme's ``colors`` by
+    role as Office works out its steps: the lightness moved toward white or
+    black. ``None`` for anything that is not a theme color."""
+    if value not in THEME_COLORS:
+        return None
+    role, _, step = value.removeprefix(THEME_PREFIX).partition("-")
+    color = colors.get(role)
+    if color is None or not _is_hex(color, 6):
+        return None
+    if not step:
+        return color
+    share = THEME_STEPS[step]
+    red, green, blue = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    hue, lightness, saturation = colorsys.rgb_to_hls(red, green, blue)
+    lightness = (
+        lightness + (1 - lightness) * share if share > 0 else lightness * (1 + share)
+    )
+    return "#" + "".join(
+        f"{round(channel * 255):02x}"
+        for channel in colorsys.hls_to_rgb(hue, lightness, saturation)
     )
 
 

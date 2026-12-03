@@ -91,6 +91,8 @@ export interface FileTypeBody {
   Actions?: ComponentType<{ file: FileRead }>;
   /** Sits in the editor frame: toolbar and fullscreen. */
   framed?: boolean;
+  /** Drawn in a theme of its own, which the frame's Theme button picks. */
+  themed?: boolean;
   /** Edited on this page, so the frame carries the save bar. */
   editable?: boolean;
   /**
@@ -358,6 +360,7 @@ const EDITOR_BODIES: Record<EditorFileType, FileTypeBody> = {
     Body: NativeBody,
     saved: lexicalContent,
     framed: true,
+    themed: true,
     editable: true,
     roomSyncMs: 10_000,
     prose: true,
@@ -375,6 +378,7 @@ const EDITOR_BODIES: Record<EditorFileType, FileTypeBody> = {
     Body: SpreadsheetBody,
     saved: rawContent,
     framed: true,
+    themed: true,
     editable: true,
     roomSyncMs: 2000,
     history: "sheet",

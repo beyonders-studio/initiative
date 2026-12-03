@@ -73,6 +73,29 @@
     "back": "Retour",
     "noInitiatives": "Aucune initiative ici à laquelle vous pouvez ajouter des fichiers."
   },
+  "theme": {
+    "button": "Thème",
+    "brand": "Image de marque",
+    "custom": "Personnalisé",
+    "builtIn": {
+      "classic": "Classique",
+      "modern": "Moderne",
+      "friendly": "Convivial",
+      "typewriter": "Machine à écrire"
+    },
+    "yours": "Vos thèmes",
+    "saveToMine": "Enregistrer dans mes thèmes",
+    "saved": "{{name}} est dans vos thèmes",
+    "saveFailed": "Impossible d’enregistrer vos thèmes.",
+    "changeFailed": "Impossible de changer le thème.",
+    "remove": "Retirer {{name}} de vos thèmes",
+    "customize": "Personnaliser",
+    "customizeTitle": "Personnaliser le thème",
+    "customizeDescription": "Les modifications s’appliquent à ce fichier dès que vous les faites.",
+    "name": "Nom",
+    "colors": "Couleurs",
+    "fonts": "Polices"
+  },
   "detail": {
     "notFound": "Fichier introuvable",
     "notFoundDescription": "Ce fichier a peut-être été supprimé ou vous avez suivi un lien invalide.",

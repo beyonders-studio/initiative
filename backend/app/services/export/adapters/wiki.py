@@ -233,7 +233,8 @@ def _page_state(page: WikiPage, depth: int) -> dict[str, Any]:
 def build_wiki_file_item(
     wiki: Wiki, pages: list[WikiPage], ctx: BuildContext
 ) -> RenderItem:
-    """The wiki as one file, in the format asked for."""
+    """The wiki as one file, in the format asked for, drawn in the brand: a
+    page has no theme of its own."""
     from app.services.export.i18n import et, export_locale
     from app.services.export.lexical import blocks_from_editor_state
 
@@ -246,7 +247,7 @@ def build_wiki_file_item(
         page_blocks, page_assets = blocks_from_editor_state(
             _page_state(page, depth),
             guild_id=ctx.guild_id,
-            brand_fonts=ctx.brand_fonts,
+            theme=ctx.brand,
         )
         if blocks:
             blocks.append({"type": "pagebreak"})
@@ -263,6 +264,7 @@ def build_wiki_file_item(
             "stem": stem,
             "blocks": blocks,
             "assets": list(assets.values()),
+            "theme": ctx.brand.model_dump(mode="json"),
         },
     )
 
@@ -295,7 +297,7 @@ def filed_file_item(file: File, ctx: BuildContext) -> RenderItem:
         guild_id=ctx.guild_id,
         date=ctx.date,
         loc=export_locale(ctx.user),
-        brand_fonts=ctx.brand_fonts,
+        brand=ctx.brand,
     )
     if format == "file":
         name = str(item.data.get("filename") or item.key)
@@ -366,7 +368,7 @@ def filed_file_records(
                 guild_id=ctx.guild_id,
                 date=ctx.date,
                 loc=loc,
-                brand_fonts=ctx.brand_fonts,
+                brand=ctx.brand,
             ).data
         records.append(filed)
     return records, uploads

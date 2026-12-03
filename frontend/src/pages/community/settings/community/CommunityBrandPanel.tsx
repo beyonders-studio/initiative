@@ -30,8 +30,6 @@ import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
 import { queryClient } from "@/lib/queryClient";
 import { Button } from "@/ui/button";
-import { ColorPickerPopover } from "@/ui/color-picker-popover";
-import { FONTS } from "@/ui/fonts";
 import {
   BRAND_COLOR_ROLES,
   BRAND_FONT_ROLES,
@@ -41,9 +39,9 @@ import {
 } from "@/ui/host";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
-import { colorHex } from "@/ui/lib/colors";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { SelectItem } from "@/ui/select";
 import { Skeleton } from "@/ui/skeleton";
+import { FontSelect, ThemeColorField } from "@/ui/theme-fields";
 
 /** The Select's value for a role's uploaded font. */
 const UPLOADED = "uploaded";
@@ -86,9 +84,8 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
     );
   };
 
-  const setColor = (role: BrandColorRole, value: string | undefined) => {
-    if (value) put({ fonts, colors: { ...colors, [role]: value } });
-  };
+  const setColor = (role: BrandColorRole, value: string) =>
+    put({ fonts, colors: { ...colors, [role]: value } });
   const setFont = (role: BrandFontRole, name: string | null) => {
     const { [role]: _, ...rest } = fonts;
     put({ colors, fonts: name ? { ...rest, [role]: { name } } : rest });
@@ -179,25 +176,16 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
           {t("communities:settings.brand.colors")}
         </legend>
         <div className="flex flex-wrap gap-x-6 gap-y-4">
-          {BRAND_COLOR_ROLES.map((role) => {
-            const label = t(`ui:brandRole.${role}`);
-            const color = colors[role];
-            return (
-              <div key={role} className="space-y-1.5">
-                <Label htmlFor={`brand-color-${role}`}>{label}</Label>
-                {/* A brand color is kept as a hex: a preset picked here is
-                    its light value. */}
-                <ColorPickerPopover
-                  required
-                  id={`brand-color-${role}`}
-                  value={color ?? ""}
-                  disabled={save.isPending}
-                  onChangeComplete={(next) => setColor(role, colorHex(next))}
-                  triggerLabel={label}
-                />
-              </div>
-            );
-          })}
+          {BRAND_COLOR_ROLES.map((role) => (
+            <ThemeColorField
+              key={role}
+              id={`brand-color-${role}`}
+              role={role}
+              value={colors[role] ?? ""}
+              disabled={save.isPending}
+              onChange={(hex) => setColor(role, hex)}
+            />
+          ))}
         </div>
       </fieldset>
 
@@ -272,27 +260,15 @@ const BrandFontRow = ({
     <div className="space-y-2">
       <Label htmlFor={`brand-font-${role}`}>{label}</Label>
       <div className="flex flex-wrap items-center gap-2">
-        <Select
+        <FontSelect
+          id={`brand-font-${role}`}
           value={font ? (font.url ? UPLOADED : font.name) : ""}
-          onValueChange={(value) => value !== UPLOADED && onPick(value)}
+          placeholder={t("communities:settings.brand.fontNone")}
           disabled={busy}
+          onValueChange={(value) => value !== UPLOADED && onPick(value)}
         >
-          <SelectTrigger id={`brand-font-${role}`} className="w-56">
-            <SelectValue placeholder={t("communities:settings.brand.fontNone")} />
-          </SelectTrigger>
-          <SelectContent>
-            {font?.url ? <SelectItem value={UPLOADED}>{font.name}</SelectItem> : null}
-            {FONTS.map((offered) => (
-              <SelectItem
-                key={offered.name}
-                value={offered.name}
-                style={{ fontFamily: offered.family }}
-              >
-                {offered.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          {font?.url ? <SelectItem value={UPLOADED}>{font.name}</SelectItem> : null}
+        </FontSelect>
         <Button type="button" variant="outline" disabled={busy} onClick={onUpload}>
           {t("communities:settings.brand.upload")}
         </Button>

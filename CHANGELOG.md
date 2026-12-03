@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Themes for documents and spreadsheets.** Each document and spreadsheet has a theme: three colors and a heading and body font. It starts on the community's brand. **Theme** in the editor's top row switches it to Classic, Modern, Friendly or Typewriter, or to one of your own. **Customize** changes the colors, the fonts and the name, and **Save to my themes** keeps the result for any file in any community. A document shared through the marketplace keeps its theme, and installing it adds the theme to yours.
+- **Text styles.** The text style menu has Normal text, Title, Subtitle and Heading 1 to 6 as well as Quote and Code block, and each one takes its font and color from the document's theme. Word, PDF and Markdown downloads keep them.
+- **Cell styles.** **Cell styles** in a spreadsheet's toolbar and on a document table's cells offer Excel's: Good, Bad and Neutral, Input, Output, Note, Titles and Headings, Total, and tints of the theme's colors. A styled cell can still be formatted on its own, as in Excel, and an Excel download keeps the styles.
+- **Lighter and darker theme colors.** In documents and spreadsheets the color picker shows the theme's colors with five lighter and darker steps of each, and text or a cell colored from them follows the theme when it changes.
 - **Edit pictures.** Select a picture in a document and pick **Edit picture** to crop, turn, flip or straighten it, set its light and color, or lay a filter over it. The page keeps the original, so the edits can be changed or put back later. Turn off **Keep the original** to crop something out for good. On an image's page in Files, **Edit** saves the picture as a new version, and the earlier one stays in its history.
 - **Dashboard widgets in documents.** Type `/widget` in a document, wiki page or post to add any dashboard widget with the same picker and settings. Each reader sees their own data.
 - **Picture an open menu.** In the picture editor, **Retake in 5 seconds** sets the panel aside while you open a menu or anything else the picture should show.
@@ -19,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Documents are drawn in the community's brand.** Where a community set brand fonts, a document's text is in its Body font and its headings in its Heading font. Heading 1 and 2 are in its Primary color. Pick another theme, or recolor them, to change that.
 - **The document toolbar looks like a word processor's.** Flat icon buttons, with lists and indenting as buttons of their own, **Insert** as a **+**, and text color and highlight showing their color in a bar under the icon. When the editor is narrow, **More formatting** opens the same buttons as a second row, color pickers included, rather than a list of names. Font size is a list you can also type any size into, in spreadsheets too, and the font menus say which font **Default** is.
 - **The document toolbar works from the keyboard.** Alt+F10 (Option+F10 on a Mac) moves from the text to the toolbar, the arrow keys move along it, Tab leaves it and Esc goes back to the text.
 - **A picture sent with feedback or a help request shows only the app's own words to start with.** Everything else is painted over. Click a part to show it.

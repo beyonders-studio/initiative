@@ -18,6 +18,8 @@ import { SCENE_LIMITS } from "./sceneSpec";
  *  sites, which would load them. */
 const BLOCKS = [
   "paragraph",
+  "title",
+  "subtitle",
   "heading",
   "quote",
   "list",

@@ -37,6 +37,7 @@ import { ListMaxIndentLevelExtension } from "@/ui/editor/extensions/list-max-ind
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
 import { StatusExtension } from "@/ui/editor/extensions/status-extension";
 import { TableCellFormatExtension } from "@/ui/editor/extensions/table-cell-format-extension";
+import { TitleExtension } from "@/ui/editor/extensions/title-extension";
 import { TweetNode } from "@/ui/editor/nodes/embeds/tweet-node";
 import { YouTubeNode } from "@/ui/editor/nodes/embeds/youtube-node";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
@@ -94,6 +95,7 @@ export function documentExtension({
     $initialEditorState: collaborative ? null : initialEditorState,
     dependencies: [
       RichTextExtension,
+      TitleExtension,
       AutoFocusExtension,
       SelectionAlwaysOnDisplayExtension,
       // History is owned by Yjs in collaborative mode; only register HistoryExtension otherwise.

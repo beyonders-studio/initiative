@@ -51,9 +51,9 @@ export function useTrackBlockType() {
   useUpdateToolbarHandler($updateToolbar);
 }
 
-/** The text style picker: whether the caret's block is a paragraph, a heading,
- *  code or a quote. In a list it reads as a paragraph, the list's own button
- *  being the one pressed. */
+/** The text style picker: whether the caret's block is Normal text, a Title,
+ *  a Subtitle, a heading, a quote or code. In a list it reads as Normal text,
+ *  the list's own button being the one pressed. */
 export function BlockFormatDropDown() {
   const { t } = useTranslation("editor");
   const names = useBlockTypeToBlockName();

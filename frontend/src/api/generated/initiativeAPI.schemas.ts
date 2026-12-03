@@ -7257,6 +7257,33 @@ export interface FileListResponse {
 
 export type FileReadContent = { [key: string]: unknown };
 
+export interface ThemeColors {
+  primary: string;
+  secondary: string;
+  accent: string;
+}
+
+/**
+ * Each by its name: a font the app offers, not an uploaded one.
+ */
+export interface ThemeFonts {
+  heading: string;
+  body: string;
+}
+
+/**
+ * A document's or a spreadsheet's colors and fonts, under its name: the
+ * brand's roles, each with its value. A file keeps a copy of its own, of a
+ * built-in theme or of one somebody made; a person keeps the ones they made
+ * on their account.
+ */
+export interface Theme {
+  /** @maxLength 64 */
+  name: string;
+  colors: ThemeColors;
+  fonts: ThemeFonts;
+}
+
 export interface FileRead {
   created_by: number | null;
   created_by_kind: ActorKind;
@@ -7289,6 +7316,7 @@ export interface FileRead {
   height: number | null;
   smart_link_url: string | null;
   content: FileReadContent;
+  theme: Theme | null;
   collection_ids: number[];
   content_version: string | null;
   /** How the file is shown, which follows from its type. */
@@ -7309,6 +7337,7 @@ export interface FileUpdate {
   replaces_suggestions?: boolean;
   featured_image_url?: string | null;
   is_template?: boolean | null;
+  theme?: Theme | null;
   current_version_id?: number | null;
 }
 
@@ -9964,6 +9993,7 @@ export interface OperatorUserRead {
   event_reminder_minutes_before: number | null;
   last_overdue_notification_at: string | null;
   color_theme: string;
+  custom_themes: Theme[];
   task_completion_visual_feedback: string;
   task_completion_audio_feedback: boolean;
   task_completion_haptic_feedback: boolean;
@@ -13571,6 +13601,7 @@ export interface UserRead {
   event_reminder_minutes_before: number | null;
   last_overdue_notification_at: string | null;
   color_theme: string;
+  custom_themes: Theme[];
   task_completion_visual_feedback: string;
   task_completion_audio_feedback: boolean;
   task_completion_haptic_feedback: boolean;
@@ -13608,6 +13639,7 @@ export interface UserSelfUpdate {
   timezone?: string | null;
   event_reminder_minutes_before?: number | null;
   color_theme?: string | null;
+  custom_themes?: Theme[] | null;
   task_completion_visual_feedback?: string | null;
   task_completion_audio_feedback?: boolean | null;
   task_completion_haptic_feedback?: boolean | null;

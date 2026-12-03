@@ -43,6 +43,7 @@ import {
 } from "yjs";
 
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
+import { kitRecords } from "@/lib/kitRecords";
 import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
 import type { CellValue } from "@/lib/spreadsheet/coords";
 import { createEvaluator, isFormula } from "@/lib/spreadsheet/formula";
@@ -57,6 +58,9 @@ import {
   settled,
   suggestionIn,
 } from "@/ui/editor/suggestions/settled";
+import { setHost } from "@/ui/host";
+
+setHost(kitRecords);
 
 /** The id the browser's `CollaborationPlugin` binds under. */
 const ROOT_ID = "main";

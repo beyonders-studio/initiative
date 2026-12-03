@@ -13,12 +13,14 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { useFieldControl } from "@/ui/field";
-import { host, useBrand } from "@/ui/host";
+import { BRAND_COLOR_ROLES, host, useBrand } from "@/ui/host";
 import { fieldClass } from "@/ui/input";
 import { colorCss, colorHex, colorInk, isPresetColor } from "@/ui/lib/colors";
+import { isThemeColor, THEME_STEPS, themeColor, themeHex } from "@/ui/lib/theme-colors";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
+import { type FileTheme, themeVariables, useFileTheme } from "@/ui/theme";
 
 // The Custom tab's field and sliders load when it first opens.
 const ColorPickerPanel = lazy(() =>
@@ -61,8 +63,8 @@ const remember = (value: string) => {
   }
 };
 
-/** What the pickers call a kept color: No color, a preset's name, the brand
- *  color it is, or its hex. */
+/** What the pickers call a kept color: No color, a preset's name, a theme
+ *  color by its role and step, the brand color it is, or its hex. */
 const useColorLabel = () => {
   const { t } = useTranslation("ui");
   const brand = useBrand();
@@ -71,6 +73,13 @@ const useColorLabel = () => {
       if (!value) return t("colorPicker.none");
       if (isPresetColor(value)) {
         return t(`colorPicker.presets.${value}` as never, { defaultValue: value }) as string;
+      }
+      if (isThemeColor(value)) {
+        const [role, ...step] = value.slice("theme:".length).split("-");
+        const name = t(`brandRole.${role}` as never) as string;
+        return step.length
+          ? (t(`colorPicker.themeSteps.${step.join("-")}` as never, { role: name }) as string)
+          : name;
       }
       const role = brand?.colors.find((color) => sameColor(color.value, value))?.role;
       return role
@@ -81,19 +90,25 @@ const useColorLabel = () => {
   );
 };
 
+/** A stored color as a hex: a theme color from the file's theme. */
+const hexOf = (value: string, fileTheme: FileTheme | null): string | undefined =>
+  (fileTheme && themeHex(value, fileTheme.theme)) ?? colorHex(value);
+
 /**
  * The colors every picker offers, in its order: No color (unless the color
  * is `required`), the community's brand colors, then as many presets as fill
  * two rows of eight. The presets
  * the brand leaves room for are the most wanted (`host.presets.colors` is in
- * that order), shown in `host.presets.order`.
+ * that order), shown in `host.presets.order`. In a document or a spreadsheet
+ * the brand's colors are in the Theme block instead.
  */
 export const useColorSwatches = (required = false): ColorSwatch[] => {
   const { t } = useTranslation("ui");
   const brand = useBrand();
+  const inFile = useFileTheme() !== null;
   const label = useColorLabel();
   return useMemo(() => {
-    const brandColors = brand?.colors ?? [];
+    const brandColors = inFile ? [] : (brand?.colors ?? []);
     const { colors, order } = host.presets;
     const none = required ? [] : [{ value: "", label: label("") }];
     const presets = colors
@@ -112,7 +127,24 @@ export const useColorSwatches = (required = false): ColorSwatch[] => {
       })),
       ...presets.map((name) => ({ value: name, label: label(name) })),
     ];
-  }, [t, brand, label, required]);
+  }, [t, brand, inFile, label, required]);
+};
+
+/** The file theme's colors, a row each: the color, then Office's five steps,
+ *  lightest first. */
+const useThemeSwatches = (fileTheme: FileTheme | null): ColorSwatch[] => {
+  const label = useColorLabel();
+  return useMemo(
+    () =>
+      fileTheme
+        ? BRAND_COLOR_ROLES.flatMap((role) =>
+            [themeColor(role), ...THEME_STEPS.map(({ step }) => themeColor(role, step))].map(
+              (value) => ({ value, label: label(value) })
+            )
+          )
+        : [],
+    [fileTheme, label]
+  );
 };
 
 /** A kept color as a swatch draws it; No color is a square crossed through. */
@@ -146,12 +178,19 @@ const SwatchGroup = ({
   current,
   onChoose,
   onPick,
+  ink,
+  columns = 8,
 }: {
   label: string;
   swatches: ColorSwatch[];
   current: string;
   onChoose: (value: string) => void;
   onPick: (value: string) => void;
+  /** What draws over a swatch and stays legible: its check. */
+  ink: (value: string) => string | undefined;
+  /** Swatches a row: fewer than eight keeps them the size of the Colors
+   *  grid's. */
+  columns?: 6 | 8;
 }) => {
   const labelId = useId();
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -172,7 +211,11 @@ const SwatchGroup = ({
       <div id={labelId} className="font-medium text-muted-foreground text-xs">
         {label}
       </div>
-      <div role="radiogroup" aria-labelledby={labelId} className="grid grid-cols-8 gap-1.5">
+      <div
+        role="radiogroup"
+        aria-labelledby={labelId}
+        className={cn("grid gap-1.5", columns === 6 ? "w-3/4 grid-cols-6" : "grid-cols-8")}
+      >
         {swatches.map((swatch, index) => (
           <button
             key={swatch.label}
@@ -195,7 +238,7 @@ const SwatchGroup = ({
                 aria-hidden="true"
                 className="relative size-4"
                 strokeWidth={3}
-                style={{ color: colorInk(swatch.value) ?? "var(--foreground)" }}
+                style={{ color: ink(swatch.value) ?? "var(--foreground)" }}
               />
             ) : null}
           </button>
@@ -238,6 +281,11 @@ interface ColorPickerPopoverProps {
  * brand colors and the presets, then the colors picked recently; Custom, the
  * field, the hue and the value in HEX, RGB or HSL. A preset is kept as its
  * name, a brand color and a custom one as their hex.
+ *
+ * In a document or a spreadsheet (`useFileTheme`), a Theme block above the
+ * Colors grid offers the file theme's colors and their steps, each kept as
+ * its role and step so it follows the theme; the brand's colors leave the
+ * grid for it.
  */
 export const ColorPickerPopover = ({
   id,
@@ -258,6 +306,10 @@ export const ColorPickerPopover = ({
   const valueId = useId();
   const label = useColorLabel();
   const swatches = useColorSwatches(required);
+  const fileTheme = useFileTheme();
+  const themeSwatches = useThemeSwatches(fileTheme);
+  const hex = useCallback((kept: string) => hexOf(kept, fileTheme), [fileTheme]);
+  const ink = useCallback((kept: string) => colorInk(isThemeColor(kept) ? hex(kept) : kept), [hex]);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const [recent, setRecent] = useState<string[]>([]);
@@ -294,7 +346,9 @@ export const ColorPickerPopover = ({
   };
 
   const recentSwatches = recent
+    // A theme color means something only in a file.
     .filter((kept) => colorCss(kept) && (alpha || kept.length !== 9))
+    .filter((kept) => fileTheme || !isThemeColor(kept))
     .slice(0, RECENT_PLACES)
     .map((kept) => ({ value: kept, label: label(kept) }));
 
@@ -325,19 +379,37 @@ export const ColorPickerPopover = ({
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent className="w-80" align="start">
+      {/* Opened over the page, outside the file, so it draws the theme's
+          colors from variables of its own. */}
+      <PopoverContent
+        className="w-80"
+        align="start"
+        style={fileTheme ? themeVariables(fileTheme) : undefined}
+      >
         <Tabs defaultValue="swatches">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="swatches">{t("colorPicker.swatches")}</TabsTrigger>
             <TabsTrigger value="custom">{t("colorPicker.custom")}</TabsTrigger>
           </TabsList>
           <TabsContent value="swatches" className="mt-3 space-y-3">
+            {themeSwatches.length ? (
+              <SwatchGroup
+                label={t("colorPicker.theme")}
+                swatches={themeSwatches}
+                current={draft}
+                onChoose={choose}
+                onPick={pick}
+                ink={ink}
+                columns={6}
+              />
+            ) : null}
             <SwatchGroup
               label={t("colorPicker.colors")}
               swatches={swatches}
               current={draft}
               onChoose={choose}
               onPick={pick}
+              ink={ink}
             />
             {recentSwatches.length ? (
               <SwatchGroup
@@ -346,12 +418,13 @@ export const ColorPickerPopover = ({
                 current={draft}
                 onChoose={choose}
                 onPick={pick}
+                ink={ink}
               />
             ) : null}
           </TabsContent>
           <TabsContent value="custom" className="mt-3">
             <Suspense fallback={<div className="h-64 w-full" />}>
-              <ColorPickerPanel value={colorHex(draft) ?? ""} alpha={alpha} onChange={choose} />
+              <ColorPickerPanel value={hex(draft) ?? ""} alpha={alpha} onChange={choose} />
             </Suspense>
           </TabsContent>
         </Tabs>

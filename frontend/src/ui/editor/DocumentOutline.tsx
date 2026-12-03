@@ -1,10 +1,15 @@
-import type { TableOfContentsEntry } from "@lexical/react/LexicalTableOfContentsPlugin";
-import { TableOfContentsPlugin } from "@lexical/react/LexicalTableOfContentsPlugin";
-import type { LexicalEditor } from "lexical";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { $isHeadingNode } from "@lexical/rich-text";
+import {
+  $getRoot,
+  $isElementNode,
+  type ElementNode,
+  type LexicalEditor,
+  type NodeKey,
+} from "lexical";
 import { ChevronRight } from "lucide-react";
 import {
   createContext,
-  type JSX,
   type ReactNode,
   useCallback,
   useContext,
@@ -16,6 +21,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
+import { $isTitleNode } from "@/ui/editor/nodes/title-node";
 import { host } from "@/ui/host";
 import { atLeast, useWidthClass } from "@/ui/lib/useWidthClass";
 import { cn } from "@/ui/lib/utils";
@@ -31,12 +37,16 @@ const HEADING_GAP_PX = 8;
  *  Absorbs the rounding a smooth scroll leaves behind. */
 const ACTIVE_HEADING_SLACK_PX = 16;
 
+/** A heading or a Title, in document order: its node key, its words and its
+ *  level. */
+export type OutlineEntry = readonly [key: NodeKey, text: string, level: number];
+
 /** One heading, with the headings it contains. */
 export interface OutlineNode {
   /** The Lexical node key, which is how the heading is found again. */
   key: string;
   text: string;
-  /** 1–6, from the heading tag. */
+  /** 1–6, from the heading tag; a Title's is 1. */
   level: number;
   children: OutlineNode[];
 }
@@ -44,24 +54,18 @@ export interface OutlineNode {
 /**
  * The document's headings as a tree.
  *
- * Lexical hands out a flat, ordered list; the nesting is inferred from the
+ * The editor gives a flat, ordered list; the nesting is inferred from the
  * levels alone. A shallower heading closes every deeper one still open, so a
  * document that starts at `h2` puts its `h2`s at the top level, and one that
  * jumps `h1` → `h3` files the `h3` under the `h1` rather than inventing an
  * empty `h2` to sit between them.
  */
-export const buildOutlineTree = (entries: readonly TableOfContentsEntry[]): OutlineNode[] => {
+export const buildOutlineTree = (entries: readonly OutlineEntry[]): OutlineNode[] => {
   const roots: OutlineNode[] = [];
   const open: OutlineNode[] = [];
 
-  for (const [key, text, tag] of entries) {
-    const level = Number.parseInt(tag.slice(1), 10);
-    const node: OutlineNode = {
-      key,
-      text,
-      level: Number.isNaN(level) ? 1 : level,
-      children: [],
-    };
+  for (const [key, text, level] of entries) {
+    const node: OutlineNode = { key, text, level, children: [] };
 
     while (open.length > 0 && open[open.length - 1].level >= node.level) {
       open.pop();
@@ -79,7 +83,7 @@ export const buildOutlineTree = (entries: readonly TableOfContentsEntry[]): Outl
 };
 
 interface OutlineSnapshot {
-  entries: readonly TableOfContentsEntry[];
+  entries: readonly OutlineEntry[];
   editor: LexicalEditor | null;
 }
 
@@ -88,7 +92,7 @@ const EMPTY_SNAPSHOT: OutlineSnapshot = { entries: [], editor: null };
 interface OutlineStore {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => OutlineSnapshot;
-  publish: (entries: readonly TableOfContentsEntry[], editor: LexicalEditor) => void;
+  publish: (entries: readonly OutlineEntry[], editor: LexicalEditor) => void;
 }
 
 const createOutlineStore = (): OutlineStore => {
@@ -137,21 +141,27 @@ export const DocumentOutlineScope = ({ children }: { children: ReactNode }) => {
   );
 };
 
-const OutlinePublisher = ({
-  entries,
-  editor,
-  store,
-}: {
-  entries: readonly TableOfContentsEntry[];
-  editor: LexicalEditor;
-  store: OutlineStore;
-}): JSX.Element => {
-  useEffect(() => {
-    store.publish(entries, editor);
-  }, [entries, editor, store]);
-
-  return <></>;
+/** The document's headings at their levels, and each Title at the first,
+ *  where Google Docs lists it. */
+const $outlineEntries = (): OutlineEntry[] => {
+  const entries: OutlineEntry[] = [];
+  const visit = (parent: ElementNode) => {
+    for (const child of parent.getChildren()) {
+      if ($isHeadingNode(child)) {
+        entries.push([child.getKey(), child.getTextContent(), Number(child.getTag().slice(1))]);
+      } else if ($isTitleNode(child)) {
+        entries.push([child.getKey(), child.getTextContent(), 1]);
+      } else if ($isElementNode(child)) {
+        visit(child);
+      }
+    }
+  };
+  visit($getRoot());
+  return entries;
 };
+
+const sameEntries = (a: readonly OutlineEntry[], b: readonly OutlineEntry[]): boolean =>
+  a.length === b.length && a.every((entry, at) => entry.every((value, i) => value === b[at][i]));
 
 /**
  * Reports the editor's headings up to the surrounding {@link DocumentOutlineScope}.
@@ -160,17 +170,25 @@ const OutlinePublisher = ({
  * the document. With no scope above it there is nothing listening, so on every
  * other surface an editor appears on it tracks nothing at all.
  */
-export const DocumentOutlineTracker = () => {
+export const DocumentOutlineTracker = (): null => {
   const store = useContext(DocumentOutlineContext);
-  if (!store) {
-    return null;
-  }
+  const [editor] = useLexicalComposerContext();
 
-  return (
-    <TableOfContentsPlugin>
-      {(entries, editor) => <OutlinePublisher entries={entries} editor={editor} store={store} />}
-    </TableOfContentsPlugin>
-  );
+  useEffect(() => {
+    if (!store) return;
+    let entries = editor.getEditorState().read($outlineEntries);
+    store.publish(entries, editor);
+    return editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves }) => {
+      // Moving the caret changes no heading.
+      if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
+      const next = editorState.read($outlineEntries);
+      if (sameEntries(next, entries)) return;
+      entries = next;
+      store.publish(entries, editor);
+    });
+  }, [editor, store]);
+
+  return null;
 };
 
 /** The box the document scrolls inside — the editor's own scrollport, which the
