@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
 - **Nothing covers the desktop app's title bar any more.** Version history, shown beside the page, drew over it; menus and tooltips now open clear of it too.
 - **My tasks works when popped out** of Home in the desktop app, rather than saying it couldn't be shown.
+- **A document's mode menu spaces its icons from their labels,** like every other menu.
 
 ## [0.81.1] - 2026-12-03
 

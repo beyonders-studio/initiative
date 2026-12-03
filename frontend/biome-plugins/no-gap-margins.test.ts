@@ -14,6 +14,10 @@ const refused = {
   "a margined icon in a button": '<Button><Plus className="mr-2 h-4 w-4" />Add</Button>',
   "a margined label in a menu item":
     '<DropdownMenuItem><Plus /><span className="ml-2">Add</span></DropdownMenuItem>',
+  "a margined icon in a radio item":
+    '<DropdownMenuRadioItem value="a"><Eye className="mr-2 h-4 w-4" />View</DropdownMenuRadioItem>',
+  "a margined icon in a checkbox item":
+    '<DropdownMenuCheckboxItem><Eye className="mr-2 h-4 w-4" />Show</DropdownMenuCheckboxItem>',
   "a margin behind a breakpoint":
     '<Button><Reply /><span className="sr-only sm:not-sr-only sm:ml-1">Reply</span></Button>',
   "a margin in a class list":
