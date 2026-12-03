@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
+from openpyxl.utils import get_column_letter
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.identity_boundary import STORED_MENTION
@@ -241,9 +242,12 @@ async def page(asked: Asked, content: Any) -> tuple[dict[str, Any], str | None]:
     return {**parts, "text": text}, anchor
 
 
-#: How many rows a sheet too big to read whole is read to: as many as the
-#: table draws at its widest.
-_SHEET_ROWS = MAX_TABLE_CELLS // MAX_TABLE_COLUMNS + 1
+#: What a sheet too big to read whole is read to: the columns the table
+#: draws, and as many rows as it draws at its widest.
+_SHEET_CELLS = (
+    f"A1:{get_column_letter(MAX_TABLE_COLUMNS)}"
+    f"{MAX_TABLE_CELLS // MAX_TABLE_COLUMNS + 1}"
+)
 
 
 async def sheet(asked: Asked, file_id: int) -> dict[str, Any]:
@@ -256,19 +260,22 @@ async def sheet(asked: Asked, file_id: int) -> dict[str, Any]:
         call = SheetCall(file=file_id, range=range_)
         return (await sheets.read(asked.session, [call], asked.context.guild_id))[call]
 
+    cut = False
     try:
         try:
             found = await read(quoted)
         except QueryError as refused:
             if refused.code != QueryMessages.SHEET_RANGE_TOO_LARGE:
                 raise
-            found = await read(f"{quoted or ''}{'!' if quoted else ''}1:{_SHEET_ROWS}")
+            found = await read(f"{quoted}!{_SHEET_CELLS}" if quoted else _SHEET_CELLS)
+            cut = True
     except QueryError as refused:
         if refused.code != QueryMessages.SHEET_UNKNOWN or quoted is None:
             return {}
+        # The workbook's sheets, from one cell of its first.
         return {
             "section_missing": True,
-            "sections": list((await read(None)).sheet_names),
+            "sections": list((await read("A1")).sheet_names),
         }
     columns = found.fields[:MAX_TABLE_COLUMNS]
     rows = [list(row[: len(columns)]) for row in found.rows]
@@ -289,7 +296,7 @@ async def sheet(asked: Asked, file_id: int) -> dict[str, Any]:
                     for column in columns
                 ],
                 rows=rows[:shown],
-                truncated=len(rows) > shown or len(found.fields) > len(columns),
+                truncated=cut or len(rows) > shown or len(found.fields) > len(columns),
             )
         ],
     }

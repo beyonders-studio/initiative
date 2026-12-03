@@ -20,8 +20,9 @@ from sqlmodel import col, select
 
 from app.core.file_types import FileKind, spec_of
 from app.core.user_display import display_name
+from app.db.query import paginated_query
 from app.db.session import routed_tools
-from app.db.tool_rows import ToolRow, locate
+from app.db.tool_rows import ToolRow, locate, row_of
 from app.models.platform.user_profile_view import GuildMember
 from app.models.tenant.calendar_event import CalendarEvent
 from app.models.tenant.collection import Collection, CollectionFile
@@ -518,10 +519,22 @@ async def plugin_row(asked: Asked, row: ToolRow) -> SummaryRead:
     tools = routed_tools(session)
     located = locate(tools, asked.kind)
     assert located is not None  # load_kind found the row by it
-    tables = [
-        (child, await rows_service.rows_under(session, child, tools, row.id))
-        for child in rows_service.children(located, tools)
-    ]
+    tables = []
+    for child in rows_service.children(located, tools):
+        columns = list(rows_service.declared_fields(child).items())[
+            : MAX_TABLE_COLUMNS - 1
+        ]
+        found, total, _ = await paginated_query(
+            session,
+            *rows_service.listed(
+                child, tools, row.id, archived=False, context=asked.context
+            ),
+            1,
+            MAX_TABLE_CELLS // (len(columns) + 1),
+        )
+        tables.append(
+            (child, columns, [row_of(child.table, each) for each in found], total)
+        )
     reads = await rows_service.serialize(session, asked.context, located, [row])
     declared = rows_service.declared_fields(located)
     people = {
@@ -531,8 +544,8 @@ async def plugin_row(asked: Asked, row: ToolRow) -> SummaryRead:
         if isinstance(person, int)
     } | {
         person
-        for child, items in tables
-        for key, spec in rows_service.declared_fields(child).items()
+        for _, columns, items, _ in tables
+        for key, spec in columns
         if spec["kind"] == "user_reference"
         for item in items
         if isinstance(person := item.values.get(key), int)
@@ -563,11 +576,7 @@ async def plugin_row(asked: Asked, row: ToolRow) -> SummaryRead:
                 }
             )
     summary_tables = []
-    for child, items in tables:
-        columns = list(rows_service.declared_fields(child).items())[
-            : MAX_TABLE_COLUMNS - 1
-        ]
-        shown = MAX_TABLE_CELLS // (len(columns) + 1)
+    for child, columns, items, total in tables:
         summary_tables.append(
             SummaryTable(
                 title=in_language(child.declared.get("name"), asked.locale),
@@ -594,9 +603,9 @@ async def plugin_row(asked: Asked, row: ToolRow) -> SummaryRead:
                             ]
                         ),
                     ]
-                    for item in items[:shown]
+                    for item in items
                 ],
-                truncated=len(items) > shown,
+                truncated=total > len(items),
             )
         )
     return SummaryRead.model_validate(
