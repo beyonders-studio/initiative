@@ -36,8 +36,6 @@ DEFAULT_COLORS: dict[str, str] = {
     "primary": "#2563eb",
     "secondary": "#64748b",
     "accent": "#f59e0b",
-    "text": "#0f172a",
-    "background": "#ffffff",
 }
 
 
@@ -54,7 +52,14 @@ async def settings_row(session: AsyncSession, *, lock: bool = False) -> GuildSet
 def read(settings: GuildSetting) -> Brand:
     """The stored brand, in role order (a JSONB object keeps no order of its
     own), each color it has not set its default."""
-    brand = Brand.model_validate(settings.brand or {})
+    stored = dict(settings.brand or {})
+    # Only the roles a brand has now: a color kept under another is passed over.
+    stored["colors"] = {
+        role: color
+        for role, color in (stored.get("colors") or {}).items()
+        if role in DEFAULT_COLORS
+    }
+    brand = Brand.model_validate(stored)
     return Brand(
         colors={
             r: brand.colors.get(r, DEFAULT_COLORS[r]) for r in get_args(BrandColorRole)

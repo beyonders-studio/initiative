@@ -41,8 +41,6 @@ async def test_admins_set_the_brand_and_every_member_reads_it(
         ("primary", "#1f6f43"),
         ("secondary", "#64748b"),
         ("accent", "#c8a24a"),
-        ("text", "#0f172a"),
-        ("background", "#ffffff"),
     ]
     assert read["fonts"] == {"body": {"name": "Georgia", "url": None}}
     bad = {"colors": {"primary": "green"}}
@@ -95,7 +93,7 @@ async def test_without_branding_a_brand_can_only_be_taken_back_to_its_defaults(
     client: AsyncClient, acting_user, session: AsyncSession
 ) -> None:
     a = await acting_user(guild_role=CommunityRole.admin)
-    brand = {"colors": {"primary": "#1f6f43", "text": "#111111"}}
+    brand = {"colors": {"primary": "#1f6f43", "secondary": "#111111"}}
     assert (
         await client.put(a.g("/brand/"), headers=a.headers, json=brand)
     ).status_code == 200
@@ -108,4 +106,4 @@ async def test_without_branding_a_brand_can_only_be_taken_back_to_its_defaults(
     # Taking a color away puts its default back.
     removed = {"colors": {"primary": "#1f6f43"}}
     kept = await client.put(a.g("/brand/"), headers=a.headers, json=removed)
-    assert kept.json()["colors"]["text"] == "#0f172a"
+    assert kept.json()["colors"]["secondary"] == "#64748b"

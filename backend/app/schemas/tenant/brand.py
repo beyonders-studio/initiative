@@ -14,7 +14,7 @@ from pydantic import field_validator
 from app.schemas.base import SanitizedBaseModel
 from app.schemas.color import HexColorStr
 
-BrandColorRole = Literal["primary", "secondary", "accent", "text", "background"]
+BrandColorRole = Literal["primary", "secondary", "accent"]
 BrandFontRole = Literal["heading", "body"]
 
 #: The longest font name kept: a brand font's, or a spreadsheet cell's.

@@ -1335,7 +1335,7 @@ export interface BrandFont {
  * unset is absent. Replaced whole.
  */
 export interface Brand {
-  colors?: Partial<Record<"primary" | "secondary" | "accent" | "text" | "background", string>>;
+  colors?: Partial<Record<"primary" | "secondary" | "accent", string>>;
   fonts?: Partial<Record<"heading" | "body", BrandFont>>;
 }
 

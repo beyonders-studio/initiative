@@ -243,7 +243,7 @@ export const useWeekStart = (): WeekStart =>
  * brand font is drawn from the page's `--brand-<role>` variable
  * (`brandFamily`), which the app sets beside it.
  */
-export const BRAND_COLOR_ROLES = ["primary", "secondary", "accent", "text", "background"] as const;
+export const BRAND_COLOR_ROLES = ["primary", "secondary", "accent"] as const;
 export type BrandColorRole = (typeof BRAND_COLOR_ROLES)[number];
 export const BRAND_FONT_ROLES = ["heading", "body"] as const;
 export type BrandFontRole = (typeof BRAND_FONT_ROLES)[number];
