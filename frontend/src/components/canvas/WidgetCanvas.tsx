@@ -16,6 +16,7 @@ import { type ReactNode, useState } from "react";
 import GridLayout, { type Layout, useContainerWidth, verticalCompactor } from "react-grid-layout";
 
 import { GRID_COLUMNS, readingOrder, type WidgetGrid } from "@/lib/widgets/definition";
+import { WIDGET_GAP, WIDGET_ROW_HEIGHT, widgetHeight } from "@/lib/widgets/size";
 import { atLeast, classForWidth } from "@/ui/lib/useWidthClass";
 import { cn } from "@/ui/lib/utils";
 
@@ -23,10 +24,8 @@ import { cn } from "@/ui/lib/utils";
 // react-resizable CSS the v1 docs pair this with no longer exists.
 import "react-grid-layout/css/styles.css";
 
-const ROW_HEIGHT = 56;
-/** Between widgets, across and down; the stack keeps it (`space-y-4`). */
-const GAP = 16;
-const MARGIN: [number, number] = [GAP, GAP];
+// Between widgets, across and down; the stack keeps it (`space-y-4`).
+const MARGIN: [number, number] = [WIDGET_GAP, WIDGET_GAP];
 // The grid fills the surface edge to edge, so cell (0,0) sits on the surface's
 // origin, which is what lets the dot grid line up with real cells.
 const NO_PADDING: [number, number] = [0, 0];
@@ -81,11 +80,11 @@ export function WidgetCanvas<W extends { id: string; grid: WidgetGrid }>({
   // A dot per cell, in the gutters, while there is arranging to do: to anyone
   // else it would be texture promising an interaction they don't have.
   const showGrid = mounted && arranging && wide;
-  const cellWidth = (width - GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
+  const cellWidth = (width - WIDGET_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
   const dotGrid = {
     backgroundImage: "radial-gradient(circle, currentColor 1px, transparent 1px)",
-    backgroundSize: `${cellWidth + GAP}px ${ROW_HEIGHT + GAP}px`,
-    backgroundPosition: `${-(cellWidth + GAP) / 2 - GAP / 2}px ${-(ROW_HEIGHT + GAP) / 2 - GAP / 2}px`,
+    backgroundSize: `${cellWidth + WIDGET_GAP}px ${WIDGET_ROW_HEIGHT + WIDGET_GAP}px`,
+    backgroundPosition: `${-(cellWidth + WIDGET_GAP) / 2 - WIDGET_GAP / 2}px ${-(WIDGET_ROW_HEIGHT + WIDGET_GAP) / 2 - WIDGET_GAP / 2}px`,
   };
 
   return (
@@ -110,7 +109,7 @@ export function WidgetCanvas<W extends { id: string; grid: WidgetGrid }>({
             className={cn(dragging && "select-none")}
             gridConfig={{
               cols: GRID_COLUMNS,
-              rowHeight: ROW_HEIGHT,
+              rowHeight: WIDGET_ROW_HEIGHT,
               margin: MARGIN,
               containerPadding: NO_PADDING,
             }}
@@ -137,11 +136,7 @@ export function WidgetCanvas<W extends { id: string; grid: WidgetGrid }>({
             {readingOrder(widgets).map((widget, index, all) => (
               <li
                 key={widget.id}
-                style={
-                  keepHeight
-                    ? { height: widget.grid.h * ROW_HEIGHT + (widget.grid.h - 1) * GAP }
-                    : undefined
-                }
+                style={keepHeight ? { height: widgetHeight(widget.grid.h) } : undefined}
               >
                 {renderWidget(widget, { first: index === 0, last: index === all.length - 1 })}
               </li>

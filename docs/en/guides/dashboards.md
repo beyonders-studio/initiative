@@ -42,7 +42,7 @@ You need edit access to the dashboard. A dashboard holds up to 50 widgets.
 5. Select **Add Chart** (or whichever widget you picked).
 6. On the new widget, select **Configure** and [point it at your data](#point-a-widget-at-your-data).
 
-New widgets land at the bottom of the canvas.
+New widgets land at the bottom of the canvas. The same widgets go in [text documents, wiki pages and posts](editor.md#widgets) too.
 
 | Widget | What it draws |
 |---|---|

@@ -20,6 +20,7 @@ import { communityPath } from "@/lib/communityUrl";
 import type { EmbedDisplay, TaskQuery } from "@/lib/embeds";
 import { entityRefTypeFor, isSearchEntityType } from "@/lib/entityResolver";
 import { hasBody } from "@/lib/posts";
+import { referenceRef } from "@/lib/smartChips";
 import { entityRefRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/lib/utils";
@@ -47,8 +48,9 @@ const EmbedDepth = createContext(0);
 /** The deepest an embed draws a body at: one page inside another, no further. */
 const MAX_BODY_DEPTH = 1;
 
-/** What a prose embed says: the page itself, read-only, in a pane of its own. */
-function EmbeddedBody({ body }: { body: Record<string, unknown> }) {
+/** What a prose embed says: the page itself, read-only, in a pane of its own.
+ *  `subject` is the page, which its widgets read what it saved from. */
+function EmbeddedBody({ body, subject }: { body: Record<string, unknown>; subject: string }) {
   const depth = useContext(EmbedDepth);
   return (
     <EmbedDepth.Provider value={depth + 1}>
@@ -56,6 +58,7 @@ function EmbeddedBody({ body }: { body: Record<string, unknown> }) {
         <Suspense fallback={<Skeleton className="my-2 h-16 w-full" />}>
           <Editor
             editorSerializedState={body as unknown as SerializedEditorState}
+            subject={subject}
             readOnly
             showToolbar={false}
             variant="post"
@@ -207,7 +210,7 @@ function ItemEmbed({
           </div>
         </EmbedDepth.Provider>
       ) : showBody && embed?.body ? (
-        <EmbeddedBody body={embed.body} />
+        <EmbeddedBody body={embed.body} subject={referenceRef(entityType, entityId)} />
       ) : showDescription && embed?.description ? (
         <TaskDescription content={embed.description} />
       ) : isFetched && !embed ? (

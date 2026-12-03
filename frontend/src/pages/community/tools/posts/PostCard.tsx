@@ -157,7 +157,7 @@ const PostCardInner = ({ post, canPin = false, canModerate = false, className }:
         </div>
       </CardHeader>
       <CardContent className="space-y-3 pt-0">
-        <PostBody body={post.body} />
+        <PostBody body={post.body} postId={post.id} initiativeId={post.initiative_id} />
         {/* The question, under what was said about it — a poll is the thing a
             notice is asking, and asking before saying reads as a form. */}
         {post.poll && <PostPoll post={post} />}

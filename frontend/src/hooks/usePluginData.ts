@@ -39,7 +39,7 @@ export const pluginDataKey = (
   communityId: number,
   pluginId: number,
   endpointId: string,
-  dashboardId: number,
+  subject: string,
   params: Record<string, unknown> | undefined
 ) =>
   [
@@ -47,7 +47,7 @@ export const pluginDataKey = (
     communityId,
     pluginId,
     endpointId,
-    dashboardId,
+    subject,
     // Canonical, so the same parameters answered in a different order are
     // one request. Parameter values are scalars, so a sorted entry list is the
     // whole of it.
@@ -74,45 +74,46 @@ export const usePluginWidgetCatalog = (enabled = true) => {
 export interface PluginDataQuery {
   pluginId: number | undefined;
   endpointId: string | undefined;
-  dashboardId: number | undefined;
+  /** What the widget sits on, as a reference (`dashboard:7`, `file:12`). */
+  subject: string | undefined;
   params?: Record<string, unknown>;
   /** The source's declared freshness, in seconds. Capped before use. */
   cacheTtlSeconds?: number;
   enabled?: boolean;
 }
 
-/** One plug-in data source, for this viewer, previewed for this dashboard. */
+/** One plug-in data source, for this viewer, previewed for what its widget
+ *  sits on. */
 export const usePluginData = ({
   pluginId,
   endpointId,
-  dashboardId,
+  subject,
   params,
   cacheTtlSeconds,
   enabled = true,
 }: PluginDataQuery) => {
   const communityId = useActiveCommunityId();
-  // Fail closed: without a community, an install, a source *and* the dashboard the
-  // widget is configured for, there is nothing to ask for. A widget not on a
-  // dashboard yet has none, which is how it issues no request at all.
+  // Fail closed: without a community, an install, a source *and* what the
+  // widget is configured on, there is nothing to ask for.
   const ready =
     enabled &&
     Number.isFinite(communityId) &&
     communityId > 0 &&
     typeof pluginId === "number" &&
-    typeof dashboardId === "number" &&
+    typeof subject === "string" &&
     typeof endpointId === "string" &&
     endpointId.length > 0;
 
   const staleSeconds = Math.max(0, Math.min(cacheTtlSeconds ?? 0, MAX_PLUGIN_STALE_SECONDS));
 
   return useQuery<PluginDataResponse>({
-    queryKey: pluginDataKey(communityId, pluginId ?? 0, endpointId ?? "", dashboardId ?? 0, params),
+    queryKey: pluginDataKey(communityId, pluginId ?? 0, endpointId ?? "", subject ?? "", params),
     queryFn: () =>
       getPluginData({
         communityId,
         pluginId: pluginId as number,
         endpointId: endpointId as string,
-        dashboardId: dashboardId as number,
+        subject: subject as string,
         params,
       }),
     enabled: ready,

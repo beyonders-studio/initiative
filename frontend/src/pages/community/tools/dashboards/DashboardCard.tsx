@@ -62,7 +62,6 @@ const DashboardPreview = ({
             config={readConfig(preview.config)}
             catalog={catalogQuery.data}
             initiativeId={dashboard.initiative_id}
-            dashboardId={dashboard.id}
             canEdit={false}
             sampleData
             onLayoutChange={() => {}}

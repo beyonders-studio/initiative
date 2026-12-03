@@ -1,12 +1,11 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import { loadDashboardData } from "@/api/generated/dashboards/dashboards";
 import type {
   DashboardDataResponse,
   DashboardWidgetData,
   QueryResponse,
 } from "@/api/generated/initiativeAPI.schemas";
-import { runQuery } from "@/api/generated/query/query";
+import { loadWidgetData, runQuery } from "@/api/generated/query/query";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { busyRetryDelay, inQueryLane, retryWhileBusy } from "@/lib/queryLane";
 import type { QueryOpts } from "@/types/query";
@@ -22,21 +21,21 @@ import type { QueryOpts } from "@/types/query";
  *
  * The key carries the statement itself, because the statement *is* the request
  * — and the initiative beside it, because the same statement asked about two
- * initiatives is two different answers, and the dashboard it is written for.
+ * initiatives is two different answers, and what its widget sits on.
  */
 export const sqlQueryKey = (
   communityId: number,
   sql: string,
   initiativeId?: number,
-  dashboardId?: number
-) => ["query", communityId, sql, initiativeId ?? null, dashboardId ?? null] as const;
+  subject?: string
+) => ["query", communityId, sql, initiativeId ?? null, subject ?? null] as const;
 
-/** A canvas's widgets, answered together. Keyed by the dashboard rather than
- *  by what its widgets ask, because the statements and a plug-in widget's
- *  parameters are the server's to look up — the whole point of the endpoint
- *  behind it. */
-export const dashboardDataKey = (communityId: number, dashboardId: number) =>
-  ["query", "dashboard", communityId, dashboardId] as const;
+/** The widgets saved on one thing (a dashboard, a document, a spreadsheet),
+ *  answered together. Keyed by that thing's reference rather than by what its
+ *  widgets ask, because the statements and a plug-in widget's parameters are
+ *  the server's to look up — the whole point of the endpoint behind it. */
+export const canvasDataKey = (communityId: number, subject: string) =>
+  ["query", "canvas", communityId, subject] as const;
 
 /**
  * `initiativeId` narrows the answer to one initiative.
@@ -46,24 +45,25 @@ export const dashboardDataKey = (communityId: number, dashboardId: number) =>
  * The narrowing is applied by the policies on the tables the statement reads,
  * so it removes rows and never adds any.
  *
- * `dashboardId` is the dashboard the statement is being written for. A
- * statement that calls a plug-in is read only for somebody who may change it.
+ * `subject` is what the widget the statement is written for sits on
+ * (`dashboard:7`, `file:12`). A statement that calls a plug-in is read only for
+ * somebody who may change it.
  */
 export const useSqlQuery = (
   sql: string | null,
   initiativeId: number | undefined,
-  dashboardId: number | undefined,
+  subject: string | undefined,
   options?: QueryOpts<QueryResponse>
 ) => {
   const communityId = useActiveCommunityId();
   return useQuery<QueryResponse>({
-    queryKey: sqlQueryKey(communityId, sql ?? "", initiativeId, dashboardId),
+    queryKey: sqlQueryKey(communityId, sql ?? "", initiativeId, subject),
     queryFn: () =>
       inQueryLane(communityId, () =>
         runQuery(communityId, {
           sql: sql ?? "",
           initiative_id: initiativeId,
-          dashboard_id: dashboardId,
+          subject,
         })
       ),
     // Not retried: a statement either resolves against the registry or it does
@@ -78,35 +78,36 @@ export const useSqlQuery = (
 };
 
 /**
- * What one widget of one dashboard reads, as its canvas answered it: a
- * statement's rows in `data`, or a plug-in widget's rows and values in `plugin`.
+ * What one saved widget reads, as its canvas answered it: a statement's rows in
+ * `data`, or a plug-in widget's rows and values in `plugin`.
  *
- * A canvas is read as a whole: one request answers every widget on it that
+ * A canvas is every widget saved on one thing — a dashboard, a document, a
+ * spreadsheet — read as a whole: one request answers every widget on it that
  * reads data, its statements run by the server as one statement, so the tiles
  * read the same moment and share the work. Each tile selects its own entry from
- * that answer. The request names the dashboard and nothing else: what runs is
- * each widget's stored statement, and each plug-in widget's endpoint with its
- * stored parameters, looked up server-side. That is what lets a dashboard show
+ * that answer. The request names the thing and nothing else: what runs is
+ * each widget's saved statement, and each plug-in widget's endpoint with its
+ * saved parameters, looked up server-side. That is what lets a dashboard show
  * rows a reader could not otherwise reach — the question is the one somebody
  * published, and a reader has no way to ask a different one of the same grants.
  */
 export const useWidgetQuery = (
-  dashboardId: number | null,
+  subject: string | null,
   widgetId: string | null,
   options?: { enabled?: boolean }
 ) => {
   const communityId = useActiveCommunityId();
-  const addressed = Boolean(dashboardId && widgetId);
+  const addressed = Boolean(subject && widgetId);
   const canvas = useQuery<DashboardDataResponse, Error, DashboardWidgetData | null>({
-    queryKey: dashboardDataKey(communityId, dashboardId ?? 0),
-    queryFn: () => loadDashboardData(communityId, dashboardId as number),
+    queryKey: canvasDataKey(communityId, subject ?? ""),
+    queryFn: () => loadWidgetData(communityId, subject as string),
     select: (data) => data.widgets[widgetId ?? ""] ?? null,
     // Not retried, for the same reason: a statement either resolves against the
     // registry or it does not — except for a community with no free slot, which a
     // canvas can still meet while somebody else's is loading.
     retry: retryWhileBusy,
     retryDelay: busyRetryDelay,
-    // A canvas re-renders with its dashboard momentarily unknown — while its
+    // A canvas re-renders with what it sits on momentarily unknown — while its
     // own read is in flight, or on the way back from one. Without this the key
     // changes under the tile and it blanks to a fresh entry with nothing in it,
     // so a dashboard that was showing figures shows none for a beat and then
@@ -120,6 +121,9 @@ export const useWidgetQuery = (
     data: entry?.result ?? undefined,
     plugin: entry?.plugin ?? undefined,
     isLoading: canvas.isLoading,
+    /** The canvas answered and has nothing saved for this widget: one placed
+     *  in a document or a spreadsheet whose room has not saved it yet. */
+    missing: canvas.isSuccess && entry === null,
     // A widget the answer has nothing for has nothing stored to read, and one
     // with an error was refused on its own: both read as this tile's failure,
     // not the canvas's.
@@ -134,25 +138,41 @@ export type CanvasChange = {
   initiative_id?: number | null;
 };
 
-/**
- * Whether a canvas's answer is stale after these changes: one of them is to a
- * table a widget on it read, in the canvas's initiative or in the community's own.
- */
-export const canvasIsStale = (
-  data: DashboardDataResponse | undefined,
+/** Whether an answer that read `relations`, about one initiative (`null`:
+ *  every initiative its reader reaches), is stale after these changes: one of
+ *  them is to a table it read, in that initiative or in the community's own. */
+const readsChanged = (
+  relations: Iterable<string>,
+  initiativeId: number | null | undefined,
   changes: readonly CanvasChange[]
 ): boolean => {
-  if (!data) return false;
-  const read = new Set(
-    Object.values(data.widgets).flatMap((entry) => entry.result?.relations ?? [])
-  );
+  const read = new Set(relations);
   return changes.some(
     (change) =>
       change.resource !== undefined &&
       read.has(change.resource.type) &&
-      // A community dashboard reads every initiative its viewer reaches.
       (change.initiative_id == null ||
-        data.initiative_id === null ||
-        change.initiative_id === data.initiative_id)
+        initiativeId == null ||
+        change.initiative_id === initiativeId)
   );
 };
+
+/** Whether a canvas's answer is stale after these changes. */
+export const canvasIsStale = (
+  data: DashboardDataResponse | undefined,
+  changes: readonly CanvasChange[]
+): boolean =>
+  data !== undefined &&
+  readsChanged(
+    Object.values(data.widgets).flatMap((entry) => entry.result?.relations ?? []),
+    data.initiative_id,
+    changes
+  );
+
+/** Whether one statement's answer, asked about `initiativeId`, is stale after
+ *  these changes: what a widget's editor reads while writing it. */
+export const answerIsStale = (
+  data: QueryResponse | undefined,
+  initiativeId: number | null,
+  changes: readonly CanvasChange[]
+): boolean => data !== undefined && readsChanged(data.relations, initiativeId, changes);

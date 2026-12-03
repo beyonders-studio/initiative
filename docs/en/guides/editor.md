@@ -33,9 +33,9 @@ Markdown shortcuts work as you type: `#` and a space starts a heading, `-` and a
 
 Type `/` at the start of a line, or anywhere, and keep typing to narrow the list. Pick an entry with the mouse or ++enter++.
 
-The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, smart chips, embeds, columns and alignment. Type `3x4` and it offers a table that size.
+The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, smart chips, embeds, widgets, columns and alignment. Type `3x4` and it offers a table that size.
 
-The toolbar's **Insert** menu has the same things for people who'd rather click: **Horizontal rule**, **Image**, **Table**, **Status**, **Drawing**, **Callout**, **Columns Layout**, the video and tweet embeds, **Smart chip** and **Embed**.
+The toolbar's **Insert** menu has the same things for people who'd rather click: **Horizontal rule**, **Image**, **Table**, **Status**, **Drawing**, **Callout**, **Columns Layout**, the video and tweet embeds, **Smart chip**, **Embed** and **Widget**.
 
 ## Add a callout
 
@@ -171,6 +171,18 @@ To show tasks matching a filter instead of one thing:
 A page that says "Open launch tasks: 7" means it, today and next week. For one thing, **Embed settings** changes **Show as** between **Card** (everything) and **Chosen details** (just the fields you pick).
 
 Embeds read live, like chips: rewrite the task's description and every page embedding it says the new thing. The arrow in an embed's corner folds it to its name, and that's saved with the page; a reader can still open it for themselves. An embedded page's own embeds show as names only, so two pages that embed each other don't go on forever.
+
+## Put a chart or a number in a page { #widgets }
+
+Any widget a [dashboard](dashboards.md) has can sit in a text document, wiki page or post, so the paragraph explaining why there are 40 open tasks can have the chart of them right underneath. It's the same widget with the same settings.
+
+You need to be able to edit the page.
+
+1. Type `/widget`, or choose **Insert** › **Widget**.
+2. Pick a widget and select **Add Chart** (or whichever widget you picked).
+3. [Point it at your data](dashboards.md#point-a-widget-at-your-data) and select **Save**.
+
+It reads the page's own initiative, and each reader sees only the numbers they could already open, so somebody who can't open the project counts none of its tasks. While you're editing you see your changes straight away; everyone else gets them when the page next saves, within about half a minute. The widget's menu has **Configure** and **Remove**, and an exported copy of the page shows the widget's title.
 
 ## Suggest changes instead of making them
 

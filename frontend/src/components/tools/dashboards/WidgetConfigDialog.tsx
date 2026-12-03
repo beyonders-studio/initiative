@@ -53,7 +53,7 @@ import { useServerForm } from "@/hooks/useServerForm";
 import { useWidgetData, type WidgetBinding } from "@/hooks/useWidgetData";
 import { useWidgetMeta } from "@/hooks/useWidgetMeta";
 import { getErrorMessage } from "@/lib/errorMessage";
-import { catalogEntry, type DefinitionWidget, isPluginWidgetType } from "@/lib/widgets/definition";
+import { catalogEntry, isPluginWidgetType, type PlacedWidget } from "@/lib/widgets/definition";
 import { withParamAnswer } from "@/lib/widgets/pluginParams";
 import { canDraw, resolveMapping } from "@/lib/widgets/shape";
 import { shapeFor } from "@/lib/widgets/shapes";
@@ -79,26 +79,26 @@ import { QueryBuilder } from "./QueryBuilder";
 import { SqlEditor } from "./SqlEditor";
 
 export interface WidgetConfigDialogProps {
-  widget: DefinitionWidget | null;
+  widget: PlacedWidget | null;
   catalog: WidgetCatalog | undefined;
-  /** The dashboard's initiative. Every picker below offers this initiative's
-   *  content and nothing else, so its bindings cannot reach outside it. `null`
-   *  for a dashboard of the whole community, which reads every initiative its
-   *  viewer reaches. */
+  /** The initiative of what the widget sits on. Every picker below offers
+   *  this initiative's content and nothing else, so its bindings cannot reach
+   *  outside it. `null` for a dashboard of the whole community, which reads
+   *  every initiative its viewer reaches. */
   initiativeId: number | null;
-  /** The dashboard row, so the preview resolves exactly as the placed tile
-   *  will. Absent for a widget that is not on a dashboard yet. */
-  dashboardId?: number;
+  /** What the widget sits on, as a reference (`dashboard:7`, `file:12`), so
+   *  the preview resolves exactly as the placed tile will. */
+  subject?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (patch: Partial<DefinitionWidget>) => void;
+  onSave: (patch: Partial<PlacedWidget>) => void;
 }
 
 export function WidgetConfigDialog({
   widget,
   catalog,
   initiativeId,
-  dashboardId,
+  subject,
   open,
   onOpenChange,
   onSave,
@@ -412,7 +412,7 @@ export function WidgetConfigDialog({
             binding={binding}
             options={options}
             initiativeId={initiativeId}
-            dashboardId={dashboardId}
+            subject={subject}
             moduleSource={
               isPlugin ? pluginWidgetSource(pluginCatalog.data, widget.type) : undefined
             }
@@ -430,26 +430,26 @@ export function WidgetConfigDialog({
  *
  * The viewer's own data through the viewer's own session — the preview is not a
  * privileged read, and someone configuring a widget sees exactly what they
- * would see with it placed. A plug-in widget's preview resolves nothing until
- * the widget is on a dashboard, because it is read for that row.
+ * would see with it placed. A plug-in widget's preview is read for what it sits
+ * on, once that has saved it.
  */
 function BindingPreview({
   widget,
   binding,
   options,
   initiativeId,
-  dashboardId,
+  subject,
   moduleSource,
 }: {
-  widget: DefinitionWidget;
+  widget: PlacedWidget;
   binding: WidgetBinding;
   options: Record<string, string>;
   initiativeId: number | null;
-  dashboardId?: number;
+  subject?: string;
   moduleSource?: string;
 }) {
   const { t } = useTranslation("dashboards");
-  const live = useWidgetData(binding, initiativeId, dashboardId);
+  const live = useWidgetData(binding, initiativeId, subject);
 
   // Which columns fill the widget's slots. Resolved here for the same reason
   // the canvas resolves it there — a widget is handed ordinals, never column
