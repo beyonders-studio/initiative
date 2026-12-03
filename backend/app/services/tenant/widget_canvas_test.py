@@ -185,7 +185,13 @@ async def test_a_summary_reads_its_thing_as_each_reader(client, session, acting_
         project,
         title="Oil the gate",
         description=f"Ask @[old name]({author.user.id}) about #task[Hinges](1)",
-        checklist=[{"id": "a", "text": "Buy oil", "done": True}],
+        checklist=[
+            {
+                "id": "a",
+                "text": f"Buy oil with @[old name]({author.user.id})",
+                "done": True,
+            }
+        ],
     )
     summary = {
         "type": "summary",
@@ -219,7 +225,9 @@ async def test_a_summary_reads_its_thing_as_each_reader(client, session, acting_
     }
     assert read["name"] == "Oil the gate"
     assert [field["key"] for field in read["fields"]][:2] == ["status", "priority"]
-    assert read["checklist"] == [{"text": "Buy oil", "done": True}]
+    [check] = read["checklist"]
+    assert check["done"] and check["text"].startswith("Buy oil with @")
+    assert "@[" not in check["text"]
     assert read["text"]["markdown"].endswith(" about Hinges")
     assert "@[" not in read["text"]["markdown"]
     assert theirs["widgets"]["s"]["summary"] is None

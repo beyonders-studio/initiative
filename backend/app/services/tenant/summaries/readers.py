@@ -64,6 +64,7 @@ from app.services.tenant.summaries.parts import (
     field,
     ms,
     page,
+    plain,
     sheet,
     tagged,
 )
@@ -176,6 +177,12 @@ async def task(asked: Asked, row: Task) -> SummaryRead:
     """Its fields that have a value, its description and its checklist."""
     loaded = await task_queries.load_task(asked.session, row.id or 0) or row
     late = _late(loaded, _now())
+    checks = [
+        item
+        for item in loaded.checklist or ()
+        if isinstance(item, dict) and item.get("text")
+    ]
+    lines = await plain(asked, [str(item["text"]) for item in checks])
     return SummaryRead(
         thing=asked.thing(),
         name=loaded.title,
@@ -190,9 +197,8 @@ async def task(asked: Asked, row: Task) -> SummaryRead:
         ],
         text=await described(asked, loaded.description),
         checklist=[
-            SummaryCheck(text=str(item["text"]), done=bool(item.get("done")))
-            for item in loaded.checklist or ()
-            if isinstance(item, dict) and item.get("text")
+            SummaryCheck(text=line, done=bool(item.get("done")))
+            for item, line in zip(checks, lines, strict=True)
         ]
         or None,
     )

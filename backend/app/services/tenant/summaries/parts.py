@@ -35,6 +35,7 @@ from app.services.fields.spec import ControlKind
 from app.services.import_engine.mentions import mention_namer
 from app.services.query import sheets
 from app.services.query.resolve import QueryError, SheetCall
+from app.services.tenant.dashboard_definition import MAX_SECTION_LENGTH
 from app.services.tenant.wikis import page_headings
 
 #: How much of a page a summary carries, as the editor's JSON; the page is cut
@@ -152,6 +153,13 @@ def _plain_words(text: str) -> str:
     return TEXT_REFERENCE.sub(lambda match: match.group(2), named)
 
 
+async def plain(asked: Asked, texts: list[str]) -> list[str]:
+    """Lines of words, each mention named as it reads now and each reference
+    as its words."""
+    named = await mention_namer(asked.session, texts, missing=asked.former)
+    return [_plain_words(named(text)) for text in texts]
+
+
 async def described(asked: Asked, markdown: str | None) -> SummaryText | None:
     """A description, its mentions named as they read now."""
     if not markdown or not markdown.strip():
@@ -195,7 +203,15 @@ async def page(asked: Asked, content: Any) -> tuple[dict[str, Any], str | None]:
         for index, node in enumerate(blocks)
         if node.get("type") == "heading" and (found := page_headings([node]))
     ]
-    parts: dict[str, Any] = {"sections": [heading["text"] for _, heading in headings]}
+    # A heading too long to name a section by is not offered. Headings alike
+    # are alike in length, so leaving one out counts the others the same.
+    parts: dict[str, Any] = {
+        "sections": [
+            heading["text"]
+            for _, heading in headings
+            if len(heading["text"]) <= MAX_SECTION_LENGTH
+        ]
+    }
     anchor = None
     wanted = (asked.section or {}).get("heading")
     if isinstance(wanted, str):
@@ -263,7 +279,7 @@ async def sheet(asked: Asked, file_id: int) -> dict[str, Any]:
             SummaryTable(
                 columns=[
                     SummaryTableColumn(
-                        name=column.name,
+                        name=column.name[:MAX_FIELD_TEXT],
                         type="number"
                         if column.kind is ControlKind.number
                         else "boolean"
