@@ -114,6 +114,7 @@ async def test_nobody_writes_through_the_view(session, acting_user, role_session
     }
 
 
+@pytest.mark.always
 async def test_a_policy_asks_presence_through_a_function(session):
     """No policy names the view: it would plan every arm's table, with their
     policies, into each statement that reads the policy's table, once for
