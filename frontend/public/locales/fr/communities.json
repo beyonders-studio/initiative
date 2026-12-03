@@ -165,7 +165,7 @@
     },
     "brand": {
       "title": "Image de marque",
-      "description": "Tes couleurs et polices passent en premier dans chaque sélecteur de couleur et menu de polices de cette communauté, et l'accueil de la communauté affiche son nom dans la police des titres.",
+      "description": "Tes couleurs et polices passent en premier dans chaque sélecteur de couleur et menu de polices de cette communauté, et l'accueil de la communauté affiche ses titres dans la police des titres et le reste de son texte dans la police du corps.",
       "colors": "Couleurs",
       "fonts": "Polices",
       "remove": "Retirer {{role}}",
@@ -173,7 +173,7 @@
       "upload": "Envoyer une police",
       "uploadHint": "Un fichier .woff2, .woff, .ttf ou .otf de 2 Mo maximum. Envoie une police variable pour avoir toutes les graisses dans un seul fichier.",
       "fontName": "Nom de la police {{role}}",
-      "notIncluded": "L'image de marque n'est pas incluse dans la formule de cette communauté. Tu peux retirer les couleurs et polices qu'elle a déjà.",
+      "notIncluded": "L'image de marque n'est pas incluse dans la formule de cette communauté, elle reste donc telle quelle. Tu peux toujours retirer les polices qu'elle a.",
       "saved": "Image de marque enregistrée",
       "failed": "Impossible d'enregistrer l'image de marque.",
       "loadFailed": "Impossible de charger l'image de marque."

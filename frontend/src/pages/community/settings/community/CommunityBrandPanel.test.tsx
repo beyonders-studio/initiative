@@ -47,13 +47,15 @@ describe("CommunityBrandPanel", () => {
     );
   });
 
-  it("without branding on the plan, lists what the community has to remove", async () => {
+  it("without branding on the plan, shows the brand and lets only its fonts go", async () => {
     serve(false);
     renderWithProviders(<CommunityBrandPanel community={buildCommunity({ id: 1 })} />);
 
     expect(await screen.findByText(/isn't included on this community's plan/)).toBeInTheDocument();
+    expect(screen.getByText("#1f6f43")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove Primary" })).not.toBeInTheDocument();
     expect(screen.getByText("Acme Grotesk")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remove Primary" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove Heading" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Upload a font" })).not.toBeInTheDocument();
   });
 });

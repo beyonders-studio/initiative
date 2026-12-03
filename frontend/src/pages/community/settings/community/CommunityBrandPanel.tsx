@@ -1,13 +1,15 @@
 /**
- * The community's brand: five named colors and two fonts, Heading and Body.
+ * The community's brand: three colors, Primary, Secondary and Accent, which
+ * start as defaults, and two fonts, Heading and Body.
  *
  * The colors come first in every color picker in the community and the fonts
- * first in its font menus; the community home sets its name in the Heading
- * font. Each font is one the font menu offers or a file uploaded here, and
- * each change saves the moment it is made, as the artwork above does.
+ * first in its font menus; the community home sets its titles in the Heading
+ * font and the rest in the Body font. Each font is one the font menu offers
+ * or a file uploaded here, and each change saves the moment it is made, as
+ * the artwork above does.
  *
- * Where the community's plan does not include branding, what it already has
- * is listed and can be removed; nothing can be added.
+ * Where the community's plan does not include branding, its brand is shown as
+ * it is and only its fonts can be removed.
  */
 
 import { X } from "lucide-react";
@@ -84,9 +86,8 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
     );
   };
 
-  const setColor = (role: BrandColorRole, value: string | null) => {
-    const { [role]: _, ...rest } = colors;
-    put({ fonts, colors: value ? { ...rest, [role]: value } : rest });
+  const setColor = (role: BrandColorRole, value: string | undefined) => {
+    if (value) put({ fonts, colors: { ...colors, [role]: value } });
   };
   const setFont = (role: BrandFontRole, name: string | null) => {
     const { [role]: _, ...rest } = fonts;
@@ -155,11 +156,11 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
               <span className="text-muted-foreground">
                 {color ?? fonts[role as BrandFontRole]?.name}
               </span>
-              {removeButton(t("communities:settings.brand.remove", { role: label }), () =>
-                color
-                  ? setColor(role as BrandColorRole, null)
-                  : setFont(role as BrandFontRole, null)
-              )}
+              {color
+                ? null
+                : removeButton(t("communities:settings.brand.remove", { role: label }), () =>
+                    setFont(role as BrandFontRole, null)
+                  )}
             </div>
           );
         })}
@@ -185,15 +186,14 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
               <div key={role} className="space-y-1.5">
                 <Label htmlFor={`brand-color-${role}`}>{label}</Label>
                 {/* A brand color is kept as a hex: a preset picked here is
-                    its light value, and No color removes the brand color. */}
+                    its light value. */}
                 <ColorPickerPopover
                   required
                   id={`brand-color-${role}`}
                   value={color ?? ""}
                   disabled={save.isPending}
-                  onChangeComplete={(next) => setColor(role, colorHex(next) ?? null)}
+                  onChangeComplete={(next) => setColor(role, colorHex(next))}
                   triggerLabel={label}
-                  className={color ? undefined : "text-muted-foreground"}
                 />
               </div>
             );

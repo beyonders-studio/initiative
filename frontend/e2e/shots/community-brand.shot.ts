@@ -5,13 +5,7 @@ import { shoot } from "./shoot";
 
 /** The seed's first community, branded as its settings page saves a brand. */
 const BRAND = {
-  colors: {
-    primary: "#1f5f3f",
-    secondary: "#8c2f39",
-    accent: "#c9a227",
-    text: "#1f2421",
-    background: "#f4efe6",
-  },
+  colors: { primary: "#1f5f3f", secondary: "#8c2f39", accent: "#c9a227" },
   fonts: { heading: { name: "Georgia" } },
 };
 

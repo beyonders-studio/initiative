@@ -165,7 +165,7 @@
     },
     "brand": {
       "title": "Marke",
-      "description": "Deine Farben und Schriften stehen in jeder Farbauswahl und jedem Schriftmenü dieser Community an erster Stelle, und die Community-Startseite setzt ihren Namen in der Überschriftenschrift.",
+      "description": "Deine Farben und Schriften stehen in jeder Farbauswahl und jedem Schriftmenü dieser Community an erster Stelle, und die Community-Startseite setzt ihre Titel in der Überschriftenschrift und ihren übrigen Text in der Fließtextschrift.",
       "colors": "Farben",
       "fonts": "Schriften",
       "remove": "{{role}} entfernen",
@@ -173,7 +173,7 @@
       "upload": "Schrift hochladen",
       "uploadHint": "Eine .woff2-, .woff-, .ttf- oder .otf-Datei bis 2 MB. Mit einer variablen Schrift bekommst du jede Stärke aus einer Datei.",
       "fontName": "Name der Schrift für {{role}}",
-      "notIncluded": "Branding ist im Tarif dieser Community nicht enthalten. Du kannst die vorhandenen Farben und Schriften entfernen.",
+      "notIncluded": "Branding ist im Tarif dieser Community nicht enthalten, daher bleibt ihre Marke, wie sie ist. Vorhandene Schriften kannst du weiterhin entfernen.",
       "saved": "Marke gespeichert",
       "failed": "Die Marke konnte nicht gespeichert werden.",
       "loadFailed": "Die Marke konnte nicht geladen werden."

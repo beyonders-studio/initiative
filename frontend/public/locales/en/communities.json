@@ -165,7 +165,7 @@
     },
     "brand": {
       "title": "Brand",
-      "description": "Your colors and fonts come first in every color picker and font menu in this community, and the community home sets its name in the Heading font.",
+      "description": "Your colors and fonts come first in every color picker and font menu in this community, and the community home sets its titles in the Heading font and the rest of its text in the Body font.",
       "colors": "Colors",
       "fonts": "Fonts",
       "remove": "Remove {{role}}",
@@ -173,7 +173,7 @@
       "upload": "Upload a font",
       "uploadHint": "A .woff2, .woff, .ttf or .otf file of up to 2 MB. Upload a variable font to get every weight from one file.",
       "fontName": "{{role}} font name",
-      "notIncluded": "Branding isn't included on this community's plan. You can remove the colors and fonts it already has.",
+      "notIncluded": "Branding isn't included on this community's plan, so its brand stays as it is. Any font it has can still be removed.",
       "saved": "Brand saved",
       "failed": "Couldn't save the brand.",
       "loadFailed": "Couldn't load the brand."
