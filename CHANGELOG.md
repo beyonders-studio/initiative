@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Highlighted text in a shared document is saved and shows for everyone,** and a highlight can be undone. Before, it only showed on the screen of whoever added it.
-- **Text style, Insert and a code block's language take Enter,** so they can be picked from the keyboard.
+- **Text style, Insert and a code block's language take Enter,** so they can be picked from the keyboard. Picking from any list with Enter no longer also adds a line break to the text.
 - **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
 - **Nothing covers the desktop app's title bar any more.** Version history, shown beside the page, drew over it; menus and tooltips now open clear of it too.
 - **My tasks works when popped out** of Home in the desktop app, rather than saying it couldn't be shown.

@@ -90,7 +90,7 @@ SelectScrollDownButton.displayName = SelectPrimitive.ScrollDownButton.displayNam
 const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(({ className, children, position = "popper", collisionPadding, ...props }, ref) => (
+>(({ className, children, position = "popper", collisionPadding, onKeyDown, ...props }, ref) => (
   <SelectPrimitive.Portal container={usePortalContainer()}>
     <SelectPrimitive.Content
       ref={ref}
@@ -104,6 +104,13 @@ const SelectContent = React.forwardRef<
       // 10 is Radix Select's own default, which the bar's height adds to.
       collisionPadding={useCollisionPadding(collisionPadding ?? 10)}
       {...props}
+      // An item is picked on Enter's keydown, which the primitive leaves
+      // running: its keypress would land wherever the pick moved focus, as a
+      // line break in a document or a step down a sheet.
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (event.key === "Enter") event.preventDefault();
+      }}
     >
       <SelectScrollUpButton />
       <SelectPrimitive.Viewport
