@@ -1,6 +1,5 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
-import type { TableOfContentsEntry } from "@lexical/react/LexicalTableOfContentsPlugin";
 import { $createHeadingNode, type HeadingTagType } from "@lexical/rich-text";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,8 +13,10 @@ import {
   DocumentOutlinePanel,
   DocumentOutlineScope,
   DocumentOutlineTracker,
+  type OutlineEntry,
 } from "@/ui/editor/DocumentOutline";
 import { documentExtension } from "@/ui/editor/document-extension";
+import { $createTitleNode } from "@/ui/editor/nodes/title-node";
 import { Plugins } from "@/ui/editor/plugins";
 import { TooltipProvider } from "@/ui/tooltip";
 
@@ -37,9 +38,9 @@ describe("buildOutlineTree", () => {
       "A(B(C)) D",
     ],
   ])("%s", (_case, headings, expected) => {
-    const entries = headings.split(", ").map((heading, key): TableOfContentsEntry => {
+    const entries = headings.split(", ").map((heading, key): OutlineEntry => {
       const [tag, text] = heading.split(" ");
-      return [String(key), text, tag as HeadingTagType];
+      return [String(key), text, Number(tag.slice(1))];
     });
     expect(shape(buildOutlineTree(entries))).toBe(expected);
   });
@@ -139,6 +140,29 @@ describe("the document's contents", () => {
     expect(
       within(section as HTMLElement).getByRole("button", { name: "Details" })
     ).toBeInTheDocument();
+  });
+
+  it("lists a Title at the first level, beside the Heading 1s", async () => {
+    renderPage(Harness);
+    await waitFor(() => expect(editor).toBeTruthy());
+
+    editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append(
+            $createTitleNode().append($createTextNode("Report")),
+            $createHeadingNode("h1").append($createTextNode("Overview"))
+          );
+      },
+      { discrete: true }
+    );
+
+    const report = await screen.findByRole("button", { name: "Report" });
+    expect(
+      within(report.closest("li") as HTMLElement).queryByRole("button", { name: "Overview" })
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Overview" })).toBeInTheDocument();
   });
 
   it("parks the chosen heading below the toolbar, not behind it", async () => {

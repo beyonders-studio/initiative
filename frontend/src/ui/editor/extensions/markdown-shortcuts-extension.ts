@@ -22,6 +22,7 @@ import { HR } from "@/ui/editor/transformers/markdown-hr-transformer";
 import { IMAGE } from "@/ui/editor/transformers/markdown-image-transformer";
 import { STATUS } from "@/ui/editor/transformers/markdown-status-transformer";
 import { createTableTransformer } from "@/ui/editor/transformers/markdown-table-transformer";
+import { TITLE } from "@/ui/editor/transformers/markdown-title-transformer";
 import { TWEET } from "@/ui/editor/transformers/markdown-tweet-transformer";
 
 /** The transformers a document's Markdown is read and written with: the
@@ -43,6 +44,7 @@ export function markdownTransformers(host: readonly Transformer[]): Transformer[
     TWEET,
     CHECK_LIST,
     STATUS,
+    TITLE,
     ...ELEMENT_TRANSFORMERS,
     ...MULTILINE_ELEMENT_TRANSFORMERS,
     ...TEXT_FORMAT_TRANSFORMERS,

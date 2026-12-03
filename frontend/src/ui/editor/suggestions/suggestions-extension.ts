@@ -55,6 +55,8 @@ import {
   TextNode,
 } from "lexical";
 
+import { TitleExtension } from "@/ui/editor/extensions/title-extension";
+import { SubtitleNode, TitleNode } from "@/ui/editor/nodes/title-node";
 import { getUserHue } from "@/ui/lib/userColor";
 
 import {
@@ -120,7 +122,7 @@ function decorate(editor: LexicalEditor, node: LexicalNode, chosen: string | nul
 }
 
 /** The blocks a paragraph break can be suggested before. */
-const BLOCKS = [ParagraphNode, HeadingNode, QuoteNode, ListItemNode];
+const BLOCKS = [ParagraphNode, HeadingNode, TitleNode, SubtitleNode, QuoteNode, ListItemNode];
 
 /** Commands that change the document in ways a suggestion cannot carry,
  *  turned away while suggesting. */
@@ -229,6 +231,9 @@ function $clearSuggestions(nodes: LexicalNode[]) {
 
 export const SuggestionsExtension = defineExtension({
   name: "@initiative/suggestions",
+  // It listens to every block a break can come before, Title and Subtitle
+  // among them.
+  dependencies: [TitleExtension],
   build: () => ({
     mode: signal<SuggestionMode>("editing"),
     /** Who is writing, by user id: what they suggest is theirs. */

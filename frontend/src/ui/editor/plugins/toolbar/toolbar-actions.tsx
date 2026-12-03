@@ -35,6 +35,7 @@ import {
   CAN_REDO_COMMAND,
   CAN_UNDO_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
+  type ElementNode,
   FORMAT_ELEMENT_COMMAND,
   FORMAT_TEXT_COMMAND,
   INDENT_CONTENT_COMMAND,
@@ -73,6 +74,11 @@ import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
+import {
+  $createSubtitleNode,
+  $createTitleNode,
+  $isTitleOrSubtitleNode,
+} from "@/ui/editor/nodes/title-node";
 import { CalloutIcon } from "@/ui/editor/plugins/callout-icon";
 import { EmbedConfigs } from "@/ui/editor/plugins/embeds/auto-embed-plugin";
 import { InsertLayoutDialog } from "@/ui/editor/plugins/layout-plugin";
@@ -113,8 +119,21 @@ export interface InsertAction extends Omit<EditorAction, "run" | "active"> {
   run: (editor: LexicalEditor, showModal: ShowModal) => void;
 }
 
-/** The text styles a block can be set to, in the order the picker offers them. */
-export const BLOCK_FORMAT_ORDER = ["paragraph", "h1", "h2", "h3", "code", "quote"] as const;
+/** The text styles a block can be set to, in the order the picker offers them:
+ *  Google Docs' paragraph styles, then the quote and the code block. */
+export const BLOCK_FORMAT_ORDER = [
+  "paragraph",
+  "title",
+  "subtitle",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "quote",
+  "code",
+] as const;
 
 /** The lists, which have buttons of their own beside the paragraph's alignment. */
 export const LIST_TYPES = ["bullet", "number", "check"] as const;
@@ -138,22 +157,30 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
     if (type === blockType) {
       // Pressing the list a block already is turns it off, as a word
       // processor's list buttons do. The text style picker never asks for the
-      // style a block has: there, picking it keeps it, and Paragraph undoes it.
+      // style a block has: there, picking it keeps it, and Normal text undoes it.
       if (type !== "paragraph") toParagraph();
       return;
     }
     setBlockType(type);
+    const toBlock = (create: () => ElementNode) =>
+      activeEditor.update(() => $setBlocksType($getSelection(), create));
     switch (type) {
       case "paragraph":
         toParagraph();
         return;
+      case "title":
+        toBlock($createTitleNode);
+        return;
+      case "subtitle":
+        toBlock($createSubtitleNode);
+        return;
       case "h1":
       case "h2":
       case "h3":
-        activeEditor.update(() => {
-          const selection = $getSelection();
-          $setBlocksType(selection, () => $createHeadingNode(type));
-        });
+      case "h4":
+      case "h5":
+      case "h6":
+        toBlock(() => $createHeadingNode(type));
         return;
       case "number":
         activeEditor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined);
@@ -165,10 +192,7 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
         activeEditor.dispatchCommand(INSERT_CHECK_LIST_COMMAND, undefined);
         return;
       case "quote":
-        activeEditor.update(() => {
-          const selection = $getSelection();
-          $setBlocksType(selection, () => $createQuoteNode());
-        });
+        toBlock(() => $createQuoteNode());
         return;
       case "code":
         activeEditor.update(() => {
@@ -278,7 +302,7 @@ export const useClearFormatting = () => {
             textNode.setFormat(0);
             $getNearestBlockElementAncestorOrThrow(textNode).setFormat("");
           }
-        } else if ($isHeadingNode(node) || $isQuoteNode(node)) {
+        } else if ($isHeadingNode(node) || $isTitleOrSubtitleNode(node) || $isQuoteNode(node)) {
           node.replace($createParagraphNode(), true);
         } else if ($isDecoratorBlockNode(node)) {
           node.setFormat("");
