@@ -144,6 +144,46 @@ describe("validateScene — the trust boundary", () => {
     }
   });
 
+  it("keeps only the kit editor's own nodes in rich text, and only safe addresses", () => {
+    const text = (value: string) => ({ type: "text", text: value, format: 0 });
+    const result = validateScene(
+      wrap({
+        kind: "rich",
+        doc: {
+          root: {
+            children: [
+              text("loose inline"),
+              { type: "youtube", videoID: "x" },
+              {
+                type: "paragraph",
+                children: [
+                  { type: "link", url: "javascript:alert(1)", children: [text("go")] },
+                  text("styled"),
+                ],
+                style: "color: red; background-image: url(x)",
+                onclick: { nested: true },
+              },
+              { type: "image", src: "https://elsewhere.test/a.png" },
+              { type: "image", src: "/uploads/3/a.png" },
+            ],
+          },
+        },
+      })
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const scene = result.spec.scene as { doc: { root: { children: Record<string, unknown>[] } } };
+    const [paragraph, picture, ...rest] = scene.doc.root.children;
+    expect(rest).toEqual([]);
+    expect(paragraph).not.toHaveProperty("onclick");
+    expect(paragraph.style).toBe("color: red;");
+    expect((paragraph.children as Record<string, unknown>[])[0].url).toBe("about:blank");
+    expect(picture.src).toBe("/uploads/3/a.png");
+
+    expectCode(wrap({ kind: "rich" }), SceneErrorCode.NODE_INVALID);
+    expectCode(wrap({ kind: "rich", doc: { root: [] } }), SceneErrorCode.NODE_INVALID);
+  });
+
   it("rejects an unknown node kind", () => {
     expectCode(
       wrap({ kind: "iframe", src: "https://evil.test" }),
