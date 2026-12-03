@@ -46,7 +46,9 @@ const fold = (
   const ends: number[] = [];
   let at = 0;
   for (const ch of text) {
-    const compared = matchCase ? ch : ch.toLowerCase();
+    // A final sigma is a sigma: lowercased alone, a capital one can't know
+    // it ends a word.
+    const compared = matchCase ? ch : ch.toLowerCase().replace("ς", "σ");
     folded += compared;
     for (let i = 0; i < compared.length; i++) {
       starts.push(at);
