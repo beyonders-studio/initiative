@@ -57,6 +57,7 @@ import {
   type SpreadsheetSheetContent,
 } from "@/lib/spreadsheet/content";
 import {
+  type CellRange,
   type CellValue,
   colIndexToLetter,
   keyOf,
@@ -75,6 +76,7 @@ import {
 } from "@/lib/spreadsheet/sheets";
 import {
   formatCellValue,
+  formatStoredValue,
   negativeRendersRed,
   resolveCellFormat,
   resolveCellStyle,
@@ -832,6 +834,30 @@ export const SpreadsheetFileEditor = ({
   const totalGridWidth = colVirtualizer.getTotalSize();
   const totalGridHeight = rowVirtualizer.getTotalSize();
 
+  // A merged block whose top-left cell lies outside the lines drawn still
+  // shows the part of it that is in view, drawn from that cell: in the body,
+  // and in the frozen rows or columns, whose own lines are always drawn.
+  const rowStart = (row: number) => rowVirtualizer.measurementsCache[row]?.start ?? 0;
+  const colStart = (col: number) => colVirtualizer.measurementsCache[col]?.start ?? 0;
+  const offView = (where: "body" | "rows" | "cols"): CellRange[] => {
+    const reaches = (lines: typeof visibleRows, from: number, to: number) =>
+      lines.length > 0 && to >= lines[0].index && from <= lines[lines.length - 1].index;
+    const drawn = (lines: typeof visibleRows, at: number) =>
+      lines.some((line) => line.index === at);
+    return grid.blocks.filter((block) => {
+      const inFrozenRows = block.r1 < frozenRows;
+      const inFrozenCols = block.c1 < frozenCols;
+      const rows =
+        where === "rows" ? inFrozenRows : !inFrozenRows && reaches(visibleRows, block.r1, block.r2);
+      const cols =
+        where === "cols" ? inFrozenCols : !inFrozenCols && reaches(visibleCols, block.c1, block.c2);
+      const anchorOff =
+        (where !== "rows" && !drawn(visibleRows, block.r1)) ||
+        (where !== "cols" && !drawn(visibleCols, block.c1));
+      return rows && cols && anchorOff;
+    });
+  };
+
   // The cell a cell's menu was opened on, which it acts on: inside a
   // selection, right-clicking leaves the selection's focus where it was.
   const menuCell = useRef<{ row: number; col: number } | null>(null);
@@ -925,7 +951,9 @@ export const SpreadsheetFileEditor = ({
           ? error
           : resolved == null
             ? ""
-            : formatCellValue(resolved, numberFormat);
+            : evaluated
+              ? formatCellValue(resolved, numberFormat)
+              : formatStoredValue(resolved, numberFormat);
       const isBoolean = typeof value === "boolean" && !numberFormat;
       const peer = peerSelectionsByCell.get(keyOf(r, c));
       const inCut =
@@ -1341,6 +1369,14 @@ export const SpreadsheetFileEditor = ({
                           : renderCell(r, col.index, ROW_HEADER_WIDTH + col.start, prefixRow[r])
                       )
                 )}
+                {offView("rows").map((block) =>
+                  renderCell(
+                    block.r1,
+                    block.c1,
+                    ROW_HEADER_WIDTH + colStart(block.c1),
+                    prefixRow[block.r1]
+                  )
+                )}
               </div>
             )}
 
@@ -1361,6 +1397,9 @@ export const SpreadsheetFileEditor = ({
                     : Array.from({ length: frozenCols }, (_, c) =>
                         isColHidden(c) ? null : renderCell(row.index, c, prefixCol[c], row.start)
                       )
+                )}
+                {offView("cols").map((block) =>
+                  renderCell(block.r1, block.c1, prefixCol[block.c1], rowStart(block.r1))
                 )}
               </div>
             )}
@@ -1423,34 +1462,14 @@ export const SpreadsheetFileEditor = ({
                 );
               })
             )}
-            {/* A merged block whose top-left cell is scrolled out of view
-                still shows the part of it that is in view. */}
-            {grid.blocks.map((block) => {
-              const rows = visibleRows;
-              const cols = visibleCols;
-              if (rows.length === 0 || cols.length === 0) return null;
-              const inView = (i: number, lines: typeof rows) =>
-                i >= lines[0].index && i <= lines[lines.length - 1].index;
-              const anchorDrawn =
-                rows.some((row) => row.index === block.r1) &&
-                cols.some((col) => col.index === block.c1);
-              const reaches =
-                block.r2 >= rows[0].index &&
-                inView(Math.max(block.r1, rows[0].index), rows) &&
-                block.c2 >= cols[0].index &&
-                inView(Math.max(block.c1, cols[0].index), cols);
-              if (anchorDrawn || !reaches || block.r1 < frozenRows || block.c1 < frozenCols) {
-                return null;
-              }
-              const top = rowVirtualizer.measurementsCache[block.r1]?.start ?? 0;
-              const left = colVirtualizer.measurementsCache[block.c1]?.start ?? 0;
-              return renderCell(
+            {offView("body").map((block) =>
+              renderCell(
                 block.r1,
                 block.c1,
-                ROW_HEADER_WIDTH + left,
-                COL_HEADER_HEIGHT + top
-              );
-            })}
+                ROW_HEADER_WIDTH + colStart(block.c1),
+                COL_HEADER_HEIGHT + rowStart(block.r1)
+              )
+            )}
           </div>
         </div>
       </CellMenu>

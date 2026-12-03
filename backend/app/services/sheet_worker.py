@@ -466,13 +466,34 @@ def _format_of(number_format: Any) -> dict[str, Any] | None:
     return out
 
 
+def _shows_time(number_format: Any) -> bool:
+    """Whether a number format shows a time of day and no date: a clock, not
+    a count of hours (``[h]:mm``)."""
+    if not isinstance(number_format, str):
+        return False
+    section = _sections(number_format)[0].lower()
+    head = _SHOWN.sub("", section)
+    elapsed = any(code in section for code in ("[h", "[m", "[s"))
+    return (
+        not elapsed
+        and ("h" in head or "s" in head)
+        and not ("y" in head or "d" in head)
+    )
+
+
+def _clock(value: float) -> str:
+    """The time of day a serial number holds, as text: ``18:00:00``."""
+    seconds = round(value * 86400) % 86400
+    return f"{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}"
+
+
 def _look(
     cell: ReadOnlyCell, default_font: Any
-) -> tuple[dict[str, Any] | None, bool, bool]:
+) -> tuple[dict[str, Any] | None, str | None, bool]:
     """What a cell's style is to the grid: its entry in ``cellStyles`` (its
     look under ``style``, its number format under ``format``), ``None`` when
-    it wears the default; whether it formats a date; and whether it marks
-    text as typed with a leading apostrophe. ``default_font`` is the
+    it wears the default; whether it shows a ``"date"`` or a ``"time"`` of
+    day; and whether it marks text as typed with a leading apostrophe. ``default_font`` is the
     workbook's own, which Excel writes on every cell, so a cell in it is in
     no font of its own."""
     style: dict[str, Any] = {}
@@ -517,8 +538,14 @@ def _look(
         **({"style": style} if style else {}),
         **({"format": number_format} if number_format else {}),
     }
-    is_date = bool(number_format) and number_format["type"] == "date"
-    return entry or None, is_date, bool(cell.style_array.quotePrefix)
+    shows = (
+        "date"
+        if number_format and number_format["type"] == "date"
+        else "time"
+        if _shows_time(cell.number_format)
+        else None
+    )
+    return entry or None, shows, bool(cell.style_array.quotePrefix)
 
 
 def _xlsx_sheet(
@@ -526,7 +553,7 @@ def _xlsx_sheet(
     budget: int,
     rows: int,
     cols: int,
-    look: Callable[[int], tuple[dict[str, Any] | None, bool, bool]],
+    look: Callable[[int], tuple[dict[str, Any] | None, str | None, bool]],
     days_behind: int,
 ) -> tuple[dict[str, Any], int]:
     """One worksheet, read a row at a time, and the budget it leaves."""
@@ -544,13 +571,13 @@ def _xlsx_sheet(
                 r, c = cell["row"] - 1, cell["column"] - 1
                 if budget < 0 or r >= rows or c >= cols:
                     raise _TooLarge
-                entry, is_date, typed_as_text = look(cell["style_id"])
+                entry, shows, typed_as_text = look(cell["style_id"])
                 value, kind = cell["value"], cell["data_type"]
                 key = f"{r}:{c}"
                 if kind == "f":
                     formula = value.text if isinstance(value, ArrayFormula) else value
                     result = cell["cached"]
-                    if is_date and type(result) in (int, float):
+                    if shows == "date" and type(result) in (int, float):
                         result += days_behind
                     if isinstance(formula, str) and formula != "=":
                         value = formula
@@ -563,8 +590,12 @@ def _xlsx_sheet(
                     value = _serial(value)
                 elif isinstance(value, str):
                     value = _text(value, typed_as_text=typed_as_text) if value else None
-                elif is_date and type(value) in (int, float):
+                elif shows == "date" and type(value) in (int, float):
                     value += days_behind
+                elif shows == "time" and type(value) in (int, float):
+                    # The grid has no format for a time of day: it is kept as
+                    # the clock it showed.
+                    value = _clock(value)
                 if value is not None:
                     found[key] = value
                 if entry is not None:
@@ -575,9 +606,13 @@ def _xlsx_sheet(
     columns: dict[str, Any] = {}
     for attrs in parser.column_dimensions.values():
         width = float(attrs.get("width") or 0)
+        # A column's look and number format, which its cells show until they
+        # have their own.
+        worn = look(int(attrs["style"]))[0] if attrs.get("style") else None
         column = {
             **({"width": round(width * _PX_PER_WIDTH_UNIT)} if width else {}),
             **({"hidden": True} if attrs.get("hidden") in ("1", "true") else {}),
+            **(worn or {}),
         }
         if column:
             # One ``<col>`` covers the columns from ``min`` to ``max``.
@@ -587,9 +622,17 @@ def _xlsx_sheet(
     heights: dict[str, Any] = {}
     for number, attrs in parser.row_dimensions.items():
         height = float(attrs.get("ht") or 0)
+        # A row's look counts only where it says it has one; a row carries
+        # no number format in the grid.
+        worn = (
+            look(int(attrs["s"]))[0]
+            if attrs.get("customFormat") in ("1", "true") and attrs.get("s")
+            else None
+        )
         line = {
             **({"height": round(height / _PX_TO_POINTS)} if height else {}),
             **({"hidden": True} if attrs.get("hidden") in ("1", "true") else {}),
+            **({"style": worn["style"]} if worn and "style" in worn else {}),
         }
         if line and 0 < int(number) <= rows:
             heights[str(int(number) - 1)] = line
@@ -638,9 +681,9 @@ def _xlsx(path: str, budget: int, rows: int, cols: int) -> list[dict[str, Any]]:
         default_font = workbook._fonts[0] if workbook._fonts else None
         days_behind = _DAYS_FROM_1904 if workbook.epoch == MAC_EPOCH else 0
         # Styles belong to the workbook, and most cells share a few of them.
-        looks: dict[int, tuple[dict[str, Any] | None, bool, bool]] = {}
+        looks: dict[int, tuple[dict[str, Any] | None, str | None, bool]] = {}
 
-        def look(style_id: int) -> tuple[dict[str, Any] | None, bool, bool]:
+        def look(style_id: int) -> tuple[dict[str, Any] | None, str | None, bool]:
             if style_id not in looks:
                 cell = ReadOnlyCell(
                     workbook.worksheets[0], 1, 1, None, style_id=style_id

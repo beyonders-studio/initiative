@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   dateToSerial,
   formatCellValue,
+  formatStoredValue,
   negativeRendersRed,
   resolveCellFormat,
   resolveCellStyle,
@@ -244,9 +245,11 @@ describe("formatCellValue", () => {
   });
 
   it("shows text marked with an apostrophe without the mark, whatever the format", () => {
-    expect(formatCellValue("'=1+1", undefined)).toBe("=1+1");
-    expect(formatCellValue("'12", { type: "fixed", decimals: 2 })).toBe("12");
-    expect(formatCellValue("'2026-05-01", { type: "date", pattern: "us" })).toBe("2026-05-01");
+    expect(formatStoredValue("'=1+1", undefined)).toBe("=1+1");
+    expect(formatStoredValue("'12", { type: "fixed", decimals: 2 })).toBe("12");
+    expect(formatStoredValue("'2026-05-01", { type: "date", pattern: "us" })).toBe("2026-05-01");
+    // A formula's result is text as it is, its apostrophe included.
+    expect(formatCellValue("'hello", undefined)).toBe("'hello");
   });
 
   it("draws a format that reached the document out of bounds, within them", () => {

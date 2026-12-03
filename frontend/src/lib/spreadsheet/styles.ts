@@ -356,6 +356,18 @@ export const resolveCellFormat = (
 ): NumberFormat | undefined =>
   fmt.cellStyles[`${row}:${col}`]?.format ?? fmt.columns[String(col)]?.format;
 
+/** A cell's look and number format as it shows them, its row's and column's
+ *  included: what goes with it where it is copied or filled to. */
+export const resolveCellFmt = (
+  row: number,
+  col: number,
+  fmt: SpreadsheetFormatting
+): CellFmt | undefined =>
+  sanitizeCellFmt({
+    style: resolveCellStyle(row, col, fmt),
+    format: resolveCellFormat(row, col, fmt),
+  });
+
 /** Translate a resolved {@link CellStyle} to inline CSS for the grid.
  *  Returned object only carries keys that are actually set so it can be
  *  spread onto the cell's positioning style without clobbering it. */
@@ -464,6 +476,13 @@ const dateInText = (text: string): DateParts | null => {
   };
 };
 
+/** How a value stored in a cell shows: text typed with a leading apostrophe
+ *  as what follows it, whatever the format, and anything else as
+ *  {@link formatCellValue} shows it. A formula's result is shown by that,
+ *  apostrophe and all. */
+export const formatStoredValue = (raw: CellValue, fmt: NumberFormat | undefined): string =>
+  typeof raw === "string" && raw.startsWith("'") ? raw.slice(1) : formatCellValue(raw, fmt);
+
 /**
  * Format a raw cell value for **display** per a resolved number format.
  * Non-numeric values fall through to their string form unchanged
@@ -472,12 +491,10 @@ const dateInText = (text: string): DateParts | null => {
  * 100 (a stored ``0.25`` shows ``25%``), matching xlsx ``numFmt`` and
  * round-tripping cleanly. A date is a number (see {@link dateToSerial}),
  * shown with its time of day when it has one; text an older file stored as
- * a date still shows as one. Text starting with an apostrophe shows
- * without it, whatever the format.
+ * a date still shows as one.
  */
 export const formatCellValue = (raw: CellValue, fmt: NumberFormat | undefined): string => {
   if (raw == null) return "";
-  if (typeof raw === "string" && raw.startsWith("'")) return raw.slice(1);
   // Held to the bounds a saved format is, so one that reached the live
   // document unchecked still draws.
   const format = sanitizeFormat(fmt);

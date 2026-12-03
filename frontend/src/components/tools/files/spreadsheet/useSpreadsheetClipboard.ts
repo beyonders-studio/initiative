@@ -25,7 +25,13 @@ import { type Evaluator, isFormula } from "@/lib/spreadsheet/formula";
 import { showFormula, storeFormula } from "@/lib/spreadsheet/formula-refs";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId, SheetMeta } from "@/lib/spreadsheet/sheets";
-import { type CellFmt, formatCellValue, resolveCellFormat } from "@/lib/spreadsheet/styles";
+import {
+  type CellFmt,
+  formatCellValue,
+  formatStoredValue,
+  resolveCellFmt,
+  resolveCellFormat,
+} from "@/lib/spreadsheet/styles";
 import {
   followMovedCells,
   workbookFormulas,
@@ -94,16 +100,14 @@ export const useSpreadsheetClipboard = ({
   const clipReader = useMemo<ClipReader>(
     () => ({
       raw: (row, col) => cells.get(keyOf(row, col)) ?? null,
-      style: (row, col) => formatting.cellStyles[keyOf(row, col)],
+      style: (row, col) => resolveCellFmt(row, col, formatting),
       display: (row, col) => {
         const v = cells.get(keyOf(row, col)) ?? null;
-        const { value, error } = isFormula(v)
-          ? evaluator.evaluate(row, col)
-          : { value: v, error: null };
+        const format = resolveCellFormat(row, col, formatting);
+        if (!isFormula(v)) return v == null ? null : formatStoredValue(v, format);
+        const { value, error } = evaluator.evaluate(row, col);
         if (error) return error;
-        return value == null
-          ? null
-          : formatCellValue(value, resolveCellFormat(row, col, formatting));
+        return value == null ? null : formatCellValue(value, format);
       },
     }),
     [cells, formatting, evaluator]

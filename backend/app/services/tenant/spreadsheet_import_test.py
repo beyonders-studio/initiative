@@ -149,14 +149,21 @@ def test_an_xlsx_round_trip_keeps_values_looks_formats_panes_and_tabs() -> None:
         "decimals": 1,
     }
 
+    # A column's and a row's own look and format come back on the line, for
+    # the cells nobody wrote in yet.
+    amount = {"type": "currency", "currency": "EUR", "decimals": 2}
     content = workbook(
         cells={"0:0": "Item"},
-        columns={"0": {"width": 140}},
+        columns={"0": {"width": 140}, "2": {"format": amount, "style": {"bold": True}}},
+        rows={"3": {"style": {"fill": "#ffee88"}}},
         frozen={"rows": 1, "cols": 2},
     )
     back = parse_spreadsheet_file("b.xlsx", render_xlsx(content, title="Budget"))
     assert back[0]["frozen"] == {"rows": 1, "cols": 2}
     assert back[0]["columns"]["0"]["width"] == 140
+    assert back[0]["columns"]["2"]["style"] == {"bold": True}
+    assert back[0]["columns"]["2"]["format"]["currency"] == "EUR"
+    assert back[0]["rows"]["3"]["style"] == {"fill": "#ffee88"}
 
     # Excel writes a font on every cell; carrying that over would pin a whole
     # imported sheet to one size and colour.
@@ -222,7 +229,12 @@ def test_an_xlsx_keeps_what_another_app_wrote_into_it() -> None:
         left=Side(style="thin"), top=Side(style="hair", color="FF0000FF")
     )
     ws.column_dimensions["L"] = ColumnDimension(ws, min=12, max=14, width=20)
+    for cell, value, number_format in [("O1", 0.75, "h:mm"), ("P1", 1.25, "[h]:mm")]:
+        ws[cell] = value
+        ws[cell].number_format = number_format
     ws.merge_cells("A3:B4")
+    # Across the whole row, past the last column a sheet has.
+    ws.merged_cells.add("A20:XFD20")
     out = io.BytesIO()
     book.save(out)
     package = _with_results(
@@ -268,6 +280,9 @@ def test_an_xlsx_keeps_what_another_app_wrote_into_it() -> None:
         140
     ] * 3
     assert first["merges"] == {"2:0": {"rows": 2, "cols": 2}}
+    # A time of day is kept as the clock it showed; a count of hours stays a
+    # number.
+    assert (cells["0:14"], cells["0:15"]) == ("18:00:00", 1.25)
 
 
 # ── refusing what cannot be carried whole ────────────────────────────────────
