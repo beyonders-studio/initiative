@@ -104,6 +104,18 @@ describe("clipboardToCells", () => {
     expect(clipboardToCells("a\tb\n")).toMatchObject({ rows: 1, cols: 2 });
   });
 
+  it("reads a column whose cells were quoted to keep a line break or a quote", () => {
+    expect(clipboardToCells('"first\nsecond"\n"say ""hi"""').cells).toEqual({
+      "0:0": "first\nsecond",
+      "1:0": 'say "hi"',
+    });
+    // Prose keeps its quotes, and its lines.
+    expect(clipboardToCells('"Hello," she said\nok').cells).toEqual({
+      "0:0": '"Hello," she said',
+      "1:0": "ok",
+    });
+  });
+
   it("puts comma text in a single column, one row per line, with its formats", () => {
     expect(clipboardToCells("a,b\nc,d\n12%")).toEqual({
       cells: { "0:0": "a,b", "1:0": "c,d", "2:0": 0.12 },

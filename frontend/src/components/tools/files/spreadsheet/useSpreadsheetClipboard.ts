@@ -387,7 +387,8 @@ export const useSpreadsheetClipboard = ({
 
       if (!text) return;
       e.preventDefault();
-      if (!text.includes("\n") && !text.includes("\r") && !text.includes("\t")) {
+      // One line is one cell, unless it is a cell another spreadsheet quoted.
+      if (!/[\n\r\t]/.test(text) && !text.startsWith('"')) {
         setInputsOn(
           activeSheet.id,
           [[keyOf(row, col), parseCellInput(text)]],
