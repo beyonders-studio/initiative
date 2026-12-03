@@ -6,7 +6,7 @@ import type { DashboardDataResponse } from "@/api/generated/initiativeAPI.schema
 import { readMe } from "@/api/generated/users/users";
 import { compose, invalidate, q, type Spec } from "@/api/query-keys";
 import { syncComments } from "@/hooks/useComments";
-import { canvasIsStale, dashboardDataKey } from "@/hooks/useSqlQuery";
+import { canvasDataKey, canvasIsStale } from "@/hooks/useSqlQuery";
 import { openLiveSocket } from "@/lib/liveSocket";
 import { queryClient } from "@/lib/queryClient";
 import { isToolPluginKind } from "@/lib/toolPlugins";
@@ -238,17 +238,24 @@ export const applyChanges = (changes: readonly RealtimeChange[], communityId: nu
     void syncComments(communityId, parent, [...commentIds]);
   }
 
-  // A dashboard's answer is keyed by the dashboard, not by anything a change
-  // names, so it is matched by what its widgets read: stale when a change is
-  // to one of those tables, in its initiative. Initiative ids are per community,
-  // so only this community's canvases are asked.
-  const [scope, kind] = dashboardDataKey(communityId, 0);
+  // A canvas's answer is keyed by what its widgets sit on, not by anything a
+  // change names, so it is matched by what its widgets read: stale when a
+  // change is to one of those tables, in its initiative, or to the thing they
+  // sit on, whose saved widgets may have changed. Initiative ids are per
+  // community, so only this community's canvases are asked.
+  const [scope, kind] = canvasDataKey(communityId, "");
+  const changed = new Set(
+    changes.flatMap(({ resource }) =>
+      resource ? [`${singularOf(resource.type)}:${resource.id}`] : []
+    )
+  );
   void queryClient.invalidateQueries({
     predicate: (query) =>
       query.queryKey[0] === scope &&
       query.queryKey[1] === kind &&
       query.queryKey[2] === communityId &&
-      canvasIsStale(query.state.data as DashboardDataResponse | undefined, changes),
+      (changed.has(query.queryKey[3] as string) ||
+        canvasIsStale(query.state.data as DashboardDataResponse | undefined, changes)),
   });
 };
 

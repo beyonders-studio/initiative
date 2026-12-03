@@ -29,10 +29,15 @@ export interface WidgetGrid {
 export const readingOrder = <W extends { grid: WidgetGrid }>(widgets: readonly W[]): W[] =>
   [...widgets].sort((a, b) => a.grid.y - b.grid.y || a.grid.x - b.grid.x);
 
-export interface DefinitionWidget {
+export interface DefinitionWidget extends PlacedWidget {
+  grid: WidgetGrid;
+}
+
+/** A widget wherever it sits: on a dashboard, where it also has a `grid`
+ *  place, or in a document or a spreadsheet, which say where it is. */
+export interface PlacedWidget {
   id: string;
   type: string;
-  grid: WidgetGrid;
   binding: WidgetBinding;
   title?: string;
   preset?: string;
@@ -138,14 +143,38 @@ export const catalogEntry = (
 ): WidgetCatalogEntry | undefined => catalog?.widgets.find((entry) => entry.type === type);
 
 /**
- * Add a widget at its catalog default size.
+ * A widget as the picker chose it, with `id`.
  *
  * `options` are the display choices the picker made — the widget's own, checked
  * against the primitive's allow-list on save. A preset resolves to its primitive
  * with its fixed options applied *last*, because those are what make it that
- * preset; that is the same order the backend normalizer uses, so the canvas
- * draws what the round trip will return.
+ * preset; that is the same order the backend normalizer uses, so what is drawn
+ * is what the round trip will return.
  */
+export const newWidget = (
+  catalog: WidgetCatalog | undefined,
+  id: string,
+  typeOrPreset: string,
+  source: string,
+  options?: Record<string, string>
+): PlacedWidget => {
+  const preset = catalog?.presets.find((entry) => entry.name === typeOrPreset);
+  const merged = { ...options, ...preset?.options };
+  return {
+    id,
+    type: preset?.primitive ?? typeOrPreset,
+    binding: { source } as WidgetBinding,
+    ...(preset ? { preset: preset.name } : {}),
+    ...(Object.keys(merged).length ? { options: merged } : {}),
+  };
+};
+
+/** An id for a widget placed in a document or a spreadsheet, where a copy can
+ *  be pasted anywhere and every one must still be its own. */
+export const newPlacedWidgetId = (): string => crypto.randomUUID();
+
+/** Add a widget to a dashboard, below everything on it, at its catalog
+ *  default size. */
 export const addWidget = (
   definition: DashboardDefinition,
   catalog: WidgetCatalog | undefined,
@@ -153,26 +182,21 @@ export const addWidget = (
   source: string,
   options?: Record<string, string>
 ): DashboardDefinition => {
-  const preset = catalog?.presets.find((entry) => entry.name === typeOrPreset);
-  const type = preset?.primitive ?? typeOrPreset;
-  const entry = catalogEntry(catalog, type);
-  const merged = { ...options, ...preset?.options };
-
-  const widget: DefinitionWidget = {
-    id: nextWidgetId(definition.widgets),
-    type,
-    grid: {
-      x: 0,
-      y: bottomRow(definition.widgets),
-      w: entry?.default_w ?? 6,
-      h: entry?.default_h ?? 4,
-    },
-    binding: { source } as WidgetBinding,
-    ...(preset ? { preset: preset.name } : {}),
-    ...(Object.keys(merged).length ? { options: merged } : {}),
+  const widget = newWidget(
+    catalog,
+    nextWidgetId(definition.widgets),
+    typeOrPreset,
+    source,
+    options
+  );
+  const entry = catalogEntry(catalog, widget.type);
+  const grid = {
+    x: 0,
+    y: bottomRow(definition.widgets),
+    w: entry?.default_w ?? 6,
+    h: entry?.default_h ?? 4,
   };
-
-  return { ...definition, widgets: [...definition.widgets, widget] };
+  return { ...definition, widgets: [...definition.widgets, { ...widget, grid }] };
 };
 
 export const removeWidget = (

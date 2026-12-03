@@ -219,7 +219,8 @@ export function useReadPluginWidgetCatalog<
 
 /**
  * One of a plug-in's read endpoints, as a widget being configured would
- * show it, made as the dashboard's view mode says.
+ * show it: in the initiative of what it sits on, and, on a dashboard, as
+ * its view mode says.
  *
  * Returns the plug-in's rows verbatim with the time they were obtained. A plug-in
  * that is unreachable, slow, oversized, or answering in a shape this build

@@ -29,10 +29,10 @@ export interface DashboardCanvasProps {
   catalog: WidgetCatalog | undefined;
   /** The dashboard's own initiative. Every widget reads within it. */
   initiativeId: number | null | undefined;
-  /** The dashboard row. Only `plugin` widgets need it — their data is community-level,
-   *  so the proxy is told which initiative-scoped surface is asking. A preview
-   *  has none, which is one of the reasons it fetches nothing. */
-  dashboardId?: number;
+  /** The dashboard, as a reference (`dashboard:7`): its widgets are read by
+   *  naming it. A preview has none, which is one of the reasons it fetches
+   *  nothing. */
+  subject?: string;
   /** DAC write on this dashboard. Arranging is authoring. */
   canEdit: boolean;
   /** Render every widget from the sample library instead of its binding — the
@@ -52,7 +52,7 @@ export function DashboardCanvas({
   config,
   catalog,
   initiativeId,
-  dashboardId,
+  subject,
   canEdit,
   sampleData,
   isLoading,
@@ -94,7 +94,7 @@ export function DashboardCanvas({
           widget={widget}
           binding={effectiveBinding(widget, config)}
           initiativeId={initiativeId}
-          dashboardId={dashboardId}
+          subject={subject}
           canEdit={canEdit}
           sampleData={sampleData}
           onConfigure={onConfigureWidget}

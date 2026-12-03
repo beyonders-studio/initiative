@@ -23,7 +23,7 @@ import { setInvalidationCommunity } from "@/api/query-keys";
 import { commentThreadQueryOptions } from "@/hooks/useComments";
 import { applyChanges, useRealtimeUpdates } from "@/hooks/useRealtimeUpdates";
 import { chipKey } from "@/hooks/useSmartChips";
-import { dashboardDataKey } from "@/hooks/useSqlQuery";
+import { canvasDataKey } from "@/hooks/useSqlQuery";
 import { queryClient } from "@/lib/queryClient";
 import { TOOLS, toolPlural, toolRouteSegment } from "@/lib/tools";
 
@@ -652,7 +652,7 @@ describe("realtime frames and dashboards", () => {
     },
   });
   const seedCanvas = (communityId: number, relations: string[]) => {
-    const key = dashboardDataKey(communityId, DASHBOARD);
+    const key = canvasDataKey(communityId, `dashboard:${DASHBOARD}`);
     queryClient.setQueryData(key, canvas(relations));
     return () => queryClient.getQueryState(key)?.isInvalidated ?? false;
   };

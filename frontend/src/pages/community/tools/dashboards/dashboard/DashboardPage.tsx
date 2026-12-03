@@ -6,6 +6,8 @@ import { ContentKind, DashboardViewMode, Tool } from "@/api/generated/initiative
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { DashboardCanvas } from "@/components/tools/dashboards/DashboardCanvas";
+import { WidgetConfigDialog } from "@/components/tools/dashboards/WidgetConfigDialog";
+import { WidgetPicker } from "@/components/tools/dashboards/WidgetPicker";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ItemMenu } from "@/components/tools/ItemMenu";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
@@ -18,12 +20,11 @@ import { useReadOnOpen } from "@/hooks/useNotifications";
 import { useRecordOpen } from "@/hooks/usePersonalItems";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useCommunityPath } from "@/lib/communityUrl";
+import { referenceRef } from "@/lib/smartChips";
 import { toolListRoute, toolSettingsRoute } from "@/lib/tools";
 import { DetailHeaderSkeleton } from "@/ui/page-skeletons";
 
 import { DashboardUpdateBadge } from "./DashboardUpdateBadge";
-import { WidgetConfigDialog } from "./WidgetConfigDialog";
-import { WidgetPicker } from "./WidgetPicker";
 
 function InitiativeViewNotice() {
   const { t } = useTranslation("dashboards");
@@ -136,7 +137,7 @@ export function DashboardPage() {
         config={editor.config}
         catalog={catalogQuery.data}
         initiativeId={dashboard?.initiative_id}
-        dashboardId={dashboard?.id}
+        subject={dashboard ? referenceRef(Tool.dashboard, dashboard.id) : undefined}
         canEdit={canEdit}
         isLoading={!dashboard}
         onLayoutChange={editor.replaceDefinition}
@@ -158,7 +159,7 @@ export function DashboardPage() {
           widget={configuring}
           catalog={catalogQuery.data}
           initiativeId={dashboard.initiative_id}
-          dashboardId={dashboard.id}
+          subject={referenceRef(Tool.dashboard, dashboard.id)}
           open={configuring !== null}
           onOpenChange={(next) => !next && setConfiguringId(null)}
           onSave={(patch) => configuringId && editor.updateWidget(configuringId, patch)}

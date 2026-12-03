@@ -21,6 +21,11 @@ const VIEWS_ONLY = [
   "mermaid",
   "katex",
 ];
+// The views that load the widget runtime lazily, which the server's editor
+// never draws.
+const LAZY_VIEWS = new RegExp(
+  `^@/components/(${["editor/nodes/widget-block", "editor/plugins/widget-insert"].join("|")})$`
+);
 const VERSION = readFileSync(join(ROOT, "../VERSION"), "utf8").trim();
 const CLOUD_ORIGIN = readFileSync(join(ROOT, "../CLOUD_ORIGIN"), "utf8").trim();
 
@@ -39,6 +44,13 @@ await build({
     "@": join(ROOT, "src"),
     ...Object.fromEntries(VIEWS_ONLY.map((name) => [name, STUB])),
   },
+  plugins: [
+    {
+      name: "lazy-views",
+      setup: (bundle) =>
+        bundle.onResolve({ filter: LAZY_VIEWS }, () => ({ path: join(STUB, "index.cjs") })),
+    },
+  ],
   loader: {
     ".css": "empty",
     ".svg": "empty",

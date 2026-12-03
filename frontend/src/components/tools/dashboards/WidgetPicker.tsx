@@ -53,6 +53,10 @@ export interface WidgetPickerProps {
   catalog: WidgetCatalog | undefined;
   widgetCount: number;
   onAdd: (type: string, source: string, options?: Record<string, string>) => void;
+  /** Opened by its caller (a document's `/` menu, a spreadsheet's toolbar)
+   *  rather than by a button of its own, which it then does not draw. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** A catalog entry with everything the list needs to be searched and read. */
@@ -90,9 +94,18 @@ const shapeSummary = (entry: WidgetCatalogEntry, t: TFunction<"dashboards">): st
 const choices = (entry: WidgetCatalogEntry) =>
   entry.options.filter((option) => option.kind !== "number" && option.kind !== "date");
 
-export function WidgetPicker({ catalog, widgetCount, onAdd }: WidgetPickerProps) {
+export function WidgetPicker({
+  catalog,
+  widgetCount,
+  onAdd,
+  open: openByCaller,
+  onOpenChange,
+}: WidgetPickerProps) {
   const { t, i18n } = useTranslation("dashboards");
-  const [open, setOpen] = useState(false);
+  const [openByButton, setOpenByButton] = useState(false);
+  const byCaller = openByCaller !== undefined;
+  const open = byCaller ? openByCaller : openByButton;
+  const setOpen = (next: boolean) => (byCaller ? onOpenChange?.(next) : setOpenByButton(next));
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
   const language = i18n.language;
@@ -134,6 +147,87 @@ export function WidgetPicker({ catalog, widgetCount, onAdd }: WidgetPickerProps)
   // first result, so there is always something previewed to look at.
   const selected = filtered.find((item) => item.entry.type === chosen) ?? filtered[0] ?? null;
 
+  const dialog = (
+    <Dialog open={open} onOpenChange={setOpen}>
+      {!byCaller && (
+        <DialogTrigger asChild>
+          <Button size="sm" disabled={atCap || !catalog}>
+            <Plus className="h-4 w-4" />
+            {t("canvas.addWidget")}
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent className="h-[min(44rem,90vh)] w-[min(72rem,95vw)] max-w-none sm:max-w-none">
+        <DialogHeader>
+          <DialogTitle>{t("picker.title")}</DialogTitle>
+          <DialogDescription>{t("picker.description")}</DialogDescription>
+        </DialogHeader>
+
+        <div className="relative shrink-0">
+          <Search
+            className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("picker.searchPlaceholder")}
+            aria-label={t("picker.searchPlaceholder")}
+            className="pl-9"
+          />
+        </div>
+
+        {selected ? (
+          <div className="grid min-h-0 flex-1 gap-4 sm:grid-cols-[15rem_minmax(0,1fr)]">
+            <ul
+              className="max-h-40 min-h-0 space-y-1 overflow-y-auto pr-1 sm:max-h-none"
+              aria-label={t("picker.listLabel")}
+            >
+              {filtered.map((item) => (
+                <li key={item.entry.type}>
+                  <button
+                    type="button"
+                    onClick={() => setChosen(item.entry.type)}
+                    aria-current={selected?.entry.type === item.entry.type}
+                    className={cn(
+                      "w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-accent",
+                      selected?.entry.type === item.entry.type && "bg-accent"
+                    )}
+                  >
+                    <span className="block truncate font-medium text-sm">{item.name}</span>
+                    {item.description && (
+                      <span className="mt-0.5 line-clamp-2 block text-muted-foreground text-xs">
+                        {item.description}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            <WidgetDetail
+              // Remounting on the widget rather than on every keystroke: the
+              // source and option choices belong to the widget being looked
+              // at, and should survive narrowing the search.
+              key={selected.entry.type}
+              item={selected}
+              onAdd={(source, options) => {
+                onAdd(selected.entry.type, source, options);
+                setOpen(false);
+              }}
+            />
+          </div>
+        ) : (
+          // Said once, in the space the results would have filled — not in the
+          // list *and* beside it.
+          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-6 text-center text-muted-foreground text-sm">
+            {t("picker.noResults", { query: query.trim() })}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+  if (byCaller) return dialog;
   return (
     <div className="flex items-center gap-2">
       {atCap && (
@@ -141,82 +235,7 @@ export function WidgetPicker({ catalog, widgetCount, onAdd }: WidgetPickerProps)
           {t("canvas.widgetCap", { max: MAX_WIDGETS })}
         </span>
       )}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild>
-          <Button size="sm" disabled={atCap || !catalog}>
-            <Plus className="h-4 w-4" />
-            {t("canvas.addWidget")}
-          </Button>
-        </DialogTrigger>
-        <DialogContent className="h-[min(44rem,90vh)] w-[min(72rem,95vw)] max-w-none sm:max-w-none">
-          <DialogHeader>
-            <DialogTitle>{t("picker.title")}</DialogTitle>
-            <DialogDescription>{t("picker.description")}</DialogDescription>
-          </DialogHeader>
-
-          <div className="relative shrink-0">
-            <Search
-              className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t("picker.searchPlaceholder")}
-              aria-label={t("picker.searchPlaceholder")}
-              className="pl-9"
-            />
-          </div>
-
-          {selected ? (
-            <div className="grid min-h-0 flex-1 gap-4 sm:grid-cols-[15rem_minmax(0,1fr)]">
-              <ul
-                className="max-h-40 min-h-0 space-y-1 overflow-y-auto pr-1 sm:max-h-none"
-                aria-label={t("picker.listLabel")}
-              >
-                {filtered.map((item) => (
-                  <li key={item.entry.type}>
-                    <button
-                      type="button"
-                      onClick={() => setChosen(item.entry.type)}
-                      aria-current={selected?.entry.type === item.entry.type}
-                      className={cn(
-                        "w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-accent",
-                        selected?.entry.type === item.entry.type && "bg-accent"
-                      )}
-                    >
-                      <span className="block truncate font-medium text-sm">{item.name}</span>
-                      {item.description && (
-                        <span className="mt-0.5 line-clamp-2 block text-muted-foreground text-xs">
-                          {item.description}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-
-              <WidgetDetail
-                // Remounting on the widget rather than on every keystroke: the
-                // source and option choices belong to the widget being looked
-                // at, and should survive narrowing the search.
-                key={selected.entry.type}
-                item={selected}
-                onAdd={(source, options) => {
-                  onAdd(selected.entry.type, source, options);
-                  setOpen(false);
-                }}
-              />
-            </div>
-          ) : (
-            // Said once, in the space the results would have filled — not in the
-            // list *and* beside it.
-            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-6 text-center text-muted-foreground text-sm">
-              {t("picker.noResults", { query: query.trim() })}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {dialog}
     </div>
   );
 }

@@ -49,7 +49,7 @@ const render = (sampleData: boolean) => {
       widget={widget}
       binding={binding}
       initiativeId={7}
-      dashboardId={11}
+      subject="dashboard:11"
       canEdit={false}
       sampleData={sampleData}
     />
@@ -61,7 +61,7 @@ describe("DashboardWidget", () => {
     // And says which widget is asking: a binding carrying a statement has the
     // stored one run, so the server needs to know whose.
     render(false);
-    expect(useWidgetData).toHaveBeenCalledWith(binding, 7, 11, "w1");
+    expect(useWidgetData).toHaveBeenCalledWith(binding, 7, "dashboard:11", "w1");
   });
 
   it("reads no initiative and no dashboard at all in sample mode", () => {
@@ -113,7 +113,7 @@ describe("a widget with nothing to draw", () => {
         widget={widget}
         binding={widgetBinding}
         initiativeId={7}
-        dashboardId={11}
+        subject="dashboard:11"
         canEdit={false}
       />
     );
