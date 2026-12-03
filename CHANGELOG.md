@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Opening a tag no longer runs the database out of memory.** Counting what carries a tag planned every tool's rules once per kind it counted, over a gigabyte for one page, so two at once restarted the database and the whole community saw errors until it came back. It now plans a small fraction of that, and so does anything else that reads links between items.
 - **A backup keeps each initiative's pins.** Restoring it pins the same wikis, calendars, dashboards, files and forms, not only projects.
 - **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
 - **Nothing covers the desktop app's title bar any more.** Version history, shown beside the page, drew over it; menus and tooltips now open clear of it too.

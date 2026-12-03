@@ -1663,6 +1663,9 @@ GUILD_FUNCTION_SIGNATURES: dict[str, str] = {
     "resource_frozen_for_grant": "(text, bigint, boolean)",
     "entity_access": "(text, integer, boolean, boolean, public.standing)",
     "entity_initiative": "(text, integer)",
+    # What a policy asks the presence view through (``app.db.presence``).
+    "entity_present": "(text, integer)",
+    "entity_present_in": "(text, integer, integer)",
     "plugin_field_shown_on": "(integer)",
     "value_facet": "(integer)",
     "fn_definition_values_first": "()",
