@@ -4,9 +4,10 @@
  *
  * The spreadsheet stores it per row, column and cell (row, then column, then
  * cell, later winning per property); a document's table cell keeps it on the
- * cell. Both write it into the HTML they copy with {@link styleToCss} and read
- * it back with {@link styleFromCss}, so a table copied from one to the other
- * keeps its look.
+ * cell. A look may name a cell style, whose look is drawn under the rest, as
+ * in Excel. Both write it into the HTML they copy with {@link styleToCss} and
+ * read it back with {@link styleFromCss}, so a table copied from one to the
+ * other keeps its look.
  *
  * Mirrors the backend normalizer in
  * ``backend/app/services/tenant/files_spreadsheet.py``: the caps and enums are
@@ -15,10 +16,11 @@
 
 import type { CSSProperties } from "react";
 
+import type { Theme } from "@/api/generated/initiativeAPI.schemas";
 import { fontName, fontOf } from "@/ui/fonts";
 import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily, host } from "@/ui/host";
 import { colorCss, colorHex, isPresetColor } from "@/ui/lib/colors";
-import { isThemeColor } from "@/ui/lib/theme-colors";
+import { isThemeColor, themeHex } from "@/ui/lib/theme-colors";
 
 export type CellAlign = "left" | "center" | "right";
 export type CellVAlign = "top" | "middle" | "bottom";
@@ -94,6 +96,44 @@ const VALIGN_VALUES: ReadonlySet<string> = new Set(["top", "middle", "bottom"]);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const cellStyleOf = (name: string | undefined): CellStyleSpec | undefined =>
+  name ? host.cellStyles.find((spec) => spec.name === name) : undefined;
+
+/** A look with its cell style's look under it: what the style sets, and the
+ *  look's own formatting drawn over it (a border edge by edge), as in Excel. */
+export const withCellStyle = (style: CellStyle): CellStyle => {
+  const look = cellStyleOf(style.style)?.look;
+  if (!look) return style;
+  const own = Object.fromEntries(
+    Object.entries(style).filter(([, value]) => value !== undefined)
+  ) as CellStyle;
+  const border = look.border || own.border ? { ...look.border, ...own.border } : undefined;
+  return { ...look, ...own, border };
+};
+
+/**
+ * What picking a cell style changes: the style, and none of the selection's
+ * own formatting left, as Excel clears it. Normal clears to plain. A number
+ * format is not part of the look, so it stays.
+ */
+export const pickCellStyle = (name: string): Partial<CellStyle> => {
+  const cleared: Record<keyof CellStyle, undefined> = {
+    bold: undefined,
+    italic: undefined,
+    underline: undefined,
+    strike: undefined,
+    color: undefined,
+    fill: undefined,
+    align: undefined,
+    valign: undefined,
+    fontSize: undefined,
+    fontFamily: undefined,
+    border: undefined,
+    style: undefined,
+  };
+  return { ...cleared, style: name };
+};
+
 /** A color as it is kept, in lower case: a preset's name, a theme color or
  *  ``#rrggbb``, and with ``alpha`` (a fill) also ``#rrggbbaa``; undefined for
  *  anything else. */
@@ -135,8 +175,7 @@ export const sanitizeStyle = (value: unknown): CellStyle | undefined => {
     out.fontFamily = font;
   const border = sanitizeBorder(value.border);
   if (border) out.border = border;
-  if (typeof value.style === "string" && host.cellStyles.some(({ name }) => name === value.style))
-    out.style = value.style;
+  if (typeof value.style === "string" && cellStyleOf(value.style)) out.style = value.style;
   return Object.keys(out).length > 0 ? out : undefined;
 };
 
@@ -192,11 +231,12 @@ const VALIGN_FLEX: Record<CellVAlign, string> = {
 export const cellBrandRole = (fontFamily: string): BrandFontRole | undefined =>
   BRAND_FONT_ROLES.find((role) => fontFamily === `brand:${role}`);
 
-/** Inline CSS for a {@link CellStyle}, carrying only the keys it sets so it
- *  can be spread over a cell's own positioning. Vertical alignment is written
- *  for a table cell and for a flex box alike, so the same CSS draws a grid's
- *  cell and an HTML table's. */
-export const styleToCss = (style: CellStyle): CSSProperties => {
+/** Inline CSS for a {@link CellStyle}, its cell style's look under it,
+ *  carrying only the keys it sets so it can be spread over a cell's own
+ *  positioning. Vertical alignment is written for a table cell and for a flex
+ *  box alike, so the same CSS draws a grid's cell and an HTML table's. */
+export const styleToCss = (look: CellStyle): CSSProperties => {
+  const style = withCellStyle(look);
   const css: CSSProperties = {};
   if (style.bold) css.fontWeight = 600;
   if (style.italic) css.fontStyle = "italic";
@@ -229,15 +269,26 @@ export const styleToCss = (style: CellStyle): CSSProperties => {
   return css;
 };
 
-/** ``style`` with each color as the hex it draws on a light page, for HTML
- *  that leaves the app: another app has no theme to draw a preset in. */
-export const portableStyle = (style: CellStyle): CellStyle => {
-  const out: CellStyle = { ...style, color: colorHex(style.color), fill: colorHex(style.fill) };
+/** ``look`` for HTML that leaves the app, which has no theme to draw it in:
+ *  its cell style's look spelled out, each color as the hex it draws on a
+ *  light page or in the file's `theme`, and a theme's font by its name. */
+export const portableStyle = (look: CellStyle, theme?: Theme | null): CellStyle => {
+  const style = withCellStyle(look);
+  const hex = (color: string | undefined) =>
+    (color && theme && themeHex(color, theme)) || colorHex(color);
+  const role = style.fontFamily ? cellBrandRole(style.fontFamily) : undefined;
+  const out: CellStyle = {
+    ...style,
+    color: hex(style.color),
+    fill: hex(style.fill),
+    fontFamily: role && theme ? theme.fonts[role] : style.fontFamily,
+    style: undefined,
+  };
   if (style.border) {
     out.border = Object.fromEntries(
       Object.entries(style.border).map(([side, edge]) => [
         side,
-        { ...edge, color: colorHex(edge.color) ?? edge.color },
+        { ...edge, color: hex(edge.color) ?? edge.color },
       ])
     );
   }

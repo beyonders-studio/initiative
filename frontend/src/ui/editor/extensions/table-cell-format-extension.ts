@@ -38,10 +38,10 @@ import {
  * cell.
  *
  * Fill and vertical alignment are Lexical's own fields on the cell. The
- * borders and the defaults for the cell's text are node state, a key each, so
- * they save in the document's JSON and two people formatting one cell at once
- * each keep what they set. Formatting set on the text itself wins over the
- * cell's, as CSS inheritance has it.
+ * borders, the cell style and the defaults for the cell's text are node
+ * state, a key each, so they save in the document's JSON and two people
+ * formatting one cell at once each keep what they set. Formatting set on the
+ * text itself wins over the cell's, as CSS inheritance has it.
  */
 type StateKey = Exclude<keyof CellStyle, "fill" | "valign">;
 
@@ -55,6 +55,7 @@ const STATE_KEYS: readonly StateKey[] = [
   "fontSize",
   "fontFamily",
   "border",
+  "style",
 ];
 
 const cellStates = new Map(

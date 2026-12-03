@@ -9,6 +9,8 @@ import {
   styleFromCss,
   styleToCss,
 } from "@/ui/cell-format";
+import { themeHex } from "@/ui/lib/theme-colors";
+import { BUILT_IN_THEMES } from "@/ui/theme";
 
 /** The inline style an element ends up with once `css` is set on it. */
 const inline = (css: string): CSSStyleDeclaration => {
@@ -133,6 +135,24 @@ describe("styleToCss", () => {
       borderRight: "3px double #0000ff",
       borderBottom: "3px solid #ff0000",
       borderLeft: "1px dashed #00ff00",
+    });
+  });
+
+  it("draws a cell style's look under the cell's own formatting", () => {
+    const top = { style: "thin", color: "#475569" } as const;
+    expect(styleToCss({ style: "heading-1", color: "#123456", border: { top } })).toEqual({
+      fontWeight: 600,
+      color: "#123456",
+      fontSize: "20px",
+      fontFamily: "var(--brand-heading)",
+      borderTop: "1px solid #475569",
+      borderBottom: "3px solid var(--theme-primary)",
+    });
+    // Copied out of the app, the look is spelled out in the theme's hexes.
+    const [classic] = BUILT_IN_THEMES;
+    expect(portableStyle({ style: "primary-20", bold: true }, classic)).toEqual({
+      bold: true,
+      fill: themeHex("theme:primary-lighter-80", classic),
     });
   });
 });

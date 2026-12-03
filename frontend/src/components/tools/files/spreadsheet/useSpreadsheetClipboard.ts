@@ -52,6 +52,7 @@ import {
   writeMerge,
 } from "@/lib/spreadsheet/workbookDoc";
 import { portableStyle, styleFromCss, styleToCss } from "@/ui/cell-format";
+import { useFileTheme } from "@/ui/theme";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
@@ -131,6 +132,7 @@ export const useSpreadsheetClipboard = ({
   views,
 }: UseSpreadsheetClipboardArgs) => {
   const { t } = useTranslation("files");
+  const theme = useFileTheme()?.theme;
   // A cut isn't destructive until a paste consumes it, so the marquee is a
   // promise rather than a change; Escape drops it. Both modes survive a
   // sheet switch, which is what makes copying between tabs work.
@@ -155,8 +157,10 @@ export const useSpreadsheetClipboard = ({
         if (error) return error;
         return value == null ? null : formatCellValue(value, format);
       },
-      // Other apps have no theme to draw a preset in: they get its hex.
-      css: (row, col) => cssText(styleToCss(portableStyle(resolveCellStyle(row, col, formatting)))),
+      // Other apps have no theme to draw a preset, a theme color or a cell
+      // style in: they get the look spelled out, in hexes.
+      css: (row, col) =>
+        cssText(styleToCss(portableStyle(resolveCellStyle(row, col, formatting), theme))),
       span: (row, col) => {
         const block = grid.blockAt(row, col);
         if (!block) return { rows: 1, cols: 1 };
@@ -166,7 +170,7 @@ export const useSpreadsheetClipboard = ({
       width: colWidth,
       height: rowHeight,
     }),
-    [cells, formatting, evaluator, grid, colWidth, rowHeight]
+    [cells, formatting, evaluator, grid, colWidth, rowHeight, theme]
   );
 
   // A whole-column or whole-row selection has no bounded rectangle, so it
