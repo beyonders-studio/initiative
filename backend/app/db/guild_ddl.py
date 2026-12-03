@@ -95,7 +95,7 @@ from app.db.plugin_rls import (
     PluginTableKind,
     plugin_table_access,
 )
-from app.db.presence import VIEW as PRESENCE_VIEW
+from app.db.presence import present_in, render_present_fns
 from app.db.soft_delete_filter import SOFT_DELETE_TABLES
 from app.db.tenancy import (
     GUILD_SCOPED_TABLES,
@@ -1834,10 +1834,13 @@ _REQUEST_MADE = (
     " AND share_requests.resolved_at IS NULL AND share_requests.resolved_by IS NULL"
     f" AND ({ENTITY_INITIATIVE_FN}(share_requests.resource_type,"
     " share_requests.resource_id) = share_requests.initiative_id"
-    f" OR EXISTS (SELECT 1 FROM {PRESENCE_VIEW} ep"
-    " WHERE ep.kind = share_requests.resource_type"
-    " AND ep.id = share_requests.resource_id"
-    " AND ep.initiative_id = share_requests.initiative_id AND NOT ep.trashed)))"
+    " OR "
+    + present_in(
+        "share_requests.resource_type",
+        "share_requests.resource_id",
+        "share_requests.initiative_id",
+    )
+    + "))"
 )
 _REQUEST_ANSWERED = f"({IN_POLICY.system} OR {_REQUEST_SHARES})"
 #: Somebody leaving takes what they asked for with them (the departure
@@ -2442,6 +2445,8 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         + render_entity_access_fn(tools)
         + "\n"
         + render_entity_initiative_fn(tools)
+        + "\n"
+        + render_present_fns()
         + "\n"
         + render_plugin_field_shown_on_fn()
         + "\n"
