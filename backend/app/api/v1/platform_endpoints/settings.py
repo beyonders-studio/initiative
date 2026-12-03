@@ -1722,7 +1722,7 @@ async def read_community_plugin_summary(
     reads it. The operator is not one of the community's people, so a summary
     that needs a member's own connection answers that it needs one."""
     async with _routed_to_community(session, guild_id) as routed:
-        return await plugin_data_service.read_community_summary(
+        return await plugin_data_service.read_summary(
             routed, plugin_id=plugin_id, user_id=None
         )
 

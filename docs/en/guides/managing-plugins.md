@@ -42,6 +42,8 @@ To set the community's:
 
 Each credential shows which service it's for and what it may do there, so you can decide before handing anything over. **Clear** removes a community credential, and **Reconnect** replaces one that signs in.
 
+Some plug-ins have a few more choices to make once a community credential is connected, such as where the other service's records go. They open right away in a short setup, with the plug-in's suggestions already chosen: go through it with **Next** and finish with its last button. If you close it, a button under the credential opens it again until there's nothing left to set up. Some also show how the credential stands, such as when it last synced.
+
 ## Change what a plug-in can reach
 
 1. Open the plug-in's settings.

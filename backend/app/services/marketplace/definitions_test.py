@@ -457,6 +457,78 @@ def _shop() -> tuple[list[dict], dict]:
     return connections, webhooks
 
 
+def test_a_community_connection_says_what_follows_it():
+    """A setup the plug-in's hook walks the seat through, and a read drawn
+    under the connection: both kept on a community connection of a container
+    plug-in, and refused where nothing could act on them."""
+    read = "plugin.tests.widget-co.sync-state"
+    endpoints = [
+        {
+            "id": read,
+            "direction": "read",
+            "returns": [{"key": "synced", "type": "bool"}],
+        },
+        {"id": "plugin.tests.widget-co.sync", "direction": "write"},
+    ]
+
+    def connection(**extra) -> dict:
+        return {
+            "id": "store",
+            "scope": "static",
+            "label": _label(),
+            "fields": [{"key": "token", "type": "secret", "label": _label()}],
+            **extra,
+        }
+
+    [stored] = _normalize(
+        vendor=VENDOR,
+        features=["endpoints"],
+        endpoints=endpoints,
+        connections=[
+            connection(setup={"label": _label("Sync the store")}, summary=read)
+        ],
+    )["connections"]
+    assert stored["setup"] == {"label": {"en": "Sync the store"}}
+    assert stored["summary"] == read
+
+    assert not _not_refused(
+        lambda extra: _normalize(
+            vendor=VENDOR,
+            features=["endpoints"],
+            endpoints=endpoints,
+            connections=[connection(**extra)],
+        ),
+        [
+            ({"setup": {}}, "label"),
+            ({"summary": "plugin.tests.widget-co.sync"}, "answers reads on"),
+            ({"summary": "plugin.tests.other.sync-state"}, "must start with"),
+            (
+                {
+                    "scope": "interactive",
+                    "flow": FLOW,
+                    "fields": [_managed("login")],
+                    "setup": {"label": _label()},
+                },
+                "static connection",
+            ),
+        ],
+    )
+    # A declarative plug-in has no hook to ask.
+    assert not _not_refused(
+        lambda extra: normalize_listing_definition(
+            "plugin",
+            {
+                "plugin_kind": "service",
+                "features": [],
+                "hosts": ["api.vendor.test"],
+                "connections": [connection(**extra)],
+            },
+            public_id="tests.widget-co",
+        ),
+        [({"setup": {"label": _label()}}, "no setup hook")],
+    )
+
+
 def test_webhooks_route_by_a_static_field_under_a_secret_it_can_hold():
     webhooks = {
         "verify": {
