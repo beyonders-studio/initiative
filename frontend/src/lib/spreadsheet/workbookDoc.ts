@@ -55,7 +55,7 @@ import {
   separateMerges,
   widgetRange,
 } from "./content";
-import { type CellRange, type CellValue, parseKey } from "./coords";
+import { type CellRange, type CellValue, parseKey, rangesOverlap } from "./coords";
 import {
   type FormulaSheets,
   isFormula,
@@ -857,7 +857,7 @@ export const writeMerge = (
   doc.transact(() => {
     for (const [key, value] of Array.from(merges.entries())) {
       const b = blockOf(rows, cols, key, value);
-      if (b && b.r1 <= range.r2 && range.r1 <= b.r2 && b.c1 <= range.c2 && range.c1 <= b.c2) {
+      if (b && rangesOverlap(b, range)) {
         merges.delete(key);
       }
     }
@@ -909,16 +909,23 @@ export const writeWidget = (
 export const copySheet = (doc: Y.Doc, sourceId: SheetId, copyId: SheetId): void => {
   const source = sheetContainer(doc, sourceId);
   const target = ensureSheetContainer(doc, copyId);
+  // Those still over cells: one whose lines were all deleted waits unseen
+  // for an undo, and neither counts nor is copied.
+  const live = (container: SheetContainer | null) => {
+    const { rows, cols } = axesOf(container);
+    return new Set(Object.keys(readWidgets(container, rows, cols)));
+  };
   let room = MAX_WIDGETS;
   sheetsRoot(doc).forEach((container) => {
-    room -= sheetPart(container as SheetContainer, SHEET_WIDGETS)?.size ?? 0;
+    room -= live(container as SheetContainer).size;
   });
+  const copied = live(source);
   for (const part of SHEET_PARTS) {
     const to = sheetPart(target, part);
     // Entries are plain JSON replaced wholesale, so a shallow copy is a copy.
     sheetPart(source, part)?.forEach((value, key) => {
       if (part !== SHEET_WIDGETS) to?.set(key, value);
-      else if (room-- > 0) to?.set(newPlacedWidgetId(), value);
+      else if (copied.has(key) && room-- > 0) to?.set(newPlacedWidgetId(), value);
     });
   }
 };

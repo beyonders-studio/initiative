@@ -16,6 +16,7 @@ import {
   rangeToHtml,
   readHtmlTable,
 } from "@/lib/spreadsheet/clipboard";
+import { widgetRange } from "@/lib/spreadsheet/content";
 import {
   type CellRange,
   type CellValue,
@@ -23,6 +24,7 @@ import {
   keyOf,
   parseKey,
   rangeContains,
+  rangesOverlap,
 } from "@/lib/spreadsheet/coords";
 import {
   type CellInput,
@@ -44,6 +46,7 @@ import {
 } from "@/lib/spreadsheet/styles";
 import {
   followMovedCells,
+  type SheetView,
   workbookFormulas,
   writeFormats,
   writeMerge,
@@ -77,6 +80,8 @@ interface UseSpreadsheetClipboardArgs {
   colWidth: (col: number) => number;
   rowHeight: (row: number) => number;
   setInputsOn: SpreadsheetCellsStore["setInputsOn"];
+  /** Every sheet as it reads now, for the widgets over its cells. */
+  views: ReadonlyMap<SheetId, SheetView>;
 }
 
 /** Inline CSS, as an element's ``style`` attribute spells it. */
@@ -123,6 +128,7 @@ export const useSpreadsheetClipboard = ({
   colWidth,
   rowHeight,
   setInputsOn,
+  views,
 }: UseSpreadsheetClipboardArgs) => {
   const { t } = useTranslation("files");
   // A cut isn't destructive until a paste consumes it, so the marquee is a
@@ -327,6 +333,19 @@ export const useSpreadsheetClipboard = ({
           },
           { sheetId: activeSheet.id, row, col }
         );
+        // A move would leave the cells under a widget where they are, and
+        // the formulas reading them would follow cells that never left.
+        const underWidget = (sheetId: SheetId, range: CellRange) =>
+          Object.values(views.get(sheetId)?.widgets ?? {}).some((widget) =>
+            rangesOverlap(widgetRange(widget), range)
+          );
+        if (
+          placed.clear.length > 0 &&
+          (underWidget(clip.sheetId, clip.origin) || underWidget(activeSheet.id, placed.target))
+        ) {
+          toast.info(t("spreadsheet.cutUnderWidget"));
+          return;
+        }
         writeBlock(
           {
             range: placed.target,
@@ -405,7 +424,7 @@ export const useSpreadsheetClipboard = ({
       writeBlock({ range, inputs });
       selectBlock(range);
     },
-    [readOnly, activeSheet, clip, doc, sel.focus, grid, setSel, setInputsOn, writeBlock]
+    [readOnly, activeSheet, clip, doc, sel.focus, grid, setSel, setInputsOn, writeBlock, views, t]
   );
 
   // A pending cut or copy points at its cells, not their positions: when

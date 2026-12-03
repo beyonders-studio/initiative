@@ -624,6 +624,7 @@ export const SpreadsheetFileEditor = ({
     colWidth,
     rowHeight,
     setInputsOn,
+    views,
   });
   const { clip, dropClip, dropCut } = clipboard;
 

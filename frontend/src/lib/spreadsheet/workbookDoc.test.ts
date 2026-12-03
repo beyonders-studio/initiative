@@ -7,6 +7,7 @@ import { parseSpreadsheetContent, type SheetWidget } from "@/lib/spreadsheet/con
 
 import { SPREADSHEET_ORIGINS, UNDOABLE_SPREADSHEET_ORIGINS } from "./origins";
 import {
+  copySheet,
   deleteLines,
   ensureSheetContainer,
   ensureWorkbook,
@@ -332,8 +333,10 @@ describe("widgets", () => {
 
     deleteLines(doc, "s1", "row", 2, 1, STRUCTURE);
     expect(view(doc).widgets).toEqual({ w1: { ...placed, rows: 3 } });
-    // Once none of its cells is left, neither is it.
+    // Once none of its cells is left, neither is it, nor in a copy of the sheet.
     deleteLines(doc, "s1", "row", 1, 3, STRUCTURE);
     expect(renderContent(doc).sheets[0].widgets).toBeUndefined();
+    copySheet(doc, "s1", "s2");
+    expect(sheetPart(sheetContainer(doc, "s2"), "widgets")?.size).toBe(0);
   });
 });
