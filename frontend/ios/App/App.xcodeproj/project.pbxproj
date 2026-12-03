@@ -222,8 +222,8 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
-				7A1C0E5B2F4D3A1E00C0FFEE /* Stamp Initiative version */,
 				5A4E0C1B2D3F4A5B6C7D000D /* Embed Foundation Extensions */,
+				7A1C0E5B2F4D3A1E00C0FFEE /* Stamp Initiative version */,
 			);
 			buildRules = (
 			);
