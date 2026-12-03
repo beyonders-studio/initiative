@@ -9,10 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A board card counts a plug-in's lists.** A task's pull requests, branches and other plug-in lists show on its card as how many there are and how many are in each state, like **Failing 2 · Pending 1**, instead of every one running past the card's edge. The task's page still lists them all.
 - **Pop out a Home widget without customizing.** In the desktop app, hover a widget and pick **Pop out** in its title bar. Popped-out widgets show on the taskbar as Initiative windows, so you can switch to one from there.
 
 ### Fixed
 
+- **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
+- **Nothing covers the desktop app's title bar any more.** Version history, shown beside the page, drew over it; menus and tooltips now open clear of it too.
 - **My tasks works when popped out** of Home in the desktop app, rather than saying it couldn't be shown.
 
 ## [0.81.1] - 2026-12-03
