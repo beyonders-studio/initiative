@@ -35,7 +35,7 @@ import {
   useDeviceContext,
   useRouteTemplate,
 } from "@/components/tickets/DeviceContext";
-import { TicketComposer } from "@/components/tickets/TicketComposer";
+import { TicketComposer, usePictureAside } from "@/components/tickets/TicketComposer";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
 import { useHelpIndex } from "@/hooks/useHelpIndex";
@@ -89,9 +89,10 @@ export const HelpPanel = ({ help }: { help: HelpState }) => {
   // A surface may ask for the request where this server takes none: the
   // search is what is left, with the address at its foot where there is one.
   const view: HelpView = help.view === "ask" && !canAsk ? "search" : help.view;
+  const aside = usePictureAside();
 
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
+    <Dialog open={!aside} onOpenChange={(open) => !open && close()}>
       <DialogContent
         aria-describedby={undefined}
         // One height for every view, so moving between them does not resize it.

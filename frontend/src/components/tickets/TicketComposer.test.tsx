@@ -2,7 +2,7 @@
  * The box tickets are written in: the camera that takes a picture of the
  * page behind it, and the editor a picture opens in.
  */
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,6 +25,10 @@ vi.mock("@/lib/pagePicture", async () => {
     pictureOf,
   };
 });
+
+vi.mock("@/lib/mascotToast", () => ({
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }),
+}));
 
 // jsdom has no canvas to paint on: the picture made is a stand-in file.
 vi.mock("@/components/tickets/PictureEditor", async () => {
@@ -72,6 +76,39 @@ describe("TicketComposer", () => {
       expect(screen.getByRole("button", { name: "Attach picture" })).toBeInTheDocument();
     }
   );
+
+  it("retakes the page after a few seconds, and opens the new picture", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      box({ pagePicture: { hidePeople: true } });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(screen.getByRole("button", { name: "Picture this page" }));
+      await screen.findByRole("dialog", { name: "Picture of this page" });
+
+      await user.click(screen.getByRole("button", { name: "Retake in 5 seconds" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(
+        await screen.findByRole("dialog", { name: "Picture of this page" })
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers no retake of a picture taken of the thing a report is about", async () => {
+    pictureOf.mockResolvedValue(drawn());
+    const thing = document.createElement("article");
+    document.body.append(thing);
+    box({ pagePicture: { hidePeople: false, takenOf: thing } });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Picture this page" }));
+    await screen.findByRole("dialog", { name: "Picture of this page" });
+
+    expect(screen.queryByRole("button", { name: /Retake/ })).toBeNull();
+    thing.remove();
+  });
 
   it("keeps Enter in the editor from sending what the box is in", async () => {
     const send = vi.fn();

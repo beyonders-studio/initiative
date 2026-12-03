@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { findPeople, partKindOf, showPeople } from "./pagePicture";
+import { appWords, contentParts, findPeople, partKindOf, showPeople } from "./pagePicture";
 
 const words = {
   you: "You",
@@ -72,6 +72,27 @@ describe("findPeople", () => {
       "name",
       "email",
       "text",
+    ]);
+  });
+});
+
+describe("contentParts", () => {
+  it("finds everything on the page but the app's own words", () => {
+    const words = appWords({
+      en: { projects: { new: "New task", count: "{{count}} tasks", status: { done: "Done" } } },
+    });
+    const root = page(
+      `<button>New task</button><a>Website redo</a><td>Done</td><td>12</td><span>·</span>` +
+        `<span class="sr-only">Ireena's row</span><input value="x"><img alt="">` +
+        `<span data-slot="avatar">IK</span>`
+    );
+
+    expect(contentParts(root, words).map((part) => part.outerHTML)).toEqual([
+      '<input value="x">',
+      '<img alt="">',
+      '<span data-slot="avatar">IK</span>',
+      "<a>Website redo</a>",
+      "<td>12</td>",
     ]);
   });
 });

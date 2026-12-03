@@ -55,7 +55,7 @@ export const pictureThePage = (leaveOut: Element | null): Promise<PagePicture> =
       !(node instanceof Element) ||
       (node !== leaveOut &&
         !node.matches(
-          '[data-slot="dialog-overlay"], [data-slot="sheet-overlay"], [data-sonner-toaster]'
+          '[data-slot="dialog-overlay"], [data-slot="sheet-overlay"], .robot-toast-wrapper'
         ))
   );
 
@@ -128,6 +128,49 @@ export const partKindOf = (element: Element): PartKind => {
   const marked = element.getAttribute("data-picture-part");
   if (marked) return marked as PartKind;
   return PART_KINDS.find(([selector]) => element.matches(selector))?.[1] ?? "text";
+};
+
+// ---------------------------------------------------------------------------
+// What the page holds
+
+/** Every string the app ships in the languages it has loaded, from i18next's
+ *  ``resources``. A string with a blank to fill (`{{name}}`) is left out,
+ *  since what fills it is not the app's. */
+export const appWords = (resources: unknown): Set<string> => {
+  const words = new Set<string>();
+  const visit = (value: unknown) => {
+    if (typeof value === "string") {
+      if (!value.includes("{{")) words.add(value.trim());
+    } else if (value && typeof value === "object") {
+      for (const child of Object.values(value)) visit(child);
+    }
+  };
+  visit(resources);
+  return words;
+};
+
+/** What a page holds besides its words: fields, pictures and avatars. */
+const HELD = 'input, textarea, select, img, canvas, video, [data-slot="avatar"]';
+/** Any letter or digit: a text without one (a dot, a slash) says nothing. */
+const SAYS_SOMETHING = /[\p{L}\p{N}]/u;
+
+/**
+ * The parts of the page in ``root`` that hold anything but the app's own
+ * ``words``: each element holding a text that is not one of them, and every
+ * field, picture and avatar. Text only screen readers are given is not drawn,
+ * so it is passed over.
+ */
+export const contentParts = (root: Element, words: Set<string>): Element[] => {
+  const parts = new Set(root.querySelectorAll(HELD));
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = (node as Text).data.trim();
+    const parent = node.parentElement;
+    if (!parent || words.has(text) || !SAYS_SOMETHING.test(text)) continue;
+    if (parent.closest("style, script, .sr-only")) continue;
+    parts.add(parent);
+  }
+  return [...parts];
 };
 
 // ---------------------------------------------------------------------------

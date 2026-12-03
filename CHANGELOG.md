@@ -9,10 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Picture an open menu.** In the picture editor, **Retake in 5 seconds** sets the panel aside while you open a menu or anything else the picture should show.
 - **A plug-in can walk you through its setup.** Once a community credential is connected, a plug-in may ask a few more choices, in a short setup with its suggestions already chosen. Close it, and a button under the credential opens it again until there's nothing left to set up. A credential can also show how it stands, such as whether it has synced.
 
 ### Changed
 
+- **A picture sent with feedback shows only the app's own words to start with.** Everything else is painted over. Click a part to show it.
 - **A board card counts a plug-in's lists.** A task's pull requests, branches and other plug-in lists show on its card as how many there are and how many are in each state, like **Failing 2 · Pending 1**, instead of every one running past the card's edge. The task's page still lists them all.
 - **Pop out a Home widget without customizing.** In the desktop app, hover a widget and pick **Pop out** in its title bar. Popped-out widgets show on the taskbar as Initiative windows, so you can switch to one from there.
 
