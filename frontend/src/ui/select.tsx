@@ -101,7 +101,8 @@ const SelectContent = React.forwardRef<
         className
       )}
       position={position}
-      collisionPadding={useCollisionPadding(collisionPadding)}
+      // 10 is Radix Select's own default, which the bar's height adds to.
+      collisionPadding={useCollisionPadding(collisionPadding ?? 10)}
       {...props}
     >
       <SelectScrollUpButton />

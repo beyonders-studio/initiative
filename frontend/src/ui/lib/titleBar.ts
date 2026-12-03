@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { usePortalContainer } from "@/ui/lib/portalContainer";
+
 /** The part of the window controls overlay read here; TypeScript's DOM types lack it. */
 interface WindowControlsOverlay extends EventTarget {
   visible: boolean;
@@ -32,11 +34,13 @@ type CollisionPadding = number | Partial<Record<"top" | "right" | "bottom" | "le
 /**
  * A floating pop-up's collision padding with the title bar's height added at
  * the top, so a menu or tooltip flips or shrinks below the bar instead of
- * opening under it.
+ * opening under it. A pop-up opening in another window (a Home widget's) has
+ * no bar above it.
  */
 export const useCollisionPadding = (padding: CollisionPadding = 0): CollisionPadding => {
   const bar = useTitleBarHeight();
-  if (!bar) {
+  const container = usePortalContainer();
+  if (!bar || (container && container.ownerDocument !== document)) {
     return padding;
   }
   return typeof padding === "number"

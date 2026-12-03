@@ -1,6 +1,8 @@
 import { renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { PortalContainer } from "./portalContainer";
 import { useCollisionPadding } from "./titleBar";
 
 const lendOverlay = (height: number) => {
@@ -41,5 +43,13 @@ describe("useCollisionPadding", () => {
       left: 4,
       top: 32,
     });
+  });
+
+  it("adds nothing for a pop-up opening in another window", () => {
+    lendOverlay(32);
+    const other = document.implementation.createHTMLDocument("widget");
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(PortalContainer, { value: other.body }, children);
+    expect(renderHook(() => useCollisionPadding(8), { wrapper }).result.current).toBe(8);
   });
 });
