@@ -21,7 +21,14 @@ from app.db.query import ids_in
 from app.models.tenant.guild_setting import GuildSetting
 from app.models.tenant.upload import Upload
 from app.schemas.color import ColorRole
-from app.schemas.tenant.brand import Brand, BrandFont, BrandFontRole
+from app.schemas.tenant.brand import (
+    Brand,
+    BrandFont,
+    BrandFontRole,
+    Theme,
+    ThemeColors,
+    ThemeFonts,
+)
 from app.services.tenant.attachments import (
     delete_blobs,
     drop_upload_rows,
@@ -38,6 +45,8 @@ DEFAULT_COLORS: dict[str, str] = {
     "secondary": "#64748b",
     "accent": "#f59e0b",
 }
+#: The font a role the brand has not set draws in: the app's own.
+DEFAULT_FONT = "Outfit"
 
 
 async def settings_row(session: AsyncSession, *, lock: bool = False) -> GuildSetting:
@@ -67,12 +76,23 @@ def read(settings: GuildSetting) -> Brand:
     )
 
 
-async def font_names(session: AsyncSession) -> dict[str, str]:
-    """Each brand font's name, by role. Reads the brand column alone, which is
-    all of the settings row an installed plug-in's exports may read."""
+async def theme(session: AsyncSession) -> Theme:
+    """The brand as a file's theme, which a file with none of its own is drawn
+    in: each color it has not set its default, and each font it has not set
+    the app's own. Reads the brand column alone, which is all of the settings
+    row an installed plug-in's exports may read."""
     stored = (await session.exec(select(GuildSetting.brand))).first()
-    brand = Brand.model_validate(stored or {})
-    return {role: font.name for role, font in brand.fonts.items()}
+    brand = read(GuildSetting(brand=stored or {}))
+    return Theme(
+        name="Brand",
+        colors=ThemeColors.model_validate(brand.colors),
+        fonts=ThemeFonts.model_validate(
+            {
+                role: font.name if (font := brand.fonts.get(role)) else DEFAULT_FONT
+                for role in get_args(BrandFontRole)
+            }
+        ),
+    )
 
 
 def _same_font(had: BrandFont | None, font: BrandFont) -> bool:

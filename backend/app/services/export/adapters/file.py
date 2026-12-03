@@ -43,6 +43,7 @@ from app.core.messages import ExportMessages
 from app.core.tools import Tool
 from app.models.platform.user import User
 from app.models.tenant.file import File
+from app.schemas.tenant.brand import Theme
 from app.services.export.adapters._common import (
     BuildContext,
     ToolExportAdapter,
@@ -96,7 +97,7 @@ class FileAdapter(ToolExportAdapter):
             guild_id=ctx.guild_id,
             date=ctx.date,
             loc=export_locale(ctx.user),
-            brand_fonts=ctx.brand_fonts,
+            brand=ctx.brand,
         )
 
 
@@ -118,20 +119,22 @@ def build_file_item(
     guild_id: int,
     date: str,
     loc: str,
-    brand_fonts: dict[str, str],
+    brand: Theme,
 ) -> RenderItem:
     """One file's render item — a selection export is just a batch of
-    these (the engine zips a batch of N into a single download)."""
+    these (the engine zips a batch of N into a single download). A document
+    or a spreadsheet is drawn in its own theme, else in ``brand``."""
     from app.services.export.i18n import et
 
     file_type = file_type_of(file)
     stem = export_stem(file.name, date)
+    theme = Theme.model_validate(file.theme) if file.theme else brand
 
     if file_type == FileType.lexical.value and format != "json":
         from app.services.export.lexical import blocks_from_editor_state
 
         blocks, assets = blocks_from_editor_state(
-            file.content or {}, guild_id=guild_id, brand_fonts=brand_fonts
+            file.content or {}, guild_id=guild_id, theme=theme
         )
         data = {
             # Title/footer are the file's own name (user data).
@@ -141,6 +144,7 @@ def build_file_item(
             "stem": stem,
             "blocks": blocks,
             "assets": assets,
+            "theme": theme.model_dump(mode="json"),
         }
         return RenderItem(key=stem, data=data)
     if file_type == FileType.excalidraw.value:
@@ -175,7 +179,7 @@ def build_file_item(
             data = {
                 "title": file.name,
                 "grid": file.content or {},
-                "brand_fonts": brand_fonts,
+                "theme": theme.model_dump(mode="json"),
             }
     elif is_stored(file_type):
         version = file.current_version

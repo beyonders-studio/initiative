@@ -17,6 +17,12 @@ editor node can never break an export, it just exports as its text.
 Images: only same-guild uploads (``/uploads/{community_id}/…``) are collected as
 assets and embedded — an external URL is never fetched; it renders as a plain
 link instead.
+
+Theme: a document is drawn in its theme, which the render data carries as
+``theme`` (``app.schemas.tenant.brand.Theme``). The walk resolves what text
+and table cells keep by role — a theme color, a theme font, a cell style — to
+the theme's hex and font names, and the Word and PDF renderers style the
+document's title, subtitle and headings from it.
 """
 
 from __future__ import annotations
@@ -27,8 +33,10 @@ import zipfile
 from collections.abc import Callable
 from typing import Any
 
+from app.core.cell_styles import CELL_STYLES
 from app.core.palette import PRESET_HEX
-from app.schemas.color import hex_on_white
+from app.schemas.color import THEME_PREFIX, hex_on_white, theme_hex
+from app.schemas.tenant.brand import Theme
 from app.services.export.stamp import markdown_stamp, stamp_docx
 from app.services.platform.csv_export import safe_filename_component
 from app.services.tenant.files_spreadsheet import _normalize_style
@@ -44,6 +52,13 @@ BRAND_VAR = "var(--brand-"
 #: How a document names a preset color: its name, in the page's variable,
 #: with ``-soft`` after it for its pale version.
 PRESET_VAR = "var(--preset-"
+#: How a document names a theme color: its role and step, in the page's
+#: variable (``var(--theme-primary-lighter-80)``).
+THEME_VAR = "var(--theme-"
+#: How a table cell names a theme font: its role.
+_CELL_ROLE = "brand:"
+#: What each cell style sets, by the name a table cell keeps it under.
+_CELL_STYLE_LOOKS = {style.name: style.look for style in CELL_STYLES}
 #: What a run keeps each color of its style under.
 _RUN_COLORS = {"color": "color", "background-color": "highlight"}
 
@@ -62,16 +77,16 @@ _HEADER_LOOK = {"bold": True, "fill": "#f2f3f5"}
 
 
 def blocks_from_editor_state(
-    content: dict, *, guild_id: int, brand_fonts: dict[str, str] | None = None
+    content: dict, *, guild_id: int, theme: Theme | None = None
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
 
     ``assets`` lists the same-guild upload blobs the document references:
     ``{"key": <storage key>, "name": <archive-safe file name>}``.
-    ``brand_fonts`` names the community's brand fonts by role, for text set
-    in one.
+    ``theme`` is the document's, for text and cells set in one of its colors
+    or fonts; without one, those are left out.
     """
-    parser = _Parser(guild_id, brand_fonts or {})
+    parser = _Parser(guild_id, theme)
     root = (content or {}).get("root") or {}
     parser.walk_children(root.get("children") or [])
     parser.flush_paragraph()
@@ -79,9 +94,11 @@ def blocks_from_editor_state(
 
 
 class _Parser:
-    def __init__(self, guild_id: int, brand_fonts: dict[str, str]) -> None:
+    def __init__(self, guild_id: int, theme: Theme | None) -> None:
         self.guild_id = guild_id
-        self.brand_fonts = brand_fonts
+        self.theme = theme
+        self.colors = theme.colors.model_dump() if theme else {}
+        self.fonts = theme.fonts.model_dump() if theme else {}
         self.blocks: list[dict] = []
         self.assets: dict[str, dict] = {}
         self._pending_runs: list[dict] = []
@@ -145,19 +162,21 @@ class _Parser:
                     run["link"] = link
                 # The font, colors and size the text is set in, which win over
                 # a table cell's defaults: the first family its style names,
-                # which Word draws where it has the font. A brand font is named
+                # which Word draws where it has the font. A theme font is named
                 # by its role. Its colors are kept as hex: Word has no theme to
-                # draw a preset in.
+                # draw a preset or a theme color in.
                 for declaration in str(node.get("style") or "").split(";"):
                     prop, _, value = declaration.partition(":")
                     prop = prop.strip()
                     if prop == "font-family" and value.strip():
                         font = value.split(",")[0].strip().strip("\"'")
                         if font.startswith(BRAND_VAR) and font.endswith(")"):
-                            font = self.brand_fonts.get(font[len(BRAND_VAR) : -1], "")
+                            font = self.fonts.get(font[len(BRAND_VAR) : -1], "")
                         if font:
                             run["font"] = font
-                    elif prop in _RUN_COLORS and (color := _style_color(value)):
+                    elif prop in _RUN_COLORS and (
+                        color := _style_color(value, self.colors)
+                    ):
                         run[_RUN_COLORS[prop]] = color
                     elif prop == "font-size" and (size := _px(value.strip())):
                         run["fontSize"] = size
@@ -195,8 +214,8 @@ class _Parser:
                 {"type": "heading", "level": level, "runs": self.collect_runs(children)}
             )
             self.flush_paragraph()
-        elif ntype == "quote":
-            self.blocks.append({"type": "quote", "runs": self.collect_runs(children)})
+        elif ntype in ("quote", "title", "subtitle"):
+            self.blocks.append({"type": ntype, "runs": self.collect_runs(children)})
             self.flush_paragraph()
         elif ntype == "code":
             self.blocks.append(
@@ -265,7 +284,7 @@ class _Parser:
     def nested(self, children: list) -> list[dict]:
         """Blocks inside a block — a callout's, a column's — sharing this
         document's one asset list, however deep an image sits."""
-        inner = _Parser(self.guild_id, self.brand_fonts)
+        inner = _Parser(self.guild_id, self.theme)
         inner.assets = self.assets
         inner.walk_children(children)
         inner.flush_paragraph()
@@ -331,7 +350,7 @@ class _Parser:
                     [_span(cell.get("colSpan")), _span(cell.get("rowSpan"))]
                 )
                 state = _span(cell.get("headerState"), least=0)
-                row_styles.append(_cell_style(cell, header=state != 0))
+                row_styles.append(self.cell_style(cell, header=state != 0))
                 header = header and bool(state & _HEADER_ROW)
             if cells:
                 rows.append(cells)
@@ -368,6 +387,47 @@ class _Parser:
             block["col_widths"] = widths
         return block
 
+    def cell_style(self, cell: dict, *, header: bool) -> dict:
+        """A table cell's format, as the spreadsheet's ``CellStyle``: its fill
+        and vertical alignment are Lexical's own fields, the rest the cell's
+        state, drawn over the look of the cell style it names. A header cell
+        is bold and grey unless it says otherwise. Its colors are hex as they
+        look on white and its font a name, in the document's theme: Word and
+        the PDF have no theme to draw a preset, a theme color or a role in."""
+        state = cell.get("$")
+        background = cell.get("backgroundColor")
+        own = (
+            _normalize_style(
+                {
+                    **(state if isinstance(state, dict) else {}),
+                    "fill": _css_hex(background) or background,
+                    "valign": cell.get("verticalAlign"),
+                }
+            )
+            or {}
+        )
+        style = {**_CELL_STYLE_LOOKS.get(own.pop("style", ""), {}), **own}
+        for key in ("color", "fill"):
+            if color := self.hex(style.pop(key, None)):
+                style[key] = color
+        border = {
+            side: {**edge, "color": color}
+            for side, edge in (style.pop("border", None) or {}).items()
+            if (color := self.hex(edge["color"]))
+        }
+        if border:
+            style["border"] = border
+        if str(style.get("fontFamily")).startswith(_CELL_ROLE):
+            font = self.fonts.get(style.pop("fontFamily").removeprefix(_CELL_ROLE))
+            if font:
+                style["fontFamily"] = font
+        return {**_HEADER_LOOK, **style} if header else style
+
+    def hex(self, color: str | None) -> str | None:
+        """A kept color as hex on white, a theme color in the document's
+        theme; ``None`` for none."""
+        return theme_hex(color or "", self.colors) or hex_on_white(color)
+
     def image_block(self, node: dict) -> None:
         src = str(node.get("src") or "")
         alt = str(node.get("altText") or "")
@@ -398,11 +458,14 @@ class _Parser:
             self.blocks.append({"type": "image", "asset": None, "url": src, "alt": alt})
 
 
-def _style_color(value: str) -> str | None:
+def _style_color(value: str, colors: dict[str, str]) -> str | None:
     """A text style's color as hex on white, or ``None`` for one that is not a
     color: a preset is its light value, and its soft version a pale tint of
-    that (a fifth of it on white); the ``rgb()`` a paste brings is read too."""
+    that (a fifth of it on white); a theme color is its hex in the theme's
+    ``colors``; the ``rgb()`` a paste brings is read too."""
     value = value.strip()
+    if value.startswith(THEME_VAR) and value.endswith(")"):
+        return theme_hex(THEME_PREFIX + value[len(THEME_VAR) : -1], colors)
     if value.startswith(PRESET_VAR) and value.endswith(")"):
         name = value[len(PRESET_VAR) : -1]
         if name in PRESET_HEX:
@@ -436,32 +499,6 @@ def _span(value: Any, *, least: int = 1) -> int:
         if isinstance(value, int) and not isinstance(value, bool) and value >= least
         else least
     )
-
-
-def _cell_style(cell: dict, *, header: bool) -> dict:
-    """A table cell's format, as the spreadsheet's ``CellStyle``: its fill and
-    vertical alignment are Lexical's own fields, the rest the cell's state.
-    A header cell is bold and grey unless it says otherwise. Its colors are
-    hex as they look on white: Word and the PDF have no theme to draw a preset
-    in."""
-    state = cell.get("$")
-    background = cell.get("backgroundColor")
-    style = (
-        _normalize_style(
-            {
-                **(state if isinstance(state, dict) else {}),
-                "fill": _css_hex(background) or background,
-                "valign": cell.get("verticalAlign"),
-            }
-        )
-        or {}
-    )
-    for key in ("color", "fill"):
-        if key in style:
-            style[key] = hex_on_white(style[key])
-    for edge in (style.get("border") or {}).values():
-        edge["color"] = hex_on_white(edge["color"])
-    return {**_HEADER_LOOK, **style} if header else style
 
 
 def _css_hex(value: Any) -> str | None:
@@ -624,6 +661,9 @@ def _md_block(block: dict, indent: str = "") -> list[str]:
         # Document title is H1; shift content headings down one level.
         level = min(int(block.get("level") or 1) + 1, 6)
         return [f"{'#' * level} {_md_runs(block.get('runs') or [])}"]
+    if btype == "title":
+        # Markdown has no title but a heading; a subtitle is a line of its own.
+        return [f"# {_md_runs(block.get('runs') or [])}"]
     if btype == "quote":
         return [f"> {_md_runs(block.get('runs') or [])}"]
     if btype == "callout":
@@ -811,6 +851,17 @@ _PAGE_WIDTH_PT = 6.5 * 72
 # The cell's text defaults a run takes where it sets none of its own.
 _TEXT_DEFAULTS = ("bold", "italic", "underline", "strike", "color", "fontSize")
 
+#: Word's styles a theme sets, each with its font's role and its color's;
+#: ``None`` for the text color.
+_THEMED_STYLES: dict[str, tuple[str, str | None]] = {
+    "Normal": ("body", None),
+    "Title": ("heading", "primary"),
+    "Subtitle": ("body", "secondary"),
+    "Heading 1": ("heading", "primary"),
+    "Heading 2": ("heading", "primary"),
+    **{f"Heading {level}": ("heading", None) for level in range(3, 7)},
+}
+
 # A border's line style as Word's line and width, in eighths of a point.
 _DOCX_BORDER = {
     "thin": ("single", 6),
@@ -831,6 +882,9 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
     from docx.shared import Inches, Pt, RGBColor
 
     document = docx.Document()
+    theme = data.get("theme")
+    if theme:
+        _set_theme(document, theme)
     stamp_docx(document, data)
     title = str(data.get("title") or "").strip()
     if title:
@@ -1027,6 +1081,11 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
             add_runs(
                 document.add_paragraph(style="Intense Quote"), block.get("runs") or []
             )
+        elif btype in ("title", "subtitle"):
+            add_runs(
+                document.add_paragraph(style=btype.capitalize()),
+                block.get("runs") or [],
+            )
         elif btype == "code":
             paragraph = document.add_paragraph()
             code_run = paragraph.add_run(block.get("text") or "")
@@ -1077,6 +1136,30 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
+
+
+def _set_theme(document: Any, theme: dict) -> None:
+    """Word's Normal, Title, Subtitle and Heading styles in the theme's fonts
+    and colors (:data:`_THEMED_STYLES`)."""
+    from docx.oxml.ns import qn
+    from docx.shared import RGBColor
+
+    for name, (font_role, color_role) in _THEMED_STYLES.items():
+        style = document.styles[name]
+        style.font.name = theme["fonts"][font_role]
+        # Word's own theme fonts win over a named one, so they are let go.
+        fonts = style.element.rPr.rFonts
+        for attribute in ("w:asciiTheme", "w:hAnsiTheme"):
+            fonts.attrib.pop(qn(attribute), None)
+        color = theme["colors"][color_role] if color_role else None
+        style.font.color.rgb = (
+            RGBColor.from_string(color[1:].upper()) if color else None
+        )
+    # The Title's rule is in Word's own theme color, which the theme does not set.
+    title = document.styles["Title"].element.pPr
+    rule = title.find(qn("w:pBdr")) if title is not None else None
+    if rule is not None:
+        title.remove(rule)
 
 
 def _in_line(blocks: list[dict], *, callouts: bool = True) -> list[dict]:

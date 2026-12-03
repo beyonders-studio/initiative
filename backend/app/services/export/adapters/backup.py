@@ -678,7 +678,7 @@ class _ScopeBuilder:
                 user=self.user,
                 guild_id=self.guild_id,
                 now=self.now,
-                brand_fonts=await brand_service.font_names(self.session),
+                brand=await brand_service.theme(self.session),
             )
             ctx = replace(
                 ctx,
@@ -728,8 +728,8 @@ class _ScopeBuilder:
                     user=self.user,
                     guild_id=self.guild_id,
                     now=self.now,
+                    brand=await brand_service.theme(self.session),
                     filters=_filters(self.params, section),
-                    brand_fonts=await brand_service.font_names(self.session),
                 )
                 ctx = replace(
                     ctx, prepared=await adapter.prepare(self.session, entities, ctx)
