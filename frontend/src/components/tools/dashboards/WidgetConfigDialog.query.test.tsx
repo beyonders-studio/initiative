@@ -526,6 +526,8 @@ describe("a target", () => {
     widgets: [
       {
         type: "stat",
+        sources: ["query"],
+        kinds: [],
         min_w: 2,
         min_h: 2,
         default_w: 3,

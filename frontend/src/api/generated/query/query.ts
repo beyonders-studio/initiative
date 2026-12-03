@@ -22,7 +22,9 @@ import type {
 
 import type {
   DashboardDataResponse,
+  DashboardWidgetData,
   HTTPValidationError,
+  LoadWidgetSummaryParams,
   QueryBuildRequest,
   QueryBuildResponse,
   QueryRequest,
@@ -360,6 +362,156 @@ export function useLoadWidgetData<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getLoadWidgetDataQueryOptions(communityId, reference, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * A summary of the thing ``reference`` names, as its reader may read
+ * it, and the sections there are to pick from: what a summary widget shows
+ * before it is saved anywhere. Its section is checked as a saved one is.
+ * @summary Load Widget Summary
+ */
+export const loadWidgetSummary = (
+  communityId: number,
+  reference: string,
+  params?: LoadWidgetSummaryParams,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<DashboardWidgetData>(
+    { url: `/api/v1/c/${communityId}/widget-summary/${reference}`, method: "GET", params, signal },
+    options
+  );
+};
+
+export const getLoadWidgetSummaryQueryKey = (
+  communityId: number,
+  reference: string,
+  params?: LoadWidgetSummaryParams
+) => {
+  return [
+    `/api/v1/c/${communityId}/widget-summary/${reference}`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getLoadWidgetSummaryQueryOptions = <
+  TData = Awaited<ReturnType<typeof loadWidgetSummary>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  reference: string,
+  params?: LoadWidgetSummaryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetSummary>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getLoadWidgetSummaryQueryKey(communityId, reference, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof loadWidgetSummary>>> = ({ signal }) =>
+    loadWidgetSummary(communityId, reference, params, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      communityId !== null &&
+      communityId !== undefined &&
+      reference !== null &&
+      reference !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof loadWidgetSummary>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type LoadWidgetSummaryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof loadWidgetSummary>>
+>;
+export type LoadWidgetSummaryQueryError = ErrorType<HTTPValidationError>;
+
+export function useLoadWidgetSummary<
+  TData = Awaited<ReturnType<typeof loadWidgetSummary>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  reference: string,
+  params: undefined | LoadWidgetSummaryParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetSummary>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof loadWidgetSummary>>,
+          TError,
+          Awaited<ReturnType<typeof loadWidgetSummary>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useLoadWidgetSummary<
+  TData = Awaited<ReturnType<typeof loadWidgetSummary>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  reference: string,
+  params?: LoadWidgetSummaryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetSummary>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof loadWidgetSummary>>,
+          TError,
+          Awaited<ReturnType<typeof loadWidgetSummary>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useLoadWidgetSummary<
+  TData = Awaited<ReturnType<typeof loadWidgetSummary>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  reference: string,
+  params?: LoadWidgetSummaryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetSummary>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Load Widget Summary
+ */
+
+export function useLoadWidgetSummary<
+  TData = Awaited<ReturnType<typeof loadWidgetSummary>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  reference: string,
+  params?: LoadWidgetSummaryParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetSummary>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getLoadWidgetSummaryQueryOptions(communityId, reference, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

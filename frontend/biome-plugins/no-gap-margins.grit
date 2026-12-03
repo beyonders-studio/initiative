@@ -1,6 +1,6 @@
-// A control whose root sets a gap (Button, the menu and command items, the
-// sidebar buttons, the alert dialog's actions) already spaces its icon from
-// its label. A margin on one of its children adds to that gap, so the same
+// A control whose root sets a gap (Button, the menu, checkbox, radio and
+// command items, the sidebar buttons, the alert dialog's actions) already
+// spaces its icon from its label. A margin on one of its children adds to that gap, so the same
 // control is spaced differently in different places. ml-auto and negative
 // margins are not spacing and are allowed.
 language js
@@ -11,6 +11,8 @@ pattern gap_control() {
     `Toggle`,
     `ToggleGroupItem`,
     `DropdownMenuItem`,
+    `DropdownMenuCheckboxItem`,
+    `DropdownMenuRadioItem`,
     `DropdownMenuSubTrigger`,
     `CommandItem`,
     `SidebarMenuButton`,

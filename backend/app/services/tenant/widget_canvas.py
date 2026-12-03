@@ -7,7 +7,8 @@ request, so a reader only ever replays what an editor saved: a plug-in read has
 no policy behind it, and this is what stands in for one.
 
 An item's widgets read as its reader, in its initiative. Only a dashboard may
-run as its initiative, by its view mode.
+run as its initiative, by its view mode, and a summary reads as its reader
+even there.
 """
 
 from __future__ import annotations
@@ -22,8 +23,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
 from app.api.deps import ActorContext
-from app.core.messages import DashboardMessages, KindMessages, PluginDataMessages
-from app.core.references import parse_ref
+from app.core.messages import (
+    DashboardMessages,
+    KindMessages,
+    PluginDataMessages,
+    QueryMessages,
+)
+from app.core.references import format_ref, parse_ref
 from app.core.search import SearchEntityType
 from app.core.tool_set import ToolSet
 from app.core.tools import kind_refusal
@@ -37,7 +43,7 @@ from app.schemas.tenant.plugin_data import PluginDataResponse
 from app.services import query as query_service
 from app.services.marketplace import plugin_data
 from app.services.query import plugins as query_plugins
-from app.services.tenant import view_as
+from app.services.tenant import summaries, view_as
 from app.services.tenant.content_references import BODY_COLUMNS
 from app.services.tenant.dashboard_definition import (
     MAX_WIDGETS,
@@ -60,6 +66,8 @@ class Canvas:
     #: A dashboard that runs as its initiative calls a plug-in as the
     #: installation.
     as_installation: bool = False
+    #: Who is reading, whom a summary reads as.
+    user: User | None = None
 
     def displays(self, plugin_uid: str, endpoint_id: str) -> bool:
         """Whether a widget saved here displays this plug-in endpoint."""
@@ -97,6 +105,7 @@ async def load_canvas(
             bindings=_dashboard_bindings(row),
             context=view_as.initiative_context(row, routed) or routed,
             as_installation=view_as.runs_as_initiative(row),
+            user=user,
         )
     holder = (
         row if hasattr(type(row), "initiative_id") else resource_access.parent_of(row)
@@ -107,6 +116,7 @@ async def load_canvas(
             await _saved_body(session, kind, entity_id), routed_tools(session)
         ),
         context=routed,
+        user=user,
     )
 
 
@@ -208,6 +218,10 @@ async def canvas_widget_data(
                     sql,
                     query_service.resolve(sql, tools=routed_tools(session)),
                 )
+            elif source == "item":
+                widgets[widget_id] = await summaries.answer(
+                    session, binding, canvas.user
+                )
             elif source == "plugin":
                 if installs is None:
                     installs = {
@@ -277,8 +291,23 @@ async def canvas_widget_data(
     )
     for widget_id, outcome in outcomes.items():
         widgets[widget_id] = (
-            DashboardWidgetData(error=outcome.code)
+            DashboardWidgetData(
+                error=outcome.code, refused=_refused_sheet(outcome, canvas)
+            )
             if isinstance(outcome, query_service.QueryError)
             else DashboardWidgetData(result=_query_response(outcome))
         )
     return widgets
+
+
+def _refused_sheet(refused: query_service.QueryError, canvas: Canvas) -> str | None:
+    """The spreadsheet a statement names by its id and its reader cannot
+    open, to ask for. Not where the canvas reads as its initiative, whose
+    access asking would not change."""
+    if (
+        refused.code != QueryMessages.SHEET_NOT_FOUND
+        or not refused.subject.isdigit()
+        or canvas.as_installation
+    ):
+        return None
+    return format_ref("file", int(refused.subject))

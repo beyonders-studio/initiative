@@ -43,7 +43,8 @@
   },
   "bindingSource": {
     "query": "SQL query",
-    "plugin": "Plug-in data"
+    "plugin": "Plug-in data",
+    "item": "One item"
   },
   "gallery": {
     "title": "Widget gallery",
@@ -96,7 +97,12 @@
     "pluginParamNeedsSibling": "Choose the value above first.",
     "pluginParamListHint": "Separate values with commas.",
     "all_property": "No metadata or property",
-    "sqlHelp": "A read-only SELECT over this community's data. It runs as you, so it returns what you can already see. sheet('Budget', 'Sheet1!A1:D') reads a range of a spreadsheet, and plugin('acme.shop', 'orders') reads data from a plug-in."
+    "sqlHelp": "A read-only SELECT over this community's data. It runs as you, so it returns what you can already see. sheet('Budget', 'Sheet1!A1:D') reads a range of a spreadsheet, and plugin('acme.shop', 'orders') reads data from a plug-in.",
+    "summaryThing": "Shows",
+    "summarySection": "Part",
+    "summaryWholePage": "The whole page",
+    "summaryFirstSheet": "The first sheet",
+    "summarySectionMissing": "No longer on the page"
   },
   "picker": {
     "title": "Add a widget",

@@ -38,6 +38,7 @@ vi.mock("@/hooks/useFiles", () => ({
   useFileVersions: () => ({ data: mockVersions }),
   usePutVideoThumbnail: () => ({ mutate: putThumbnail }),
   useConvertFile: () => ({ mutate: convertMutate, isPending: false }),
+  useUploadFileVersion: () => ({ mutateAsync: vi.fn() }),
 }));
 
 // Import after mocks are registered.

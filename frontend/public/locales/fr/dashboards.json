@@ -43,7 +43,8 @@
   },
   "bindingSource": {
     "query": "Requête SQL",
-    "plugin": "Données du plug-in"
+    "plugin": "Données du plug-in",
+    "item": "Un élément"
   },
   "gallery": {
     "title": "Galerie de widgets",
@@ -96,7 +97,12 @@
     "pluginParamNeedsSibling": "Choisissez d'abord la valeur ci-dessus.",
     "pluginParamListHint": "Séparez les valeurs par des virgules.",
     "all_property": "Aucune métadonnée ni propriété",
-    "sqlHelp": "Un SELECT en lecture seule sur les données de cette communauté. Il s'exécute en votre nom et ne renvoie donc que ce que vous pouvez déjà voir. sheet('Budget', 'Sheet1!A1:D') lit une plage d'une feuille de calcul, et plugin('acme.shop', 'orders') lit les données d'un plug-in."
+    "sqlHelp": "Un SELECT en lecture seule sur les données de cette communauté. Il s'exécute en votre nom et ne renvoie donc que ce que vous pouvez déjà voir. sheet('Budget', 'Sheet1!A1:D') lit une plage d'une feuille de calcul, et plugin('acme.shop', 'orders') lit les données d'un plug-in.",
+    "summaryThing": "Affiche",
+    "summarySection": "Partie",
+    "summaryWholePage": "La page entière",
+    "summaryFirstSheet": "La première feuille",
+    "summarySectionMissing": "N'est plus sur la page"
   },
   "picker": {
     "title": "Ajouter un widget",

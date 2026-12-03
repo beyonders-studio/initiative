@@ -9,6 +9,7 @@ rejected, and what is deliberately passed through untouched.
 import pytest
 
 from app.core.messages import DashboardMessages, QueryMessages
+from app.core.tools import KINDS, Tool
 from app.services.tenant.dashboard_definition import (
     MAX_WIDGETS,
     TABULAR_SOURCES,
@@ -19,6 +20,7 @@ from app.services.tenant.dashboard_definition import (
     normalize_dashboard_config,
     normalize_dashboard_definition,
 )
+from app.services.tenant.summaries import SUMMARY_KINDS
 
 STATEMENT = "SELECT title FROM tasks"
 
@@ -336,6 +338,52 @@ def _plugin_widget(**overrides) -> dict:
         },
         **overrides,
     }
+
+
+def test_a_summary_binding_names_one_thing_and_a_part_of_it():
+    """A summary reads one thing, of any tool but a dashboard: a reference,
+    and a page's section, by its heading's words and which heading of those
+    words it is, or a spreadsheet's sheet. It reads nothing else, and nothing
+    else reads a thing."""
+
+    def summary(**binding) -> dict:
+        return {"type": "summary", "binding": {"source": "item", **binding}}
+
+    stored = normalize_dashboard_definition(
+        _definition(
+            summary(ref="task:12", extra=1),
+            summary(ref="file:3", section={"heading": " Plan ", "occurrence": 2}),
+            summary(ref="file:4", section={"sheet": "Q1"}),
+            summary(),
+        )
+    )
+    assert [widget["binding"] for widget in stored["widgets"]] == [
+        {"source": "item", "ref": "task:12"},
+        {
+            "source": "item",
+            "ref": "file:3",
+            "section": {"heading": "Plan", "occurrence": 2},
+        },
+        {"source": "item", "ref": "file:4", "section": {"sheet": "Q1"}},
+        {"source": "item"},
+    ]
+    for refused in (
+        summary(ref="dashboard:1"),
+        summary(ref="task"),
+        summary(ref="task:1", section={"heading": "x" * 201}),
+        summary(ref="task:1", section={"heading": "A", "occurrence": 0}),
+        summary(ref="task:1", section={"heading": "A", "sheet": "B"}),
+    ):
+        assert _refusal(_definition(refused)) == DashboardMessages.BINDING_INVALID
+    for refused in (
+        _widget("summary"),
+        {"type": "stat", "binding": {"source": "item"}},
+    ):
+        assert (
+            _refusal(_definition(refused))
+            == DashboardMessages.BINDING_SOURCE_NOT_ALLOWED
+        )
+    assert {KINDS[kind].tool for kind in SUMMARY_KINDS} == set(Tool) - {Tool.dashboard}
 
 
 def test_a_plugin_widget_is_stored_by_its_shape_alone():

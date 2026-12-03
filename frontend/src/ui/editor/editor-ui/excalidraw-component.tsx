@@ -30,9 +30,11 @@ const DrawingCanvas = lazy(() => import("./excalidraw-canvas"));
 
 type Scene = DrawingScene;
 
-function parseScene(data: string): Scene {
+/** A drawing's scene, from its JSON or from the object a whiteboard file
+ *  holds; an empty one from anything else. */
+export function parseScene(data: unknown): Scene {
   try {
-    const parsed = JSON.parse(data) as Partial<Scene>;
+    const parsed = (typeof data === "string" ? JSON.parse(data) : (data ?? {})) as Partial<Scene>;
     return {
       elements: Array.isArray(parsed.elements) ? parsed.elements : [],
       appState: parsed.appState && typeof parsed.appState === "object" ? parsed.appState : {},
@@ -46,31 +48,13 @@ function parseScene(data: string): Scene {
 const liveElements = (elements: readonly ExcalidrawElement[]) =>
   elements.filter((element) => !element.isDeleted);
 
-interface ExcalidrawComponentProps {
-  nodeKey: NodeKey;
-  data: string;
-  width: number;
-}
-
-/** A drawing on the page: its picture, and — for somebody who may edit — the
- * canvas to change it in. A new, empty drawing opens straight onto the
- * canvas; closing that without drawing anything takes the empty drawing
- * away again. */
-export default function ExcalidrawComponent({ nodeKey, data, width }: ExcalidrawComponentProps) {
-  const { t } = useTranslation("editor");
-  const [editor] = useLexicalComposerContext();
-  const isEditable = useLexicalEditable();
+/** A drawing's picture, drawn from its scene each time it changes, or `null`
+ *  for an empty one. Shown as an image rather than as markup in the page, so
+ *  nothing in a scene can do more than be looked at. */
+export function useDrawingPicture(scene: Scene): string | null {
   const resolvedTheme = useResolvedTheme();
-  const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
-  const scene = useMemo(() => parseScene(data), [data]);
-  const isEmpty = liveElements(scene.elements).length === 0;
-  const [isOpen, setOpen] = useState(() => isEditable && isEmpty);
   const [picture, setPicture] = useState<string | null>(null);
-  const previewRef = useRef<HTMLSpanElement | null>(null);
-
-  // The picture, drawn from the scene each time it changes. Shown as an
-  // image rather than as markup in the page, so nothing in a scene can do
-  // more than be looked at.
+  const isEmpty = liveElements(scene.elements).length === 0;
   useEffect(() => {
     if (isEmpty) {
       setPicture(null);
@@ -102,6 +86,31 @@ export default function ExcalidrawComponent({ nodeKey, data, width }: Excalidraw
       }
     };
   }, [scene, isEmpty, resolvedTheme]);
+  return picture;
+}
+
+interface ExcalidrawComponentProps {
+  nodeKey: NodeKey;
+  data: string;
+  width: number;
+}
+
+/** A drawing on the page: its picture, and — for somebody who may edit — the
+ * canvas to change it in. A new, empty drawing opens straight onto the
+ * canvas; closing that without drawing anything takes the empty drawing
+ * away again. */
+export default function ExcalidrawComponent({ nodeKey, data, width }: ExcalidrawComponentProps) {
+  const { t } = useTranslation("editor");
+  const [editor] = useLexicalComposerContext();
+  const isEditable = useLexicalEditable();
+  const resolvedTheme = useResolvedTheme();
+  const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
+  const scene = useMemo(() => parseScene(data), [data]);
+  const isEmpty = liveElements(scene.elements).length === 0;
+  const [isOpen, setOpen] = useState(() => isEditable && isEmpty);
+  const previewRef = useRef<HTMLSpanElement | null>(null);
+
+  const picture = useDrawingPicture(scene);
 
   const remove = useCallback(() => {
     editor.update(() => {

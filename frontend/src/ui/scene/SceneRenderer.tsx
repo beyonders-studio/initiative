@@ -12,8 +12,9 @@
  * has a component, and the default arm renders nothing rather than guessing.
  */
 
-import { memo } from "react";
+import { lazy, memo, Suspense } from "react";
 
+import { host } from "@/ui/host";
 import { cn } from "@/ui/lib/utils";
 
 import { BoardNode, ListNode } from "./BoardNode";
@@ -39,11 +40,16 @@ function StackNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "stack" }
       className={cn(
         "flex h-full w-full min-w-0",
         node.direction === "row" ? "flex-row" : "flex-col",
-        GAP_CLASSES[node.gap ?? "md"]
+        GAP_CLASSES[node.gap ?? "md"],
+        node.scroll && "overflow-auto"
       )}
     >
       {node.children.map((child, index) => (
-        <div key={index} className="min-h-0 min-w-0" style={{ flex: node.weights?.[index] ?? 1 }}>
+        <div
+          key={index}
+          className={cn("min-w-0", node.scroll ? "shrink-0" : "min-h-0")}
+          style={node.scroll ? undefined : { flex: node.weights?.[index] ?? 1 }}
+        >
           <SceneRenderer node={child} />
         </div>
       ))}
@@ -57,12 +63,29 @@ const TEXT_CLASSES = {
   caption: "text-muted-foreground text-xs",
 } as const;
 
+const RichNode = lazy(() => import("./RichNode"));
+
 function TextNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "text" }>>) {
+  const path = node.open && host.itemPath?.(node.open);
   return (
     <p className={cn(TEXT_CLASSES[node.variant ?? "body"], toneTextClass(node.tone))}>
-      {node.text}
+      {path ? (
+        <host.Link to={path} hash={node.open?.anchor} className="hover:underline">
+          {node.text}
+        </host.Link>
+      ) : (
+        node.text
+      )}
     </p>
   );
+}
+
+function ImageNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "image" }>>) {
+  return host.ItemPicture ? (
+    <Suspense fallback={null}>
+      <host.ItemPicture item={node.item} />
+    </Suspense>
+  ) : null;
 }
 
 function EmptyNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "empty" }>>) {
@@ -95,6 +118,14 @@ export const SceneRenderer = memo(function SceneRenderer({ node }: SceneNodeProp
       return <ListNode node={node} />;
     case "text":
       return <TextNode node={node} />;
+    case "rich":
+      return (
+        <Suspense fallback={null}>
+          <RichNode node={node} />
+        </Suspense>
+      );
+    case "image":
+      return <ImageNode node={node} />;
     case "empty":
       return <EmptyNode node={node} />;
     case "stack":

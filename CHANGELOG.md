@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dashboard widgets in documents.** Type `/widget` in a document, wiki page or post to add any dashboard widget with the same picker and settings. Each reader sees their own data.
 - **Picture an open menu.** In the picture editor, **Retake in 5 seconds** sets the panel aside while you open a menu or anything else the picture should show.
 - **Dashboard widgets in documents and spreadsheets.** Type `/widget` in a document, wiki page or post, or pick **Widget** in a spreadsheet's toolbar, to add any dashboard widget with the same picker and settings. Each reader sees their own data. In a spreadsheet the widget sits over cells, which can't be typed into while it's there.
+- **Summary widget.** Show one thing in full on a dashboard, document, wiki page, post or spreadsheet: a task with its fields, description and checklist, a project with a simple board, a page or one section of it, a spreadsheet's sheet, a picture or whiteboard, an event with who's coming, a post with its poll, a form's answers, a contact or a plug-in's row. Each reader sees it as they can see it, and somebody who can't open it gets a button to ask for access, as does somebody who can't open the spreadsheet any other widget reads. Click its name to open it.
 - **A plug-in can walk you through its setup.** Once a community credential is connected, a plug-in may ask a few more choices, in a short setup with its suggestions already chosen. Close it, and a button under the credential opens it again until there's nothing left to set up. A credential can also show how it stands, such as whether it has synced.
 
 ### Changed
@@ -26,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The document toolbar works from the keyboard.** Alt+F10 (Option+F10 on a Mac) moves from the text to the toolbar, the arrow keys move along it, Tab leaves it and Esc goes back to the text.
 - **A picture sent with feedback or a help request shows only the app's own words to start with.** Everything else is painted over. Click a part to show it.
 - **A board card counts a plug-in's lists.** A task's pull requests, branches and other plug-in lists show on its card as how many there are and how many are in each state, like **Failing 2 · Pending 1**, instead of every one running past the card's edge. The task's page still lists them all.
+- **Every Home widget folds away on a phone,** like Focus. Tap the arrow beside a widget's title and it stays folded until you open it again.
 - **Pop out a Home widget without customizing.** In the desktop app, hover a widget and pick **Pop out** in its title bar. Popped-out widgets show on the taskbar as Initiative windows, so you can switch to one from there.
 - **Server logs say what to act on.** Each line's level follows one rule, set out in the configuration docs, so `ERROR` and above is safe to alert on. A refused request's line names its code, and a plug-in that fails says how.
 
@@ -39,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
 - **Nothing covers the desktop app's title bar any more.** Version history, shown beside the page, drew over it; menus and tooltips now open clear of it too.
 - **My tasks works when popped out** of Home in the desktop app, rather than saying it couldn't be shown.
+- **A document's mode menu spaces its icons from their labels,** like every other menu.
 
 ## [0.81.1] - 2026-12-03
 

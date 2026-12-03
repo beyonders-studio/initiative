@@ -43,7 +43,8 @@
   },
   "bindingSource": {
     "query": "Consulta SQL",
-    "plugin": "Datos del complemento"
+    "plugin": "Datos del complemento",
+    "item": "Un elemento"
   },
   "gallery": {
     "title": "Galería de widgets",
@@ -96,7 +97,12 @@
     "pluginParamNeedsSibling": "Elige primero el valor de arriba.",
     "pluginParamListHint": "Separa los valores con comas.",
     "all_property": "Sin metadatos ni propiedad",
-    "sqlHelp": "Un SELECT de solo lectura sobre los datos de esta comunidad. Se ejecuta como tú, así que devuelve lo que ya puedes ver. sheet('Budget', 'Sheet1!A1:D') lee un rango de una hoja de cálculo, y plugin('acme.shop', 'orders') lee datos de un complemento."
+    "sqlHelp": "Un SELECT de solo lectura sobre los datos de esta comunidad. Se ejecuta como tú, así que devuelve lo que ya puedes ver. sheet('Budget', 'Sheet1!A1:D') lee un rango de una hoja de cálculo, y plugin('acme.shop', 'orders') lee datos de un complemento.",
+    "summaryThing": "Muestra",
+    "summarySection": "Parte",
+    "summaryWholePage": "La página entera",
+    "summaryFirstSheet": "La primera hoja",
+    "summarySectionMissing": "Ya no está en la página"
   },
   "picker": {
     "title": "Añadir un widget",

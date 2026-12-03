@@ -8,10 +8,11 @@
  * cannot read the bound rows therefore shows them an empty widget, not the
  * author's data. Nothing a definition can say reaches a URL.
  *
- * Two bindings: a statement, which answers with columns and rows, and a
+ * Three bindings: a statement, which answers with columns and rows, a
  * plug-in widget's endpoint, which answers with the plug-in's own rows and
- * values. A placed widget of either kind is answered with its canvas; the
- * config dialog's preview asks for its own. Every hook below is called
+ * values, and one thing, which answers with its summary. A placed widget of
+ * any kind is answered with its canvas; the config dialog's preview asks for
+ * its own. Every hook below is called
  * on every render with `enabled` gating rather than conditionally, because
  * hooks must be unconditional. Disabled queries cost nothing, and the ones that
  * do run share React Query's cache — two widgets running the same statement
@@ -23,7 +24,7 @@ import { useCallback, useMemo, useRef } from "react";
 
 import { resolvePluginBinding } from "@/api/pluginData";
 import { usePluginData, usePluginWidgetCatalog } from "@/hooks/usePluginData";
-import { useSqlQuery, useWidgetQuery } from "@/hooks/useSqlQuery";
+import { useSqlQuery, useWidgetQuery, useWidgetSummary } from "@/hooks/useSqlQuery";
 import type { DataMeta, WidgetData, WidgetSource } from "@/lib/widgets/dataShapes";
 import { WidgetErrorCode } from "@/lib/widgets/errors";
 import { emptyDataFor, normalizeQueryRows } from "@/lib/widgets/normalize";
@@ -51,6 +52,11 @@ export interface WidgetBinding {
   plugin_uid?: string | null;
   endpoint_id?: string | null;
   params?: Record<string, unknown> | null;
+  /** `item`: the thing a summary shows, as a reference (`task:12`), and the
+   *  part of it: a page's section, by its heading's words and which heading
+   *  of those words it is, or a spreadsheet's sheet. */
+  ref?: string | null;
+  section?: { heading?: string; occurrence?: number; sheet?: string } | null;
 }
 
 export interface WidgetDataResult {
@@ -69,6 +75,10 @@ export interface WidgetDataResult {
    *  that was never wrong. What the tile may *say* about it is bounded:
    *  absence, never the name or id of the thing that is absent. */
   isRestricted: boolean;
+  /** The thing the binding names that this viewer may not open, as a
+   *  reference, for them to ask for: a summary's, or a spreadsheet a statement
+   *  reads. The server says so only where asking could change it. */
+  refused?: string;
   /** Rows this viewer's own query matched, and whether the rows in `data` are a
    *  leading slice of them. Mirrors `data.meta`, hoisted for the tile chrome. */
   meta?: DataMeta;
@@ -133,7 +143,9 @@ export function useWidgetData(
   // the parameters it stores.
   const bound = isPlugin
     ? Boolean(binding.plugin_uid && binding.endpoint_id)
-    : Boolean(binding.sql);
+    : source === "item"
+      ? Boolean(binding.ref)
+      : Boolean(binding.sql);
   const addressed = Boolean(subject) && Boolean(widgetId) && bound;
   // Placed once is placed for good. A canvas re-renders with its dashboard
   // momentarily unknown, and a widget that flipped back to sending its own
@@ -159,6 +171,18 @@ export function useWidgetData(
     { enabled: scoped && source === "query" && !placed }
   );
   const answering = placed ? widgetQuery : sqlQuery;
+  const summaryQuery = useWidgetSummary(binding.ref ?? null, binding.section, {
+    enabled: scoped && source === "item" && !placed,
+  });
+  const summaryAnswer = useMemo(
+    () =>
+      placed
+        ? { summary: widgetQuery.summary, refused: widgetQuery.refused }
+        : (summaryQuery.data ?? undefined),
+    [placed, widgetQuery.summary, widgetQuery.refused, summaryQuery.data]
+  );
+  const summaryLoading = placed ? widgetQuery.isLoading : summaryQuery.isLoading;
+  const summaryFailed = placed ? widgetQuery.isError : summaryQuery.isError;
 
   // The plug-in palette is one request per community, shared by every plug-in widget on the
   // canvas. It is what turns a binding's `plugin_uid` into an install id and tells
@@ -190,7 +214,8 @@ export function useWidgetData(
   const refetch = useCallback(() => {
     if (placed || source === "query") void answering.refetch();
     else if (isPlugin) void pluginQuery.refetch();
-  }, [placed, source, isPlugin, answering.refetch, pluginQuery.refetch]);
+    else if (source === "item") void summaryQuery.refetch();
+  }, [placed, source, isPlugin, answering.refetch, pluginQuery.refetch, summaryQuery.refetch]);
 
   return useMemo<WidgetDataResult>(() => {
     const unbound = (): WidgetDataResult => ({
@@ -218,12 +243,23 @@ export function useWidgetData(
       refetch,
     });
 
+    /** The thing the binding names is one this viewer may not open. */
+    const refused = (ref: string): WidgetDataResult => ({
+      data: emptyDataFor(source),
+      isLoading: false,
+      isUnbound: false,
+      isRestricted: true,
+      refused: ref,
+      refetch,
+    });
+
     // Not known yet, no data — fail closed rather than fan out.
     if (!scoped) return unbound();
 
     switch (source) {
       case "query": {
         if (!binding.sql) return unbound();
+        if (placed && widgetQuery.refused) return refused(widgetQuery.refused);
         // A statement the server would not run — a name the registry does not
         // have, a shape this surface does not accept, a cost ceiling — is the
         // author's to fix rather than this viewer's, so it reads as an error
@@ -329,10 +365,37 @@ export function useWidgetData(
         };
       }
 
+      case "item": {
+        if (!binding.ref) return unbound();
+        if (summaryAnswer?.refused) return refused(summaryAnswer.refused);
+        if (summaryFailed && !summaryAnswer?.summary) {
+          return {
+            data: emptyDataFor(source),
+            isLoading: false,
+            isUnbound: false,
+            isRestricted: false,
+            errorCode: WidgetErrorCode.DATA_UNAVAILABLE,
+            refetch,
+          };
+        }
+        return {
+          data: { source: "summary", summary: summaryAnswer?.summary ?? null },
+          isLoading: summaryLoading,
+          isUnbound: false,
+          isRestricted: false,
+          refetch,
+        };
+      }
+
       default:
         return unbound();
     }
   }, [
+    binding.ref,
+    widgetQuery.refused,
+    summaryAnswer,
+    summaryLoading,
+    summaryFailed,
     source,
     initiativeId,
     binding.sql,

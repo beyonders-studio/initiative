@@ -1,12 +1,13 @@
 /**
  * What each binding source *is* — the one description of a data view.
  *
- * Two, and they are not variations on a theme. A **query** is a statement over
+ * Three, and they are not variations on a theme. A **query** is a statement over
  * this community's datasets, its spreadsheets' ranges and its plug-ins' read
  * endpoints, and is what every built-in widget binds. A **plug-in** is what an
  * installed listing's own widget binds: one of its endpoints, whose parameters
  * are declared in its manifest and checked at fetch time — the two slots here
  * are the ones a *definition* fills: which plug-in, and which of its sources.
+ * An **item** is one thing, which the summary widget shows in full.
  *
  * The backend deliberately does not declare binding parameters: they belong to
  * the fetcher that consumes them, and mirroring them server-side would mean
@@ -41,7 +42,13 @@ export interface SqlParam extends BaseParam {
   kind: "sql";
 }
 
-export type SourceParam = TextParam | SqlParam;
+/** One thing, picked by searching for it, and the part of it shown: a page's
+ *  section or a spreadsheet's sheet. */
+export interface ItemParam extends BaseParam {
+  kind: "item";
+}
+
+export type SourceParam = TextParam | SqlParam | ItemParam;
 
 export interface SourceDescriptor {
   /** Singular noun for one row, for counts and empty states. Rendered through
@@ -64,6 +71,10 @@ export const SOURCES: Record<WidgetSource, SourceDescriptor> = {
       { kind: "text", key: "plugin_uid", required: true },
       { kind: "text", key: "endpoint_id", required: true },
     ],
+  },
+  item: {
+    rowNoun: "row",
+    params: [{ kind: "item", key: "ref", required: true }],
   },
 };
 
