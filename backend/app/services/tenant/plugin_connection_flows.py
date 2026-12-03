@@ -232,6 +232,8 @@ VENDOR_MAX_RESPONSE_BYTES = 512 * 1024
 HOOKS_PATH = "/v1/hooks"
 HOOK_NAMES: frozenset[str] = frozenset(
     {"after_connect", "revoke", "webhook", "schedule", "entitlement"}
+    # A community connection's setup (``plugin_connection_setup``).
+    | {"setup"}
     # The hooks about the community's install, delivered by
     # ``app.services.marketplace.community_hooks``.
     | {"installed", "uninstalled", "erase", "community_status", "plugin_status"}
