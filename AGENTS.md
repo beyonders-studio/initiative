@@ -232,7 +232,7 @@ A line's level says what it asks of whoever reads the log, and an alert reads no
 - **INFO**: an expected change of state worth a line (started, a job ran, something swept).
 - **DEBUG**: detail for tracing.
 
-A handled exception at WARNING keeps its traceback with `exc_info=True`; `logger.exception` writes ERROR. A refusal needs no line of its own: the request's line carries its message code as `code`. A `CodedError` answered with a 5xx is written at WARNING with its `detail`, so say there what failed. Name things by id in a message, never by what somebody typed, and change a message's level without rewording it: log pipelines match on the text.
+A `logger.exception` lowered to WARNING keeps its traceback with `exc_info=True` (`logger.exception` itself writes ERROR). A refusal needs no line of its own: the request's line carries its message code as `code`. A `CodedError` answered with a 5xx is written at WARNING with its `detail`, so say there what failed. Name things by id in a message, never by what somebody typed, and change a message's level without rewording it: log pipelines match on the text.
 
 ### Security-sensitive comments
 

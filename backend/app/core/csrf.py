@@ -45,6 +45,7 @@ from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.core import audit_context
 from app.core.config import settings
 from app.core.identify import presented_credential
 from app.core.messages import AuthMessages
@@ -169,6 +170,7 @@ class CsrfOriginMiddleware:
         # frontend/public/locales/*/errors.json, per CLAUDE.md "Backend: Error
         # code constants".
         _count_refusal(scope)
+        audit_context.note_refusal(CSRF_ERROR_CODE)
         response = JSONResponse(status_code=403, content={"detail": CSRF_ERROR_CODE})
         await response(scope, receive, send)
 
