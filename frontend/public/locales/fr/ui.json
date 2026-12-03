@@ -389,5 +389,50 @@
     "borderDashed": "Tiretée",
     "borderDotted": "Pointillée",
     "borderDouble": "Double"
+  },
+  "photoEditor": {
+    "title": "Modifier l'image",
+    "description": "Recadrez, faites pivoter et ajustez l'image, puis enregistrez-la.",
+    "loadFailed": "Impossible d'ouvrir cette image pour la modifier.",
+    "saveFailed": "Impossible d'enregistrer l'image. Réessayez.",
+    "preview": "L'image modifiée",
+    "original": "L'image d'origine",
+    "cropArea": "Zone de recadrage",
+    "cropKeys": "Les flèches la déplacent et, avec Maj, changent sa taille.",
+    "crop": "Recadrer",
+    "adjust": "Ajuster",
+    "filters": "Filtres",
+    "shape": "Format",
+    "shapes": {
+      "free": "Libre",
+      "original": "Original",
+      "square": "Carré"
+    },
+    "turn": "Pivoter à gauche",
+    "flip": "Retourner",
+    "straighten": "Redresser",
+    "lights": {
+      "brightness": "Luminosité",
+      "contrast": "Contraste",
+      "saturation": "Saturation",
+      "warmth": "Chaleur"
+    },
+    "filterNames": {
+      "none": "Aucun",
+      "vivid": "Éclatant",
+      "warm": "Chaud",
+      "cool": "Froid",
+      "faded": "Délavé",
+      "mono": "Noir et blanc",
+      "sepia": "Sépia"
+    },
+    "strength": "Intensité",
+    "keepOriginal": "Conserver l'original",
+    "originalKept": "La page conserve l'original : ces modifications pourront être changées ou annulées plus tard. Toute personne qui peut lire la page peut aussi le voir.",
+    "originalDropped": "La page ne conserve que l'image modifiée : ce que vous avez rogné disparaît définitivement.",
+    "undo": "Annuler",
+    "redo": "Rétablir",
+    "compare": "Maintenir pour comparer",
+    "reset": "Réinitialiser"
   }
 }

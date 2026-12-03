@@ -320,7 +320,8 @@
     "audio": "Audio",
     "markdownDocument": "Markdown document",
     "showSource": "View source",
-    "showRendered": "View rendered"
+    "showRendered": "View rendered",
+    "editPicture": "Edit"
   },
   "whiteboard": {
     "syncing": "Syncing whiteboard…"

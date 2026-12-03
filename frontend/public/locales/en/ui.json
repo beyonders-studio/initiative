@@ -389,5 +389,50 @@
     "borderDashed": "Dashed",
     "borderDotted": "Dotted",
     "borderDouble": "Double"
+  },
+  "photoEditor": {
+    "title": "Edit picture",
+    "description": "Crop, turn and adjust the picture, then save it.",
+    "loadFailed": "This picture can't be opened for editing.",
+    "saveFailed": "The picture couldn't be saved. Try again.",
+    "preview": "The picture as edited",
+    "original": "The original picture",
+    "cropArea": "Crop area",
+    "cropKeys": "The arrow keys move it, and with Shift they change its size.",
+    "crop": "Crop",
+    "adjust": "Adjust",
+    "filters": "Filters",
+    "shape": "Shape",
+    "shapes": {
+      "free": "Free",
+      "original": "Original",
+      "square": "Square"
+    },
+    "turn": "Turn left",
+    "flip": "Flip",
+    "straighten": "Straighten",
+    "lights": {
+      "brightness": "Brightness",
+      "contrast": "Contrast",
+      "saturation": "Saturation",
+      "warmth": "Warmth"
+    },
+    "filterNames": {
+      "none": "None",
+      "vivid": "Vivid",
+      "warm": "Warm",
+      "cool": "Cool",
+      "faded": "Faded",
+      "mono": "Black and white",
+      "sepia": "Sepia"
+    },
+    "strength": "Strength",
+    "keepOriginal": "Keep the original",
+    "originalKept": "The page keeps the original, so these edits can be changed or undone later. Anyone who can read the page can see it too.",
+    "originalDropped": "The page keeps only the edited picture, so what you cropped out is gone for good.",
+    "undo": "Undo",
+    "redo": "Redo",
+    "compare": "Hold to compare",
+    "reset": "Reset"
   }
 }

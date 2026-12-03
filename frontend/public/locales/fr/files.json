@@ -320,7 +320,8 @@
     "audio": "Audio",
     "markdownDocument": "Document Markdown",
     "showSource": "Voir la source",
-    "showRendered": "Voir le rendu"
+    "showRendered": "Voir le rendu",
+    "editPicture": "Modifier"
   },
   "whiteboard": {
     "syncing": "Synchronisation du tableau blanc…"

@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { NO_EDITS } from "@/ui/photo-editor";
 
 const captionText = (text: string) => ({
   root: {
@@ -271,6 +272,43 @@ describe("an image", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(dialog.querySelector('img[src="/uploads/picture.png"]')).not.toBeNull();
+  });
+
+  it("is saved with the picture it was edited from, until that is let go", async () => {
+    const saved: SerializedEditorState[] = [];
+    const turned = { ...NO_EDITS, turns: 1 };
+    const { container } = renderPage(() => (
+      <Editor
+        showToolbar={false}
+        editorSerializedState={pictures("picture") as unknown as SerializedEditorState}
+        onSerializedChange={(state) => saved.push(state)}
+      />
+    ));
+    const document = await waitFor(() => {
+      expect(container.querySelector('img[alt="picture"]')).not.toBeNull();
+      return container.querySelector<Editable>('[data-lexical-editor="true"]') as Editable;
+    });
+    const edit = (src: string, original: string) =>
+      document.__lexicalEditor.update(() => {
+        const paragraph = $getRoot().getFirstChildOrThrow();
+        const image = $isElementNode(paragraph) ? paragraph.getFirstChild() : null;
+        if ($isImageNode(image)) image.setPicture(src, original, turned);
+      });
+    const savedImage = () => {
+      const paragraph = saved.at(-1)?.root.children[0] as
+        | { children: Record<string, unknown>[] }
+        | undefined;
+      return paragraph?.children[0] ?? {};
+    };
+
+    edit("/uploads/edited.png", "/uploads/picture.png");
+    await waitFor(() => expect(savedImage().src).toBe("/uploads/edited.png"));
+    expect(savedImage()).toMatchObject({ original: "/uploads/picture.png", edits: turned });
+
+    edit("/uploads/kept-alone.png", "");
+    await waitFor(() => expect(savedImage().src).toBe("/uploads/kept-alone.png"));
+    expect(savedImage()).not.toHaveProperty("original");
+    expect(savedImage()).not.toHaveProperty("edits");
   });
 
   it("pages through the document's pictures in the order they are read", async () => {
