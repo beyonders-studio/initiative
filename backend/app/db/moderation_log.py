@@ -69,12 +69,10 @@ def _changed(columns: tuple[str, ...]) -> str:
 
 
 def render_moderation_log_ddl() -> str:
-    """Both guards, for one guild schema."""
+    """Both guards' triggers, for one guild schema."""
     return "\n".join(
         [
             _SECTION,
-            log_guard_fn(),
-            tombstone_guard_fn(),
             (
                 "CREATE OR REPLACE TRIGGER tr_moderation_actions_guard "
                 "BEFORE UPDATE OR DELETE ON moderation_actions FOR EACH ROW "

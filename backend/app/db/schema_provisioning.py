@@ -541,17 +541,19 @@ async def apply_guild_rls(
 
 
 async def apply_guild_trigger_functions(conn: AsyncConnection) -> None:
-    """Re-assert the shared ``public`` functions the capture, search and
-    timer triggers call, from their registries.
+    """Re-assert the shared ``public`` functions the capture, search, timer
+    and row-security triggers call, from their registries.
 
     Migrations create them, but a migration freezes the body it was written
     with; the registries are the current truth, so re-rendering them here is
     what lets a change to the capture or search rule reach existing installs
     on the next boot rather than needing a migration per edit. Runs once per
-    boot, ahead of the guild back-fill, not once per guild. Idempotent
-    ``CREATE OR REPLACE``.
+    boot, ahead of the guild back-fill, not once per guild: guilds are brought
+    up to date several at once, and two writing the same function together
+    would have Postgres refuse one. Idempotent ``CREATE OR REPLACE``.
     """
     from app.db.event_capture import CAPTURE_FUNCTION_SQL
+    from app.db.guild_ddl import render_shared_trigger_fns
     from app.db.search_index import (
         DEPENDENT_FUNCTION_SQL,
         SEARCH_FUNCTION_SQL,
@@ -567,7 +569,8 @@ async def apply_guild_trigger_functions(conn: AsyncConnection) -> None:
         f"{SEARCH_FUNCTION_SQL}\n"
         f"{DEPENDENT_FUNCTION_SQL}\n"
         f"{ARM_FUNCTION_SQL}\n"
-        f"{ARM_ON_WRITE_FUNCTION_SQL}"
+        f"{ARM_ON_WRITE_FUNCTION_SQL}\n"
+        f"{render_shared_trigger_fns()}"
     )
 
 
