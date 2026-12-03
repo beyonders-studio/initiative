@@ -123,8 +123,15 @@ export const useSpreadsheetCells = ({
         );
         for (const [key, { format }] of list) {
           const [row, col] = parseKey(key) ?? [-1, -1];
-          if (!format || resolveCellFormat(row, col, view.formatting)?.type === format.type)
-            continue;
+          const shown = resolveCellFormat(row, col, view.formatting);
+          // The kind of value the cell already shows keeps its own way of
+          // showing it (a day-first date stays day-first); a currency typed
+          // is that currency.
+          const same =
+            shown?.type === format?.type &&
+            (shown?.type !== "currency" ||
+              (format?.type === "currency" && shown.currency === format.currency));
+          if (!format || same) continue;
           writeFormats(
             yDoc,
             target,

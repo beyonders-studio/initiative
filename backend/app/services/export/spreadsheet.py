@@ -248,7 +248,8 @@ def _csv_value(sheet: dict, shown: dict, r: int, c: int, value: Any) -> object:
             return value
         value = result.get("error", result.get("value"))
     elif isinstance(value, str) and value.startswith("'"):
-        value = value[1:]
+        # Text as typed, whatever it reads as.
+        return neutralize_cell(value[1:])
     number_format = _number_format_at(sheet, r, c)
     if number_format is not None and number_format.get("type") == "date":
         serial = _serial(value)
@@ -257,7 +258,43 @@ def _csv_value(sheet: dict, shown: dict, r: int, c: int, value: Any) -> object:
         )
         if shown_as is not None:
             value = shown_as
+    elif (
+        number_format is not None
+        and isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and (text := _number_text(value, number_format)) is not None
+    ):
+        # A number as the grid shows it is never read as a formula, whatever
+        # its sign.
+        return text
     return neutralize_cell(value)
+
+
+def _number_text(value: float, fmt: dict) -> str | None:
+    """A number in a percent, fixed or currency format, as the grid shows it
+    (``formatCellValue``); ``None`` for any other format."""
+    kind = fmt.get("type")
+    decimals = fmt.get("decimals")
+    places = (
+        min(decimals, 10)
+        if isinstance(decimals, int) and not isinstance(decimals, bool) and decimals > 0
+        else 0
+    )
+    if kind == "percent":
+        return f"{value * 100:.{places}f}%"
+    if kind not in ("fixed", "currency"):
+        return None
+    grouped = fmt.get("grouping", kind == "currency")
+    body = f"{abs(value):,.{places}f}" if grouped else f"{abs(value):.{places}f}"
+    if kind == "currency":
+        code = str(fmt.get("currency") or "USD")
+        symbol = CURRENCY_SYMBOLS.get(code)
+        body = f"{symbol}{body}" if symbol else f"{code} {body}"
+    if value >= 0:
+        return body
+    return (
+        f"({body})" if fmt.get("negatives") in ("parens", "redParens") else f"-{body}"
+    )
 
 
 # ── XLSX ─────────────────────────────────────────────────────────────────────
@@ -271,6 +308,14 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     item's payload, read for its stamp.
     """
     sheets = sheets_of(content)
+    shown: list[dict] | None = None
+    if any(_has_formulas(sheet) for sheet in sheets):
+        try:
+            shown = editor_engine.sheet_values({"sheets": sheets})
+        except editor_engine.EditorError:
+            # The formulas are the content: a reader that calculates still has
+            # every one of them.
+            shown = None
     workbook = Workbook()
     used_titles: set[str] = set()
     for index, sheet_content in enumerate(sheets):
@@ -280,7 +325,12 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
             _sheet_title(name if isinstance(name, str) and name else title),
             used_titles,
         )
-        _render_sheet(worksheet, sheet_content, (data or {}).get("brand_fonts") or {})
+        _render_sheet(
+            worksheet,
+            sheet_content,
+            (data or {}).get("brand_fonts") or {},
+            shown[index] if shown else {},
+        )
 
     # xlsx has no way to express a workbook with nothing on show, and
     # openpyxl refuses to write one. The normalizer keeps a sheet visible on
@@ -291,15 +341,16 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     stamp_workbook(workbook, data or {})
     out = io.BytesIO()
     workbook.save(out)
-    if not any(_has_formulas(sheet) for sheet in sheets):
-        return out.getvalue()
-    try:
-        shown = editor_engine.sheet_values({"sheets": sheets})
-    except editor_engine.EditorError:
-        # The formulas are the content: a reader that calculates still has
-        # every one of them.
-        return out.getvalue()
-    return _with_results(out.getvalue(), shown)
+    return out.getvalue() if shown is None else _with_results(out.getvalue(), shown)
+
+
+def _time_format(serial: Any) -> str:
+    """What a date's number format adds for its time of day: nothing at
+    midnight, else hours and minutes, and seconds where it has some."""
+    if not isinstance(serial, (int, float)) or isinstance(serial, bool):
+        return ""
+    seconds = round(serial % 1 * 86400) % 86400
+    return "" if not seconds else " hh:mm:ss" if seconds % 60 else " hh:mm"
 
 
 def _with_results(package: bytes, shown: list[dict]) -> bytes:
@@ -365,7 +416,11 @@ def _excel_formula(formula: str) -> str:
     return _FUNCTION_CALLS.sub(spelled, formula)
 
 
-def _render_sheet(sheet: Worksheet, content: dict, brand_fonts: dict[str, str]) -> None:
+def _render_sheet(
+    sheet: Worksheet, content: dict, brand_fonts: dict[str, str], results: dict
+) -> None:
+    """One worksheet; ``results`` is what each formula cell shows
+    (:func:`app.services.editor_engine.sheet_values`)."""
     cells = _layer(content, "cells")
     columns = _layer(content, "columns")
     lines = _layer(content, "rows")
@@ -432,6 +487,11 @@ def _render_sheet(sheet: Worksheet, content: dict, brand_fonts: dict[str, str]) 
         if number_format is not None:
             look["format"] = number_format
         _apply_style(cell, look, brand_fonts)
+        if number_format is not None and number_format.get("type") == "date":
+            # A date with a time of day shows it, as the grid does.
+            formula = isinstance(value, str) and value.startswith("=")
+            at = _layer(results, f"{r}:{c}").get("value") if formula else value
+            cell.number_format += _time_format(at)
 
     for key, entry in columns.items():
         if not isinstance(entry, dict) or not str(key).isdigit():

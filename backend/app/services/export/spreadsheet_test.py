@@ -340,12 +340,25 @@ def test_csv_holds_what_each_cell_of_the_first_sheet_on_show_shows() -> None:
                 "1:0": "2026-01-05",
                 "1:1": 46143.75,
                 "1:2": 1,
+                "2:0": 0.125,
+                "2:1": -1234.5,
+                "2:2": "'2026-05-01",
             },
             cellStyles={
                 "0:3": {"format": {"type": "date", "pattern": "us"}},
                 "1:0": {"format": {"type": "date", "pattern": "iso"}},
                 "1:1": {"format": {"type": "date", "pattern": "iso"}},
                 "1:2": {"format": {"type": "date", "pattern": "iso"}},
+                "2:0": {"format": {"type": "percent", "decimals": 1}},
+                "2:1": {
+                    "format": {
+                        "type": "currency",
+                        "currency": "USD",
+                        "decimals": 2,
+                        "negatives": "parens",
+                    }
+                },
+                "2:2": {"format": {"type": "date", "pattern": "us"}},
             },
         ),
     )
@@ -355,6 +368,26 @@ def test_csv_holds_what_each_cell_of_the_first_sheet_on_show_shows() -> None:
     assert rows == [
         ["2", "-6", "#DIV/0!", "01/05/2026", "'=A1", "quoted", "'-text"],
         ["2026-01-05", "2026-05-01 18:00", "1900-01-01", "", "", "", ""],
+        # Amounts as the grid shows them; text typed as text stays as typed.
+        ["12.5%", "($1,234.50)", "2026-05-01", "", "", "", ""],
+    ]
+
+
+def test_an_xlsx_date_with_a_time_of_day_shows_it() -> None:
+    iso = {"format": {"type": "date", "pattern": "iso"}}
+    sheet = _rendered(
+        _workbook(
+            _sheet(
+                "S",
+                {"0:0": 46143.75, "0:1": "=A1", "0:2": 46143},
+                cellStyles={"0:0": iso, "0:1": iso, "0:2": iso},
+            )
+        )
+    )
+    assert [sheet.cell(row=1, column=c).number_format for c in (1, 2, 3)] == [
+        "yyyy-mm-dd hh:mm",
+        "yyyy-mm-dd hh:mm",
+        "yyyy-mm-dd",
     ]
 
 

@@ -59,6 +59,8 @@ describe("replaceInValue", () => {
     ["İzmir", "zmir", "stanbul", loose, "İstanbul"],
     ["İzmir İnci", "i", "_", loose, "_zm_r _nc_"],
     ["İzmir", "İZMIR", "x", { matchCase: false, wholeCell: true }, "x"],
+    // A final sigma is the sigma a capital one lowercases to.
+    ["λόγος", "ΓΟΣ", "γου", loose, "λόγου"],
   ])("replaces in %j: %j for %j", (value, query, replacement, options, expected) => {
     expect(replaceInValue(value, query, replacement, options)).toBe(expected);
   });
