@@ -5,6 +5,9 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.exception_handlers import (
+    http_exception_handler as default_http_exception_handler,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
@@ -16,6 +19,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware, _should_exempt, sync_check_limits
 from sqlalchemy.exc import DBAPIError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -32,6 +36,7 @@ from app.api.embed_csp import content_security_policy, plugin_frame_policy
 from app.api.plugin_openapi import build_plugin_openapi, mark_plugin_scopes
 from app.api.v1.api import api_router
 from app.api.well_known import router as well_known_router
+from app.core import audit_context
 from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.compression import TextCompressionMiddleware
 from app.core.config import API_V1_STR, PROJECT_NAME, settings
@@ -384,12 +389,27 @@ async def validation_exception_handler(
     )
 
 
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+) -> Response:
+    """FastAPI's own answer, with the refusal's code noted for the request's
+    line."""
+    audit_context.note_refusal(exc.detail)
+    return await default_http_exception_handler(request, exc)
+
+
 @app.exception_handler(CodedError)
 async def coded_error_handler(request: Request, exc: CodedError) -> JSONResponse:
     """A service's refusal, answered with its message code and status.
 
     Handled here rather than at each route because a refusal is raised where
-    it is decided, often below every route that reaches it."""
+    it is decided, often below every route that reaches it. A 5xx is
+    something that failed rather than something refused, so it gets a line of
+    its own saying what."""
+    audit_context.note_refusal(exc.code)
+    if exc.status_code >= 500:
+        logger.warning("%s answered %s: %s", exc.code, exc.status_code, exc)
     return JSONResponse(status_code=exc.status_code, content=exc.body)
 
 
@@ -421,13 +441,14 @@ async def insufficient_privilege_handler(
     """
     refusal = frozen_refusal(exc)
     if refusal is not None:
+        code = (
+            CommonMessages.PARENT_IS_FROZEN
+            if refusal == FROZEN_PARENT_CONSTRAINT
+            else CommonMessages.CONTENT_IS_FROZEN
+        )
+        audit_context.note_refusal(code)
         return JSONResponse(
-            status_code=status.HTTP_409_CONFLICT,
-            content={
-                "detail": CommonMessages.PARENT_IS_FROZEN
-                if refusal == FROZEN_PARENT_CONSTRAINT
-                else CommonMessages.CONTENT_IS_FROZEN
-            },
+            status_code=status.HTTP_409_CONFLICT, content={"detail": code}
         )
     if dbapi_sqlstate(exc) == INSUFFICIENT_PRIVILEGE_SQLSTATE:
         logger.warning(
@@ -436,6 +457,7 @@ async def insufficient_privilege_handler(
             request.url.path,
             getattr(exc, "orig", exc),
         )
+        audit_context.note_refusal(GuildMessages.COMMUNITY_ACCESS_DENIED)
         return JSONResponse(
             status_code=status.HTTP_403_FORBIDDEN,
             content={"detail": GuildMessages.COMMUNITY_ACCESS_DENIED},

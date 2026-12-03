@@ -3091,7 +3091,7 @@ async def apply_public_rls_if_changed(conn: AsyncConnection) -> bool:
     await apply_public_rls(conn)
     stray = await unregistered_policies(conn)
     if stray:
-        logger.warning(
+        logger.error(
             "policies on shared tables that app.db.public_rls does not name: %s",
             ", ".join(f"{t}.{p}" for t, p in stray),
         )

@@ -98,7 +98,9 @@ def _sign(sign: Mapping[str, Any], values: Mapping[str, str]) -> str | None:
             algorithm=sign.get("alg", "RS256"),
         )
     except (ValueError, TypeError, jwt.PyJWTError) as exc:
-        logger.info("plug-in services: the vendor check's key does not sign (%s)", exc)
+        logger.warning(
+            "plug-in services: the vendor check's key does not sign (%s)", exc
+        )
         raise CodedError(
             PluginServiceMessages.VENDOR_KEY_UNUSABLE,
             params={"fields": "\n".join(re.findall(_TEMPLATE_NAME, sign["key"]))},

@@ -134,8 +134,11 @@ class RetentionWindow[RowT: (User, Guild, PluginInstall)]:
                 await act(session, row, days)
             except Exception:
                 await session.rollback()
-                logger.exception(
-                    "%s %s failed; left for the next sweep", self.action, row_id
+                logger.warning(
+                    "%s %s failed; left for the next sweep",
+                    self.action,
+                    row_id,
+                    exc_info=True,
                 )
                 continue
             done += 1

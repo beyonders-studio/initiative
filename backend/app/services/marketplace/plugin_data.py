@@ -171,11 +171,7 @@ class PluginDataError(CodedError):
     and ``detail`` for the log."""
 
     def __init__(self, code: str, status_code: int, detail: str = "") -> None:
-        super().__init__(code, status_code)
-        self.detail = detail
-
-    def __str__(self) -> str:
-        return self.detail or self.code
+        super().__init__(code, status_code, detail=detail)
 
 
 @dataclass(frozen=True)
@@ -986,7 +982,7 @@ async def _call_plugin[T](
 
     public_id = registration.public_id
     if _inflight.get(public_id, 0) >= MAX_INFLIGHT_PER_PLUGIN:
-        logger.info(
+        logger.warning(
             "plug-in data: %s is at this worker's in-flight ceiling (%s)",
             public_id,
             MAX_INFLIGHT_PER_PLUGIN,

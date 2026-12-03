@@ -152,3 +152,17 @@ def test_an_exception_keeps_its_message_unless_its_type_builds_it_from_values(
     assert "The above exception was the direct cause" in database["traceback"]
     assert validation["message"] == "1 errors: int_parsing"
     assert address not in json.dumps([database, mail, validation])
+
+
+def test_a_refused_request_line_names_its_code(capfd):
+    _, token = audit_context.begin(request_id="req-2")
+    try:
+        audit_context.note_refusal("PLUGIN_SERVICE_UNAVAILABLE")
+        logging.getLogger(ACCESS_LOGGER_NAME).info(
+            '%s - "%s %s HTTP/%s" %d', "1.2.3.4", "POST", "/api/v1/x", "1.1", 502
+        )
+    finally:
+        audit_context.end(token)
+
+    (line,) = _lines(capfd)
+    assert (line["status"], line["code"]) == (502, "PLUGIN_SERVICE_UNAVAILABLE")

@@ -95,7 +95,7 @@ async def _sweep(
     outcomes: list[JobOutcome] = []
     for job in abandoned:
         if job.restarts >= export_limits.EXPORT_MAX_RESTARTS:
-            logger.warning(
+            logger.error(
                 "export render abandoned too often id=%s guild=%s source=%s",
                 job.id,
                 guild_id,

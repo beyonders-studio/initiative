@@ -483,6 +483,16 @@ Docker keeps a container's output in a file that grows until you say how much to
 
 `LOG_LEVEL` sets how much: `INFO` unless you say otherwise, `WARNING` to hear only about trouble, `DEBUG` when you're chasing something and want all of it.
 
+Each level asks something different of you, so it's safe to alert on `ERROR` and above:
+
+| Level | What it means |
+|---|---|
+| `CRITICAL` | The server can't do its job and won't recover by itself: the database is unreachable, or the start was refused. |
+| `ERROR` | Something failed and someone has to look at it: a request that crashed, a job that failed, something that wasn't saved. |
+| `WARNING` | Something went wrong and was handled: retried, skipped, or refused on purpose, like a plug-in that isn't answering. |
+| `INFO` | Something expected happened: a start, a sweep, a request answered. |
+| `DEBUG` | Detail for chasing a problem. |
+
 | Field | What it holds |
 |---|---|
 | `ts` | When, in UTC, to the millisecond |
@@ -492,6 +502,7 @@ Docker keeps a container's output in a file that grows until you say how much to
 | `service` | `initiative` |
 | `msg` | The message |
 | `request_id`, `user_id`, `guild_id`, `route` | Which request it belongs to, whose account, which community and which route, where there is one |
+| `code` | On a refused request's lines, the code it was refused with, such as `PLUGIN_SERVICE_UNAVAILABLE` |
 | `exc` | An error's `type`, `message` and whole `traceback` |
 
 A request's own line names the route, never the address. A request for task 3 in community 7 is logged as `GET /api/v1/c/{community_id}/tasks/{task_id} 200`, with the community in a field of its own and the query string left off, so whatever somebody typed into a search box stays out of the log. A request that crashes gets one line with its traceback, under the same request id as everything else it wrote.

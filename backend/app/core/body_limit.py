@@ -25,6 +25,7 @@ from typing import Any, TypeVar
 
 from starlette.datastructures import Headers
 
+from app.core import audit_context
 from app.core.messages import CommonMessages
 from app.core.routing import route_endpoint
 
@@ -168,6 +169,7 @@ def _content_length(headers: Headers) -> int | None:
 
 
 async def _send_413(send: Callable[..., Awaitable[None]], code: str) -> None:
+    audit_context.note_refusal(code)
     body = json.dumps({"detail": code}).encode("utf-8")
     await send(
         {

@@ -294,7 +294,9 @@ async def _upgrade_password_hash(
         user.hashed_password = new_hash
     except Exception:
         await system_session.rollback()
-        logger.exception("Failed to upgrade password hash for user %s", user.id)
+        logger.warning(
+            "Failed to upgrade password hash for user %s", user.id, exc_info=True
+        )
 
 
 async def prove_password(

@@ -814,7 +814,7 @@ def detect_mime_type(content: bytes) -> str | None:
 
         return magic.from_buffer(content, mime=True) or None
     except Exception:
-        logger.exception("upload_type_detection_failed")
+        logger.warning("upload_type_detection_failed", exc_info=True)
         return None
 
 

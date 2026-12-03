@@ -517,4 +517,4 @@ async def _sweep_quietly(user_id: int) -> None:
     try:
         await revoke_stale_message_grants(None, user_id=user_id)
     except Exception:  # pragma: no cover - best effort, the rule still holds
-        logger.debug("contact_grants: stale sweep failed", exc_info=True)
+        logger.warning("contact_grants: stale sweep failed", exc_info=True)
