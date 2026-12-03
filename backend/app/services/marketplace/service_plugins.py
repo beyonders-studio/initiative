@@ -1338,6 +1338,8 @@ def _connection(
                 f"{what}: a declarative plug-in has no setup hook to walk an "
                 "admin through a setup"
             )
+        if scope != "static":
+            fail(f"{what}: a setup follows a static connection")
         setup = require_mapping(connection["setup"], f"{what} setup")
         cleaned["setup"] = {"label": _label(setup.get("label"), what=f"{what} setup")}
     if connection.get("summary") is not None:
