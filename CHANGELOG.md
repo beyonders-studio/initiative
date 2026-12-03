@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
+- **Nothing covers the desktop app's title bar any more.** Version history, shown beside the page, drew over it; menus and tooltips now open clear of it too.
 
 ## [0.81.1] - 2026-12-03
 

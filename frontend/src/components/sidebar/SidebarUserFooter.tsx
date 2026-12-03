@@ -18,7 +18,6 @@ import { useTranslation } from "react-i18next";
 import type { UserRead } from "@/api/generated/initiativeAPI.schemas";
 import { openHelp, useHelpDraftWaiting } from "@/components/help/helpStore";
 import { ThoughtBubble } from "@/components/icons/ThoughtBubble";
-import { useTitleBarHeight } from "@/components/navigation/DesktopTitleBar";
 import { AppearanceMenuItems, ThemeIcon } from "@/components/navigation/ModeToggle";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { useFeedback } from "@/components/tickets/FeedbackDialog";
@@ -52,6 +51,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { useTitleBarHeight } from "@/ui/lib/titleBar";
 import { atLeast, useWidthClass } from "@/ui/lib/useWidthClass";
 
 import { SidebarFooter } from "./sidebar";
