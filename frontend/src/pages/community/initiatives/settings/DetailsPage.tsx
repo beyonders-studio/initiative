@@ -16,7 +16,6 @@ import {
 import { useInitiativeSettings } from "@/hooks/useInitiativeSettings";
 import { useUpdateInitiative } from "@/hooks/useInitiatives";
 import { useServerForm } from "@/hooks/useServerForm";
-import { DEFAULT_COLOR } from "@/lib/initiativeColors";
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
@@ -166,7 +165,7 @@ export const DetailsPage = () => {
     (loaded) => ({
       name: loaded?.name ?? "",
       description: loaded?.description ?? "",
-      color: loaded?.color ?? DEFAULT_COLOR,
+      color: loaded?.color ?? "",
     }),
     initiative?.id
   );

@@ -138,9 +138,46 @@
     "previous": "Previous slide",
     "next": "Next slide"
   },
+  "brandRole": {
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "accent": "Accent",
+    "heading": "Heading",
+    "body": "Body"
+  },
   "colorPicker": {
     "pick": "Pick a color",
-    "mode": "Mode"
+    "brandColor": "{{role}}, {{color}}",
+    "swatches": "Swatches",
+    "custom": "Custom",
+    "colors": "Colors",
+    "recent": "Recent",
+    "none": "No color",
+    "field": "Saturation and brightness",
+    "fieldValue": "Saturation {{saturation}}%, brightness {{brightness}}%",
+    "hue": "Hue",
+    "alpha": "Opacity",
+    "value": "Color value",
+    "format": "Value format",
+    "eyedropper": "Pick a color from the screen",
+    "presets": {
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "purple": "Purple",
+      "pink": "Pink",
+      "gray": "Gray",
+      "teal": "Teal",
+      "indigo": "Indigo",
+      "brown": "Brown",
+      "amber": "Amber",
+      "lime": "Lime",
+      "cyan": "Cyan",
+      "contrast": "Black and white",
+      "rose": "Rose"
+    }
   },
   "iconPicker": {
     "search": "Search for an icon…",
@@ -327,8 +364,6 @@
     "colors": "Colors",
     "textColor": "Text color",
     "fill": "Fill color",
-    "clearColor": "Clear text color",
-    "clearFill": "Clear fill color",
     "alignment": "Text alignment",
     "alignLeft": "Align left",
     "alignCenter": "Align center",

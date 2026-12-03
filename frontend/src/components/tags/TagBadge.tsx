@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import type { FieldRendererProps } from "@/ui/layouts/fields";
-import { getContrastingTextColor } from "@/ui/lib/contrast";
+import { colorCss, colorInk } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 interface TagBadgeProps {
@@ -33,9 +33,6 @@ export function TagBadge({
   const { t } = useTranslation("tags");
   const navigate = useNavigate();
   const handleClick = onClick ?? (to && nested ? () => void navigate({ to }) : undefined);
-  // Tags render pure black (not the slate the counter tiles use) on light
-  // tag colors — the saturated user-picked backgrounds need the extra contrast.
-  const textColor = getContrastingTextColor(tag.color) === "#0F172A" ? "#000000" : "#FFFFFF";
   const isClickable = !!handleClick || !!to;
 
   // No character cap: the badge is `max-w-full` and its label is `truncate`,
@@ -50,13 +47,14 @@ export function TagBadge({
     size === "sm" && "px-1.5 py-0.5 text-xs",
     size === "md" && "px-2 py-1 text-sm",
     isClickable && "cursor-pointer hover:opacity-80",
+    !tag.color && "bg-muted text-muted-foreground",
     className
   );
 
-  const sharedStyle = {
-    backgroundColor: tag.color,
-    color: textColor,
-  };
+  // A tag with no color is a muted badge.
+  const sharedStyle = tag.color
+    ? { backgroundColor: colorCss(tag.color), color: colorInk(tag.color) }
+    : undefined;
 
   const removeButton = onRemove ? (
     <button

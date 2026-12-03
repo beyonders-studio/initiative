@@ -517,6 +517,122 @@
     "#9E8F7E",
     "#7E8579"
   ],
+  "preset_colors": [
+    {
+      "name": "contrast",
+      "light": "#000000",
+      "dark": "#ffffff",
+      "token": "foreground"
+    },
+    {
+      "name": "red",
+      "light": "#e7000b",
+      "dark": "#ff6467",
+      "token": "destructive"
+    },
+    {
+      "name": "orange",
+      "light": "#f54900",
+      "dark": "#ff8904",
+      "token": null
+    },
+    {
+      "name": "yellow",
+      "light": "#c57c00",
+      "dark": "#f4bd3b",
+      "token": "warning"
+    },
+    {
+      "name": "green",
+      "light": "#009966",
+      "dark": "#3bcf98",
+      "token": "success"
+    },
+    {
+      "name": "blue",
+      "light": "#155dfc",
+      "dark": "#51a2ff",
+      "token": null
+    },
+    {
+      "name": "purple",
+      "light": "#9810fa",
+      "dark": "#c27aff",
+      "token": null
+    },
+    {
+      "name": "pink",
+      "light": "#e60076",
+      "dark": "#fb64b6",
+      "token": null
+    },
+    {
+      "name": "gray",
+      "light": "#62748e",
+      "dark": "#90a1b9",
+      "token": null
+    },
+    {
+      "name": "teal",
+      "light": "#009689",
+      "dark": "#00d5be",
+      "token": null
+    },
+    {
+      "name": "indigo",
+      "light": "#4f39f6",
+      "dark": "#7c86ff",
+      "token": null
+    },
+    {
+      "name": "brown",
+      "light": "#973c00",
+      "dark": "#ca8043",
+      "token": null
+    },
+    {
+      "name": "amber",
+      "light": "#e17100",
+      "dark": "#ffb900",
+      "token": null
+    },
+    {
+      "name": "lime",
+      "light": "#5ea500",
+      "dark": "#9ae600",
+      "token": null
+    },
+    {
+      "name": "cyan",
+      "light": "#0092b8",
+      "dark": "#00d3f2",
+      "token": null
+    },
+    {
+      "name": "rose",
+      "light": "#ec003f",
+      "dark": "#ff637e",
+      "token": null
+    }
+  ],
+  "preset_rainbow": [
+    "contrast",
+    "gray",
+    "brown",
+    "red",
+    "rose",
+    "orange",
+    "amber",
+    "yellow",
+    "lime",
+    "green",
+    "teal",
+    "cyan",
+    "blue",
+    "indigo",
+    "purple",
+    "pink"
+  ],
   "trigger_word": "[\\w-]+(?:\\.[a-z0-9]+)?",
   "moved_kinds": ["counter_group.tsjvtcm0s7gv2x", "counter.tsjvtcm0s7gv2x"],
   "community_surfaces": {

@@ -9,6 +9,7 @@ import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
 import { Label } from "@/ui/label";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 
@@ -50,7 +51,8 @@ interface CalendarPickerProps {
 }
 
 interface ToggleRowProps {
-  color: string;
+  /** A stored color; none draws in the app's accent. */
+  color: string | null;
   label: string;
   shown: boolean;
   onToggle: () => void;
@@ -68,7 +70,7 @@ const ToggleRow = ({ color, label, shown, onToggle, className, children }: Toggl
       <span
         aria-hidden
         className="h-2.5 w-2.5 shrink-0 rounded-full"
-        style={{ backgroundColor: color }}
+        style={{ backgroundColor: colorCss(color) ?? "var(--primary)" }}
       />
       <Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer truncate font-normal text-sm">
         {label}

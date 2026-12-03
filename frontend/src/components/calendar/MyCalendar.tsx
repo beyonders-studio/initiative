@@ -224,7 +224,7 @@ export const MyCalendar = ({ frame, framed = true }: MyCalendarProps) => {
   );
   const calendars = useMemo(() => calendarsQuery.data?.items ?? [], [calendarsQuery.data]);
   const calendarColors = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map<string, string | null>();
     for (const calendar of calendars)
       map.set(`${calendar.community_id}:${calendar.id}`, calendar.color);
     return map;

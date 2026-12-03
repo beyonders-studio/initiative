@@ -16,6 +16,7 @@ import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { Input } from "@/ui/input";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { Skeleton } from "@/ui/skeleton";
 
@@ -108,7 +109,7 @@ export const TagBrowser = ({
   const openRename = useCallback((tag: TagSummary) => {
     setRenameTag(tag);
     setEditName(tag.name);
-    setEditColor(tag.color);
+    setEditColor(tag.color ?? "");
   }, []);
 
   const closeRename = useCallback(() => {
@@ -256,6 +257,7 @@ export const TagBrowser = ({
               className="min-w-0 flex-1"
             />
             <ColorPickerPopover
+              required
               value={editColor}
               onChange={setEditColor}
               triggerLabel={t("manage.color")}
@@ -318,7 +320,10 @@ const EditableTagRow = ({ tag, label, count, bold, edit }: EditableTagRowProps) 
         aria-label={t("manage.selectTag", { name: tag.name })}
         className="shrink-0"
       />
-      <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
+      <span
+        className="h-3 w-3 shrink-0 rounded-full"
+        style={{ backgroundColor: colorCss(tag.color) ?? "var(--muted-foreground)" }}
+      />
       <span className={cn("min-w-0 flex-1 truncate", bold && "font-medium")}>{label}</span>
       {count !== undefined && (
         <span className="shrink-0 text-muted-foreground text-xs">{count}</span>
@@ -437,7 +442,7 @@ const TagTreeNodeComponent = memo(
         >
           <span
             className="h-3 w-3 shrink-0 rounded-full"
-            style={{ backgroundColor: node.tag.color }}
+            style={{ backgroundColor: colorCss(node.tag.color) ?? "var(--muted-foreground)" }}
           />
           <span className="min-w-0 flex-1 truncate">{node.segment}</span>
         </Link>
@@ -458,7 +463,7 @@ const TagTreeNodeComponent = memo(
               >
                 <CircleChevronRight
                   className={cn("h-4 w-4 transition-transform", isOpen && "rotate-90")}
-                  style={{ color: nodeColor || undefined }}
+                  style={{ color: colorCss(nodeColor) }}
                 />
               </Button>
             </CollapsibleTrigger>
@@ -466,7 +471,7 @@ const TagTreeNodeComponent = memo(
             <span className="flex h-7 w-7 shrink-0 items-center justify-center">
               <span
                 className="h-3 w-3 rounded-full"
-                style={{ backgroundColor: nodeColor || undefined }}
+                style={{ backgroundColor: colorCss(nodeColor) ?? "var(--muted-foreground)" }}
               />
             </span>
           )}
@@ -498,7 +503,7 @@ const TagTreeNodeComponent = memo(
         {canExpand && isOpen && (
           <CollapsibleContent
             className={cn("space-y-0.5 border-l pl-2", depth < MAX_TAG_INDENT && "ml-3")}
-            style={{ borderColor: nodeColor || undefined }}
+            style={{ borderColor: colorCss(nodeColor) }}
             forceMount
           >
             {node.children.map((child) => (

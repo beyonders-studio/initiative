@@ -920,9 +920,7 @@ async def read_community_entitlements(
     """
     return CommunityEntitlementsRead(
         community_id=guild_id,
-        banner_image_enabled=await rules.community_value(
-            session, guild_id, "banner_image"
-        ),
+        branding_enabled=await rules.community_value(session, guild_id, "branding"),
     )
 
 
@@ -1046,13 +1044,13 @@ async def set_community_banner(
     renditions and sends them together, so a guild is never left showing a new
     card over an old front page.
     """
-    if not await rules.community_value(session, guild_id, "banner_image"):
+    if not await rules.community_value(session, guild_id, "branding"):
         # Only uploading is gated. The banner surface stays, a banner the guild
         # already has keeps being served, and what a guild without artwork sets
         # instead is the colour on ``guilds.banner``, through PATCH.
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=GuildMessages.BANNER_IMAGE_NOT_ENTITLED,
+            detail=GuildMessages.BRANDING_NOT_ENTITLED,
         )
     await _store_guild_images(
         session,

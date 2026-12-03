@@ -10,6 +10,7 @@ import {
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 import type { CalendarEntry, CalendarViewMode } from "../CalendarView";
@@ -100,7 +101,7 @@ export function YearView({
                           <span
                             key={entry.id}
                             className="h-1 w-1 rounded-full"
-                            style={{ backgroundColor: entry.color || "var(--primary)" }}
+                            style={{ backgroundColor: colorCss(entry.color) ?? "var(--primary)" }}
                           />
                         ))}
                       </div>

@@ -29,7 +29,7 @@ from app.core.config import settings
 from app.core.errors import CodedError
 from app.core.identify import bearer_token
 from app.core.messages import BillingMessages
-from app.core.rules import SYNCED_RULES, SetBy
+from app.core.rules import COMMUNITY_RULES, SYNCED_RULES, SetBy
 from app.core.security import PublicKeyBundleError, load_verification_keys
 from app.db import cohorts, post_commit
 from app.db.request_context import SystemGuild
@@ -370,6 +370,15 @@ async def apply_community_sync(
     )
     for key, value in synced.items():
         await rules.put(session, key, value, guild_id=guild_id, set_by=SetBy.deployment)
+    # And any under a key this build no longer has, such as a renamed rule's
+    # old name: a billed deployment's rows are billing's alone to take away.
+    await session.exec(
+        delete(CommunityRule).where(
+            CommunityRule.guild_id == guild_id,
+            CommunityRule.set_by == SetBy.deployment.value,
+            CommunityRule.key.not_in(COMMUNITY_RULES),  # type: ignore[attr-defined]
+        )
+    )
     if fields.plugins is not None:
         await _apply_plugin_statuses(session, guild_id, fields.plugins)
     from app.services import ai_settings

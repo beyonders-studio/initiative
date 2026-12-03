@@ -13,6 +13,7 @@
 
 import type { Decoration } from "@/lib/profileDecorations";
 import { DEFAULT_TINTS } from "@/lib/profileDecorations";
+import { colorHex } from "@/ui/lib/colors";
 
 /** Where the ring runs: the aperture, out to the edge of the box. */
 const INNER = 50.6;
@@ -21,14 +22,14 @@ const OUTER = 63.4;
 interface TintedFrameProps {
   decoration: Decoration;
   /** What the wearer picked. Short or empty falls back to the default. */
-  tint?: readonly string[] | null;
+  tint?: readonly (string | null)[] | null;
   className?: string;
   style?: React.CSSProperties;
 }
 
-const colours = (decoration: Decoration, tint?: readonly string[] | null) => {
+const colours = (decoration: Decoration, tint?: readonly (string | null)[] | null) => {
   const fallback = DEFAULT_TINTS[decoration.id] ?? [];
-  return fallback.map((value, index) => tint?.[index] || value);
+  return fallback.map((value, index) => colorHex(tint?.[index]) ?? value);
 };
 
 export const TintedFrame = ({ decoration, tint, className, style }: TintedFrameProps) => {

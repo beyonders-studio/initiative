@@ -2,6 +2,7 @@ import type { IconName } from "lucide-react/dynamic";
 
 import type { TaskTypeRead } from "@/api/generated/initiativeAPI.schemas";
 import { Icon } from "@/ui/icon-picker";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 type TypeLike = Pick<TaskTypeRead, "name" | "icon" | "color">;
@@ -19,7 +20,7 @@ export const TaskTypeIcon = ({
 }) => (
   <Icon
     name={type.icon as IconName}
-    style={tinted ? { color: type.color } : undefined}
+    style={tinted ? { color: colorCss(type.color) } : undefined}
     className={cn("h-3.5 w-3.5 shrink-0", className)}
     aria-hidden
   />

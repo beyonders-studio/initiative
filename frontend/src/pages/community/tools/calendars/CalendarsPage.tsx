@@ -118,6 +118,7 @@ import { useWeekStart } from "@/ui/host";
 import { Label } from "@/ui/label";
 import { listLayouts } from "@/ui/layouts/layoutSet";
 import { type Preset, presetName, presetsOf } from "@/ui/layouts/presets";
+import { colorCss } from "@/ui/lib/colors";
 import { browserTimezone } from "@/ui/lib/timezones";
 import { CalendarPageSkeleton, CardGridSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 import { PropertyFilter, type PropertyFilterCondition } from "@/ui/properties/PropertyFilter";
@@ -154,6 +155,7 @@ const CreateCalendarDialog = (props: Omit<CreateToolDialogProps, "tool" | "text"
         field: (
           <Field label={t("calendarColor")}>
             <ColorPickerPopover
+              required
               value={color}
               onChangeComplete={setColor}
               triggerLabel={t("calendarColor")}
@@ -754,7 +756,7 @@ export const CalendarsView = ({
               <span
                 aria-hidden
                 className="h-4 w-4 shrink-0 rounded-full"
-                style={{ backgroundColor: onlyCalendar.color }}
+                style={{ backgroundColor: colorCss(onlyCalendar.color) ?? "var(--primary)" }}
               />
             ) : null
           }

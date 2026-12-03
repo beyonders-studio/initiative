@@ -190,12 +190,12 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     response = await client.patch(
         a.g(f"/property-definitions/{defn.id}"),
         headers=a.headers,
-        json={"name": "New Name", "color": "#FF00AA", "position": 5.5},
+        json={"name": "New Name", "color": "indigo", "position": 5.5},
     )
     assert response.status_code == 200
     data = response.json()
     assert data["definition"]["name"] == "New Name"
-    assert data["definition"]["color"] == "#FF00AA"
+    assert data["definition"]["color"] == "indigo"
     assert data["definition"]["position"] == 5.5
     assert data["orphaned_value_count"] == 0
 

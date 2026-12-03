@@ -17,6 +17,7 @@ import { chipAspect, chipDisplay, chipEntityType, chipRef } from "@/lib/smartChi
 import { entityRefRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/ui/hover-card";
+import { colorCss, colorTint } from "@/ui/lib/colors";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { cn } from "@/ui/lib/utils";
 
@@ -95,7 +96,7 @@ function ReadingChip({ chipKind, entityId, fallback }: SmartChipProps) {
   );
   // A status carries a colour its project chose, which beats any tone.
   const chipStyle = display.color
-    ? { backgroundColor: `${display.color}26`, color: display.color }
+    ? { backgroundColor: colorTint(display.color, 15), color: colorCss(display.color) }
     : undefined;
 
   // Whether the reader may ask for it is read when they look at the card, so

@@ -9,6 +9,221 @@ matter and can be deleted.
 
 ## After 0.80.2
 
+### Branding
+
+The plan rule `banner_image` is `branding`, which covers a community's banner
+picture, brand colors and fonts, so the field that reports it is
+`branding_enabled`.
+
+- GET /api/v1/communities/{community_id}/entitlements removed the required property `banner_image_enabled` from the response with the `200` status
+- GET /api/v1/settings/communities removed the required property `items/items/banner_image_enabled` from the response with the `200` status
+- PATCH /api/v1/settings/communities/{community_id} removed the required property `banner_image_enabled` from the response with the `200` status
+- POST /api/v1/settings/communities/{community_id}/restore removed the required property `banner_image_enabled` from the response with the `200` status
+- POST /api/v1/settings/communities/{community_id}/suspension removed the required property `banner_image_enabled` from the response with the `200` status
+
+### A color may be a preset's name
+
+A color people pick may now be one of the named presets every theme draws in
+its own shade (`app.core.palette.PRESET_COLORS`), kept by its name: a color in
+a response is a preset's name or a hex, so it carries no hex pattern, and the
+shortest is three characters (`red`).
+
+- GET /api/v1/c/{community_id}/calendar-entries/ the `projects/items/task_statuses/items/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `task_occurrences/items/task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `tasks/items/task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `events/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `polls/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `projects/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `projects/items/task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `task_occurrences/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `task_occurrences/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `tasks/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-entries/ the `tasks/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendar-events/ the `items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/calendar-events/{event_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/calendar-events/{event_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/calendar-events/{event_id}/attendees the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/add the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/detach the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/restore the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/skip the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/calendar-events/{event_id}/rsvp the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/calendars/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendars/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/calendars/{calendar_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/calendars/{calendar_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/calendars/{calendar_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/calendars/{calendar_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/ the `items/items/metadata/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/ the `items/items/metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/collections/ the `metadata/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/collections/ the `metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/collections/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/collections/{collection_id} the `metadata/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} the `metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} the `metadata/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} the `metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files the `items/items/metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files the `metadata/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files the `metadata/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata the `items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata the `items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/contacts/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/contacts/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/contacts/{contact_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/contacts/{contact_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/contacts/{contact_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/contacts/{contact_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/contacts/{contact_id}/move the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/dashboards/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/dashboards/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/dashboards/{dashboard_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/dashboards/{dashboard_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/upgrade the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/view-mode the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/files/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/files/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/files/upload the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/files/{file_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/initiatives/ the `items/color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/initiatives/ the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id} the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/initiatives/{initiative_id} the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/members the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/initiatives/{initiative_id}/members/{user_id} the `color/anyOf[subschema #1]/` response's property pattern `^#(?:[0-9a-fA-F]{3}){1,2}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/posts/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/posts/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/posts/{post_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/posts/{post_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/posts/{post_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/pin the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll/vote the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll/vote the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/projects/ the `items/items/task_statuses/items/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/c/{community_id}/projects/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/projects/ the `items/items/task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/projects/ the `task_statuses/items/color` response property's minLength was decreased from `4` to `3` for the response status `201`
+- POST /api/v1/c/{community_id}/projects/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/projects/ the `task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/projects/{project_id} the `task_statuses/items/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id} the `task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id} the `task_statuses/items/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id} the `task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate the `task_statuses/items/color` response property's minLength was decreased from `4` to `3` for the response status `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate the `task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants the `task_statuses/items/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants the `task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ the `items/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ the `items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ the `color` response property's minLength was decreased from `4` to `3` for the response status `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ the `color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/reorder the `items/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/reorder the `items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id}/task-statuses/{status_id} the `color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- PATCH /api/v1/c/{community_id}/projects/{project_id}/task-statuses/{status_id} the `color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- PUT /api/v1/c/{community_id}/properties/{target}/{entity_id} the `items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/property-definitions/ the `items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/property-definitions/ the `items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/property-definitions/ the `color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/property-definitions/ the `options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/property-definitions/by-owner the `groups/items/definitions/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/property-definitions/by-owner the `groups/items/definitions/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/property-definitions/promote the `color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/property-definitions/promote the `options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/property-definitions/{definition_id} the `definition/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/property-definitions/{definition_id} the `definition/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/tags/ the `items/color` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tags/ the `color` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/tags/{tag_id} the `color` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/tags/{tag_id} the `color` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/tasks/ the `items/items/task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/c/{community_id}/tasks/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/tasks/ the `items/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/ the `task_status/color` response property's minLength was decreased from `4` to `3` for the response status `201`
+- POST /api/v1/c/{community_id}/tasks/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/ the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/reorder the `items/task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/reorder the `items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/reorder the `items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/tasks/{task_id} the `task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/c/{community_id}/tasks/{task_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/tasks/{task_id} the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} the `task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take the `task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote the `task_status/color` response property's minLength was decreased from `4` to `3` for the response status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate the `task_status/color` response property's minLength was decreased from `4` to `3` for the response status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move the `task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip the `task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip the `task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/wiki-pages/{page_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/wiki-pages/{page_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/wiki-pages/{page_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- POST /api/v1/c/{community_id}/wiki-pages/{page_id}/move the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/wikis/ the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/wikis/ the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/c/{community_id}/wikis/{wiki_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- PATCH /api/v1/c/{community_id}/wikis/{wiki_id} the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/wikis/{wiki_id}/duplicate the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- PUT /api/v1/c/{community_id}/wikis/{wiki_id}/grants the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/c/{community_id}/wikis/{wiki_id}/pages the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- POST /api/v1/c/{community_id}/wikis/{wiki_id}/pages the `properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `201`
+- GET /api/v1/me/calendar-entries the `projects/items/task_statuses/items/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/me/calendar-entries the `task_occurrences/items/task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/me/calendar-entries the `tasks/items/task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/me/calendar-entries the `events/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `polls/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `projects/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `projects/items/task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `task_occurrences/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `task_occurrences/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `tasks/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/calendar-entries the `tasks/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/me/calendars the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/contacts the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/dashboards the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/files the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/posts the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/projects the `items/items/task_statuses/items/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/me/projects the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/projects the `items/items/task_statuses/items/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/me/tasks the `items/items/task_status/color` response property's minLength was decreased from `4` to `3` for the response status `200`
+- GET /api/v1/me/tasks the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+- GET /api/v1/me/tasks the `items/items/task_status/color` response's property pattern `^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$` was removed for the status `200`
+- GET /api/v1/me/wikis the `items/items/properties/items/options/anyOf[subschema #1]/items/color/anyOf[subschema #1]/` response's property pattern `^#[0-9A-Fa-f]{6}$` was removed for the status `200`
+
 ### Forms
 
 Forms is a new tool, so `form` and `form_response` are new values wherever a

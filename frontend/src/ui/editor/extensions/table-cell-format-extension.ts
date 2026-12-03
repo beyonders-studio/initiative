@@ -27,6 +27,7 @@ import {
   borderAfterPreset,
   type CellStyle,
   cssColorToHex,
+  portableStyle,
   sanitizeStyle,
   styleFromCss,
   styleToCss,
@@ -75,11 +76,18 @@ const $stateStyle = (cell: TableCellNode): CellStyle =>
     Object.fromEntries([...cellStates].map(([key, state]) => [key, $getState(cell, state)]))
   ) ?? {};
 
+/** A table cell's fill as it is kept, from Lexical's field: what a picker
+ *  set, or the CSS colour a paste brought in. */
+const $fill = (cell: TableCellNode): string | undefined => {
+  const background = cell.getBackgroundColor() ?? "";
+  return sanitizeStyle({ fill: background })?.fill ?? cssColorToHex(background);
+};
+
 /** A table cell's whole format. */
 export const $getCellStyle = (cell: TableCellNode): CellStyle =>
   sanitizeStyle({
     ...$stateStyle(cell),
-    fill: cssColorToHex(cell.getBackgroundColor() ?? ""),
+    fill: $fill(cell),
     valign: cell.getVerticalAlign(),
   }) ?? {};
 
@@ -181,7 +189,10 @@ function exportCell(editor: LexicalEditor, node: LexicalNode) {
     element.style.removeProperty("border");
     if (!cell.getWidth()) element.style.removeProperty("width");
     if (cell.getBackgroundColor() === null) element.style.removeProperty("background-color");
-    Object.assign(element.style, styleToCss($stateStyle(cell)));
+    Object.assign(
+      element.style,
+      styleToCss(portableStyle({ ...$stateStyle(cell), fill: $fill(cell) }))
+    );
   }
   return output;
 }
@@ -212,7 +223,9 @@ export const TableCellFormatExtension = defineExtension({
             const cell = $getNodeByKey(key);
             const dom = editor.getElementByKey(key);
             if (mutation !== "destroyed" && $isTableCellNode(cell) && dom) {
-              drawCell(dom, styleToCss($stateStyle(cell)));
+              // The fill too: Lexical draws its field as written, and a
+              // preset is drawn in the theme's color for it.
+              drawCell(dom, styleToCss({ ...$stateStyle(cell), fill: $fill(cell) }));
             }
           }
         });

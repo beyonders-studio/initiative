@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { UnreadDot } from "@/components/notifications/UnreadDot";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 import {
@@ -47,7 +48,7 @@ export function DayView({
                 onEntryClick ? "cursor-pointer hover:brightness-90" : "cursor-default"
               )}
               style={{
-                backgroundColor: entry.color || "var(--primary)",
+                backgroundColor: colorCss(entry.color) ?? "var(--primary)",
               }}
               onClick={() => onEntryClick?.(entry)}
             >

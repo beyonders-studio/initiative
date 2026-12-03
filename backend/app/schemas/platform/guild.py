@@ -544,7 +544,7 @@ class PlatformCommunityStorageRead(SanitizedBaseModel):
     auth_options: list[CommunityAuthOption] = Field(default_factory=list)
     # Whether this guild may upload banner artwork (operator toggle). On by
     # default; a guild without it picks a banner colour instead.
-    banner_image_enabled: bool = True
+    branding_enabled: bool = True
     # Whether this guild's members may send a help request (operator toggle).
     # Off by default: the deployment that receives them is the one that decides
     # it is staffing them.
@@ -677,7 +677,7 @@ class PlatformCommunityStorageUpdate(SanitizedBaseModel):
     # set outright, and an empty one grants nothing.
     auth_options: list[CommunityAuthOption] | None = None
     # Banner-artwork entitlement. Omit-to-skip, same as the one above.
-    banner_image_enabled: bool | None = None
+    branding_enabled: bool | None = None
     # Help-request entitlement. Omit-to-skip, same as the one above.
     support_enabled: bool | None = None
     # The seat's own AI connections and plug-ins, the community's custom
@@ -874,7 +874,7 @@ class CommunityEntitlementsRead(SanitizedBaseModel):
     community_id: int = Field(validation_alias=AliasChoices("community_id", "guild_id"))
     # Whether this guild may upload banner artwork. Off means the settings page
     # offers the banner colour alone; a banner already uploaded keeps showing.
-    banner_image_enabled: bool = True
+    branding_enabled: bool = True
 
 
 class CommunityMembershipUpdate(SanitizedBaseModel):

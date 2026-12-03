@@ -375,12 +375,12 @@ export const CommunityOperatorSettingsSheet = ({
 
           <SettingsSection plain title={t("communities.sheet.features")}>
             <SettingsRow
-              label={t("communities.sheet.bannerLabel")}
-              description={t("communities.sheet.bannerHelp")}
+              label={t("communities.sheet.brandingLabel")}
+              description={t("communities.sheet.brandingHelp")}
             >
               <Switch
-                checked={community.banner_image_enabled}
-                onCheckedChange={(checked) => patch({ banner_image_enabled: Boolean(checked) })}
+                checked={community.branding_enabled}
+                onCheckedChange={(checked) => patch({ branding_enabled: Boolean(checked) })}
                 disabled={update.isPending || planLocked}
               />
             </SettingsRow>

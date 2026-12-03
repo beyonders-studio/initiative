@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { TagTreeView, UNTAGGED_PATH } from "@/components/tags/TagTreeView";
-import { getContrastingTextColor } from "@/ui/lib/contrast";
+import { colorCss, colorInk } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 interface TagBrowseLayoutProps {
@@ -64,11 +64,12 @@ export const TagBrowseLayout = ({
                 "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium text-xs transition",
                 selected
                   ? "ring-2 ring-foreground ring-offset-1 ring-offset-background"
-                  : "opacity-90"
+                  : "opacity-90",
+                !tag.color && "bg-muted text-muted-foreground"
               )}
               style={{
-                backgroundColor: tag.color,
-                color: getContrastingTextColor(tag.color),
+                backgroundColor: colorCss(tag.color),
+                color: colorInk(tag.color),
               }}
             >
               {selected ? <Check className="h-3 w-3" aria-hidden /> : null}

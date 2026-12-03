@@ -9,10 +9,10 @@ import { renderWithProviders } from "@/__tests__/helpers/render";
 
 import { CommunityArtworkPanel } from "./CommunityArtworkPanel";
 
-const entitlements = (bannerImageEnabled: boolean) =>
+const entitlements = (brandingEnabled: boolean) =>
   server.use(
     http.get("*/api/v1/communities/:communityId/entitlements", () =>
-      HttpResponse.json({ community_id: 1, banner_image_enabled: bannerImageEnabled })
+      HttpResponse.json({ community_id: 1, branding_enabled: brandingEnabled })
     )
   );
 

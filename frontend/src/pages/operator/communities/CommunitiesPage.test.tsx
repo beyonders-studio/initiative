@@ -50,7 +50,7 @@ const communitiesData: PlatformCommunityStorageRead[] = [
     purge_at: null,
     has_seat: true,
     auth_options: ["providers", "restrictions"],
-    banner_image_enabled: true,
+    branding_enabled: true,
     support_enabled: false,
     ai_connections_open: true,
     platform_ai_open: true,
@@ -74,7 +74,7 @@ const communitiesData: PlatformCommunityStorageRead[] = [
     purge_at: null,
     has_seat: true,
     auth_options: ["providers"],
-    banner_image_enabled: true,
+    branding_enabled: true,
     support_enabled: true,
     ai_connections_open: true,
     platform_ai_open: true,
@@ -98,7 +98,7 @@ const communitiesData: PlatformCommunityStorageRead[] = [
     purge_at: null,
     has_seat: true,
     auth_options: [],
-    banner_image_enabled: false,
+    branding_enabled: false,
     support_enabled: false,
     ai_connections_open: true,
     platform_ai_open: true,
@@ -122,7 +122,7 @@ const communitiesData: PlatformCommunityStorageRead[] = [
     purge_at: "2026-11-30T00:00:00Z",
     has_seat: true,
     auth_options: [],
-    banner_image_enabled: true,
+    branding_enabled: true,
     support_enabled: false,
     ai_connections_open: true,
     platform_ai_open: true,
@@ -544,7 +544,7 @@ describe("CommunitiesPage", () => {
   describe("feature entitlements", () => {
     // Neither of these had a control at all before; both are the operator's.
     it.each([
-      ["the banner entitlement", "Banner artwork", { banner_image_enabled: false }],
+      ["the banner entitlement", "Branding", { branding_enabled: false }],
       ["the help-request entitlement", "Help requests", { support_enabled: true }],
     ])("sets %s", async (_label, name, data) => {
       const user = await openSheet("Capped Community");

@@ -991,7 +991,7 @@ def _plan_fields(plan: rules.Values) -> dict[str, Any]:
         "auth_options": sorted(
             option.value for option, key in OPTION_RULES.items() if plan[key]
         ),
-        "banner_image_enabled": plan["banner_image"],
+        "branding_enabled": plan["branding"],
         "support_enabled": plan["help_requests"],
         "ai_connections_open": plan[SURFACE_AI_CONNECTIONS],
         "plugins_open": plan[SURFACE_PLUGINS],
@@ -1053,7 +1053,7 @@ def _guild_storage_read(
         ),
         allowed_actions=actions,
         auth_options=_plan_fields(plan)["auth_options"],
-        banner_image_enabled=plan["banner_image"],
+        branding_enabled=plan["branding"],
         support_enabled=plan["help_requests"],
         ai_connections_open=plan[SURFACE_AI_CONNECTIONS],
         plugins_open=plan[SURFACE_PLUGINS],
@@ -1215,7 +1215,7 @@ async def update_platform_community_storage(
         or "max_guests" in provided
         or "history_days" in provided
         or payload.auth_options is not None
-        or payload.banner_image_enabled is not None
+        or payload.branding_enabled is not None
         or payload.support_enabled is not None
         or payload.ai_connections_open is not None
         or payload.plugins_open is not None
@@ -1245,7 +1245,7 @@ async def update_platform_community_storage(
             history_days=payload.history_days,
             history_days_provided="history_days" in provided,
             auth_options=payload.auth_options,
-            banner_image_enabled=payload.banner_image_enabled,
+            branding_enabled=payload.branding_enabled,
             support_enabled=payload.support_enabled,
             ai_connections_open=payload.ai_connections_open,
             plugins_open=payload.plugins_open,

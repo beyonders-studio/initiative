@@ -50,6 +50,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ValidationError
 
 from app.core.tools import plugin_kind
+from app.schemas.color import stored_color
 from app.schemas.tenant.tool_layout import (
     MAX_PRESETS,
     TOOL_FIELDS,
@@ -364,12 +365,13 @@ def _is_datetime(raw: Any) -> bool:
 
 
 def _is_color(raw: Any) -> bool:
-    return (
-        isinstance(raw, str)
-        and len(raw) == 7
-        and raw[0] == "#"
-        and all(character in "0123456789abcdefABCDEF" for character in raw[1:])
-    )
+    """A preset's name or ``#rrggbb``: a color as the app keeps one."""
+    if not isinstance(raw, str):
+        return False
+    try:
+        return stored_color(raw) is not None
+    except ValueError:
+        return False
 
 
 def _is_address(raw: Any) -> bool:

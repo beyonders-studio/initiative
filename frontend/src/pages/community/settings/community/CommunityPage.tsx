@@ -13,6 +13,7 @@ import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 
 import { CommunityArtworkPanel } from "./CommunityArtworkPanel";
+import { CommunityBrandPanel } from "./CommunityBrandPanel";
 import { CommunityDiscoveryPanel } from "./CommunityDiscoveryPanel";
 import { CommunityLocationPanel } from "./CommunityLocationPanel";
 
@@ -83,6 +84,7 @@ export const CommunityPage = () => {
       </SettingsSection>
       <CommunityLocationPanel />
       <CommunityArtworkPanel community={activeCommunity} />
+      <CommunityBrandPanel community={activeCommunity} />
       <CommunityDiscoveryPanel />
     </div>
   );

@@ -444,15 +444,20 @@ async def test_an_admin_lays_out_the_banner_within_what_one_may_be(
     client: AsyncClient, acting_user
 ):
     """No artwork to find: the banner can be a colour, and it costs no request.
-    The shared colour picker emits ``#rrggbbaa``; a banner is a fill with
-    nothing behind it, so the alpha is dropped rather than refused. A banner is
-    never colourless and never without a layout, so a null puts the whole
-    default back rather than clearing it. A member lays out nothing."""
+    Its fill is a hex, which may be see-through, and a preset is kept as its
+    hex; no colour is the default fill. A banner is never colourless
+    and never without a layout, so a null puts the whole default back rather
+    than clearing it. A member lays out nothing."""
     a = await acting_user(guild_role=CommunityRole.admin)
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     url = f"/api/v1/communities/{a.guild.id}"
 
-    for sent, stored in (("#3F6FB5", "#3f6fb5"), ("#2A9D8FFF", "#2a9d8f")):
+    for sent, stored in (
+        ("#3F6FB5", "#3f6fb5"),
+        ("#2A9D8F80", "#2a9d8f80"),
+        ("teal", "#009689"),
+        ("", DEFAULT_BANNER["color"]),
+    ):
         response = await client.patch(
             url, headers=a.headers, json={"banner": _banner(color=sent)}
         )
@@ -518,13 +523,13 @@ async def test_the_artwork_entitlement_gates_new_uploads_only(
 
     entitled = await client.get(entitlements_url, headers=a.headers)
     assert entitled.status_code == 200
-    assert entitled.json() == {"community_id": a.guild.id, "banner_image_enabled": True}
+    assert entitled.json() == {"community_id": a.guild.id, "branding_enabled": True}
     assert (
         await client.get(entitlements_url, headers=member.headers)
     ).status_code == 403
 
     payload = await _set_banner(client, a.guild.id, a.headers)
-    await guild_administration(session, a.guild, banner_image_enabled=False)
+    await guild_administration(session, a.guild, branding_enabled=False)
 
     response = await client.put(
         f"/api/v1/communities/{a.guild.id}/banner",
@@ -532,7 +537,7 @@ async def test_the_artwork_entitlement_gates_new_uploads_only(
         files=_banner_files(),
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "BANNER_IMAGE_NOT_ENTITLED"
+    assert response.json()["detail"] == "BRANDING_NOT_ENTITLED"
     kept = await client.get(payload["banner"]["image_url"], headers=a.headers)
     assert kept.status_code == 200
 
@@ -545,4 +550,4 @@ async def test_the_artwork_entitlement_gates_new_uploads_only(
     assert colour.json()["banner"]["color"] == "#8d5524"
     assert (await _set_icon(client, a.guild.id, a.headers))["icon_url"] is not None
     entitlements = await client.get(entitlements_url, headers=a.headers)
-    assert entitlements.json()["banner_image_enabled"] is False
+    assert entitlements.json()["branding_enabled"] is False

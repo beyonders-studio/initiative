@@ -231,7 +231,7 @@ async def update_wiki(
         if field in data and data[field] is not None:
             setattr(wiki, field, data[field])
     if "accent_color" in data:
-        wiki.accent_color = (data["accent_color"] or "").strip() or None
+        wiki.accent_color = data["accent_color"]
 
     if data:
         wiki.updated_at = datetime.now(UTC)

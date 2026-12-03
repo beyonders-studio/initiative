@@ -18,6 +18,7 @@ import { renderableBanner } from "@/lib/banner";
 import { communityCategoryLabel } from "@/lib/communityCategories";
 import { Badge } from "@/ui/badge";
 import { Card, CardContent } from "@/ui/card";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 export const CommunityCardFace = ({
@@ -66,7 +67,7 @@ export const CommunityCardFace = ({
         // community reached by a content grant alone carries none).
         <div
           className="aspect-[4/1] w-full bg-muted"
-          style={{ backgroundColor: banner.color || undefined }}
+          style={{ backgroundColor: colorCss(banner.color) }}
           aria-hidden="true"
         />
       )}
