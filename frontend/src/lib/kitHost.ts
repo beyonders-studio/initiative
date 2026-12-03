@@ -12,6 +12,7 @@ import { openExternal } from "@/lib/openExternal";
 import { getItem, setItem } from "@/lib/storage";
 import { entityRefRoute } from "@/lib/tools";
 import { getUserDisplayName, toMember } from "@/lib/userDisplay";
+import type { CellStyleSpec } from "@/ui/cell-format";
 import { type Blocker, type HostLinkProps, setHost } from "@/ui/host";
 import type { UserValue } from "@/ui/properties/propertyHelpers";
 
@@ -78,4 +79,5 @@ export const connectKit = (): void =>
     }),
     previewRecurrence: (request) => previewRecurrence(request),
     presets: { colors: records.preset_colors, order: records.preset_rainbow },
+    cellStyles: records.cell_styles as readonly CellStyleSpec[],
   });

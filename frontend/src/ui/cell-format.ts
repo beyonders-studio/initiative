@@ -16,8 +16,9 @@
 import type { CSSProperties } from "react";
 
 import { fontName, fontOf } from "@/ui/fonts";
-import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
+import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily, host } from "@/ui/host";
 import { colorCss, colorHex, isPresetColor } from "@/ui/lib/colors";
+import { isThemeColor } from "@/ui/lib/theme-colors";
 
 export type CellAlign = "left" | "center" | "right";
 export type CellVAlign = "top" | "middle" | "bottom";
@@ -68,6 +69,16 @@ export interface CellStyle {
    *  brought in, drawn where the device has it. */
   fontFamily?: string;
   border?: CellBorder;
+  /** A cell style's name (`host.cellStyles`): its look, which the rest of
+   *  this draws over. */
+  style?: string;
+}
+
+/** A cell style: its name, the gallery group it is in, and what it sets. */
+export interface CellStyleSpec {
+  name: string;
+  group: string;
+  look: CellStyle;
 }
 
 const MIN_FONT_SIZE = 6;
@@ -83,12 +94,13 @@ const VALIGN_VALUES: ReadonlySet<string> = new Set(["top", "middle", "bottom"]);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** A color as it is kept, in lower case: a preset's name or ``#rrggbb``, and
- *  with ``alpha`` (a fill) also ``#rrggbbaa``; undefined for anything else. */
+/** A color as it is kept, in lower case: a preset's name, a theme color or
+ *  ``#rrggbb``, and with ``alpha`` (a fill) also ``#rrggbbaa``; undefined for
+ *  anything else. */
 const styleColor = (value: unknown, alpha = false): string | undefined => {
   if (typeof value !== "string") return undefined;
   const color = value.trim().toLowerCase();
-  if (isPresetColor(color) || HEX_COLOR_RE.test(color)) return color;
+  if (isPresetColor(color) || isThemeColor(color) || HEX_COLOR_RE.test(color)) return color;
   return alpha && HEX_ALPHA_COLOR_RE.test(color) ? color : undefined;
 };
 
@@ -123,6 +135,8 @@ export const sanitizeStyle = (value: unknown): CellStyle | undefined => {
     out.fontFamily = font;
   const border = sanitizeBorder(value.border);
   if (border) out.border = border;
+  if (typeof value.style === "string" && host.cellStyles.some(({ name }) => name === value.style))
+    out.style = value.style;
   return Object.keys(out).length > 0 ? out : undefined;
 };
 

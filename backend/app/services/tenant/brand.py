@@ -20,7 +20,8 @@ from app.db import post_commit
 from app.db.query import ids_in
 from app.models.tenant.guild_setting import GuildSetting
 from app.models.tenant.upload import Upload
-from app.schemas.tenant.brand import Brand, BrandColorRole, BrandFont, BrandFontRole
+from app.schemas.color import ColorRole
+from app.schemas.tenant.brand import Brand, BrandFont, BrandFontRole
 from app.services.tenant.attachments import (
     delete_blobs,
     drop_upload_rows,
@@ -61,9 +62,7 @@ def read(settings: GuildSetting) -> Brand:
     }
     brand = Brand.model_validate(stored)
     return Brand(
-        colors={
-            r: brand.colors.get(r, DEFAULT_COLORS[r]) for r in get_args(BrandColorRole)
-        },
+        colors={r: brand.colors.get(r, DEFAULT_COLORS[r]) for r in get_args(ColorRole)},
         fonts={r: brand.fonts[r] for r in get_args(BrandFontRole) if r in brand.fonts},
     )
 

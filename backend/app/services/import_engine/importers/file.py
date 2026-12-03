@@ -98,6 +98,7 @@ class FileImporter(NamesPeopleInPassing):
             ),
             file_type=FileType(env.file_type),
             content=content,
+            theme=env.theme.model_dump() if env.theme else None,
             initiative_id=target_initiative.id,
             created_by=importer.id,
             created_by_kind=ActorKind.member,

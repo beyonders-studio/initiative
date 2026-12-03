@@ -4,11 +4,14 @@
  * Every stored color is one string: empty for none, a hex, or the name of one
  * of the presets the color pickers offer (`host.presets`). A preset draws from
  * its theme's `--preset-<name>`, so it suits whatever theme its reader has;
- * anything that needs numbers takes its light value.
+ * anything that needs numbers takes its light value. In a document's text and
+ * a spreadsheet's cells it may also be a file theme's color
+ * (`ui/lib/theme-colors.ts`), drawn from the file's `--theme-<role>`.
  */
 
 import { host } from "@/ui/host";
 import { getContrastingTextColor } from "@/ui/lib/contrast";
+import { themeVariable } from "@/ui/lib/theme-colors";
 
 /** A color the app keeps: nothing, a hex, or a preset's name. */
 export type StoredColor = string | null | undefined;
@@ -19,10 +22,11 @@ const presetOf = (value: StoredColor) =>
 /** Whether `value` names a preset. */
 export const isPresetColor = (value: StoredColor): boolean => presetOf(value) !== undefined;
 
-/** The CSS a stored color draws with, or nothing for no color. */
+/** The CSS a stored color draws with, or nothing for no color. A theme
+ *  color draws from its file's variable. */
 export const colorCss = (value: StoredColor): string | undefined => {
   if (!value) return undefined;
-  return presetOf(value) ? `var(--preset-${value})` : value;
+  return presetOf(value) ? `var(--preset-${value})` : (themeVariable(value) ?? value);
 };
 
 /** A stored color as a hex, a preset by its light value: for math on it. */

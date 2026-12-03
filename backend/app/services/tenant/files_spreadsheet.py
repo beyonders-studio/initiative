@@ -46,6 +46,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.core.cell_styles import CELL_STYLE_NAMES
 from app.core.messages import FileMessages
 from app.schemas.color import stored_color
 from app.schemas.tenant.brand import is_font_name
@@ -360,6 +361,9 @@ def _normalize_style(value: Any) -> dict[str, Any] | None:
     if not isinstance(value, dict):
         return None
     out: dict[str, Any] = {}
+    style = value.get("style")
+    if isinstance(style, str) and style in CELL_STYLE_NAMES:
+        out["style"] = style
     for key in ("bold", "italic", "underline", "strike"):
         flag = value.get(key)
         if isinstance(flag, bool):
@@ -411,7 +415,7 @@ def _style_color(value: Any, *, alpha: bool = False) -> str | None:
     if not isinstance(value, str):
         return None
     try:
-        return stored_color(value, alpha=alpha)
+        return stored_color(value, alpha=alpha, theme=True)
     except ValueError:
         return None
 

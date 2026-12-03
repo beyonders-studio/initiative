@@ -1,0 +1,134 @@
+/**
+ * A document's or a spreadsheet's theme: three colors and two fonts under the
+ * brand's roles, and a name.
+ *
+ * A file on Brand has none of its own and is drawn in the community's brand;
+ * any other theme is copied into the file, a built-in one below or one a
+ * person made. The file sets its theme on the page as variables:
+ * `--theme-<role>` and each of Office's steps of it
+ * (`--theme-primary-lighter-80`), and `--brand-<role>` for its fonts, so text
+ * set in a theme color or a role's font follows the theme.
+ */
+
+import { type CSSProperties, createContext, type ReactNode, useContext, useMemo } from "react";
+
+import type { Theme } from "@/api/generated/initiativeAPI.schemas";
+import { DEFAULT_FONT_NAME, fontOf } from "@/ui/fonts";
+import { BRAND_COLOR_ROLES, type Brand, type BrandColorRole, useBrand } from "@/ui/host";
+import { THEME_STEPS, themeColor, themeHex } from "@/ui/lib/theme-colors";
+
+export type { Theme };
+
+/** What a font is drawn with when it is the app's own or one of the menu's. */
+const APP_FAMILY = '"Outfit Variable", system-ui, sans-serif';
+const familyOf = (name: string): string =>
+  name === DEFAULT_FONT_NAME ? APP_FAMILY : `${fontOf(name)?.family ?? `"${name}"`}, ${APP_FAMILY}`;
+
+/**
+ * The themes the Theme menu offers beside Brand. Picking one copies it into
+ * the file, so a file never names one, and the server and the exports never
+ * need this list.
+ */
+export const BUILT_IN_THEMES: readonly Theme[] = [
+  {
+    name: "Classic",
+    colors: { primary: "#1e3a5f", secondary: "#7f1d1d", accent: "#a16207" },
+    fonts: { heading: "Georgia", body: "Times New Roman" },
+  },
+  {
+    name: "Modern",
+    colors: { primary: "#0e7490", secondary: "#475569", accent: "#f97316" },
+    fonts: { heading: "Arial", body: "Arial" },
+  },
+  {
+    name: "Friendly",
+    colors: { primary: "#7c3aed", secondary: "#0d9488", accent: "#f59e0b" },
+    fonts: { heading: "Trebuchet MS", body: "Verdana" },
+  },
+  {
+    name: "Typewriter",
+    colors: { primary: "#1c1917", secondary: "#57534e", accent: "#b91c1c" },
+    fonts: { heading: "Courier New", body: "Courier New" },
+  },
+];
+
+/** Whether two themes are the same colors and fonts under the same name. */
+export const sameTheme = (a: Theme, b: Theme): boolean =>
+  a.name === b.name &&
+  BRAND_COLOR_ROLES.every(
+    (role) => a.colors[role].toLowerCase() === b.colors[role].toLowerCase()
+  ) &&
+  a.fonts.heading === b.fonts.heading &&
+  a.fonts.body === b.fonts.body;
+
+/** The community's brand as a theme, under `name`: each font it set, or the
+ *  app's own. Without a brand, outside a community, there is none. */
+export const brandTheme = (brand: Brand | null, name: string): Theme | null => {
+  if (!brand) return null;
+  const color = (role: BrandColorRole) => brand.colors.find((each) => each.role === role)?.value;
+  const primary = color("primary");
+  const secondary = color("secondary");
+  const accent = color("accent");
+  if (!primary || !secondary || !accent) return null;
+  const font = (role: "heading" | "body") =>
+    brand.fonts.find((each) => each.role === role)?.name ?? DEFAULT_FONT_NAME;
+  return {
+    name,
+    colors: { primary, secondary, accent },
+    fonts: { heading: font("heading"), body: font("body") },
+  };
+};
+
+/** The theme a file is drawn in, and whether it is the brand's. */
+export interface FileTheme {
+  theme: Theme;
+  /** The file has no theme of its own: it is on Brand. */
+  brand: boolean;
+}
+
+const FileThemeContext = createContext<FileTheme | null>(null);
+
+/** The theme of the file being edited, or `null` outside one. The color
+ *  picker and the font menus offer its colors and fonts first. */
+export const useFileTheme = (): FileTheme | null => useContext(FileThemeContext);
+
+/** The variables that draw `theme`. A file on Brand leaves the fonts to the
+ *  page's, which may be uploaded ones. */
+export const themeStyle = ({ theme, brand }: FileTheme): CSSProperties => {
+  const variables: Record<string, string> = {};
+  for (const role of BRAND_COLOR_ROLES) {
+    variables[`--theme-${role}`] = theme.colors[role];
+    for (const { step } of THEME_STEPS) {
+      variables[`--theme-${role}-${step}`] = themeHex(themeColor(role, step), theme) ?? "";
+    }
+  }
+  if (!brand) {
+    variables["--brand-heading"] = familyOf(theme.fonts.heading);
+    variables["--brand-body"] = familyOf(theme.fonts.body);
+  }
+  return variables as CSSProperties;
+};
+
+/**
+ * Hands a file's theme to what is inside it: its own `theme`, or the
+ * community's brand when it has none. Draws nothing itself; the caller puts
+ * `themeStyle` on the element that holds the file.
+ */
+export const FileThemeProvider = ({
+  theme,
+  brandName,
+  children,
+}: {
+  theme: Theme | null | undefined;
+  /** What Brand is called, in the reader's words. */
+  brandName: string;
+  children: ReactNode;
+}) => {
+  const brand = useBrand();
+  const value = useMemo<FileTheme | null>(() => {
+    if (theme) return { theme, brand: false };
+    const fromBrand = brandTheme(brand, brandName);
+    return fromBrand && { theme: fromBrand, brand: true };
+  }, [theme, brand, brandName]);
+  return <FileThemeContext.Provider value={value}>{children}</FileThemeContext.Provider>;
+};

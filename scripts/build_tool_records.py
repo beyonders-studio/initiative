@@ -36,6 +36,7 @@ os.environ.setdefault(
     "SECRET_KEY", "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 )
 
+from app.core.cell_styles import CELL_STYLES
 from app.core.file_types import FileType, export_formats
 from app.core.palette import COLOR_PALETTE, PRESET_COLORS, PRESET_RAINBOW
 from app.core.references import TRIGGER_WORD
@@ -82,6 +83,9 @@ def build() -> dict[str, object]:
         # order a picker shows them in.
         "preset_colors": [dataclasses.asdict(preset) for preset in PRESET_COLORS],
         "preset_rainbow": list(PRESET_RAINBOW),
+        # The cell styles a spreadsheet offers, in the gallery's order, each
+        # with its group and the look it sets.
+        "cell_styles": [dataclasses.asdict(style) for style in CELL_STYLES],
         # The word after ``#`` that names a kind in running text, as a pattern.
         "trigger_word": TRIGGER_WORD,
         # The kinds of a tool that moved out of Initiative into a plug-in,
