@@ -14,7 +14,6 @@ import { createContext, type ReactNode, useContext, useId } from "react";
 
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
 import { cn } from "@/ui/lib/utils";
 
 /** Controls Home puts at the end of a widget's title row, after its own: the
@@ -30,22 +29,26 @@ export interface HomeTileFoldState {
  *  pop-out, where the tile's size is set for it and nothing folds. */
 export const HomeTileFold = createContext<HomeTileFoldState | null>(null);
 
-/** The chevron that folds a tile, named by the tile's title. Goes inside the
- *  tile's `Collapsible`. */
-export const HomeTileFoldButton = ({ open, titleId }: { open: boolean; titleId: string }) => (
-  <CollapsibleTrigger asChild>
-    <Button
-      variant="ghost"
-      size="sm"
-      className="-ml-2 size-8 shrink-0 p-0"
-      aria-labelledby={titleId}
-    >
-      <ChevronDown
-        className={cn("size-4 transition-transform", !open && "-rotate-90")}
-        aria-hidden="true"
-      />
-    </Button>
-  </CollapsibleTrigger>
+/**
+ * The chevron that folds a tile, named by the tile's title. A folded body is
+ * hidden rather than unmounted, so what runs in it (a timer's alarm) keeps
+ * running.
+ */
+export const HomeTileFoldButton = ({ fold, id }: { fold: HomeTileFoldState; id: string }) => (
+  <Button
+    variant="ghost"
+    size="sm"
+    className="-ml-2 size-8 shrink-0 p-0"
+    aria-labelledby={`${id}-title`}
+    aria-controls={`${id}-body`}
+    aria-expanded={fold.open}
+    onClick={() => fold.onOpenChange(!fold.open)}
+  >
+    <ChevronDown
+      className={cn("size-4 transition-transform", !fold.open && "-rotate-90")}
+      aria-hidden="true"
+    />
+  </Button>
 );
 
 export interface HomeWidgetCardProps {
@@ -73,41 +76,46 @@ export const HomeWidgetCard = ({
   const tileActions = useContext(HomeTileActions);
   const fold = useContext(HomeTileFold);
   const open = fold?.open ?? true;
-  const titleId = useId();
+  const id = useId();
   return (
-    <Collapsible asChild open={open} onOpenChange={fold?.onOpenChange}>
-      <Card className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div
-          className={cn(
-            "flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-2",
-            open && "border-b"
-          )}
-        >
-          <div className="flex min-w-0 items-center">
-            {fold ? <HomeTileFoldButton open={open} titleId={titleId} /> : null}
-            <h2 id={titleId} className="flex min-w-0 items-center gap-2 font-semibold text-base">
-              <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              {to ? (
-                <Link to={to} search={search} className="truncate hover:underline">
-                  {title}
-                </Link>
-              ) : (
-                <span className="truncate">{title}</span>
-              )}
-            </h2>
-          </div>
-          {actions || tileActions ? (
-            <div className="flex shrink-0 items-center gap-1">
-              {actions}
-              {tileActions}
-            </div>
-          ) : null}
+    <Card className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div
+        className={cn(
+          "flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-2",
+          open && "border-b"
+        )}
+      >
+        <div className="flex min-w-0 items-center">
+          {fold ? <HomeTileFoldButton fold={fold} id={id} /> : null}
+          <h2
+            id={`${id}-title`}
+            className="flex min-w-0 items-center gap-2 font-semibold text-base"
+          >
+            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {to ? (
+              <Link to={to} search={search} className="truncate hover:underline">
+                {title}
+              </Link>
+            ) : (
+              <span className="truncate">{title}</span>
+            )}
+          </h2>
         </div>
-        <CollapsibleContent className={cn("min-h-0 flex-1 overflow-auto p-4", bodyClassName)}>
-          {children}
-        </CollapsibleContent>
-      </Card>
-    </Collapsible>
+        {actions || tileActions ? (
+          <div className="flex shrink-0 items-center gap-1">
+            {actions}
+            {tileActions}
+          </div>
+        ) : null}
+      </div>
+      <div
+        id={`${id}-body`}
+        hidden={!open}
+        className={cn("min-h-0 flex-1 overflow-auto p-4", bodyClassName)}
+      >
+        {children}
+      </div>
+    </Card>
   );
 };
 

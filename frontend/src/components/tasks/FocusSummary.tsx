@@ -13,7 +13,6 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardHeader } from "@/ui/card";
 import { Checkbox } from "@/ui/checkbox";
-import { Collapsible, CollapsibleContent } from "@/ui/collapsible";
 import { DateCell } from "@/ui/date-cell";
 import { Label } from "@/ui/label";
 import { cn } from "@/ui/lib/utils";
@@ -204,7 +203,7 @@ export const FocusSummary = ({
 
   const progress = totalCount > 0 ? (doneCount / totalCount) * 100 : 0;
   const open = fold?.open ?? true;
-  const titleId = useId();
+  const id = useId();
 
   const renderRow = (task: TaskListRead, done: boolean) => (
     <FocusRow
@@ -225,67 +224,63 @@ export const FocusSummary = ({
     // so the date cells inside it work wherever it is mounted.
     <TooltipProvider delayDuration={300}>
       <Card className={cn(fill && "flex h-full min-h-0 flex-col overflow-hidden")}>
-        <Collapsible
-          open={open}
-          onOpenChange={fold?.onOpenChange}
-          className={cn(fill && "flex min-h-0 flex-1 flex-col")}
+        <CardHeader
+          className={cn(
+            "flex flex-row items-center justify-between space-y-0 py-3",
+            fill && "min-h-12 border-b px-4 py-2"
+          )}
         >
-          <CardHeader
-            className={cn(
-              "flex flex-row items-center justify-between space-y-0 py-3",
-              fill && "min-h-12 border-b px-4 py-2"
-            )}
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex items-center">
-                {fold ? <HomeTileFoldButton open={open} titleId={titleId} /> : null}
-                <h2 id={titleId} className="flex items-center gap-2 font-semibold text-base">
-                  <Crosshair className="size-4 text-muted-foreground" aria-hidden="true" />
-                  {t("focus.title")}
-                </h2>
-              </div>
-              {totalCount > 0 ? (
-                <Badge variant="secondary" className="shrink-0">
-                  {t("focus.progress", { done: doneCount, total: totalCount })}
-                </Badge>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex items-center">
+              {fold ? <HomeTileFoldButton fold={fold} id={id} /> : null}
+              <h2 id={`${id}-title`} className="flex items-center gap-2 font-semibold text-base">
+                <Crosshair className="size-4 text-muted-foreground" aria-hidden="true" />
+                {t("focus.title")}
+              </h2>
+            </div>
+            {totalCount > 0 ? (
+              <Badge variant="secondary" className="shrink-0">
+                {t("focus.progress", { done: doneCount, total: totalCount })}
+              </Badge>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <FocusSettings focus={focus} />
+            {actions}
+          </div>
+        </CardHeader>
+
+        <CardContent
+          id={`${id}-body`}
+          hidden={!open}
+          className={cn("pt-0 pb-4", fill && "min-h-0 flex-1 overflow-auto px-4 pt-3")}
+        >
+          {totalCount > 0 ? <Progress value={progress} className="mb-3 h-1" /> : null}
+
+          {focus.hasError ? (
+            <StatusMessage />
+          ) : focus.isEmpty ? (
+            <p className="py-4 text-center text-muted-foreground text-sm">{t("focus.empty")}</p>
+          ) : (
+            <div className="space-y-0.5">
+              {pinned.map((task) => renderRow(task, false))}
+              {upcoming.map((task) => renderRow(task, false))}
+
+              {truncated ? (
+                <p className="px-2 pt-1 text-muted-foreground text-xs">
+                  {t("focus.truncated", { shown: upcoming.length })}
+                </p>
+              ) : null}
+
+              {completedToday.length > 0 ? (
+                <>
+                  <Separator className="my-2" />
+                  {completedToday.map((task) => renderRow(task, true))}
+                </>
               ) : null}
             </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <FocusSettings focus={focus} />
-              {actions}
-            </div>
-          </CardHeader>
-
-          <CollapsibleContent className={cn(fill && "min-h-0 flex-1 overflow-auto")}>
-            <CardContent className={cn("pt-0 pb-4", fill && "px-4 pt-3")}>
-              {totalCount > 0 ? <Progress value={progress} className="mb-3 h-1" /> : null}
-
-              {focus.hasError ? (
-                <StatusMessage />
-              ) : focus.isEmpty ? (
-                <p className="py-4 text-center text-muted-foreground text-sm">{t("focus.empty")}</p>
-              ) : (
-                <div className="space-y-0.5">
-                  {pinned.map((task) => renderRow(task, false))}
-                  {upcoming.map((task) => renderRow(task, false))}
-
-                  {truncated ? (
-                    <p className="px-2 pt-1 text-muted-foreground text-xs">
-                      {t("focus.truncated", { shown: upcoming.length })}
-                    </p>
-                  ) : null}
-
-                  {completedToday.length > 0 ? (
-                    <>
-                      <Separator className="my-2" />
-                      {completedToday.map((task) => renderRow(task, true))}
-                    </>
-                  ) : null}
-                </div>
-              )}
-            </CardContent>
-          </CollapsibleContent>
-        </Collapsible>
+          )}
+        </CardContent>
       </Card>
     </TooltipProvider>
   );
