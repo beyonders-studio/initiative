@@ -736,11 +736,11 @@ def _calamine(
                         found[f"{r}:{c}"] = value
                         if isinstance(raw, date):
                             styles[f"{r}:{c}"] = _DATE
-            # A formula takes the place of the value it showed, and one
-            # with no value saved still widens the grid to reach it.
+            # A formula takes the place of the value it showed, keeping the
+            # date format a date it showed was given, and one with no value
+            # saved still widens the grid to reach it.
             for key, formula in formulas.get(meta.name, {}).items():
                 found[key] = formula
-                styles.pop(key, None)
                 r, c = (int(part) for part in key.split(":"))
                 bottom, right = max(bottom, r), max(right, c)
             budget -= len(found)

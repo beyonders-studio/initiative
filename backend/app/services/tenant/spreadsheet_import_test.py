@@ -378,15 +378,22 @@ def test_what_cannot_be_read_or_carried_whole_is_refused(monkeypatch) -> None:
 
 def _ods(rows: list[list[str]], *, name: str = "Budget", repeat_last: int = 1) -> bytes:
     """An OpenDocument spreadsheet holding ``rows`` of text, numbers and
-    formulas, its last row repeated ``repeat_last`` times."""
+    formulas (``of:=…``, or ``of:=…@yyyy-mm-dd`` for one that showed that
+    date), its last row repeated ``repeat_last`` times."""
     import io
     import zipfile
 
     def cell(value: str) -> str:
         if value.startswith("of:="):
+            formula, _, day = value.partition("@")
+            result = (
+                f'office:value-type="date" office:date-value="{day}"'
+                if day
+                else 'office:value-type="float" office:value="0"'
+            )
             return (
-                f'<table:table-cell table:formula="{value}" office:value-type="float" '
-                'office:value="0"><text:p>0</text:p></table:table-cell>'
+                f'<table:table-cell table:formula="{formula}" {result}>'
+                f"<text:p>{day or 0}</text:p></table:table-cell>"
             )
         if value == "":
             return '<table:table-cell table:number-columns-repeated="2"/>'
@@ -466,6 +473,11 @@ def test_an_ods_is_read_in_a_worker_as_its_values_and_formulas(monkeypatch) -> N
         "=A2*2",
         "=A3*2",
     ]
+
+    # A formula that showed a date keeps the date format it showed it in.
+    (sheet,) = parse_spreadsheet_file("budget.ods", _ods([["of:=TODAY()@2026-05-01"]]))
+    assert sheet["cells"]["0:0"] == "=TODAY()"
+    assert sheet["cellStyles"]["0:0"]["format"]["type"] == "date"
 
     # Repeated formulas past the cell budget are refused.
     from app.services.tenant import spreadsheet_import
