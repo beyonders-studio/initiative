@@ -4,6 +4,7 @@
  */
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { buildUser } from "@/__tests__/factories";
@@ -15,13 +16,14 @@ const drawn = () => ({
   height: 600,
 });
 const pictureOf = vi.hoisted(() => vi.fn());
+const pictureThePage = vi.hoisted(() => vi.fn(async () => drawn()));
 
 vi.mock("@/lib/pagePicture", async () => {
   const actual = await vi.importActual<typeof import("@/lib/pagePicture")>("@/lib/pagePicture");
   return {
     ...actual,
     loadedPeople: () => new Map(),
-    pictureThePage: async () => drawn(),
+    pictureThePage,
     pictureOf,
   };
 });
@@ -40,7 +42,7 @@ vi.mock("@/components/tickets/PictureEditor", async () => {
   };
 });
 
-import { TicketComposer } from "./TicketComposer";
+import { TicketComposer, usePictureAside } from "./TicketComposer";
 
 const POLICY = { max_files: 3, max_bytes: 10_000, types: ["image/png", "image/jpeg"] };
 
@@ -97,17 +99,58 @@ describe("TicketComposer", () => {
     }
   });
 
-  it("offers no retake of a picture taken of the thing a report is about", async () => {
-    pictureOf.mockResolvedValue(drawn());
+  it.each([
+    ["replaces it", true],
+    ["leaves it where the new picture fails", false],
+  ])("retakes a report's picture: %s, and pictures its thing once", async (_, captured) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    pictureOf.mockClear().mockResolvedValue(drawn());
+    if (!captured) pictureThePage.mockRejectedValueOnce(new Error("not drawn"));
     const thing = document.createElement("article");
     document.body.append(thing);
-    box({ pagePicture: { hidePeople: false, takenOf: thing } });
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Picture this page" }));
-    await screen.findByRole("dialog", { name: "Picture of this page" });
+    const changes: File[][] = [];
+    // The report's panel, which closes while the page is set up; its draft
+    // outlives it.
+    const Report = () => {
+      const [files, setFiles] = useState<File[]>([]);
+      const change = (next: File[]) => {
+        changes.push(next);
+        setFiles(next);
+      };
+      return usePictureAside() ? null : (
+        <TicketComposer
+          aria-label="What's going on?"
+          value=""
+          onChange={() => {}}
+          policy={POLICY}
+          files={files}
+          onFilesChange={change}
+          pagePicture={{ hidePeople: false, takenOf: thing }}
+        />
+      );
+    };
+    try {
+      renderWithProviders(<Report />, { auth: { user: buildUser() } });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(
+        await screen.findByRole("button", { name: "Edit Picture of this page.png" })
+      );
+      await user.click(await screen.findByRole("button", { name: "Retake in 5 seconds" }));
+      expect(screen.queryByRole("textbox")).toBeNull();
 
-    expect(screen.queryByRole("button", { name: /Retake/ })).toBeNull();
-    thing.remove();
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      if (captured) await user.click(await screen.findByRole("button", { name: "Done" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+      expect(screen.getByRole("textbox", { name: "What's going on?" })).toBeInTheDocument();
+      expect(pictureOf).toHaveBeenCalledTimes(1);
+      const [opening] = changes[0];
+      expect(changes.at(-1)).toHaveLength(1);
+      expect(changes.at(-1)?.[0] === opening).toBe(!captured);
+    } finally {
+      vi.useRealTimers();
+      thing.remove();
+    }
   });
 
   it("keeps Enter in the editor from sending what the box is in", async () => {

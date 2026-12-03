@@ -84,9 +84,10 @@ type Editing = { session: PictureSession; target: File | null };
 // while the page is set up, which takes the box with them, and the new
 // picture waits here for its box once they are back. Its box is the one
 // holding the same list of files: the draft's own, which outlives the box,
-// so a box in another panel open beneath does not take it.
+// so a box in another panel open beneath does not take it. It is kept from
+// the start, so the box coming back knows it is not opening anew.
 let aside = false;
-let retaken: (Editing & { files: File[] }) | null = null;
+let retaken: { files: File[]; target: File | null; session?: PictureSession } | null = null;
 const asideListeners = new Set<() => void>();
 const setAside = (next: boolean) => {
   aside = next;
@@ -111,7 +112,7 @@ type TicketComposerProps = Omit<ComponentProps<typeof Textarea>, "className"> & 
    *  people on it hidden to start with or not, and with ``hideContent``
    *  everything but the app's own words. With ``takenOf`` the picture is
    *  taken and attached as the box opens: of that element, drawn whole, or
-   *  of the page where it is null; it is not retaken. */
+   *  of the page where it is null. A retake pictures the page. */
   pagePicture?: { hidePeople: boolean; hideContent?: boolean; takenOf?: Element | null };
 };
 
@@ -136,8 +137,9 @@ export const TicketComposer = ({
   const isAside = usePictureAside();
   useEffect(() => {
     if (isAside || !retaken || retaken.files !== files) return;
-    setEditing(retaken);
+    const { session, target } = retaken;
     retaken = null;
+    if (session) setEditing({ session, target });
   }, [isAside, files]);
   const takes = Boolean(policy && policy.max_files > 0);
   const taking = takes && !disabled;
@@ -204,6 +206,8 @@ export const TicketComposer = ({
   /** Set the panels aside while the page is set up, then picture it for the
    *  box that opens next, to replace ``target`` or be attached beside the rest. */
   const retake = (target: File | null) => {
+    const mine: NonNullable<typeof retaken> = { files, target };
+    retaken = mine;
     setEditing(null);
     setAside(true);
     toast(t("picture.retaking", { count: RETAKE_SECONDS }), {
@@ -213,11 +217,10 @@ export const TicketComposer = ({
     window.setTimeout(async () => {
       toast.dismiss(RETAKE_TOAST);
       try {
-        retaken = { session: await picture(null), target, files };
+        mine.session = await picture(null);
       } catch {
         toast.error(t("picture.failed"));
       }
-      const mine = retaken;
       setAside(false);
       // Unopened, it is not kept for some later box.
       window.setTimeout(() => {
@@ -230,7 +233,8 @@ export const TicketComposer = ({
   // then, and only while the stream still takes pictures.
   const latest = useRef({ files, policy });
   latest.current = { files, policy };
-  const taken = useRef(false);
+  // A box coming back from a retake was pictured as it first opened.
+  const taken = useRef(retaken?.files === files);
   const takenOf = pagePicture?.takenOf;
   const takesPictures = takes && Boolean(policy?.types.includes("image/png"));
   // biome-ignore lint/correctness/useExhaustiveDependencies: taken once, when the stream's policy says it may be
@@ -403,7 +407,7 @@ export const TicketComposer = ({
           attached={editing.target !== null}
           onDone={edited}
           onCancel={() => setEditing(null)}
-          onRetake={pagePicture && takenOf === undefined ? () => retake(editing.target) : undefined}
+          onRetake={pagePicture ? () => retake(editing.target) : undefined}
         />
       ) : null}
     </div>
