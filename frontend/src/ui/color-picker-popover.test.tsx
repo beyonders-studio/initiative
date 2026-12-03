@@ -204,6 +204,6 @@ describe("ColorPickerPopover", () => {
     await user.keyboard("{ArrowRight}");
 
     expect(onChange).toHaveBeenLastCalledWith("contrast");
-    expect(screen.getByRole("radio", { name: "Gray" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "Black and white" })).toHaveFocus();
   });
 });
