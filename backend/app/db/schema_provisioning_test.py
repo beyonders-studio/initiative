@@ -46,6 +46,7 @@ _GID_BACKFILL_OK_B = 990_115
 _GID_BACKFILL_FAIL = 990_116
 _GID_BACKFILL_PARTIAL = 990_117
 _GID_BACKFILL_HELD = 990_118
+_GID_BACKFILL_PARTIAL_B = 990_119
 
 
 async def _insert_public_guild(conn, gid: int, name: str) -> None:
@@ -759,16 +760,26 @@ async def test_backfill_applies_only_stale_parts_and_waits_for_a_held_guild(
 ):
     """A guild behind on some parts gets those parts alone; its registry
     CHECKs are validated after they are replaced, and only then is it stamped
-    current. A guild another process holds the provisioning lock on is waited
-    for, and found current once it lets go, rather than applied a second time."""
-    partial, held = _GID_BACKFILL_PARTIAL, _GID_BACKFILL_HELD
+    current. Two guilds behind on the same parts are brought up at once, and
+    neither writes what the other does. A guild another process holds the
+    provisioning lock on is waited for, and found current once it lets go,
+    rather than applied a second time."""
+    partial, partial_b, held = (
+        _GID_BACKFILL_PARTIAL,
+        _GID_BACKFILL_PARTIAL_B,
+        _GID_BACKFILL_HELD,
+    )
     bundle = await schema_provisioning.get_provisioning_bundle()
     stale_rls = bundle.stamp.replace(f"rls={bundle.digests['rls']}", "rls=old").replace(
         f"checks={bundle.digests['checks']}", "checks=old"
     )
     try:
         async with engine.begin() as conn:
-            for gid, name in ((partial, "backfill-partial"), (held, "backfill-held")):
+            for gid, name in (
+                (partial, "backfill-partial"),
+                (partial_b, "backfill-partial-b"),
+                (held, "backfill-held"),
+            ):
                 await _insert_public_guild(conn, gid, name)
                 await provision_guild_schema(conn, gid)
                 await conn.exec_driver_sql(
@@ -807,9 +818,8 @@ async def test_backfill_applies_only_stale_parts_and_waits_for_a_held_guild(
             await other.commit()
         summary = await sweep
 
-        assert partial not in summary.failed_guild_ids
-        assert held not in summary.failed_guild_ids
-        assert applied.get(partial) == ("checks", "rls")
+        assert not {partial, partial_b, held} & set(summary.failed_guild_ids)
+        assert applied.get(partial) == applied.get(partial_b) == ("checks", "rls")
         assert held not in applied
         async with engine.connect() as conn:
             schema = guild_schema_name(partial)
@@ -830,11 +840,11 @@ async def test_backfill_applies_only_stale_parts_and_waits_for_a_held_guild(
             assert unvalidated == 0
     finally:
         async with engine.begin() as conn:
-            for gid in (partial, held):
+            for gid in (partial, partial_b, held):
                 await drop_guild_schema(conn, gid)
             await conn.execute(
                 text("DELETE FROM public.guilds WHERE id = ANY(:ids)"),
-                {"ids": [partial, held]},
+                {"ids": [partial, partial_b, held]},
             )
 
 

@@ -209,4 +209,9 @@ _TRIGGER = (
 
 def render_credits_ddl() -> str:
     """The trigger on ``credit_spends``, for one guild schema."""
-    return f"{_SECTION}\n{_ADD_UNITS}\n{_spends_fn()}\n{_TRIGGER}"
+    return f"{_SECTION}\n{_TRIGGER}"
+
+
+def render_credit_fns() -> str:
+    """The shared functions the trigger calls, written once for every guild."""
+    return f"{_ADD_UNITS}\n{_spends_fn()}"

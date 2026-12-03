@@ -96,8 +96,8 @@ def pin_triggers(table: str, kind: str, pin_key: str, *, templates: bool) -> lis
 
 
 def render_pins_ddl(tools: ToolSet) -> str:
-    """The function, then one trigger on each tool's own table. Run with the
-    search_path on the community's schema."""
+    """One trigger on each tool's own table. Run with the search_path on the
+    community's schema."""
     triggers = [
         trigger
         for tool in tools
@@ -108,4 +108,4 @@ def render_pins_ddl(tools: ToolSet) -> str:
             templates="is_template" in tool.table.c,
         )
     ]
-    return "\n".join([_SECTION, PIN_WHAT_IT_CREATES, *triggers])
+    return "\n".join([_SECTION, *triggers])
