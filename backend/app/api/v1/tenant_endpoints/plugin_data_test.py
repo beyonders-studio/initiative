@@ -400,7 +400,7 @@ async def _editor(session: AsyncSession, acting_user, a, dashboard):
 
 
 def _url(actor, plugin, endpoint_id: str, dashboard, **params) -> str:
-    query = f"dashboard_id={dashboard.id}"
+    query = f"subject=dashboard:{dashboard.id}"
     for key, value in params.items():
         query = f"{query}&{key}={value}"
     return actor.g(f"/plugins/{plugin.id}/endpoints/{endpoint_id}?{query}")
@@ -1074,7 +1074,7 @@ async def test_a_dashboards_widgets_read_the_plugin_together_with_what_they_stor
         json={
             "sql": _ORDERS_BY_DAY,
             "initiative_id": a.initiative.id,
-            "dashboard_id": dashboard.id,
+            "subject": f"dashboard:{dashboard.id}",
         },
     )
     unnamed = await client.post(
@@ -1091,7 +1091,7 @@ async def test_a_dashboards_widgets_read_the_plugin_together_with_what_they_stor
     response = await client.post(
         a.g("/query"),
         headers=editor.headers,
-        json={"sql": _ORDERS_BY_DAY, "dashboard_id": dashboard.id},
+        json={"sql": _ORDERS_BY_DAY, "subject": f"dashboard:{dashboard.id}"},
     )
     assert response.status_code == 200, response.text
     assert response.json()["rows"] == [["mon", 7]]
