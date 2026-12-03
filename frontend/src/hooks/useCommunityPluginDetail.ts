@@ -8,7 +8,8 @@
  * configuring — which the list shows.
  */
 
-import { keepPreviousData, useMutation } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import type {
   CommunityPluginConfigUpdateValues,
@@ -23,18 +24,22 @@ import {
   connectCommunityPlugin,
   declineCommunityPluginUpgrade,
   disconnectCommunityPlugin,
+  getReadCommunityPluginSetupQueryKey,
   grantMyConsent,
+  readCommunityPluginSetup,
   revokeAllMemberConnections,
   revokeAllMemberConsents,
   revokeMemberConnection,
   revokeMemberConsents,
   revokeMyConsent,
+  submitCommunityPluginSetup,
   unblockMemberConnection,
   updateCommunityPluginConfig,
   updateCommunityPluginSetting,
   upgradeCommunityPlugin,
   useGetCommunityPlugin,
   useListCommunityPluginMembers,
+  useReadCommunityPluginSetup,
 } from "@/api/generated/plugins/plugins";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -131,6 +136,39 @@ export const useDisconnectPlugin = (pluginId: number) =>
       disconnectCommunityPlugin(communityId, pluginId, connectionId),
     invalidate: () => invalidate(q.plugins()),
     errorKey: "plugins:error",
+  });
+
+/**
+ * What a community connection's plug-in asks now in its setup, read while
+ * `enabled`, and `ask`, which asks it afresh: what to open just after the
+ * connection is made.
+ */
+export const usePluginSetup = (pluginId: number, connectionId: string, enabled: boolean) => {
+  const communityId = useActiveCommunityId();
+  const client = useQueryClient();
+  const asked = useReadCommunityPluginSetup(communityId, pluginId, connectionId, {
+    query: { enabled },
+  });
+  const ask = useCallback(
+    () =>
+      client.fetchQuery({
+        queryKey: getReadCommunityPluginSetupQueryKey(communityId, pluginId, connectionId),
+        queryFn: () => readCommunityPluginSetup(communityId, pluginId, connectionId),
+        staleTime: 0,
+      }),
+    [client, communityId, pluginId, connectionId]
+  );
+  return { asked, ask };
+};
+
+/** A community connection's setup, answered. Its refusal is shown in the
+ *  wizard, with what the plug-in said, so there is no toast; the connection's
+ *  setup and summary are read again either way. */
+export const useSubmitPluginSetup = (pluginId: number, connectionId: string) =>
+  useCommunityMutation<void, Record<string, string>>({
+    mutationFn: (communityId, answers) =>
+      submitCommunityPluginSetup(communityId, pluginId, connectionId, { answers }),
+    invalidate: () => invalidate(q.plugins()),
   });
 
 export interface MemberConnectionTarget {

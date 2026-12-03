@@ -27,7 +27,9 @@ from app.models.tenant.plugin_member_consent import ConsentAccess, ConsentStatus
 from app.schemas.base import SanitizedBaseModel
 from app.schemas.platform.marketplace import ListingSource
 from app.schemas.query import PageMeta
+from app.schemas.tenant.plugin_data import PluginSummaryReturn
 from app.services.marketplace.definitions import published_by_us
+from app.services.marketplace.plugin_data import summary_returns
 from app.services.marketplace.registration_lookup import InstallState
 from app.services.marketplace.service_plugins import declared_permissions
 from app.services.tenant import plugin_age
@@ -122,6 +124,65 @@ class CommunityPluginArtifact(SanitizedBaseModel):
     id: int
 
 
+class CommunityPluginConnectionSetup(SanitizedBaseModel):
+    """That a community connection may have a setup to go through once it is
+    made, which its plug-in's ``setup`` hook says."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    #: What the button that opens the setup says, by language.
+    label: dict[str, str] = {}
+
+
+class PluginSetupOption(SanitizedBaseModel):
+    """One answer a setup's question offers."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    value: str
+    label: dict[str, str] = {}
+
+
+class PluginSetupQuestion(SanitizedBaseModel):
+    """One choice a setup asks for, from the options it offers."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    key: str
+    label: dict[str, str] = {}
+    options: list[PluginSetupOption] = []
+    #: The option the plug-in suggests, one of ``options``.
+    value: str | None = None
+
+
+class PluginSetupStep(SanitizedBaseModel):
+    """One step of a setup: a title, what it says, and what it asks."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    title: dict[str, str] = {}
+    text: dict[str, str] | None = None
+    questions: list[PluginSetupQuestion] = []
+
+
+class CommunityPluginSetupRead(SanitizedBaseModel):
+    """What a community connection's plug-in asks now, in its own words: no
+    steps once there is nothing left to set up."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    steps: list[PluginSetupStep] = []
+    #: What the last step's button says, by language.
+    submit: dict[str, str] | None = None
+
+
+class CommunityPluginSetupAnswers(SanitizedBaseModel):
+    """The seat's answers to a setup, by question: each one of the options
+    that question offers."""
+
+    answers: dict[str, str] = {}
+
+
 class CommunityPluginConnectionRead(SanitizedBaseModel):
     """One connection of an install, as the current viewer sees it.
 
@@ -163,6 +224,13 @@ class CommunityPluginConnectionRead(SanitizedBaseModel):
     #: the community reads it as made, and connects or disconnects it no more.
     platform: bool = False
     blocked: bool = False
+    #: A community connection's setup, for the seat, which goes through it
+    #: once the connection is made, when its plug-in has something to ask.
+    setup: CommunityPluginConnectionSetup | None = None
+    #: What the read a community connection names as its summary returns,
+    #: for the seat, which manages the connection and reads how it stands.
+    #: Empty for everyone else, and where it names none.
+    summary_returns: list[PluginSummaryReturn] = []
 
 
 class CommunityPluginSettingRead(SanitizedBaseModel):
@@ -796,6 +864,19 @@ def serialize_connection(
         ),
         blocked=member_row is not None and member_row.blocked_at is not None,
         platform=scope == "static" and connection_id in (platform or {}),
+        # The seat's to go through, on a connection the community made.
+        setup=(
+            CommunityPluginConnectionSetup(**setup)
+            if holds_seat
+            and connection_id not in (platform or {})
+            and (setup := plugin_config_service.connection_setup(connection))
+            else None
+        ),
+        summary_returns=(
+            summary_returns(plugin, connection_id)
+            if scope == "static" and holds_seat
+            else []
+        ),
     )
 
 

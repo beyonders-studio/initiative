@@ -50,13 +50,13 @@ const formatReturn = (
 
 /** One plug-in's figures, each labelled by the plug-in's own declaration — so
  *  nothing here knows what any plug-in measures. Drawn from whichever read the
- *  surface holding it makes. */
+ *  surface holding it makes: the community's summary, or a connection's. */
 export const PluginSummaryFigures = ({
   summary,
   data,
   isError,
 }: {
-  summary: PluginSummaryRead;
+  summary: Pick<PluginSummaryRead, "returns">;
   data: PluginDataResponse | undefined;
   isError: boolean;
 }) => {

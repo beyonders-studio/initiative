@@ -173,6 +173,28 @@ def connection_by_id(
     return None
 
 
+# A community connection may say what follows it: a setup its plug-in's
+# ``setup`` hook walks the seat through once it is made, and a read drawn under
+# it while it is. A member's own connection says neither, whatever its
+# manifest says.
+
+
+def connection_setup(connection: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The setup a community connection declares, ``{"label": ...}``, or None."""
+    setup = (connection or {}).get("setup")
+    if (connection or {}).get("scope") != "static" or not isinstance(setup, dict):
+        return None
+    return setup
+
+
+def connection_summary(connection: Mapping[str, Any]) -> str | None:
+    """The read a community connection names as its summary, or None."""
+    summary = connection.get("summary")
+    if connection.get("scope") != "static" or not isinstance(summary, str):
+        return None
+    return summary
+
+
 def definition_settings(definition: dict[str, Any] | None) -> list[dict[str, Any]]:
     """The settings a pinned definition declares, in manifest order."""
     declared = (definition or {}).get("settings")

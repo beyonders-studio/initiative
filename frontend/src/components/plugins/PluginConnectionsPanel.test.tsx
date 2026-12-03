@@ -10,14 +10,17 @@
  * which one they chose.
  */
 import { Capacitor } from "@capacitor/core";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, type AxiosResponse } from "axios";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import type { CommunityPluginConnectionRead } from "@/api/generated/initiativeAPI.schemas";
+import type {
+  CommunityPluginConnectionRead,
+  CommunityPluginSetupRead,
+} from "@/api/generated/initiativeAPI.schemas";
 import { beginConnect, HANDBACK_PATH } from "@/lib/appConnect";
 import { toast } from "@/lib/mascotToast";
 import Desktop from "@/plugins/desktop";
@@ -55,6 +58,8 @@ const base: CommunityPluginConnectionRead = {
   account_label: null,
   blocked: false,
   platform: false,
+  setup: null,
+  summary_returns: [],
 };
 
 /** The community's own credential, granted at the vendor rather than typed. */
@@ -259,5 +264,174 @@ describe("in the desktop app", () => {
     await waitFor(() =>
       expect(connected).toHaveBeenCalledWith("Connected", expect.objectContaining({}))
     );
+  });
+});
+
+describe("what follows a community connection", () => {
+  /** The store, typed in, with a setup once it is made and a read of how it stands. */
+  const store: CommunityPluginConnectionRead = {
+    ...typed,
+    setup: { label: { en: "Sync the store" } },
+  };
+  const made: CommunityPluginConnectionRead = {
+    ...store,
+    satisfied: true,
+    has_value: { shop_domain: true },
+    values: { shop_domain: "acme.example" },
+  };
+
+  /** What the plug-in asks while the store has not synced. */
+  const wizard: CommunityPluginSetupRead = {
+    steps: [
+      {
+        title: { en: "What syncing does" },
+        text: { en: "Your stock follows the store." },
+        questions: [],
+      },
+      {
+        title: { en: "Locations" },
+        text: null,
+        questions: [
+          {
+            key: "main",
+            label: { en: "Main Street" },
+            options: [
+              { value: "new", label: { en: "A new location: Main Street" } },
+              { value: "none", label: { en: "Nothing" } },
+            ],
+            value: "new",
+          },
+        ],
+      },
+    ],
+    submit: { en: "Sync now" },
+  };
+
+  /** What the plug-in is sent, and how it answers the setup's answers. */
+  let sent: unknown[] = [];
+  const answer = (response: () => Response) =>
+    server.use(
+      http.get("*/plugins/3/connections/admin/setup", () => HttpResponse.json(wizard)),
+      http.post("*/plugins/3/connections/admin/setup", async ({ request }) => {
+        sent.push(await request.json());
+        return response();
+      })
+    );
+
+  beforeEach(() => {
+    sent = [];
+    answer(() => new HttpResponse(null, { status: 204 }));
+  });
+
+  it("opens the setup once the connection is made, on the suggested choices", async () => {
+    save.mockImplementation((_values, options) => options.onSuccess({ connections: [made] }));
+    render(store);
+
+    fireEvent.change(await screen.findByLabelText(/Shop domain/), {
+      target: { value: "acme.example" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("What syncing does")).toBeInTheDocument();
+    expect(within(dialog).getByText("Your stock follows the store.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Step 1 of 2")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
+
+    expect(await within(dialog).findByText("Locations")).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox")).toHaveTextContent("A new location: Main Street");
+    expect(within(dialog).getByRole("button", { name: "Back" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Sync now" })).toBeEnabled();
+  });
+
+  it("offers the setup again while there is something to set up, and sends the answers", async () => {
+    render(made);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sync the store" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Sync now" }));
+
+    await waitFor(() => expect(sent).toEqual([{ answers: { main: "new" } }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("keeps the wizard open with what the plug-in said when it refuses", async () => {
+    answer(() =>
+      HttpResponse.json(
+        {
+          detail: "COMMUNITY_PLUGIN_SETUP_REFUSED",
+          params: { message: JSON.stringify({ en: "Choose where the stock goes." }) },
+        },
+        { status: 422 }
+      )
+    );
+    render(made);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sync the store" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Sync now" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Choose where the stock goes."
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("offers nothing once the plug-in has nothing left to set up", async () => {
+    let asked = 0;
+    server.use(
+      http.get("*/plugins/3/connections/admin/setup", () => {
+        asked += 1;
+        return HttpResponse.json({ steps: [], submit: null });
+      })
+    );
+    render(made);
+
+    await waitFor(() => expect(asked).toBe(1));
+    expect(await screen.findByRole("button", { name: "Clear" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sync the store" })).not.toBeInTheDocument();
+  });
+
+  it("draws how the connection stands, under its labels", async () => {
+    server.use(
+      http.get("*/plugins/3/connections/admin/summary", () =>
+        HttpResponse.json({
+          rows: [],
+          values: { synced: true, orders: 1200 },
+          fetched_at: "2026-12-02T12:00:00Z",
+          cached: false,
+        })
+      )
+    );
+    render({
+      ...made,
+      summary_returns: [
+        { key: "synced", type: "bool", label: { en: "Synced" }, list: false, of: null },
+        { key: "orders", type: "int", label: { en: "Orders" }, list: false, of: null },
+      ],
+    });
+
+    expect(await screen.findByText("Synced")).toBeInTheDocument();
+    expect(screen.getByText("Yes")).toBeInTheDocument();
+    expect(screen.getByText("Orders")).toBeInTheDocument();
+    expect(screen.getByText("1,200")).toBeInTheDocument();
+  });
+
+  it("shows neither to somebody who does not manage the connection", async () => {
+    render(
+      {
+        ...made,
+        summary_returns: [
+          { key: "synced", type: "bool", label: { en: "Synced" }, list: false, of: null },
+        ],
+      },
+      false
+    );
+
+    expect(await screen.findByText(/set this up/i)).toBeInTheDocument();
+    expect(screen.queryByText("Synced")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sync the store" })).not.toBeInTheDocument();
   });
 });

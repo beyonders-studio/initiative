@@ -41,6 +41,8 @@ const detail = {
       account_label: null,
       blocked: false,
       platform: false,
+      setup: null,
+      summary_returns: [],
     },
   ],
 } as unknown as CommunityPluginDetail;

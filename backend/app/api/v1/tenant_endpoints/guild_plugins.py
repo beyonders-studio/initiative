@@ -99,6 +99,8 @@ from app.schemas.tenant.guild_plugin import (
     CommunityPluginRead,
     CommunityPluginScopesUpdate,
     CommunityPluginSettingUpdate,
+    CommunityPluginSetupAnswers,
+    CommunityPluginSetupRead,
     CommunityPluginUninstallNotice,
     CommunityPluginUpdate,
     CommunityPluginUpgrade,
@@ -126,6 +128,7 @@ from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import plugin_age
 from app.services.tenant import plugin_config as plugin_config_service
 from app.services.tenant import plugin_connection_flows as flows_service
+from app.services.tenant import plugin_connection_setup as setup_service
 from app.services.tenant import plugin_connections as connections_service
 from app.services.tenant import plugin_handoff as handoff_service
 from app.services.tenant import plugin_member_consents as consents_service
@@ -1315,6 +1318,74 @@ async def disconnect_community_plugin(
         )
 
     await session.commit()
+
+
+# ---------------------------------------------------------------------------
+# A connection's setup, which the seat goes through once it is made
+# ---------------------------------------------------------------------------
+
+
+async def _for_setup(
+    session: AsyncSession, plugin_id: int, connection_id: str, viewer: AgeViewer
+) -> GuildPlugin:
+    """The install whose community connection the seat is setting up: on,
+    old enough for the reader, and a connection the community made itself."""
+    plugin = await _load(session, plugin_id)
+    _require_old_enough(plugin, viewer)
+    if not plugin.enabled:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=GuildPluginMessages.DISABLED
+        )
+    _connection_or_404(plugin, connection_id)
+    await _refuse_held_by_platform(plugin, connection_id)
+    return plugin
+
+
+@router.get(
+    "/{plugin_id}/connections/{connection_id}/setup",
+    response_model=CommunityPluginSetupRead,
+    dependencies=[_SURFACE_OPEN],
+)
+async def read_community_plugin_setup(
+    plugin_id: int,
+    connection_id: str,
+    session: SeatWriteSessionDep,
+    _guild_context: SeatWriteContextDep,
+    viewer: AgeViewerDep,
+) -> CommunityPluginSetupRead:
+    """What the plug-in asks now about a made community connection that
+    declares a setup, from its ``setup`` hook: steps, each with its
+    questions, and what the last one's button says. No steps once there is
+    nothing left to set up. The seat's, as the connection is.
+    ``COMMUNITY_PLUGIN_SETUP_NOT_FOUND`` when the connection declares none,
+    ``COMMUNITY_PLUGIN_SETUP_NOT_CONNECTED`` while it is not made, and
+    ``COMMUNITY_PLUGIN_SETUP_NOT_ANSWERED`` when the plug-in did not answer
+    with a setup.
+    """
+    plugin = await _for_setup(session, plugin_id, connection_id, viewer)
+    return await setup_service.read_setup(session, plugin, connection_id)
+
+
+@router.post(
+    "/{plugin_id}/connections/{connection_id}/setup",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[_SURFACE_OPEN],
+)
+async def submit_community_plugin_setup(
+    plugin_id: int,
+    connection_id: str,
+    payload: CommunityPluginSetupAnswers,
+    session: SeatWriteSessionDep,
+    _guild_context: SeatWriteContextDep,
+    viewer: AgeViewerDep,
+) -> None:
+    """Send the seat's answers to the setup to the plug-in, which acts on
+    them. Each must answer a question the setup asks now with one of its
+    options (``COMMUNITY_PLUGIN_SETUP_ANSWERS_INVALID`` otherwise). Refused by
+    the plug-in, ``COMMUNITY_PLUGIN_SETUP_REFUSED`` carries what it said.
+    """
+    plugin = await _for_setup(session, plugin_id, connection_id, viewer)
+    await setup_service.submit_setup(session, plugin, connection_id, payload.answers)
 
 
 # ---------------------------------------------------------------------------
