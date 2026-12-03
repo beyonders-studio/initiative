@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Dashboard widgets in documents.** Type `/widget` in a document, wiki page or post to add any dashboard widget with the same picker and settings. Each reader sees their own data.
+
 ### Fixed
 
 - **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
