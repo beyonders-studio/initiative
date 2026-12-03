@@ -13,6 +13,7 @@ import {
   ensureWorkbook,
   followMovedCells,
   insertLines,
+  isWidgetKey,
   META_NAME,
   readSheetOrder,
   readSheetView,
@@ -337,6 +338,25 @@ describe("widgets", () => {
     deleteLines(doc, "s1", "row", 1, 3, STRUCTURE);
     expect(renderContent(doc).sheets[0].widgets).toBeUndefined();
     copySheet(doc, "s1", "s2");
-    expect(sheetPart(sheetContainer(doc, "s2"), "widgets")?.size).toBe(0);
+    expect(view(doc, "s2").widgets).toEqual({});
+    expect(Array.from(sheetContainer(doc, "s2")?.keys() ?? []).some(isWidgetKey)).toBe(false);
+  });
+
+  it("placed, moved and changed by two people at once, keep what each did", () => {
+    const [a, b] = peers([{ cells: { "0:0": 1 } }]);
+    const widget: SheetWidget["widget"] = { type: "stat", binding: { source: "query" } };
+    writeWidget(a, "s1", "wa", { range: { r1: 0, c1: 2, r2: 1, c2: 3 }, widget }, WIDGET);
+    writeWidget(b, "s1", "wb", { range: { r1: 4, c1: 2, r2: 5, c2: 3 }, widget }, WIDGET);
+    sync(a, b);
+    writeWidget(a, "s1", "wa", { range: { r1: 2, c1: 2, r2: 3, c2: 3 } }, WIDGET);
+    writeWidget(b, "s1", "wa", { widget: { ...widget, title: "Open" } }, WIDGET);
+    sync(a, b);
+
+    const placed = { rows: 2, cols: 2, widget };
+    expect(view(a).widgets).toEqual({
+      wa: { ...placed, cell: "2:2", widget: { ...widget, title: "Open" } },
+      wb: { ...placed, cell: "4:2" },
+    });
+    expect(view(b).widgets).toEqual(view(a).widgets);
   });
 });
