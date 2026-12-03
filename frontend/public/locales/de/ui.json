@@ -359,5 +359,35 @@
       "more_one": "{{count}} weiterer",
       "more_other": "{{count}} weitere"
     }
+  },
+  "cellFormat": {
+    "colors": "Farben",
+    "textColor": "Textfarbe",
+    "fill": "Füllfarbe",
+    "alignment": "Textausrichtung",
+    "alignLeft": "Linksbündig",
+    "alignCenter": "Zentriert",
+    "alignRight": "Rechtsbündig",
+    "valignment": "Vertikale Ausrichtung",
+    "alignTop": "Oben ausrichten",
+    "alignMiddle": "Mittig ausrichten",
+    "alignBottom": "Unten ausrichten",
+    "fontSize": "Schriftgröße",
+    "borders": "Rahmen",
+    "borderStyle": "Rahmenstil",
+    "borderColor": "Rahmenfarbe",
+    "borderAll": "Alle Rahmen",
+    "borderOuter": "Außenrahmen",
+    "borderTop": "Oberer Rahmen",
+    "borderRight": "Rechter Rahmen",
+    "borderBottom": "Unterer Rahmen",
+    "borderLeft": "Linker Rahmen",
+    "borderNone": "Kein Rahmen",
+    "borderThin": "Dünn",
+    "borderMedium": "Mittel",
+    "borderThick": "Dick",
+    "borderDashed": "Gestrichelt",
+    "borderDotted": "Gepunktet",
+    "borderDouble": "Doppelt"
   }
 }

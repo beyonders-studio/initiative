@@ -80,9 +80,9 @@ import {
   negativeRendersRed,
   resolveCellFormat,
   resolveCellStyle,
-  styleToCss,
 } from "@/lib/spreadsheet/styles";
 import { workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
+import { styleToCss } from "@/ui/cell-format";
 import {
   ContextMenu,
   ContextMenuContent,

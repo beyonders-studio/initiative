@@ -1,0 +1,343 @@
+/**
+ * How a table cell looks: one description for a spreadsheet's cells and a
+ * document's table cells, and the inline CSS that draws it.
+ *
+ * The spreadsheet stores it per row, column and cell (row, then column, then
+ * cell, later winning per property); a document's table cell keeps it on the
+ * cell. Both write it into the HTML they copy with {@link styleToCss} and read
+ * it back with {@link styleFromCss}, so a table copied from one to the other
+ * keeps its look.
+ *
+ * Mirrors the backend normalizer in
+ * ``backend/app/services/tenant/files_spreadsheet.py``: the caps and enums are
+ * kept in step so a client never sends something the server would strip.
+ */
+
+import type { CSSProperties } from "react";
+
+import { fontName, fontOf } from "@/ui/fonts";
+import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
+import { colorCss, colorHex, isPresetColor } from "@/ui/lib/colors";
+
+export type CellAlign = "left" | "center" | "right";
+export type CellVAlign = "top" | "middle" | "bottom";
+
+export type BorderLineStyle = "thin" | "medium" | "thick" | "dashed" | "dotted" | "double";
+
+/** The line styles a border can be drawn in, in the order a menu offers them. */
+export const BORDER_LINE_STYLES: readonly BorderLineStyle[] = [
+  "thin",
+  "medium",
+  "thick",
+  "dashed",
+  "dotted",
+  "double",
+];
+
+export interface BorderEdge {
+  style: BorderLineStyle;
+  /** A preset's name or ``#rrggbb`` (lowercase, validated). */
+  color: string;
+}
+
+export type BorderSide = "top" | "right" | "bottom" | "left";
+
+const BORDER_SIDES: readonly BorderSide[] = ["top", "right", "bottom", "left"];
+
+/** Per-edge borders; an absent edge means "no custom border" (the
+ *  default grid line shows through). */
+export type CellBorder = Partial<Record<BorderSide, BorderEdge>>;
+
+export interface CellStyle {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  /** A preset's name or ``#rrggbb`` (lowercase, validated). */
+  color?: string;
+  /** A preset's name, ``#rrggbb`` or ``#rrggbbaa`` (lowercase, validated). */
+  fill?: string;
+  align?: CellAlign;
+  /** Vertical alignment; absent is the surface's own default. */
+  valign?: CellVAlign;
+  /** Font size in px (the unit of widths and heights too); converted
+   *  to and from points on an xlsx round trip. */
+  fontSize?: number;
+  /** A font by name: one the app offers (``FONTS``), the community's font
+   *  for a role (``brand:<role>``), or any other a workbook or a paste
+   *  brought in, drawn where the device has it. */
+  fontFamily?: string;
+  border?: CellBorder;
+}
+
+const MIN_FONT_SIZE = 6;
+const MAX_FONT_SIZE = 96;
+const MAX_FONT_NAME = 64;
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const HEX_ALPHA_COLOR_RE = /^#[0-9a-fA-F]{8}$/;
+const SHORT_HEX_COLOR_RE = /^#[0-9a-fA-F]{3}$/;
+const ALIGN_VALUES: ReadonlySet<string> = new Set(["left", "center", "right"]);
+const VALIGN_VALUES: ReadonlySet<string> = new Set(["top", "middle", "bottom"]);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A color as it is kept, in lower case: a preset's name or ``#rrggbb``, and
+ *  with ``alpha`` (a fill) also ``#rrggbbaa``; undefined for anything else. */
+const styleColor = (value: unknown, alpha = false): string | undefined => {
+  if (typeof value !== "string") return undefined;
+  const color = value.trim().toLowerCase();
+  if (isPresetColor(color) || HEX_COLOR_RE.test(color)) return color;
+  return alpha && HEX_ALPHA_COLOR_RE.test(color) ? color : undefined;
+};
+
+/** Sanitize a {@link CellStyle}. Unknown keys stripped; bad values drop
+ *  their key. Explicit booleans (``false`` included) are kept so a cell can
+ *  turn off what its row or column turns on. */
+export const sanitizeStyle = (value: unknown): CellStyle | undefined => {
+  if (!isRecord(value)) return undefined;
+  const out: CellStyle = {};
+  if (typeof value.bold === "boolean") out.bold = value.bold;
+  if (typeof value.italic === "boolean") out.italic = value.italic;
+  if (typeof value.underline === "boolean") out.underline = value.underline;
+  if (typeof value.strike === "boolean") out.strike = value.strike;
+  const color = styleColor(value.color);
+  if (color) out.color = color;
+  const fill = styleColor(value.fill, true);
+  if (fill) out.fill = fill;
+  if (typeof value.align === "string" && ALIGN_VALUES.has(value.align))
+    out.align = value.align as CellAlign;
+  if (typeof value.valign === "string" && VALIGN_VALUES.has(value.valign))
+    out.valign = value.valign as CellVAlign;
+  if (typeof value.fontSize === "number" && Number.isInteger(value.fontSize))
+    out.fontSize = Math.max(MIN_FONT_SIZE, Math.min(value.fontSize, MAX_FONT_SIZE));
+  const font = value.fontFamily;
+  if (
+    typeof font === "string" &&
+    font.trim() &&
+    font.length <= MAX_FONT_NAME &&
+    // Nothing that would end the name where CSS quotes it.
+    ![...font].some((ch) => ch < " " || ch === '"' || ch === "\\" || ch === "\u007f")
+  )
+    out.fontFamily = font;
+  const border = sanitizeBorder(value.border);
+  if (border) out.border = border;
+  return Object.keys(out).length > 0 ? out : undefined;
+};
+
+const sanitizeBorderEdge = (value: unknown): BorderEdge | undefined => {
+  if (!isRecord(value)) return undefined;
+  if (
+    typeof value.style !== "string" ||
+    !BORDER_LINE_STYLES.includes(value.style as BorderLineStyle)
+  )
+    return undefined;
+  const color = styleColor(value.color);
+  return color ? { style: value.style as BorderLineStyle, color } : undefined;
+};
+
+/** Sanitize a {@link CellBorder}. Each edge is independent — a bad edge
+ *  is dropped, not the whole border; no valid edge → ``undefined``. */
+const sanitizeBorder = (value: unknown): CellBorder | undefined => {
+  if (!isRecord(value)) return undefined;
+  const out: CellBorder = {};
+  for (const side of BORDER_SIDES) {
+    const edge = sanitizeBorderEdge(value[side]);
+    if (edge) out[side] = edge;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+};
+
+// Custom edges set an inline border, which overrides the surface's default
+// grid line on that side; absent edges fall through to it.
+const BORDER_CSS: Record<BorderLineStyle, string> = {
+  thin: "1px solid",
+  medium: "2px solid",
+  thick: "3px solid",
+  dashed: "1px dashed",
+  dotted: "1px dotted",
+  // ``double`` needs >=3px to actually render two lines.
+  double: "3px double",
+};
+
+const BORDER_CSS_PROPERTY = {
+  top: "borderTop",
+  right: "borderRight",
+  bottom: "borderBottom",
+  left: "borderLeft",
+} as const;
+
+const VALIGN_FLEX: Record<CellVAlign, string> = {
+  top: "flex-start",
+  middle: "center",
+  bottom: "flex-end",
+};
+
+/** The brand role a cell's font names as ``brand:<role>``. */
+export const cellBrandRole = (fontFamily: string): BrandFontRole | undefined =>
+  BRAND_FONT_ROLES.find((role) => fontFamily === `brand:${role}`);
+
+/** Inline CSS for a {@link CellStyle}, carrying only the keys it sets so it
+ *  can be spread over a cell's own positioning. Vertical alignment is written
+ *  for a table cell and for a flex box alike, so the same CSS draws a grid's
+ *  cell and an HTML table's. */
+export const styleToCss = (style: CellStyle): CSSProperties => {
+  const css: CSSProperties = {};
+  if (style.bold) css.fontWeight = 600;
+  if (style.italic) css.fontStyle = "italic";
+  if (style.underline || style.strike) {
+    css.textDecorationLine = [
+      style.underline ? "underline" : null,
+      style.strike ? "line-through" : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  if (style.color) css.color = colorCss(style.color);
+  if (style.fill) css.backgroundColor = colorCss(style.fill);
+  if (style.align) css.textAlign = style.align;
+  if (style.valign) {
+    css.verticalAlign = style.valign;
+    css.alignItems = VALIGN_FLEX[style.valign];
+  }
+  if (style.fontSize) css.fontSize = `${style.fontSize}px`;
+  if (style.fontFamily) {
+    const role = cellBrandRole(style.fontFamily);
+    css.fontFamily = role
+      ? brandFamily(role)
+      : (fontOf(style.fontFamily)?.family ?? `"${style.fontFamily}", sans-serif`);
+  }
+  for (const side of BORDER_SIDES) {
+    const edge = style.border?.[side];
+    if (edge) css[BORDER_CSS_PROPERTY[side]] = `${BORDER_CSS[edge.style]} ${colorCss(edge.color)}`;
+  }
+  return css;
+};
+
+/** ``style`` with each color as the hex it draws on a light page, for HTML
+ *  that leaves the app: another app has no theme to draw a preset in. */
+export const portableStyle = (style: CellStyle): CellStyle => {
+  const out: CellStyle = { ...style, color: colorHex(style.color), fill: colorHex(style.fill) };
+  if (style.border) {
+    out.border = Object.fromEntries(
+      Object.entries(style.border).map(([side, edge]) => [
+        side,
+        { ...edge, color: colorHex(edge.color) ?? edge.color },
+      ])
+    );
+  }
+  return sanitizeStyle(out) ?? {};
+};
+
+/** A CSS colour as ``#rrggbb``: hex, or the ``rgb()`` form a browser reads
+ *  inline colours back as. A transparent or named colour reads as none. */
+export const cssColorToHex = (value: string): string | undefined => {
+  const color = value.trim().toLowerCase();
+  if (HEX_COLOR_RE.test(color)) return color;
+  if (SHORT_HEX_COLOR_RE.test(color))
+    return `#${[...color.slice(1)].map((digit) => digit + digit).join("")}`;
+  const open = color.indexOf("(");
+  const name = color.slice(0, open);
+  if ((name !== "rgb" && name !== "rgba") || !color.endsWith(")")) return undefined;
+  const parts = color
+    .slice(open + 1, -1)
+    .split(/[\s,/]+/)
+    .filter(Boolean);
+  const channels = parts.slice(0, 3).map(Number);
+  if (channels.length !== 3 || channels.some((n) => !Number.isFinite(n))) return undefined;
+  if (parts[3] !== undefined && Number.parseFloat(parts[3]) === 0) return undefined;
+  return `#${channels
+    .map((n) =>
+      Math.max(0, Math.min(255, Math.round(n)))
+        .toString(16)
+        .padStart(2, "0")
+    )
+    .join("")}`;
+};
+
+/** A CSS length in px, from ``px`` or the ``pt`` office suites copy. */
+const cssPx = (value: string): number | undefined => {
+  const number = Number.parseFloat(value);
+  if (!Number.isFinite(number)) return undefined;
+  return value.endsWith("pt") ? (number * 4) / 3 : number;
+};
+
+const BORDER_WIDTH_KEYWORDS: Record<string, number> = { thin: 1, medium: 3, thick: 5 };
+
+const borderFromCss = (css: CSSStyleDeclaration, side: BorderSide): BorderEdge | undefined => {
+  const line = css.getPropertyValue(`border-${side}-style`);
+  if (!line || line === "none" || line === "hidden") return undefined;
+  const widthCss = css.getPropertyValue(`border-${side}-width`);
+  const width = BORDER_WIDTH_KEYWORDS[widthCss] ?? cssPx(widthCss) ?? 1;
+  const style: BorderLineStyle =
+    line === "dashed" || line === "dotted" || line === "double"
+      ? line
+      : width < 1.5
+        ? "thin"
+        : width < 2.5
+          ? "medium"
+          : "thick";
+  const color = cssColorToHex(css.getPropertyValue(`border-${side}-color`)) ?? "#000000";
+  return { style, color };
+};
+
+/** The {@link CellStyle} an element's inline CSS describes: the inverse of
+ *  {@link styleToCss}, reading what other apps write as well (``bold``,
+ *  points, ``rgb()``), for a cell pasted in. */
+export const styleFromCss = (css: CSSStyleDeclaration): CellStyle | undefined => {
+  const weight = css.fontWeight;
+  const decoration = css.textDecorationLine || css.textDecoration || "";
+  const size = cssPx(css.fontSize);
+  const border: CellBorder = {};
+  for (const side of BORDER_SIDES) {
+    const edge = borderFromCss(css, side);
+    if (edge) border[side] = edge;
+  }
+  // Other apps write their default black text and white fill on every cell;
+  // kept, they would hold each cell to them whatever the theme.
+  const color = cssColorToHex(css.color);
+  const fill = cssColorToHex(css.backgroundColor);
+  return sanitizeStyle({
+    bold: weight === "bold" || weight === "bolder" || Number(weight) >= 600 || undefined,
+    italic: css.fontStyle === "italic" || css.fontStyle === "oblique" || undefined,
+    underline: decoration.includes("underline") || undefined,
+    strike: decoration.includes("line-through") || undefined,
+    color: color === "#000000" ? undefined : color,
+    fill: fill === "#ffffff" ? undefined : fill,
+    align: css.textAlign,
+    valign: css.verticalAlign,
+    fontSize: size === undefined ? undefined : Math.round(size),
+    fontFamily: css.fontFamily ? fontName(css.fontFamily) : undefined,
+    border,
+  });
+};
+
+/** What a border button draws over a block of cells: every side, the box
+ *  round the block, one side, or none. */
+export type BorderPreset = "all" | "outer" | "none" | BorderSide;
+
+/**
+ * The border one cell of a block takes when `preset` is drawn in `edge`.
+ *
+ * ``all`` and ``none`` set or clear every side; ``outer`` keeps only the
+ * sides that lie on the block's edge (`onEdge`) and clears the rest. A single
+ * side is turned on or off in every cell, keeping its other sides, as `turnOn`
+ * says: decided once, from the cell in focus, so the whole block goes one way.
+ */
+export const borderAfterPreset = (
+  preset: BorderPreset,
+  edge: BorderEdge,
+  current: CellBorder | undefined,
+  onEdge: Record<BorderSide, boolean>,
+  turnOn: boolean
+): CellBorder | undefined => {
+  if (preset === "none") return undefined;
+  if (preset === "all") return { top: edge, right: edge, bottom: edge, left: edge };
+  const next: CellBorder = preset === "outer" ? {} : { ...current };
+  if (preset === "outer") {
+    for (const side of BORDER_SIDES) if (onEdge[side]) next[side] = edge;
+  } else if (turnOn) next[preset] = edge;
+  else delete next[preset];
+  return Object.keys(next).length > 0 ? next : undefined;
+};

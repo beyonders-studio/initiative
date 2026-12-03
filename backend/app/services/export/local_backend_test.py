@@ -400,7 +400,8 @@ async def test_report_pdf_embeds_outfit_font():
 
 async def test_file_pdf_draws_callouts_columns_and_merged_cells():
     """The two block shapes that nest — a callout holding blocks, a table
-    whose cells span — compile, and their words are all on the page."""
+    whose cells span — and a table whose cells are formatted compile, and
+    their words are all on the page."""
     import io
 
     from pypdf import PdfReader
@@ -444,6 +445,40 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells():
                             "spans": [[[2, 1]], [[1, 1], [1, 1]]],
                             "width": 2,
                         },
+                        {
+                            "type": "table",
+                            "rows": [
+                                [[{"text": "HEADCELL"}], [{"text": "PLAIN"}]],
+                                [[{"text": "STYLED"}], [{"text": "WIDE"}]],
+                            ],
+                            "styles": [
+                                [{"bold": True, "fill": "#f2f3f5"}, {}],
+                                [
+                                    {
+                                        "italic": True,
+                                        "underline": True,
+                                        "color": "#123456",
+                                        "fill": "#fff7cc",
+                                        "align": "right",
+                                        "valign": "middle",
+                                        "fontSize": 18,
+                                        "border": {
+                                            "top": {
+                                                "style": "dashed",
+                                                "color": "#ff0000",
+                                            },
+                                            "left": {
+                                                "style": "double",
+                                                "color": "#000000",
+                                            },
+                                        },
+                                    },
+                                    {},
+                                ],
+                            ],
+                            "header_rows": 1,
+                            "col_widths": [120, 900],
+                        },
                         {"type": "drawing", "data": '{"elements":[]}'},
                         {
                             "type": "columns",
@@ -472,5 +507,7 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells():
         "WIDEHEAD",
         "LEFTCELL",
         "RIGHTCELL",
+        "HEADCELL",
+        "STYLED",
     ):
         assert word in text

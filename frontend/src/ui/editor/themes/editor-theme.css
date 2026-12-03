@@ -36,6 +36,15 @@
   width: 100%;
   margin: 0px 0px 30px 0px;
 }
+/* A table whose columns have been resized is as wide as they say. */
+.EditorTheme__table:has(> colgroup) {
+  width: fit-content;
+}
+/* The grid gives way to a border a cell sets: in a collapsed table the
+   lowest-ranked line style loses every tie, and at 1px it draws as solid. */
+.EditorTheme__tableCell {
+  border-style: inset;
+}
 .EditorTheme__tokenComment {
   color: slategray;
 }

@@ -57,6 +57,7 @@ import {
 } from "@/ui/editor/plugins/picker/table-picker-plugin";
 import { TabFocusPlugin } from "@/ui/editor/plugins/tab-focus-plugin";
 import { TableActionMenuPlugin } from "@/ui/editor/plugins/table-action-menu-plugin";
+import { TableResizePlugin } from "@/ui/editor/plugins/table-resize-plugin";
 import { BlockFormatDropDown } from "@/ui/editor/plugins/toolbar/block-format-toolbar-plugin";
 import { BlockInsertPlugin } from "@/ui/editor/plugins/toolbar/block-insert-plugin";
 import { ClearFormattingToolbarPlugin } from "@/ui/editor/plugins/toolbar/clear-formatting-toolbar-plugin";
@@ -452,7 +453,8 @@ export function Plugins({
           {collaborative && <div ref={cursorsContainerRef} className="collaboration-cursors" />}
         </div>
 
-        <TablePlugin hasCellMerge hasCellBackgroundColor />
+        {/* A table wider than the page, once its columns are resized, scrolls. */}
+        <TablePlugin hasCellMerge hasCellBackgroundColor hasHorizontalScroll />
         {/* Everything from here to the picker below is an editing affordance —
             a drag handle, a typeahead, a hover menu. None of it renders any of
             the document, and a read-only view mounts one of these per card on
@@ -461,6 +463,7 @@ export function Plugins({
             themselves and link sanitizing. The host gates its own plugins. */}
         {suggestions && <SuggestionsPlugin {...suggestions} readOnly={readOnly} />}
         {editing && <TableActionMenuPlugin anchorElem={floatingAnchorElem} readOnly={readOnly} />}
+        {editing && <TableResizePlugin anchorElem={floatingAnchorElem} />}
         {editing && <CalloutActionMenuPlugin anchorElem={floatingAnchorElem} />}
         {editing && <TabIndentationPlugin />}
 

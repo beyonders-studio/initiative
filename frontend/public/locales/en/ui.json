@@ -359,5 +359,35 @@
       "more_one": "{{count}} more",
       "more_other": "{{count}} more"
     }
+  },
+  "cellFormat": {
+    "colors": "Colors",
+    "textColor": "Text color",
+    "fill": "Fill color",
+    "alignment": "Text alignment",
+    "alignLeft": "Align left",
+    "alignCenter": "Align center",
+    "alignRight": "Align right",
+    "valignment": "Vertical alignment",
+    "alignTop": "Align top",
+    "alignMiddle": "Align middle",
+    "alignBottom": "Align bottom",
+    "fontSize": "Font size",
+    "borders": "Borders",
+    "borderStyle": "Border style",
+    "borderColor": "Border color",
+    "borderAll": "All borders",
+    "borderOuter": "Outer border",
+    "borderTop": "Top border",
+    "borderRight": "Right border",
+    "borderBottom": "Bottom border",
+    "borderLeft": "Left border",
+    "borderNone": "No border",
+    "borderThin": "Thin",
+    "borderMedium": "Medium",
+    "borderThick": "Thick",
+    "borderDashed": "Dashed",
+    "borderDotted": "Dotted",
+    "borderDouble": "Double"
   }
 }
