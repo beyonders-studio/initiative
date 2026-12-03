@@ -268,6 +268,14 @@
     },
     "closeTab": "Puedes cerrar esta pestaña."
   },
+  "setup": {
+    "open": "Configurar",
+    "step": "Paso {{current}} de {{total}}",
+    "back": "Atrás",
+    "next": "Siguiente",
+    "finish": "Terminar",
+    "failed": "No se pudo enviar la configuración. Inténtalo de nuevo en un momento."
+  },
   "scopes": {
     "title": "A qué puede acceder este complemento",
     "description": "Elige qué puede leer y cambiar este complemento en esta comunidad.",

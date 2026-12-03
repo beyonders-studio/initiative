@@ -4261,6 +4261,30 @@ export type CommunityPluginConnectionReadValues = { [key: string]: unknown };
 
 export type CommunityPluginConnectionReadHasValue = { [key: string]: boolean };
 
+export type CommunityPluginConnectionSetupLabel = { [key: string]: string };
+
+/**
+ * That a community connection may have a setup to go through once it is
+ * made, which its plug-in's ``setup`` hook says.
+ */
+export interface CommunityPluginConnectionSetup {
+  label: CommunityPluginConnectionSetupLabel;
+}
+
+export type PluginSummaryReturnLabel = { [key: string]: string } | null;
+
+/**
+ * One figure a plug-in's community summary declares: its key, its type,
+ * the plug-in's own label for it, and what it is counted against.
+ */
+export interface PluginSummaryReturn {
+  key: string;
+  type: string;
+  label?: PluginSummaryReturnLabel;
+  list?: boolean;
+  of?: string | null;
+}
+
 /**
  * One connection of an install, as the current viewer sees it.
  *
@@ -4284,6 +4308,8 @@ export interface CommunityPluginConnectionRead {
   account_label: string | null;
   platform: boolean;
   blocked: boolean;
+  setup: CommunityPluginConnectionSetup | null;
+  summary_returns: PluginSummaryReturn[];
 }
 
 export type CommunityPluginConnectionSummaryLabel = { [key: string]: string };
@@ -4708,6 +4734,62 @@ export interface CommunityPluginScopesUpdate {
  */
 export interface CommunityPluginSettingUpdate {
   value?: string | null;
+}
+
+export type CommunityPluginSetupAnswersAnswers = { [key: string]: string };
+
+/**
+ * The seat's answers to a setup, by question: each one of the options
+ * that question offers.
+ */
+export interface CommunityPluginSetupAnswers {
+  answers?: CommunityPluginSetupAnswersAnswers;
+}
+
+export type CommunityPluginSetupReadSubmit = { [key: string]: string } | null;
+
+export type PluginSetupOptionLabel = { [key: string]: string };
+
+/**
+ * One answer a setup's question offers.
+ */
+export interface PluginSetupOption {
+  value: string;
+  label: PluginSetupOptionLabel;
+}
+
+export type PluginSetupQuestionLabel = { [key: string]: string };
+
+/**
+ * One choice a setup asks for, from the options it offers.
+ */
+export interface PluginSetupQuestion {
+  key: string;
+  label: PluginSetupQuestionLabel;
+  options: PluginSetupOption[];
+  value: string | null;
+}
+
+export type PluginSetupStepTitle = { [key: string]: string };
+
+export type PluginSetupStepText = { [key: string]: string } | null;
+
+/**
+ * One step of a setup: a title, what it says, and what it asks.
+ */
+export interface PluginSetupStep {
+  title: PluginSetupStepTitle;
+  text: PluginSetupStepText;
+  questions: PluginSetupQuestion[];
+}
+
+/**
+ * What a community connection's plug-in asks now, in its own words: no
+ * steps once there is nothing left to set up.
+ */
+export interface CommunityPluginSetupRead {
+  steps: PluginSetupStep[];
+  submit: CommunityPluginSetupReadSubmit;
 }
 
 /**
@@ -10892,20 +10974,6 @@ export interface PluginSignInPlacesRead {
  */
 export interface PluginSignInRedirect {
   redirect_to: string;
-}
-
-export type PluginSummaryReturnLabel = { [key: string]: string } | null;
-
-/**
- * One figure a plug-in's community summary declares: its key, its type,
- * the plug-in's own label for it, and what it is counted against.
- */
-export interface PluginSummaryReturn {
-  key: string;
-  type: string;
-  label?: PluginSummaryReturnLabel;
-  list?: boolean;
-  of?: string | null;
 }
 
 /**
