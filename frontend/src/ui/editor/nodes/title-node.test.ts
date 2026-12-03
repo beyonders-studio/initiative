@@ -72,6 +72,8 @@ describe("a Title and a Subtitle", () => {
         "direction",
         "format",
         "indent",
+        "textFormat",
+        "textStyle",
         "type",
         "version",
       ]);

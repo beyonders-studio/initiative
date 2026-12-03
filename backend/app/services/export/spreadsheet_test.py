@@ -472,7 +472,7 @@ def test_a_cell_style_is_a_named_style_under_the_cells_own_look() -> None:
     total = sheet.cell(row=1, column=3)
     assert (total.style, total.font.bold) == ("Total", False)
     assert total.border.top.color.rgb == "FF1F4E79"
-    assert total.border.bottom.style is None
+    assert total.border.bottom is None
     assert (good.style, good.fill.start_color.rgb) == ("Good", "FFC6EFCE")
     tint = theme_hex("theme:primary-lighter-80", THEME["colors"])
     assert tint is not None

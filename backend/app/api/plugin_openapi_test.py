@@ -219,6 +219,13 @@ def _mention_forms(field: Any, schemas: dict[str, Any]) -> set[str]:
     return {node["x-mentions"] for node in nodes if "x-mentions" in node}
 
 
+#: Fields named like a written column that hold no writing, and why.
+_NOT_WRITTEN = {
+    # A theme's font for body text: a font's name.
+    ("ThemeFonts", "body"),
+}
+
+
 @pytest.mark.always
 def test_every_field_holding_written_text_carries_its_mentions():
     """A column somebody writes in may mention a person, and is where the
@@ -231,7 +238,7 @@ def test_every_field_holding_written_text_carries_its_mentions():
     expected: dict[tuple[str, str], set[str]] = {}
     for name, schema in schemas.items():
         for field, value in schema.get("properties", {}).items():
-            if field not in columns:
+            if field not in columns or (name, field) in _NOT_WRITTEN:
                 continue
             editor_state = any(node.get("type") == "object" for node in _nodes(value))
             expected[(name, field)] = {"lexical" if editor_state else "markdown"}
