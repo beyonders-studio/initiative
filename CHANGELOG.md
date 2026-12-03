@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A picture sent with feedback or a help request shows only the app's own words to start with.** Everything else is painted over. Click a part to show it.
 - **A board card counts a plug-in's lists.** A task's pull requests, branches and other plug-in lists show on its card as how many there are and how many are in each state, like **Failing 2 · Pending 1**, instead of every one running past the card's edge. The task's page still lists them all.
 - **Every Home widget folds away,** like Focus. Tap the arrow beside a widget's title and it stays folded until you open it again.
+- **A plug-in's page fills the window,** rather than a column down the middle of it.
 - **Server logs say what to act on.** Each line's level follows one rule, set out in the configuration docs, so `ERROR` and above is safe to alert on. A refused request's line names its code, and a plug-in that fails says how.
 
 ### Fixed
